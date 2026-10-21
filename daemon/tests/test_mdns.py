@@ -3,7 +3,7 @@ import socket
 from fastapi.testclient import TestClient
 from zeroconf import ServiceInfo
 
-from mediad.app import create_app, listen_address
+from mediad.app import create_app, create_app_from_env, listen_address
 from mediad.mdns import SERVICE_TYPE, ZeroconfRegistrar
 
 
@@ -47,3 +47,13 @@ def test_advertises_the_epikodi_service_type():
     info = ZeroconfRegistrar("Living room", "127.0.0.1", 9123)._info
     assert (info.type, info.name, info.port) == (SERVICE_TYPE, f"Living room.{SERVICE_TYPE}", 9123)
     assert info.addresses == [socket.inet_aton("127.0.0.1")]
+
+
+def test_mdns_can_be_turned_off(monkeypatch):
+    def refuse(*args):
+        raise AssertionError("the registrar must not be built when MEDIAD_MDNS=off")
+
+    monkeypatch.setenv("MEDIAD_MDNS", "off")
+    monkeypatch.setattr("mediad.app.ZeroconfRegistrar", refuse)
+    with TestClient(create_app_from_env()) as client:
+        assert client.get("/health").status_code == 200

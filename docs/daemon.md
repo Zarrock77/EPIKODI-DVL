@@ -104,6 +104,7 @@ below). All variables are optional.
 | `MEDIAD_HOST` | `127.0.0.1` | Address to bind, and address advertised over mDNS. |
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
 | `MEDIAD_MDNS_NAME` | `EpiKodi daemon` | Instance name of the mDNS service. |
+| `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 
@@ -115,7 +116,7 @@ poster size is `w342`.
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 45 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 46 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
@@ -123,6 +124,10 @@ Requirements: `uv`. The WebSocket route needs the `websockets` package (a depend
   `daemon/media-demo/`, which is git-ignored.
 - Start the daemon: `uv run python -m mediad`, listening on `http://127.0.0.1:8000`. To load a TMDB
   token from a `.env` file: `uv run --env-file .env python -m mediad`.
+- Run in a container: `docker build -t epikodi-mediad daemon`, then
+  `docker run -d -p 127.0.0.1:8000:8000 epikodi-mediad` (details in `daemon/README.md`). The image
+  (`daemon/Dockerfile`) installs from `uv.lock`, runs as a non-root user and has a health check.
+  mDNS is off inside it, and the port must stay published on the loopback until authentication exists.
 - Build a single executable: `uv run python scripts/build_exe.py`. The result is `daemon/dist/mediad`
   (`mediad.exe` on Windows). PyInstaller does not cross-compile: build on each target OS.
 

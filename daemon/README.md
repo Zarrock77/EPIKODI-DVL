@@ -17,7 +17,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 45 tests, no network and no TMDB key needed
+uv run pytest            # 46 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use
@@ -73,3 +73,17 @@ The server only listens on `127.0.0.1` because it has no authentication yet.
   asking TMDB, and a title is looked up once per scan, not once per file.
 - The TMDB token is sent in an `Authorization` header, never in the URL.
 - TMDB requires attribution: the scan response carries it in `attribution`, the UI must display it.
+
+## Docker
+
+```bash
+docker build -t epikodi-mediad daemon
+docker run -d --name mediad -p 127.0.0.1:8000:8000 --env-file daemon/.env epikodi-mediad
+```
+
+Publish the port on `127.0.0.1` only: the daemon has no authentication yet, and inside the container it
+listens on every interface. mDNS is off in the container (`MEDIAD_MDNS=off`): it cannot see the host
+network, so it would advertise a wrong address; clients need the daemon address typed in. To reach a
+WebDAV share running on the host, use `http://host.docker.internal:<port>` as the source URL. The image
+runs as a non-root user and has a health check on `/health`. Sources are kept in memory, so they are
+lost when the container restarts.

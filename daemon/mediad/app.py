@@ -165,9 +165,13 @@ def create_app(
 
 def create_app_from_env() -> FastAPI:
     host, port = listen_address()
+    # Off in a container: it cannot see the host network, so it would advertise a wrong address.
+    advertise = os.environ.get("MEDIAD_MDNS", "on") != "off"
     return create_app(
         tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
-        registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "EpiKodi daemon"), host, port),
+        registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "EpiKodi daemon"), host, port)
+        if advertise
+        else None,
     )
 
 

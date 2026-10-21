@@ -1,0 +1,9 @@
+.venv/
+dist/
+build/
+media-demo/
+tests/
+scripts/
+.pytest_cache/
+.env
+**/__pycache__/
