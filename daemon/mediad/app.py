@@ -7,6 +7,7 @@ binds to 127.0.0.1 (see __main__.py).
 
 import os
 import uuid
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 from urllib.parse import urlparse
@@ -16,6 +17,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, field_validator
 
 from . import tmdb
+from .mdns import Registrar, ZeroconfRegistrar
 from .recognize import is_video, recognize
 from .webdav import WebDavError, walk
 
@@ -43,8 +45,19 @@ def create_app(
     tmdb_token: str | None = None,
     webdav_transport: httpx.BaseTransport | None = None,
     tmdb_transport: httpx.BaseTransport | None = None,
+    registrar: Registrar | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="mediad (POC)")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if registrar:
+            await registrar.register()
+        try:
+            yield
+        finally:
+            if registrar:
+                await registrar.unregister()
+
+    app = FastAPI(title="mediad (POC)", lifespan=lifespan)
     sources: dict[str, SourceIn] = {}
 
     @app.get("/health")
@@ -100,4 +113,12 @@ def create_app(
 
 
 def create_app_from_env() -> FastAPI:
-    return create_app(tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None)
+    host, port = listen_address()
+    return create_app(
+        tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
+        registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "EpiKodi daemon"), host, port),
+    )
+
+
+def listen_address() -> tuple[str, int]:
+    return os.environ.get("MEDIAD_HOST", "127.0.0.1"), int(os.environ.get("MEDIAD_PORT", "8000"))

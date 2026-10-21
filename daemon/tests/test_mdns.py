@@ -1,0 +1,49 @@
+import socket
+
+from fastapi.testclient import TestClient
+from zeroconf import ServiceInfo
+
+from mediad.app import create_app, listen_address
+from mediad.mdns import SERVICE_TYPE, ZeroconfRegistrar
+
+
+class FakeRegistrar:
+    def __init__(self):
+        self.events = []
+
+    async def register(self):
+        self.events.append("register")
+
+    async def unregister(self):
+        self.events.append("unregister")
+
+
+def test_registers_at_startup_and_unregisters_at_shutdown():
+    registrar = FakeRegistrar()
+    with TestClient(create_app(registrar=registrar)) as client:
+        assert registrar.events == ["register"]
+        assert client.get("/health").status_code == 200
+    assert registrar.events == ["register", "unregister"]
+
+
+def test_unregisters_even_if_shutdown_follows_an_error():
+    registrar = FakeRegistrar()
+    try:
+        with TestClient(create_app(registrar=registrar)):
+            raise RuntimeError("boom")
+    except RuntimeError:
+        pass
+    assert registrar.events == ["register", "unregister"]
+
+
+def test_env_configures_the_listen_address(monkeypatch):
+    assert listen_address() == ("127.0.0.1", 8000)
+    monkeypatch.setenv("MEDIAD_HOST", "10.0.0.5")
+    monkeypatch.setenv("MEDIAD_PORT", "9123")
+    assert listen_address() == ("10.0.0.5", 9123)
+
+
+def test_advertises_the_epikodi_service_type():
+    info = ZeroconfRegistrar("Living room", "127.0.0.1", 9123)._info
+    assert (info.type, info.name, info.port) == (SERVICE_TYPE, f"Living room.{SERVICE_TYPE}", 9123)
+    assert info.addresses == [socket.inet_aton("127.0.0.1")]

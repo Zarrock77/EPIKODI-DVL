@@ -1,13 +1,14 @@
 # mediad: daemon POC
 
-Proof of concept of the media center daemon (see ADR 0002). It does three things:
+Proof of concept of the media center daemon (see ADR 0002). It does four things:
 
 1. connects to a **WebDAV** share and walks it,
 2. **recognizes** movie and episode file names,
-3. looks them up on **TMDB** (poster, overview, rating).
+3. looks them up on **TMDB** (poster, overview, rating),
+4. advertises itself over **mDNS** as `_epikodi._tcp`.
 
 Not implemented yet: authentication, encrypted credentials, database, WebSocket player channel,
-mDNS, SMB. See the `shortcut:` notes in the code.
+SMB. See the `shortcut:` notes in the code.
 
 ## Run
 
@@ -15,7 +16,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 33 tests, no network and no TMDB key needed
+uv run pytest            # 37 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use
@@ -39,6 +40,23 @@ curl -X POST http://127.0.0.1:8000/sources -H "Content-Type: application/json" \
   -d '{"url": "http://my-nas.local/webdav/media", "username": "me", "password": "..."}'
 curl -X POST http://127.0.0.1:8000/sources/<id>/scan
 ```
+
+## mDNS and packaging
+
+At startup the daemon registers `<name>._epikodi._tcp.local.` and unregisters it at shutdown. Settings
+(all optional, see `.env.example`): `MEDIAD_HOST` (default `127.0.0.1`), `MEDIAD_PORT` (default `8000`),
+`MEDIAD_MDNS_NAME` (default `EpiKodi daemon`). The host is advertised as is: with the default loopback
+address, other devices discover the daemon but cannot reach it yet. Tests inject a fake registrar, so
+they never touch the network.
+
+Single executable (PyInstaller, dev dependency; build on each target OS):
+
+```bash
+uv run python scripts/build_exe.py    # writes dist/mediad.exe (dist/mediad on Linux and macOS)
+```
+
+Checked on Windows 11: the executable starts, answers `/health` and is discovered over mDNS.
+Linux and macOS are not checked yet.
 
 The server only listens on `127.0.0.1` because it has no authentication yet.
 

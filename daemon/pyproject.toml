@@ -7,6 +7,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn>=0.32",
     "httpx>=0.27",
+    "zeroconf>=0.151.5",
 ]
 
 [dependency-groups]
@@ -15,6 +16,7 @@ dev = [
     # Real WebDAV server used by the tests, so the protocol code is exercised for real.
     "wsgidav>=4",
     "cheroot>=10",
+    "pyinstaller>=6.22.3",
 ]
 
 [build-system]
