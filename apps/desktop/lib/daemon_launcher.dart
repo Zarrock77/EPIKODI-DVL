@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -21,10 +22,12 @@ class DaemonLauncher {
     this.baseUrl, {
     this.command,
     this.startupTimeout = const Duration(seconds: 30),
+    Map<String, String>? environment,
     http.Client? client,
     ProcessStarter? start,
     Future<void> Function(Process)? kill,
-  })  : _http = client ?? http.Client(),
+  })  : _environment = environment ?? Platform.environment,
+        _http = client ?? http.Client(),
         _start = start ?? _startProcess,
         _kill = kill ?? _killTree;
 
@@ -33,10 +36,23 @@ class DaemonLauncher {
   /// Whole command line that runs the daemon (`MEDIAD_COMMAND`); null for the default one.
   final String? command;
   final Duration startupTimeout;
+  final Map<String, String> _environment;
   final http.Client _http;
   final ProcessStarter _start;
   final Future<void> Function(Process) _kill;
   Process? _process;
+  String? _token;
+
+  /// The local token to send to the daemon (ADR 0004), valid after [ensureRunning]: the one this
+  /// launcher generated for the daemon it started, else `MEDIAD_LOCAL_TOKEN` from our environment
+  /// for a daemon that was already running. Null when neither exists: the daemon will answer 401.
+  String? get token => _token;
+
+  /// 32 random bytes, hex. Held in memory and given to the daemon through its environment only.
+  static String generateToken() {
+    final random = Random.secure();
+    return [for (var i = 0; i < 32; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+  }
 
   /// The command to run: [command] if set, else the `mediad` executable next to the app if it
   /// exists, else the daemon sources through `uv`.
@@ -60,19 +76,22 @@ class DaemonLauncher {
 
   /// Returns once the daemon answers. Throws [DaemonException] if it cannot be started.
   Future<void> ensureRunning() async {
+    _token = _environment['MEDIAD_LOCAL_TOKEN'];
     if (await _healthy()) return;
     final uri = Uri.parse(baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
     if (!loopback.contains(uri.host)) return; // a remote daemon is not ours to start
 
     final cmd = resolveCommand(command);
+    final token = generateToken();
     final Process process;
     try {
-      process = await _start(cmd.first, cmd.sublist(1), {'MEDIAD_PORT': '${uri.port}'});
+      process = await _start(cmd.first, cmd.sublist(1), {'MEDIAD_PORT': '${uri.port}', 'MEDIAD_LOCAL_TOKEN': token});
     } on ProcessException catch (e) {
       throw DaemonException('Cannot start the daemon (${cmd.join(' ')}): ${e.message}');
     }
     _process = process;
+    _token = token;
     var exited = false;
     unawaited(process.exitCode.then((_) => exited = true));
 

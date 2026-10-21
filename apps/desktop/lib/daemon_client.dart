@@ -119,21 +119,33 @@ class ScanResult {
   final String attribution;
 }
 
+/// A single-use code a phone types to pair itself (`POST /pairing`, ADR 0004).
+class PairingCode {
+  const PairingCode(this.code, this.expiresIn);
+
+  final String code;
+  final Duration expiresIn;
+}
+
 abstract class DaemonClient {
   Future<List<Source>> sources();
   Future<Source> addSource(String url, {String? username, String? password});
   Future<ScanResult> scan(String sourceId);
+  Future<PairingCode> createPairingCode();
 }
 
 class HttpDaemonClient implements DaemonClient {
-  HttpDaemonClient(this.baseUrl, {http.Client? client}) : _http = client ?? http.Client();
+  HttpDaemonClient(this.baseUrl, {this.token, http.Client? client}) : _http = client ?? http.Client();
 
   final String baseUrl;
+
+  /// Local token sent as `Authorization: Bearer` on every call; null when the app does not know it.
+  final String? token;
   final http.Client _http;
 
   @override
   Future<List<Source>> sources() async {
-    final data = await _send(() => _http.get(Uri.parse('$baseUrl/sources'))) as List<dynamic>;
+    final data = await _send(() => _http.get(Uri.parse('$baseUrl/sources'), headers: _headers())) as List<dynamic>;
     return [
       for (final s in data) Source(s['id'] as String, s['url'] as String),
     ];
@@ -144,7 +156,7 @@ class HttpDaemonClient implements DaemonClient {
     final data = await _send(
       () => _http.post(
         Uri.parse('$baseUrl/sources'),
-        headers: {'Content-Type': 'application/json'},
+        headers: _headers({'Content-Type': 'application/json'}),
         body: jsonEncode({
           'url': url,
           if (username != null && username.isNotEmpty) 'username': username,
@@ -157,10 +169,20 @@ class HttpDaemonClient implements DaemonClient {
 
   @override
   Future<ScanResult> scan(String sourceId) async {
-    final data = await _send(() => _http.post(Uri.parse('$baseUrl/sources/$sourceId/scan')))
+    final data = await _send(() => _http.post(Uri.parse('$baseUrl/sources/$sourceId/scan'), headers: _headers()))
         as Map<String, dynamic>;
     return ScanResult.fromJson(data);
   }
+
+  @override
+  Future<PairingCode> createPairingCode() async {
+    final data = await _send(() => _http.post(Uri.parse('$baseUrl/pairing'), headers: _headers()))
+        as Map<String, dynamic>;
+    return PairingCode(data['code'] as String, Duration(seconds: data['expires_in'] as int));
+  }
+
+  Map<String, String> _headers([Map<String, String> extra = const {}]) =>
+      {...extra, if (token != null) 'Authorization': 'Bearer $token'};
 
   Future<dynamic> _send(Future<http.Response> Function() call) async {
     final http.Response response;
@@ -171,6 +193,12 @@ class HttpDaemonClient implements DaemonClient {
     }
     // The daemon sends UTF-8 JSON without a charset: decode the bytes ourselves, or accents break.
     final dynamic body = response.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+    if (response.statusCode == 401) {
+      throw DaemonException(
+        'The daemon refused the local token. Let this app start the daemon, or set MEDIAD_LOCAL_TOKEN '
+        'to the token of the daemon that is running.',
+      );
+    }
     if (response.statusCode >= 400) {
       final detail = body is Map<String, dynamic> ? body['detail'] : null;
       throw DaemonException(

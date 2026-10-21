@@ -14,6 +14,7 @@ class FakeDaemon {
 
   final HttpServer _server;
   final paths = <String>[];
+  final authorizations = <String?>[];
   final connections = StreamController<WebSocket>.broadcast();
 
   String get url => 'http://127.0.0.1:${_server.port}';
@@ -21,6 +22,7 @@ class FakeDaemon {
   void serve({String? greeting, bool hangUp = false}) {
     _server.listen((request) async {
       paths.add(request.uri.path);
+      authorizations.add(request.headers.value('Authorization'));
       final socket = await WebSocketTransformer.upgrade(request);
       if (greeting != null) socket.add(greeting);
       connections.add(socket);
@@ -52,6 +54,15 @@ void main() {
     expect(daemon.paths, ['/ws/player']);
     expect(command.title, 'Spring');
     expect(command.url, 'http://nas/Spring.mp4');
+  });
+
+  test('sends the local token in the handshake', () async {
+    daemon.serve(greeting: play('Spring'));
+    link = PlayerLink(daemon.url, token: 'abc')..start();
+
+    await link.commands.first.timeout(const Duration(seconds: 5));
+
+    expect(daemon.authorizations, ['Bearer abc']);
   });
 
   test('ignores messages that are not valid play commands', () async {

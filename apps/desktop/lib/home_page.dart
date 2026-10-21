@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
+import 'pairing_dialog.dart';
 import 'player_page.dart';
 
 enum _Phase { loading, needsSource, ready, failed }
@@ -97,6 +98,10 @@ class _HomePageState extends State<HomePage> {
               result: _result!,
               selected: _selected,
               onSelect: (item) => setState(() => _selected = item),
+              onPair: () => showDialog<void>(
+                context: context,
+                builder: (_) => PairingDialog(client: widget.client),
+              ),
               onPlay: (item) => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => PlayerPage(title: item.label, url: playableUrl(_sourceUrl, item.path)),
@@ -230,12 +235,14 @@ class _Library extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onPlay,
+    required this.onPair,
   });
 
   final ScanResult result;
   final MediaItem? selected;
   final ValueChanged<MediaItem> onSelect;
   final ValueChanged<MediaItem> onPlay;
+  final VoidCallback onPair;
 
   /// Warnings are written out (with an icon), never conveyed by color alone.
   List<String> get _notices => [
@@ -249,6 +256,18 @@ class _Library extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            child: OutlinedButton.icon(
+              style: focusRing,
+              onPressed: onPair,
+              icon: const Icon(Icons.smartphone),
+              label: const Text('Pair a phone'),
+            ),
+          ),
+        ),
         for (final notice in _notices)
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),

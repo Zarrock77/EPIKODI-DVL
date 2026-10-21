@@ -38,6 +38,7 @@ class Harness {
   DaemonLauncher launcher({
     String url = 'http://127.0.0.1:8000',
     String? command,
+    Map<String, String> environment = const {},
     Duration timeout = const Duration(seconds: 5),
     bool comesUp = true,
     Object? startError,
@@ -45,6 +46,7 @@ class Harness {
       DaemonLauncher(
         url,
         command: command,
+        environment: environment,
         startupTimeout: timeout,
         client: client,
         start: (exe, args, env) async {
@@ -76,13 +78,33 @@ void main() {
     await launcher.ensureRunning();
 
     expect(h.up, isTrue);
-    expect(h.started.single, ['mediad', ['--fast'], {'MEDIAD_PORT': '8123'}]);
+    final env = h.started.single[2] as Map<String, String>;
+    expect(h.started.single.take(2), ['mediad', ['--fast']]);
+    expect(env['MEDIAD_PORT'], '8123');
+    expect(env['MEDIAD_LOCAL_TOKEN'], matches(RegExp(r'^[0-9a-f]{64}$'))); // 32 bytes, hex
+    expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']); // the app sends the token it gave the daemon
     expect(h.killed, isEmpty);
 
     await launcher.stop();
     await launcher.stop(); // a second stop does nothing
 
     expect(h.killed, [h.process]);
+  });
+
+  test('a daemon already running is authenticated with the token of our environment, if any', () async {
+    final h = Harness()..up = true;
+
+    final withToken = h.launcher(environment: {'MEDIAD_LOCAL_TOKEN': 'from-env'});
+    await withToken.ensureRunning();
+    final without = h.launcher();
+    await without.ensureRunning();
+
+    expect(withToken.token, 'from-env');
+    expect(without.token, isNull);
+  });
+
+  test('each start gets a new token', () {
+    expect(DaemonLauncher.generateToken(), isNot(DaemonLauncher.generateToken()));
   });
 
   test('does not start a daemon that lives on another machine', () async {

@@ -31,7 +31,7 @@ Future<void> main() async {
     // The library screen then says the daemon cannot be reached, and offers Retry.
     debugPrint(e.message);
   }
-  final link = PlayerLink(daemonUrl)..start();
+  final link = PlayerLink(daemonUrl, token: launcher.token)..start();
   AppLifecycleListener(
     onExitRequested: () async {
       await link.close();
@@ -39,7 +39,7 @@ Future<void> main() async {
       return AppExitResponse.exit;
     },
   );
-  runApp(SalonApp(client: HttpDaemonClient(daemonUrl), link: link));
+  runApp(SalonApp(client: HttpDaemonClient(daemonUrl, token: launcher.token), link: link));
 }
 
 class SalonApp extends StatefulWidget {

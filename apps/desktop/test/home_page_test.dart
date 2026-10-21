@@ -8,12 +8,14 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 
 class FakeClient implements DaemonClient {
-  FakeClient({this.known = const [], this.result, this.unreachable = false, this.addError});
+  FakeClient({this.known = const [], this.result, this.unreachable = false, this.addError, this.pairingError});
 
   List<Source> known;
   ScanResult? result;
   bool unreachable;
   String? addError;
+  String? pairingError;
+  int pairings = 0;
   final added = <String>[];
 
   @override
@@ -31,6 +33,12 @@ class FakeClient implements DaemonClient {
 
   @override
   Future<ScanResult> scan(String sourceId) async => result!;
+
+  @override
+  Future<PairingCode> createPairingCode() async {
+    if (pairingError != null) throw DaemonException(pairingError!);
+    return PairingCode('12345${++pairings}', const Duration(seconds: 120));
+  }
 }
 
 ScanResult scan({List<String> errors = const [], String tmdb = 'ok'}) => ScanResult(
@@ -67,6 +75,9 @@ class FakeLink implements PlayerLink {
 
   @override
   Stream<PlayCommand> get commands => controller.stream;
+
+  @override
+  String? get token => null;
 
   @override
   Duration get retryDelay => Duration.zero;
@@ -192,5 +203,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(navigator.canPop(), isFalse);
     expect(find.text('Spring'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('the library has a button that opens the pairing dialog with the code', (tester) async {
+    await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
+
+    await tester.tap(find.text('Pair a phone'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('1 2 3 4 5 1'), findsOneWidget);
   }, variant: windows);
 }

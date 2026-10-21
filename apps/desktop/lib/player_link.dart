@@ -13,11 +13,13 @@ class PlayCommand {
 /// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon.md).
 /// It reconnects by itself, so the daemon may start after the app or restart.
 class PlayerLink {
-  PlayerLink(String baseUrl, {this.retryDelay = const Duration(seconds: 2)}) {
+  PlayerLink(String baseUrl, {this.token, this.retryDelay = const Duration(seconds: 2)}) {
     final base = Uri.parse(baseUrl);
     _url = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/ws/player');
   }
 
+  /// Local token sent in the handshake; the daemon refuses the registration without it.
+  final String? token;
   final Duration retryDelay;
   late final Uri _url;
   final _commands = StreamController<PlayCommand>.broadcast();
@@ -34,7 +36,10 @@ class PlayerLink {
   Future<void> _run() async {
     while (!_closed) {
       try {
-        final socket = await WebSocket.connect(_url.toString());
+        final socket = await WebSocket.connect(
+          _url.toString(),
+          headers: token == null ? null : {'Authorization': 'Bearer $token'},
+        );
         _socket = socket;
         _lastSecond = _lastPlaying = null; // the daemon knows nothing of us yet: report again
         await for (final message in socket) {
