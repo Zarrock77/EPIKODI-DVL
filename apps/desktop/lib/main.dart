@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:media_kit/media_kit.dart';
 
 import 'daemon_client.dart';
 import 'home_page.dart';
@@ -6,7 +7,10 @@ import 'home_page.dart';
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
 const daemonUrl = String.fromEnvironment('DAEMON_URL', defaultValue: 'http://127.0.0.1:8000');
 
-void main() => runApp(SalonApp(client: HttpDaemonClient(daemonUrl)));
+void main() {
+  MediaKit.ensureInitialized();
+  runApp(SalonApp(client: HttpDaemonClient(daemonUrl)));
+}
 
 class SalonApp extends StatelessWidget {
   const SalonApp({super.key, required this.client});

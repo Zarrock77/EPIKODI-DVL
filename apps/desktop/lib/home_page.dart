@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
+import 'player_page.dart';
 
 enum _Phase { loading, needsSource, ready, failed }
 
@@ -26,6 +27,7 @@ class _HomePageState extends State<HomePage> {
   String? _formError;
   ScanResult? _result;
   MediaItem? _selected;
+  String _sourceUrl = '';
 
   @override
   void initState() {
@@ -44,7 +46,7 @@ class _HomePageState extends State<HomePage> {
         setState(() => _phase = _Phase.needsSource);
         return;
       }
-      await _scan(sources.first.id);
+      await _scan(sources.first);
     } on DaemonException catch (e) {
       setState(() {
         _phase = _Phase.failed;
@@ -53,10 +55,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _scan(String sourceId) async {
+  Future<void> _scan(Source source) async {
     setState(() => _phase = _Phase.loading);
-    final result = await widget.client.scan(sourceId);
+    final result = await widget.client.scan(source.id);
     setState(() {
+      _sourceUrl = source.url;
       _result = result;
       _selected = result.items.isEmpty ? null : result.items.first;
       _phase = _Phase.ready;
@@ -67,7 +70,7 @@ class _HomePageState extends State<HomePage> {
     setState(() => _formError = null);
     try {
       final source = await widget.client.addSource(url, username: username, password: password);
-      await _scan(source.id);
+      await _scan(source);
     } on DaemonException catch (e) {
       setState(() {
         _phase = _Phase.needsSource;
@@ -94,11 +97,29 @@ class _HomePageState extends State<HomePage> {
               result: _result!,
               selected: _selected,
               onSelect: (item) => setState(() => _selected = item),
+              onPlay: (item) => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PlayerPage(title: item.label, url: playableUrl(_sourceUrl, item.path)),
+                ),
+              ),
             ),
         },
       ),
     );
   }
+}
+
+/// The scan returns paths relative to the source root: joins them to the source URL, encoded.
+/// shortcut: no credentials are sent, so a protected WebDAV source will not play; replace by the
+/// daemon streaming route (ADR 0002) once it exists.
+String playableUrl(String sourceUrl, String path) {
+  final base = Uri.parse(sourceUrl);
+  return base
+      .replace(pathSegments: [
+        ...base.pathSegments.where((s) => s.isNotEmpty),
+        ...path.split('/').where((s) => s.isNotEmpty),
+      ])
+      .toString();
 }
 
 class _Message extends StatelessWidget {
@@ -204,11 +225,17 @@ class _ConnectFormState extends State<_ConnectForm> {
 }
 
 class _Library extends StatelessWidget {
-  const _Library({required this.result, required this.selected, required this.onSelect});
+  const _Library({
+    required this.result,
+    required this.selected,
+    required this.onSelect,
+    required this.onPlay,
+  });
 
   final ScanResult result;
   final MediaItem? selected;
   final ValueChanged<MediaItem> onSelect;
+  final ValueChanged<MediaItem> onPlay;
 
   /// Warnings are written out (with an icon), never conveyed by color alone.
   List<String> get _notices => [
@@ -247,6 +274,7 @@ class _Library extends StatelessWidget {
                           autofocus: i == 0,
                           selected: result.items[i] == selected,
                           onFocused: () => onSelect(result.items[i]),
+                          onPlay: () => onPlay(result.items[i]),
                         ),
                       ),
                     ),
@@ -269,12 +297,14 @@ class _MediaTile extends StatefulWidget {
     required this.autofocus,
     required this.selected,
     required this.onFocused,
+    required this.onPlay,
   });
 
   final MediaItem item;
   final bool autofocus;
   final bool selected;
   final VoidCallback onFocused;
+  final VoidCallback onPlay;
 
   @override
   State<_MediaTile> createState() => _MediaTileState();
@@ -295,12 +325,12 @@ class _MediaTileState extends State<_MediaTile> {
       button: true,
       selected: _focused,
       excludeSemantics: true,
-      onTap: widget.onFocused,
+      onTap: widget.onPlay,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: InkWell(
           autofocus: widget.autofocus,
-          onTap: widget.onFocused,
+          onTap: widget.onPlay,
           borderRadius: BorderRadius.circular(12),
           onFocusChange: (focused) {
             setState(() => _focused = focused);
