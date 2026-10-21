@@ -4,7 +4,7 @@ A living-room media center (library, playback, extensions, themes) that can be c
 mobile app acting as a remote control.
 
 > The project is at the S0 prototype stage. The pieces below work on their own; the product is not
-> usable yet (no authentication, no persistence, no extensions). See [Status](#status).
+> usable yet (no persistence, no extensions). See [Status](#status).
 
 ## Architecture
 
