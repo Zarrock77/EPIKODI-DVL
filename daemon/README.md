@@ -8,8 +8,8 @@ Proof of concept of the media center daemon (see ADR 0002). It does five things:
 4. advertises itself over **mDNS** as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a **WebSocket**.
 
-Not implemented yet: authentication, encrypted credentials, database, SMB.
-The player channel is open (no authentication) and holds a single player. See the `shortcut:` notes in the code.
+Every call is authenticated (local token or paired device token, ADR 0004). Not implemented yet: encrypted credentials, database, SMB.
+The player channel holds a single player. See the `shortcut:` notes in the code.
 
 ## Run
 
@@ -17,7 +17,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 46 tests, no network and no TMDB key needed
+uv run pytest            # 85 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use
@@ -34,12 +34,16 @@ Optional, for real metadata: create a free TMDB account, copy the "API Read Acce
 uv run --env-file .env python -m mediad    # serves http://127.0.0.1:8000 (docs at /docs)
 ```
 
+Every route but `/health` and `/pair` needs `Authorization: Bearer <token>`. Set `MEDIAD_LOCAL_TOKEN`, or
+read the one the daemon prints at startup. A phone gets its own token with `POST /pairing` (local token)
+then `POST /pair`; see `docs/daemon.md`.
+
 Try it against any WebDAV server:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/sources -H "Content-Type: application/json" \
+curl -X POST http://127.0.0.1:8000/sources -H "Authorization: Bearer $MEDIAD_LOCAL_TOKEN" -H "Content-Type: application/json" \
   -d '{"url": "http://my-nas.local/webdav/media", "username": "me", "password": "..."}'
-curl -X POST http://127.0.0.1:8000/sources/<id>/scan
+curl -X POST http://127.0.0.1:8000/sources/<id>/scan -H "Authorization: Bearer $MEDIAD_LOCAL_TOKEN"
 ```
 
 ## mDNS and packaging
@@ -59,7 +63,7 @@ uv run python scripts/build_exe.py    # writes dist/mediad.exe (dist/mediad on L
 Checked on Windows 11: the executable starts, answers `/health` and is discovered over mDNS.
 Linux and macOS are not checked yet.
 
-The server only listens on `127.0.0.1` because it has no authentication yet.
+The server listens on `127.0.0.1` by default; set `MEDIAD_HOST` to reach it from the network.
 
 ## Behaviour worth knowing
 
@@ -81,8 +85,8 @@ docker build -t mediad daemon
 docker run -d --name mediad -p 127.0.0.1:8000:8000 --env-file daemon/.env mediad
 ```
 
-Publish the port on `127.0.0.1` only: the daemon has no authentication yet, and inside the container it
-listens on every interface. mDNS is off in the container (`MEDIAD_MDNS=off`): it cannot see the host
+Pass `-e MEDIAD_LOCAL_TOKEN=<random hex>`, or read the generated token with `docker logs`. Inside the container the
+daemon listens on every interface; publish the port on `127.0.0.1` unless you want the network to reach it. mDNS is off in the container (`MEDIAD_MDNS=off`): it cannot see the host
 network, so it would advertise a wrong address; clients need the daemon address typed in. To reach a
 WebDAV share running on the host, use `http://host.docker.internal:<port>` as the source URL. The image
 runs as a non-root user and has a health check on `/health`. Sources are kept in memory, so they are

@@ -1,23 +1,29 @@
 """HTTP API of the POC.
 
-shortcut: no authentication and sources live in memory, passwords included. The pairing
-ADR (0004) and the encrypted storage issue replace this; until then the server only
-binds to 127.0.0.1 (see __main__.py). The player channel (/ws/player) is open too, and it
-holds a single player: a newer registration replaces the previous one.
+Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
+
+shortcut: sources and devices live in memory, passwords included; the encrypted storage and
+persistence issues replace this. The player channel (/ws/player) holds a single player: a
+newer registration replaces the previous one.
 """
 
 import os
+import secrets
+import time
 import uuid
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, field_validator
+from starlette.requests import HTTPConnection
 
 from . import tmdb
+from .auth import CODE_TTL, Auth, refuse
 from .mdns import Registrar, ZeroconfRegistrar
 from .recognize import is_video, recognize
 from .webdav import WebDavError, walk
@@ -47,6 +53,11 @@ class PlayRequest(BaseModel):
     title: str
 
 
+class PairRequest(BaseModel):
+    code: str
+    device_name: str = Field(min_length=1, max_length=64)
+
+
 class PositionReport(BaseModel):
     """What the player sends back over /ws/player (protocol in docs/daemon.md)."""
 
@@ -57,11 +68,24 @@ class PositionReport(BaseModel):
 
 
 def create_app(
+    local_token: str,
     tmdb_token: str | None = None,
     webdav_transport: httpx.BaseTransport | None = None,
     tmdb_transport: httpx.BaseTransport | None = None,
     registrar: Registrar | None = None,
+    clock: Callable[[], float] = time.monotonic,
 ) -> FastAPI:
+    auth = Auth(local_token, clock)
+
+    async def any_token(conn: HTTPConnection) -> None:
+        if auth.role(conn) is None:
+            raise refuse(conn, 401)
+
+    async def local_only(conn: HTTPConnection) -> None:
+        role = auth.role(conn)
+        if role != "local":
+            raise refuse(conn, 401 if role is None else 403)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if registrar:
@@ -81,17 +105,39 @@ def create_app(
     def health() -> dict:
         return {"status": "ok"}
 
-    @app.post("/sources", status_code=201)
+    @app.post("/pairing", dependencies=[Depends(local_only)])
+    async def start_pairing() -> dict:
+        return {"code": auth.new_code(), "expires_in": CODE_TTL}
+
+    @app.post("/pair")
+    async def pair(request: PairRequest) -> dict:
+        paired = auth.pair(request.code, request.device_name)
+        if paired is None:
+            raise HTTPException(401, "wrong, expired or unavailable code")
+        device, token = paired
+        return {"device_id": device.id, "token": token}
+
+    @app.get("/devices", dependencies=[Depends(local_only)])
+    async def list_devices() -> list[dict]:
+        return [{"id": d.id, "name": d.name} for d in auth.devices.values()]
+
+    @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)])
+    async def revoke_device(device_id: str) -> Response:
+        if auth.devices.pop(device_id, None) is None:
+            raise HTTPException(404, "unknown device")
+        return Response(status_code=204)
+
+    @app.post("/sources", status_code=201, dependencies=[Depends(local_only)])
     def add_source(source: SourceIn) -> dict:
         source_id = uuid.uuid4().hex[:8]
         sources[source_id] = source
         return {"id": source_id, "url": source.url}
 
-    @app.get("/sources")
+    @app.get("/sources", dependencies=[Depends(any_token)])
     def list_sources() -> list[dict]:
         return [{"id": i, "url": s.url} for i, s in sources.items()]  # never the password
 
-    @app.post("/sources/{source_id}/scan")
+    @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)])
     def scan(source_id: str) -> dict:
         source = sources.get(source_id)
         if source is None:
@@ -126,7 +172,7 @@ def create_app(
             "attribution": tmdb.ATTRIBUTION,
         }
 
-    @app.websocket("/ws/player")
+    @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:
         nonlocal player, player_state
         await ws.accept()
@@ -145,7 +191,7 @@ def create_app(
             if player is ws:
                 player, player_state = None, None
 
-    @app.post("/player/play")
+    @app.post("/player/play", dependencies=[Depends(any_token)])
     async def play(request: PlayRequest) -> dict:
         if player is None:
             raise HTTPException(409, "no player is connected")
@@ -155,7 +201,7 @@ def create_app(
             raise HTTPException(409, "no player is connected") from exc
         return {"status": "sent"}
 
-    @app.get("/player")
+    @app.get("/player", dependencies=[Depends(any_token)])
     def player_status() -> dict:
         state = player_state.model_dump(exclude={"type"}) if player_state else None
         return {"connected": player is not None, "state": state}
@@ -167,7 +213,12 @@ def create_app_from_env() -> FastAPI:
     host, port = listen_address()
     # Off in a container: it cannot see the host network, so it would advertise a wrong address.
     advertise = os.environ.get("MEDIAD_MDNS", "on") != "off"
+    local_token = os.environ.get("MEDIAD_LOCAL_TOKEN")
+    if not local_token:  # started by hand: show the token once, for development
+        local_token = secrets.token_hex(32)
+        print(f"MEDIAD_LOCAL_TOKEN={local_token}", flush=True)
     return create_app(
+        local_token,
         tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
         registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "Media daemon"), host, port)
         if advertise

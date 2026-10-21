@@ -1,6 +1,6 @@
 import httpx
 from dav_mock import flat_share, share_with_forbidden_folder
-from fastapi.testclient import TestClient
+from authed import LOCAL, authed
 
 from mediad.app import create_app
 
@@ -27,11 +27,11 @@ def _add_source(client, url):
 
 
 def test_health():
-    assert TestClient(create_app()).get("/health").json() == {"status": "ok"}
+    assert authed(create_app(LOCAL)).get("/health").json() == {"status": "ok"}
 
 
 def test_scan_lists_only_videos_with_recognition_and_metadata(webdav_url):
-    client = TestClient(create_app(tmdb_token="T", tmdb_transport=httpx.MockTransport(_tmdb_ok)))
+    client = authed(create_app(LOCAL, tmdb_token="T", tmdb_transport=httpx.MockTransport(_tmdb_ok)))
     source = _add_source(client, webdav_url)
 
     body = client.post(f"/sources/{source}/scan").json()
@@ -53,7 +53,7 @@ def test_scan_lists_only_videos_with_recognition_and_metadata(webdav_url):
 
 def test_scan_still_works_when_tmdb_is_down(webdav_url):
     transport, _ = _counting_tmdb(503)
-    client = TestClient(create_app(tmdb_token="T", tmdb_transport=transport))
+    client = authed(create_app(LOCAL, tmdb_token="T", tmdb_transport=transport))
     source = _add_source(client, webdav_url)
 
     body = client.post(f"/sources/{source}/scan").json()
@@ -65,8 +65,8 @@ def test_scan_still_works_when_tmdb_is_down(webdav_url):
 
 def test_scan_stops_asking_tmdb_after_the_first_failure():
     transport, calls = _counting_tmdb(503)
-    client = TestClient(
-        create_app(tmdb_token="T", tmdb_transport=transport, webdav_transport=flat_share("a.2001.mkv", "b.2002.mkv", "c.2003.mkv"))
+    client = authed(
+        create_app(LOCAL, tmdb_token="T", tmdb_transport=transport, webdav_transport=flat_share("a.2001.mkv", "b.2002.mkv", "c.2003.mkv"))
     )
     source = _add_source(client, "http://nas/m")
 
@@ -79,7 +79,7 @@ def test_scan_stops_asking_tmdb_after_the_first_failure():
 def test_scan_looks_up_each_distinct_title_once():
     transport, calls = _counting_tmdb()
     names = ("show.S01E01.mkv", "show.S01E02.mkv", "show.S01E03.mkv", "Film.2008.mkv")
-    client = TestClient(create_app(tmdb_token="T", tmdb_transport=transport, webdav_transport=flat_share(*names)))
+    client = authed(create_app(LOCAL, tmdb_token="T", tmdb_transport=transport, webdav_transport=flat_share(*names)))
     source = _add_source(client, "http://nas/m")
 
     body = client.post(f"/sources/{source}/scan").json()
@@ -89,7 +89,7 @@ def test_scan_looks_up_each_distinct_title_once():
 
 
 def test_scan_without_a_tmdb_token_skips_metadata(webdav_url):
-    client = TestClient(create_app())
+    client = authed(create_app(LOCAL))
     source = _add_source(client, webdav_url)
     body = client.post(f"/sources/{source}/scan").json()
     assert len(body["items"]) == 3
@@ -98,7 +98,7 @@ def test_scan_without_a_tmdb_token_skips_metadata(webdav_url):
 
 
 def test_one_forbidden_folder_does_not_hide_the_rest_of_the_library():
-    client = TestClient(create_app(webdav_transport=share_with_forbidden_folder()))
+    client = authed(create_app(LOCAL, webdav_transport=share_with_forbidden_folder()))
     source = _add_source(client, "http://nas/m")
 
     body = client.post(f"/sources/{source}/scan").json()
@@ -109,7 +109,7 @@ def test_one_forbidden_folder_does_not_hide_the_rest_of_the_library():
 
 
 def test_unreachable_source_gives_a_502_with_a_message():
-    client = TestClient(create_app())
+    client = authed(create_app(LOCAL))
     source = _add_source(client, "http://127.0.0.1:9/media")
     response = client.post(f"/sources/{source}/scan")
     assert response.status_code == 502
@@ -117,23 +117,23 @@ def test_unreachable_source_gives_a_502_with_a_message():
 
 
 def test_unknown_source_is_a_404():
-    assert TestClient(create_app()).post("/sources/nope/scan").status_code == 404
+    assert authed(create_app(LOCAL)).post("/sources/nope/scan").status_code == 404
 
 
 def test_passwords_are_never_returned(webdav_url):
-    client = TestClient(create_app())
+    client = authed(create_app(LOCAL))
     _add_source(client, webdav_url)
     assert "secret" not in client.get("/sources").text
 
 
 def test_a_login_inside_the_url_is_refused_and_never_stored():
-    client = TestClient(create_app())
+    client = authed(create_app(LOCAL))
     response = client.post("/sources", json={"url": "http://me:secret@nas/webdav"})
     assert response.status_code == 422
     assert client.get("/sources").json() == []
 
 
 def test_only_http_urls_are_accepted():
-    client = TestClient(create_app())
+    client = authed(create_app(LOCAL))
     for url in ("ftp://nas/media", "file:///etc/passwd", "nas/media"):
         assert client.post("/sources", json={"url": url}).status_code == 422

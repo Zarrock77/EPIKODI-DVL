@@ -1,6 +1,6 @@
 import socket
 
-from fastapi.testclient import TestClient
+from authed import LOCAL, authed
 from zeroconf import ServiceInfo
 
 from mediad.app import create_app, create_app_from_env, listen_address
@@ -20,7 +20,7 @@ class FakeRegistrar:
 
 def test_registers_at_startup_and_unregisters_at_shutdown():
     registrar = FakeRegistrar()
-    with TestClient(create_app(registrar=registrar)) as client:
+    with authed(create_app(LOCAL, registrar=registrar)) as client:
         assert registrar.events == ["register"]
         assert client.get("/health").status_code == 200
     assert registrar.events == ["register", "unregister"]
@@ -29,7 +29,7 @@ def test_registers_at_startup_and_unregisters_at_shutdown():
 def test_unregisters_even_if_shutdown_follows_an_error():
     registrar = FakeRegistrar()
     try:
-        with TestClient(create_app(registrar=registrar)):
+        with authed(create_app(LOCAL, registrar=registrar)):
             raise RuntimeError("boom")
     except RuntimeError:
         pass
@@ -53,7 +53,8 @@ def test_mdns_can_be_turned_off(monkeypatch):
     def refuse(*args):
         raise AssertionError("the registrar must not be built when MEDIAD_MDNS=off")
 
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
     monkeypatch.setattr("mediad.app.ZeroconfRegistrar", refuse)
-    with TestClient(create_app_from_env()) as client:
+    with authed(create_app_from_env()) as client:
         assert client.get("/health").status_code == 200

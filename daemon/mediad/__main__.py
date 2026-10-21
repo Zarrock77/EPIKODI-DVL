@@ -4,6 +4,6 @@ import uvicorn
 # plain script and cannot see a module that is only imported by name at run time.
 from mediad.app import create_app_from_env, listen_address
 
-# Loopback by default: the POC has no authentication yet (see app.py).
+# Loopback by default; MEDIAD_HOST opens it to the network (requests are authenticated, see auth.py).
 host, port = listen_address()
 uvicorn.run(create_app_from_env, factory=True, host=host, port=port)

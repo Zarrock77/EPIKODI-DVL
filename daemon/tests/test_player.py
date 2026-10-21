@@ -1,4 +1,4 @@
-from fastapi.testclient import TestClient
+from authed import LOCAL, LOCAL_HEADERS, authed
 
 from mediad.app import create_app
 
@@ -7,29 +7,29 @@ REPORT = {"type": "position", "position_ms": 12000, "duration_ms": 90000, "playi
 
 
 def test_play_without_a_player_is_a_409():
-    client = TestClient(create_app())
+    client = authed(create_app(LOCAL))
     response = client.post("/player/play", json=PLAY)
     assert response.status_code == 409
     assert client.get("/player").json() == {"connected": False, "state": None}
 
 
 def test_play_is_forwarded_to_the_registered_player():
-    client = TestClient(create_app())
-    with client.websocket_connect("/ws/player") as ws:
+    client = authed(create_app(LOCAL))
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws:
         assert client.post("/player/play", json=PLAY).status_code == 200
         assert ws.receive_json() == {"type": "play", **PLAY}
 
 
 def test_play_needs_a_url_and_a_title():
-    client = TestClient(create_app())
-    with client.websocket_connect("/ws/player"):
+    client = authed(create_app(LOCAL))
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS):
         assert client.post("/player/play", json={"url": "", "title": "x"}).status_code == 422
         assert client.post("/player/play", json={"url": "http://x"}).status_code == 422
 
 
 def test_position_reports_are_kept_and_garbage_is_ignored():
-    client = TestClient(create_app())
-    with client.websocket_connect("/ws/player") as ws:
+    client = authed(create_app(LOCAL))
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws:
         ws.send_text("not json")
         ws.send_json({"type": "position", "position_ms": -1, "duration_ms": 1, "playing": True})
         ws.send_json({"type": "volume"})
@@ -47,17 +47,17 @@ def test_position_reports_are_kept_and_garbage_is_ignored():
 
 
 def test_the_player_is_forgotten_when_it_disconnects():
-    client = TestClient(create_app())
-    with client.websocket_connect("/ws/player") as ws:
+    client = authed(create_app(LOCAL))
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws:
         ws.send_json(REPORT)
     assert client.get("/player").json() == {"connected": False, "state": None}
     assert client.post("/player/play", json=PLAY).status_code == 409
 
 
 def test_a_newer_player_replaces_the_previous_one():
-    client = TestClient(create_app())
-    with client.websocket_connect("/ws/player") as old:
-        with client.websocket_connect("/ws/player") as new:
+    client = authed(create_app(LOCAL))
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as old:
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as new:
             client.post("/player/play", json=PLAY)
             assert new.receive_json()["type"] == "play"
         # The newer player left: the old one is not the registered player anymore.
