@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:nsd/nsd.dart' as nsd;
 
 /// Service type advertised by the daemon (`daemon/mediad/mdns.py`).
-const serviceType = '_epikodi._tcp';
+const serviceType = '_mediad._tcp';
 
 /// A daemon found on the local network.
 class DaemonEndpoint {

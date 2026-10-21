@@ -43,7 +43,7 @@ def test_env_configures_the_listen_address(monkeypatch):
     assert listen_address() == ("10.0.0.5", 9123)
 
 
-def test_advertises_the_epikodi_service_type():
+def test_advertises_the_mediad_service_type():
     info = ZeroconfRegistrar("Living room", "127.0.0.1", 9123)._info
     assert (info.type, info.name, info.port) == (SERVICE_TYPE, f"Living room.{SERVICE_TYPE}", 9123)
     assert info.addresses == [socket.inet_aton("127.0.0.1")]

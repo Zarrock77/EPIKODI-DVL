@@ -5,7 +5,7 @@ Proof of concept of the media center daemon (see ADR 0002). It does five things:
 1. connects to a **WebDAV** share and walks it,
 2. **recognizes** movie and episode file names,
 3. looks them up on **TMDB** (poster, overview, rating),
-4. advertises itself over **mDNS** as `_epikodi._tcp`,
+4. advertises itself over **mDNS** as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a **WebSocket**.
 
 Not implemented yet: authentication, encrypted credentials, database, SMB.
@@ -44,9 +44,9 @@ curl -X POST http://127.0.0.1:8000/sources/<id>/scan
 
 ## mDNS and packaging
 
-At startup the daemon registers `<name>._epikodi._tcp.local.` and unregisters it at shutdown. Settings
+At startup the daemon registers `<name>._mediad._tcp.local.` and unregisters it at shutdown. Settings
 (all optional, see `.env.example`): `MEDIAD_HOST` (default `127.0.0.1`), `MEDIAD_PORT` (default `8000`),
-`MEDIAD_MDNS_NAME` (default `EpiKodi daemon`). The host is advertised as is: with the default loopback
+`MEDIAD_MDNS_NAME` (default `Media daemon`). The host is advertised as is: with the default loopback
 address, other devices discover the daemon but cannot reach it yet. Tests inject a fake registrar, so
 they never touch the network.
 
@@ -77,8 +77,8 @@ The server only listens on `127.0.0.1` because it has no authentication yet.
 ## Docker
 
 ```bash
-docker build -t epikodi-mediad daemon
-docker run -d --name mediad -p 127.0.0.1:8000:8000 --env-file daemon/.env epikodi-mediad
+docker build -t mediad daemon
+docker run -d --name mediad -p 127.0.0.1:8000:8000 --env-file daemon/.env mediad
 ```
 
 Publish the port on `127.0.0.1` only: the daemon has no authentication yet, and inside the container it

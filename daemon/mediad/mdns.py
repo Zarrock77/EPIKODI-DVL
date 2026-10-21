@@ -6,7 +6,7 @@ from typing import Protocol
 from zeroconf import ServiceInfo
 from zeroconf.asyncio import AsyncZeroconf
 
-SERVICE_TYPE = "_epikodi._tcp.local."
+SERVICE_TYPE = "_mediad._tcp.local."
 
 
 class Registrar(Protocol):

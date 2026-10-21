@@ -31,7 +31,7 @@ Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Pack
    (5 s timeout) and shows `<name>: status ok`, or the reason of the failure.
 4. If the discovery itself fails (for example Wi-Fi off), a message and a Retry button appear.
 
-`NsdDaemonDiscovery` browses `_epikodi._tcp`, the type registered by the daemon in
+`NsdDaemonDiscovery` browses `_mediad._tcp`, the type registered by the daemon in
 `daemon/mediad/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
 OS has resolved its address and port.
 

@@ -8,7 +8,7 @@ backend, as described in ADR 0002. In its current state it does five things:
 1. connects to a WebDAV share and lists its tree,
 2. recognizes movie and episode file names,
 3. looks the recognized titles up on TMDB (poster, overview, rating),
-4. advertises itself over mDNS as `_epikodi._tcp`,
+4. advertises itself over mDNS as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, and
    keeps the last position it reports.
 
@@ -103,7 +103,7 @@ below). All variables are optional.
 | `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, scans return items with no metadata and `tmdb: "no_token"`. |
 | `MEDIAD_HOST` | `127.0.0.1` | Address to bind, and address advertised over mDNS. |
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
-| `MEDIAD_MDNS_NAME` | `EpiKodi daemon` | Instance name of the mDNS service. |
+| `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
@@ -124,8 +124,8 @@ Requirements: `uv`. The WebSocket route needs the `websockets` package (a depend
   `daemon/media-demo/`, which is git-ignored.
 - Start the daemon: `uv run python -m mediad`, listening on `http://127.0.0.1:8000`. To load a TMDB
   token from a `.env` file: `uv run --env-file .env python -m mediad`.
-- Run in a container: `docker build -t epikodi-mediad daemon`, then
-  `docker run -d -p 127.0.0.1:8000:8000 epikodi-mediad` (details in `daemon/README.md`). The image
+- Run in a container: `docker build -t mediad daemon`, then
+  `docker run -d -p 127.0.0.1:8000:8000 mediad` (details in `daemon/README.md`). The image
   (`daemon/Dockerfile`) installs from `uv.lock`, runs as a non-root user and has a health check.
   mDNS is off inside it, and the port must stay published on the loopback until authentication exists.
 - Build a single executable: `uv run python scripts/build_exe.py`. The result is `daemon/dist/mediad`
