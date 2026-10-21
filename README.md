@@ -73,14 +73,13 @@ straight to the WebDAV share, no generated API client. Each is noted as a `short
 
 Declaration required by the project brief, to be kept up to date throughout the project.
 
-**Who decided what.** The project direction is by Jean-Jacques Delègue: the choice of the stack
-(Flutter + FastAPI), of the architecture (a separate daemon, playback on the desktop side), of the scope
-of the prototype, of the pairing and authentication design, and of the rules in `CLAUDE.md`. He also ran
-and tested the prototype himself (video playback on Windows, discovery and pairing on a real Android phone)
-and decided what to keep. The other group members have not reviewed this work yet.
+The decisions are the group's: the stack, the architecture (ADR 0001, 0002, 0004), the scope and the
+rules in `CLAUDE.md` were decided by all of us. The tool below was used for precisely defined tasks that
+we specified and could have done ourselves, to save time. We ran and tested the result ourselves
+(playback on Windows, discovery and pairing on a real Android phone).
 
 | Tool | Usage |
 |---|---|
-| Claude Code | Assistant working from tasks given by Jean-Jacques Delègue: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; drafting of the ADRs and of `CLAUDE.md` from his decisions; code reviews and audits. Some independent parts were handed to Claude Code sub-agents. |
+| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
