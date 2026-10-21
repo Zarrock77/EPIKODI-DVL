@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_desktop/home_page.dart';
 import 'package:salon_desktop/player_page.dart';
 
 Future<void> show(
@@ -83,12 +82,5 @@ void main() {
     await show(tester, duration: Duration.zero);
 
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
-  });
-
-  test('playableUrl joins the source URL and the scanned path, encoded', () {
-    expect(
-      playableUrl('http://nas:8080/media/', '/Films/Big Buck Bunny.mkv'),
-      'http://nas:8080/media/Films/Big%20Buck%20Bunny.mkv',
-    );
   });
 }

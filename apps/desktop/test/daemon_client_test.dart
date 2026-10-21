@@ -33,6 +33,49 @@ void main() {
     expect(code.expiresIn, const Duration(seconds: 120));
   });
 
+  test('the stream URL targets the daemon route with the path encoded, and the headers carry the token', () {
+    final client = HttpDaemonClient('http://d:8000', token: 'abc');
+
+    final uri = Uri.parse(client.streamUrl('s1', '/Films/Big Buck Bunny.mkv'));
+
+    expect(uri.path, '/sources/s1/stream');
+    expect(uri.queryParameters['path'], '/Films/Big Buck Bunny.mkv');
+    expect(uri.host, 'd');
+    expect(client.authHeaders, {'Authorization': 'Bearer abc'});
+    expect(HttpDaemonClient('http://d').authHeaders, isEmpty);
+  });
+
+  test('devices are listed and revoked with DELETE /devices/{id}', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      client: MockClient((request) async {
+        calls.add('${request.method} ${request.url.path} ${request.headers['Authorization']}');
+        if (request.method == 'DELETE') return http.Response('', 204);
+        return http.Response(jsonEncode([{'id': 'd1', 'name': 'Pixel 8'}]), 200);
+      }),
+    );
+
+    final devices = await client.devices();
+    await client.revokeDevice('d1');
+
+    expect(devices.single.name, 'Pixel 8');
+    expect(calls, ['GET /devices Bearer abc', 'DELETE /devices/d1 Bearer abc']);
+  });
+
+  test('a refused revocation reports the daemon reason', () async {
+    final client = HttpDaemonClient(
+      'http://d',
+      client: MockClient((_) async => http.Response('{"detail":"unknown device"}', 404)),
+    );
+
+    await expectLater(
+      client.revokeDevice('x'),
+      throwsA(isA<DaemonException>().having((e) => e.message, 'message', 'unknown device')),
+    );
+  });
+
   test('without a token no Authorization header is sent, and a 401 says what to do', () async {
     String? header = 'unset';
     final client = HttpDaemonClient(

@@ -17,6 +17,30 @@ class FakeClient implements DaemonClient {
   String? pairingError;
   int pairings = 0;
   final added = <String>[];
+  List<PairedDevice> paired = [const PairedDevice('d1', 'Pixel 8'), const PairedDevice('d2', 'Galaxy')];
+  String? devicesError;
+  final revoked = <String>[];
+
+  @override
+  String get baseUrl => 'http://192.168.1.10:8000';
+
+  @override
+  Map<String, String> get authHeaders => {'Authorization': 'Bearer t0k'};
+
+  @override
+  String streamUrl(String sourceId, String path) => 'http://daemon/sources/$sourceId/stream?path=$path';
+
+  @override
+  Future<List<PairedDevice>> devices() async {
+    if (devicesError != null) throw DaemonException(devicesError!);
+    return List.of(paired);
+  }
+
+  @override
+  Future<void> revokeDevice(String id) async {
+    revoked.add(id);
+    paired.removeWhere((d) => d.id == id);
+  }
 
   @override
   Future<List<Source>> sources() async {
@@ -213,5 +237,14 @@ void main() {
     await tester.pump();
 
     expect(find.text('1 2 3 4 5 1'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('the library has a button that opens the paired phones dialog', (tester) async {
+    await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
+
+    await tester.tap(find.text('Paired phones'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pixel 8'), findsOneWidget);
   }, variant: windows);
 }

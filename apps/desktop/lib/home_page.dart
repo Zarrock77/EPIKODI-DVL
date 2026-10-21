@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
+import 'devices_dialog.dart';
 import 'pairing_dialog.dart';
 import 'player_page.dart';
 
@@ -28,7 +29,7 @@ class _HomePageState extends State<HomePage> {
   String? _formError;
   ScanResult? _result;
   MediaItem? _selected;
-  String _sourceUrl = '';
+  String _sourceId = '';
 
   @override
   void initState() {
@@ -60,7 +61,7 @@ class _HomePageState extends State<HomePage> {
     setState(() => _phase = _Phase.loading);
     final result = await widget.client.scan(source.id);
     setState(() {
-      _sourceUrl = source.url;
+      _sourceId = source.id;
       _result = result;
       _selected = result.items.isEmpty ? null : result.items.first;
       _phase = _Phase.ready;
@@ -104,27 +105,22 @@ class _HomePageState extends State<HomePage> {
               ),
               onPlay: (item) => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => PlayerPage(title: item.label, url: playableUrl(_sourceUrl, item.path)),
+                  builder: (_) => PlayerPage(
+                    title: item.label,
+                    url: widget.client.streamUrl(_sourceId, item.path),
+                    headers: widget.client.authHeaders,
+                  ),
                 ),
+              ),
+              onDevices: () => showDialog<void>(
+                context: context,
+                builder: (_) => DevicesDialog(client: widget.client),
               ),
             ),
         },
       ),
     );
   }
-}
-
-/// The scan returns paths relative to the source root: joins them to the source URL, encoded.
-/// shortcut: no credentials are sent, so a protected WebDAV source will not play; replace by the
-/// daemon streaming route (ADR 0002) once it exists.
-String playableUrl(String sourceUrl, String path) {
-  final base = Uri.parse(sourceUrl);
-  return base
-      .replace(pathSegments: [
-        ...base.pathSegments.where((s) => s.isNotEmpty),
-        ...path.split('/').where((s) => s.isNotEmpty),
-      ])
-      .toString();
 }
 
 class _Message extends StatelessWidget {
@@ -236,6 +232,7 @@ class _Library extends StatelessWidget {
     required this.onSelect,
     required this.onPlay,
     required this.onPair,
+    required this.onDevices,
   });
 
   final ScanResult result;
@@ -243,6 +240,7 @@ class _Library extends StatelessWidget {
   final ValueChanged<MediaItem> onSelect;
   final ValueChanged<MediaItem> onPlay;
   final VoidCallback onPair;
+  final VoidCallback onDevices;
 
   /// Warnings are written out (with an icon), never conveyed by color alone.
   List<String> get _notices => [
@@ -260,12 +258,20 @@ class _Library extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            child: OutlinedButton.icon(
-              style: focusRing,
-              onPressed: onPair,
-              icon: const Icon(Icons.smartphone),
-              label: const Text('Pair a phone'),
-            ),
+            child: Wrap(spacing: 12, children: [
+              OutlinedButton.icon(
+                style: focusRing,
+                onPressed: onDevices,
+                icon: const Icon(Icons.phonelink_setup),
+                label: const Text('Paired phones'),
+              ),
+              OutlinedButton.icon(
+                style: focusRing,
+                onPressed: onPair,
+                icon: const Icon(Icons.smartphone),
+                label: const Text('Pair a phone'),
+              ),
+            ]),
           ),
         ),
         for (final notice in _notices)

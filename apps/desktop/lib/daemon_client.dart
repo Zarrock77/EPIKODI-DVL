@@ -127,21 +127,49 @@ class PairingCode {
   final Duration expiresIn;
 }
 
+/// A phone paired with the daemon (`GET /devices`).
+class PairedDevice {
+  const PairedDevice(this.id, this.name);
+
+  final String id;
+  final String name;
+}
+
 abstract class DaemonClient {
+  /// Address of the daemon, `http(s)://host:port`.
+  String get baseUrl;
+
+  /// Headers a player must send to fetch [streamUrl] (the daemon refuses anonymous streams).
+  Map<String, String> get authHeaders;
+
+  /// The daemon route that streams [path] (as returned by the scan) from the source [sourceId].
+  String streamUrl(String sourceId, String path);
+
   Future<List<Source>> sources();
   Future<Source> addSource(String url, {String? username, String? password});
   Future<ScanResult> scan(String sourceId);
   Future<PairingCode> createPairingCode();
+  Future<List<PairedDevice>> devices();
+  Future<void> revokeDevice(String id);
 }
 
 class HttpDaemonClient implements DaemonClient {
   HttpDaemonClient(this.baseUrl, {this.token, http.Client? client}) : _http = client ?? http.Client();
 
+  @override
   final String baseUrl;
 
   /// Local token sent as `Authorization: Bearer` on every call; null when the app does not know it.
   final String? token;
   final http.Client _http;
+
+  @override
+  Map<String, String> get authHeaders => _headers();
+
+  @override
+  String streamUrl(String sourceId, String path) => Uri.parse(baseUrl)
+      .replace(pathSegments: ['sources', sourceId, 'stream'], queryParameters: {'path': path})
+      .toString();
 
   @override
   Future<List<Source>> sources() async {
@@ -179,6 +207,20 @@ class HttpDaemonClient implements DaemonClient {
     final data = await _send(() => _http.post(Uri.parse('$baseUrl/pairing'), headers: _headers()))
         as Map<String, dynamic>;
     return PairingCode(data['code'] as String, Duration(seconds: data['expires_in'] as int));
+  }
+
+  @override
+  Future<List<PairedDevice>> devices() async {
+    final data = await _send(() => _http.get(Uri.parse('$baseUrl/devices'), headers: _headers())) as List<dynamic>;
+    return [
+      for (final d in data) PairedDevice(d['id'] as String, d['name'] as String),
+    ];
+  }
+
+  @override
+  Future<void> revokeDevice(String id) async {
+    final uri = Uri.parse(baseUrl).replace(pathSegments: ['devices', id]);
+    await _send(() => _http.delete(uri, headers: _headers()));
   }
 
   Map<String, String> _headers([Map<String, String> extra = const {}]) =>

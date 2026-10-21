@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
-/// Full-screen playback through libmpv (media_kit). [url] is an http URL or a file path.
-/// [onReport] receives the position and the playing state whenever the player changes them.
+/// Full-screen playback through libmpv (media_kit). [url] is an http URL or a file path, fetched with
+/// [headers] (the daemon's Bearer token). [onReport] receives the position and the playing state
+/// whenever the player changes them.
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.title, required this.url, this.onReport});
+  const PlayerPage({super.key, required this.title, required this.url, this.headers, this.onReport});
 
   final String title;
   final String url;
+  final Map<String, String>? headers;
   final void Function(Duration position, Duration duration, bool playing)? onReport;
 
   @override
@@ -27,7 +29,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
-    _player.open(Media(widget.url));
+    _player.open(Media(widget.url, httpHeaders: widget.headers));
     _reports.addAll([
       _player.stream.position.listen((_) => _report()),
       _player.stream.playing.listen((_) => _report()),

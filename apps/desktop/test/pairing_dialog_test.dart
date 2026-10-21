@@ -17,6 +17,7 @@ void main() {
     expect(find.text('1 2 3 4 5 1'), findsOneWidget);
     expect(find.bySemanticsLabel('Pairing code: 1 2 3 4 5 1'), findsOneWidget);
     expect(find.text('Valid for 120 s'), findsOneWidget);
+    expect(find.text('Daemon address: 192.168.1.10:8000'), findsOneWidget);
     expect(find.text('New code'), findsNothing);
 
     await tester.pump(const Duration(seconds: 5));

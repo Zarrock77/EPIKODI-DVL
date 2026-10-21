@@ -27,6 +27,11 @@ class _PairingDialogState extends State<PairingDialog> {
   int _left = 0;
   Timer? _timer;
 
+  String get _address {
+    final uri = Uri.parse(widget.client.baseUrl);
+    return '${uri.host}:${uri.port}';
+  }
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +88,9 @@ class _PairingDialogState extends State<PairingDialog> {
               Semantics(label: 'Requesting a pairing code', child: const CircularProgressIndicator())
             else ...[
               const Text('Enter this code in the phone app:'),
+              const SizedBox(height: 16),
+              // The phone shows the address it found: the person compares the two before typing.
+              Text('Daemon address: $_address'),
               const SizedBox(height: 16),
               // Spoken digit by digit; the visible spaces keep the digits apart for a person.
               Semantics(
