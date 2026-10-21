@@ -60,7 +60,7 @@ settings and limits are in the component docs below.
 | The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok) |
 | The daemon can be packaged on both operating systems | Windows only (`daemon/scripts/build_exe.py`) |
 
-Known gaps against the architecture: no authentication, sources kept in memory, playback goes
+Known gaps against the architecture: sources and paired devices kept in memory, plain HTTP, playback goes
 straight to the WebDAV share, no generated API client. Each is noted as a `shortcut:` in the code.
 
 ## Documentation
