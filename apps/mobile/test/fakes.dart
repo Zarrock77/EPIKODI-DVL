@@ -45,9 +45,10 @@ class FakeStore implements TokenStore {
 
 /// Answers `pair` and `sources` with the given outcomes and records the calls.
 class FakeClient implements PairingClient {
-  FakeClient({this.pairFailure, this.sourcesFailure});
+  FakeClient({this.pairFailure, this.pairRetryAfter, this.sourcesFailure});
 
   PairingFailure? pairFailure;
+  Duration? pairRetryAfter;
   PairingFailure? sourcesFailure;
   final paired = <(String, String)>[];
   final tokensUsed = <String>[];
@@ -55,7 +56,9 @@ class FakeClient implements PairingClient {
   @override
   Future<String> pair(DaemonEndpoint daemon, String code, String name) async {
     paired.add((code, name));
-    if (pairFailure != null) throw PairingException(pairFailure!);
+    if (pairFailure != null) {
+      throw PairingException(pairFailure!, retryAfter: pairRetryAfter);
+    }
     return 'device-token';
   }
 

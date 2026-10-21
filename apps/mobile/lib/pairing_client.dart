@@ -9,6 +9,9 @@ enum PairingFailure {
   /// `POST /pair` answered 401 or 403: wrong, expired or already used code.
   codeRefused,
 
+  /// `POST /pair` answered 429: too many wrong codes, pairing is blocked for a few minutes.
+  blocked,
+
   /// An authenticated call answered 401: the token was revoked or is unknown.
   tokenRejected,
 
@@ -17,9 +20,12 @@ enum PairingFailure {
 }
 
 class PairingException implements Exception {
-  PairingException(this.failure);
+  PairingException(this.failure, {this.retryAfter});
 
   final PairingFailure failure;
+
+  /// Only set for [PairingFailure.blocked], when the daemon sent `Retry-After`.
+  final Duration? retryAfter;
 }
 
 /// A media source listed by `GET /sources` (the daemon never returns its password).
@@ -59,6 +65,16 @@ class HttpPairingClient implements PairingClient {
     );
     if (response.statusCode == 401 || response.statusCode == 403) {
       throw PairingException(PairingFailure.codeRefused);
+    }
+    if (response.statusCode == 429) {
+      // shortcut: only the delay-seconds form of Retry-After, not the HTTP-date form.
+      final seconds = int.tryParse(response.headers['retry-after'] ?? '');
+      throw PairingException(
+        PairingFailure.blocked,
+        retryAfter: seconds == null || seconds <= 0
+            ? null
+            : Duration(seconds: seconds),
+      );
     }
     return _parse(response, (body) => body['token'] as String);
   }

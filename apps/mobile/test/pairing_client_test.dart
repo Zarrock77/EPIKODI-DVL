@@ -37,6 +37,31 @@ void main() {
     }
   });
 
+  test('pair maps 429 to blocked and reads Retry-After', () async {
+    final timed = _client(
+      (_) => http.Response('', 429, headers: {'retry-after': '300'}),
+    );
+    final bare = _client((_) => http.Response('', 429));
+    final odd = _client(
+      (_) => http.Response('', 429, headers: {'retry-after': 'soon'}),
+    );
+
+    for (final (client, wait) in [
+      (timed, const Duration(minutes: 5)),
+      (bare, null),
+      (odd, null),
+    ]) {
+      expect(
+        client.pair(salon, '123456', 'Pixel'),
+        throwsA(
+          isA<PairingException>()
+              .having((e) => e.failure, 'failure', PairingFailure.blocked)
+              .having((e) => e.retryAfter, 'retryAfter', wait),
+        ),
+      );
+    }
+  });
+
   test('pair maps other statuses and bad bodies to unavailable', () {
     final server = _client((_) => http.Response('', 500));
     final garbled = _client((_) => http.Response('{"nope": 1}', 200));

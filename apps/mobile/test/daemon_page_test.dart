@@ -77,6 +77,34 @@ void main() {
     expect(store.tokens, isEmpty);
   });
 
+  testWidgets('the form shows the daemon address and the comparison hint', (
+    tester,
+  ) async {
+    await _pump(tester, FakeClient(), FakeStore());
+
+    expect(find.text('192.168.1.10:8000'), findsOneWidget);
+    expect(find.textContaining('Compare this address'), findsOneWidget);
+  });
+
+  testWidgets('a blocked pairing says so, with the delay when known', (
+    tester,
+  ) async {
+    final store = FakeStore();
+    final client = FakeClient(
+      pairFailure: PairingFailure.blocked,
+      pairRetryAfter: const Duration(seconds: 300),
+    );
+    await _pump(tester, client, store);
+
+    await _submit(tester, '123456');
+    expect(find.textContaining('blocked for about 5 minutes'), findsOneWidget);
+    expect(store.tokens, isEmpty);
+
+    client.pairRetryAfter = null;
+    await _submit(tester, '123456');
+    expect(find.textContaining('blocked for a few minutes'), findsOneWidget);
+  });
+
   testWidgets('an unreachable daemon shows a message while pairing', (
     tester,
   ) async {

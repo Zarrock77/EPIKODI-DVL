@@ -90,14 +90,26 @@ class _DaemonPageState extends State<DaemonPage> {
       _code.clear();
       await _loadSources();
     } on PairingException catch (error) {
-      _show(
-        paired: false,
-        message: error.failure == PairingFailure.codeRefused
-            ? 'Code refused: it is wrong, expired (a code lasts 2 minutes) or '
-                  'already used. Check the code on the TV, or ask for a new one.'
-            : _unavailable,
-      );
+      _show(paired: false, message: _pairingMessage(error));
     }
+  }
+
+  static String _pairingMessage(
+    PairingException error,
+  ) => switch (error.failure) {
+    PairingFailure.codeRefused =>
+      'Code refused: it is wrong, expired (a code lasts 2 minutes) or '
+          'already used. Check the code on the TV, or ask for a new one.',
+    PairingFailure.blocked =>
+      'Too many wrong codes: pairing is blocked ${_wait(error.retryAfter)}. '
+          'Try again then, with a new code from the TV.',
+    _ => _unavailable,
+  };
+
+  static String _wait(Duration? retryAfter) {
+    if (retryAfter == null) return 'for a few minutes';
+    final minutes = (retryAfter.inSeconds / 60).ceil();
+    return minutes <= 1 ? 'for about 1 minute' : 'for about $minutes minutes';
   }
 
   void _show({required bool paired, String? message}) {
@@ -151,6 +163,20 @@ class _DaemonPageState extends State<DaemonPage> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Semantics(
+            label: 'Media center address ${widget.daemon.baseUrl.authority}',
+            excludeSemantics: true,
+            child: Text(
+              widget.daemon.baseUrl.authority,
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Compare this address with the one shown on the TV before typing '
+            'the code: a fake service on the Wi-Fi could steal it.',
+          ),
+          const SizedBox(height: 8),
           const Text('Enter the 6-digit code shown on the media center.'),
           if (message != null) _liveMessage(message),
           const SizedBox(height: 16),
