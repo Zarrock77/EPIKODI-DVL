@@ -3,7 +3,7 @@
 ## Purpose
 
 The daemon (package `mediad`, proof of concept) is the single authority of the media center
-backend, as described in ADR 0002. In its current state it does five things:
+backend, as described in ADR 0002. In its current state it does seven things:
 
 1. connects to a WebDAV share and lists its tree,
 2. recognizes movie and episode file names,
@@ -11,7 +11,8 @@ backend, as described in ADR 0002. In its current state it does five things:
 4. advertises itself over mDNS as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, and
    keeps the last position it reports,
-6. authenticates every call with a local token or a device token obtained by pairing (ADR 0004).
+6. authenticates every call with a local token or a device token obtained by pairing (ADR 0004),
+7. streams a source file to the player, with `Range` support, so the player never reaches the share.
 
 It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP only.
 

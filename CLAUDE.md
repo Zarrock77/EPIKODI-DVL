@@ -1,8 +1,7 @@
 # CLAUDE.md
 
 School project: a living-room media center (inspired by Kodi) with a mobile remote-control app.
-Group of 3, from 2026-10-19 to the end of January 2027. The repository is still being set up:
-commands and paths marked **TBD** have to be fixed during sprint S0.
+Group of 3, from 2026-10-19 to the end of January 2027. The repository is at the S0 prototype stage: see the README for the state of each criterion.
 
 ## Non-negotiable rules (from the project brief)
 
@@ -41,22 +40,42 @@ Daemon (Python, FastAPI, SQLite)  <-- HTTP + WebSocket -->  Desktop app (Flutter
 - **Contract**: the FastAPI OpenAPI schema is the source of truth. `packages/api_client` is
   **generated**, never edit it by hand.
 
-## Planned structure (TBD)
+## Structure
 
 ```
-daemon/               FastAPI: library, extensions, API, mDNS
+daemon/               FastAPI: library, auth, streaming, API, mDNS (extensions: to do)
 apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
-packages/api_client/  Dart client generated from the OpenAPI schema
-extensions/           the 3 delivered extensions + examples
+packages/api_client/  Dart client generated from the OpenAPI schema (to do: the clients are hand-written for now)
+extensions/           the 3 delivered extensions + examples (to do)
 docs/                 ADRs, user docs, technical docs, extension guide
 ```
 
 ## Commands
 
-None exists yet. To be provided in S0 and documented in the README: one-command install, launch
-with the demo library, one-command tests, API client generation.
-Do not invent a command: check that it exists before quoting it.
+Each one has been run. Windows is the only platform checked.
+
+```
+# daemon (from daemon/)
+uv sync
+uv run pytest                          # tests, offline
+uv run python scripts/demo_webdav.py   # fake WebDAV library on http://127.0.0.1:8080/media
+uv run python -m mediad                # starts the API; prints MEDIAD_LOCAL_TOKEN if it is not set
+uv run python scripts/build_exe.py     # single executable (PyInstaller)
+docker build -t mediad daemon          # container (see daemon/README.md)
+
+# desktop app (from apps/desktop/), it starts the daemon itself
+flutter run -d windows
+flutter analyze && flutter test
+
+# mobile app (from apps/mobile/), a real Android phone on the same Wi-Fi
+flutter run
+flutter analyze && flutter test
+flutter build apk --debug
+```
+
+Still to provide: one-command install, one-command tests for the whole repository, CI, API client
+generation. Do not invent a command: check that it exists before quoting it.
 
 ## Conventions
 

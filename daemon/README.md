@@ -1,12 +1,13 @@
 # mediad: daemon POC
 
-Proof of concept of the media center daemon (see ADR 0002). It does five things:
+Proof of concept of the media center daemon (see ADR 0002). It does six things:
 
 1. connects to a **WebDAV** share and walks it,
 2. **recognizes** movie and episode file names,
 3. looks them up on **TMDB** (poster, overview, rating),
 4. advertises itself over **mDNS** as `_mediad._tcp`,
-5. relays play commands to the desktop app, which registers as the player on a **WebSocket**.
+5. relays play commands to the desktop app, which registers as the player on a **WebSocket**,
+6. streams a source file to the player (`GET /sources/{id}/stream`, with `Range`).
 
 Every call is authenticated (local token or paired device token, ADR 0004). Not implemented yet: encrypted credentials, database, SMB.
 The player channel holds a single player. See the `shortcut:` notes in the code.
@@ -17,7 +18,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 86 tests, no network and no TMDB key needed
+uv run pytest            # 119 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use

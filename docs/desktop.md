@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does four things:
+The desktop app is the living-room screen of the media center. In this POC it does six things:
 
 - it lists the media found by the daemon, with the details of the focused item, and it can be
   driven with the keyboard only;
