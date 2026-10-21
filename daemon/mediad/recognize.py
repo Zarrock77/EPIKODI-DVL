@@ -16,8 +16,9 @@ _EPISODE = re.compile(
     r"|(?P<season_x>\d{1,2})x(?P<episode_x>\d{2,3}))(?!\d)"
 )
 # "Movie Name 2008", "Movie Name (2008)", "movie_name_2008_720p". The title is greedy so the
-# LAST year wins: "Blade Runner 2049 2017" is the 2017 film, not the year 2049.
-_YEAR = re.compile(r"^(?P<title>.+)[ ._(\[-]+(?P<year>(?:19|20)\d{2})(?!\d)")
+# LAST year wins: "Blade Runner 2049 2017" is the 2017 film, not the year 2049. "1920x804" is a
+# resolution, not a year.
+_YEAR = re.compile(r"^(?P<title>.+)[ ._(\[-]+(?P<year>(?:19|20)\d{2})(?!\d|x\d)")
 
 
 @dataclass(frozen=True)
