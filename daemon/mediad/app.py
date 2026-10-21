@@ -1,0 +1,103 @@
+"""HTTP API of the POC.
+
+shortcut: no authentication and sources live in memory, passwords included. The pairing
+ADR (0004) and the encrypted storage issue replace this; until then the server only
+binds to 127.0.0.1 (see __main__.py).
+"""
+
+import os
+import uuid
+from dataclasses import asdict
+
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, field_validator
+
+from . import tmdb
+from .recognize import is_video, recognize
+from .webdav import WebDavError, walk
+
+TIMEOUT = httpx.Timeout(10.0)
+
+
+class SourceIn(BaseModel):
+    url: str
+    username: str | None = None
+    password: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def plain_http_url(cls, url: str) -> str:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise ValueError("url must start with http:// or https://")
+        if parsed.username or parsed.password:
+            # The URL is echoed in lists and error messages, so it must never carry a secret.
+            raise ValueError("put the login in username and password, not in the url")
+        return url
+
+
+def create_app(
+    tmdb_token: str | None = None,
+    webdav_transport: httpx.BaseTransport | None = None,
+    tmdb_transport: httpx.BaseTransport | None = None,
+) -> FastAPI:
+    app = FastAPI(title="mediad (POC)")
+    sources: dict[str, SourceIn] = {}
+
+    @app.get("/health")
+    def health() -> dict:
+        return {"status": "ok"}
+
+    @app.post("/sources", status_code=201)
+    def add_source(source: SourceIn) -> dict:
+        source_id = uuid.uuid4().hex[:8]
+        sources[source_id] = source
+        return {"id": source_id, "url": source.url}
+
+    @app.get("/sources")
+    def list_sources() -> list[dict]:
+        return [{"id": i, "url": s.url} for i, s in sources.items()]  # never the password
+
+    @app.post("/sources/{source_id}/scan")
+    def scan(source_id: str) -> dict:
+        source = sources.get(source_id)
+        if source is None:
+            raise HTTPException(404, "unknown source")
+        auth = (source.username, source.password or "") if source.username else None
+        errors: list[str] = []
+        try:
+            with httpx.Client(auth=auth, timeout=TIMEOUT, transport=webdav_transport) as dav:
+                files = [e for e in walk(dav, source.url, errors=errors) if is_video(e.path)]
+        except WebDavError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+        status = "ok" if tmdb_token else "no_token"
+        cache: dict[tuple, dict | None] = {}  # one lookup per distinct title in this scan
+        items = []
+        with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as api:
+            for entry in files:
+                found = recognize(entry.path)
+                key = (found.kind, found.title, found.year)
+                if status == "ok" and key not in cache:
+                    try:
+                        cache[key] = tmdb.lookup(api, tmdb_token, found)
+                    except tmdb.TmdbUnavailable:
+                        status = "unavailable"  # stop asking: every call would wait for the timeout
+                info = cache.get(key)
+                items.append({"path": entry.path, "size": entry.size, **asdict(found), "metadata": info})
+        return {
+            "source": source_id,
+            "items": items,
+            "errors": errors,
+            "tmdb": status,
+            "attribution": tmdb.ATTRIBUTION,
+        }
+
+    return app
+
+
+def create_app_from_env() -> FastAPI:
+    return create_app(tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None)
