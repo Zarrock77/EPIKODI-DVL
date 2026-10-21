@@ -1,0 +1,145 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/main.dart';
+
+class FakeClient implements DaemonClient {
+  FakeClient({this.known = const [], this.result, this.unreachable = false, this.addError});
+
+  List<Source> known;
+  ScanResult? result;
+  bool unreachable;
+  String? addError;
+  final added = <String>[];
+
+  @override
+  Future<List<Source>> sources() async {
+    if (unreachable) throw DaemonException('Cannot reach the daemon at http://test.');
+    return known;
+  }
+
+  @override
+  Future<Source> addSource(String url, {String? username, String? password}) async {
+    if (addError != null) throw DaemonException(addError!);
+    added.add(url);
+    return Source('s1', url);
+  }
+
+  @override
+  Future<ScanResult> scan(String sourceId) async => result!;
+}
+
+ScanResult scan({List<String> errors = const [], String tmdb = 'ok'}) => ScanResult(
+      items: const [
+        MediaItem(
+          path: '/Films/Big.Buck.Bunny.2008.mkv',
+          kind: 'movie',
+          title: 'Big Buck Bunny',
+          year: 2008,
+          metadata: Metadata(title: 'Big Buck Bunny', year: 2008, overview: 'A giant rabbit.', rating: 6.4),
+        ),
+        MediaItem(path: '/Films/Spring.mp4', kind: 'movie', title: 'Spring'),
+        MediaItem(
+          path: '/Series/Demo.Show.S01E02.mkv',
+          kind: 'episode',
+          title: 'Demo Show',
+          season: 1,
+          episode: 2,
+        ),
+      ],
+      errors: errors,
+      tmdb: tmdb,
+      attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+    );
+
+Future<void> open(WidgetTester tester, FakeClient client) async {
+  await tester.pumpWidget(SalonApp(client: client));
+  await tester.pumpAndSettle();
+}
+
+final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+void main() {
+  testWidgets('lists the scanned media and details the first one', (tester) async {
+    await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
+
+    expect(find.text('Big Buck Bunny (2008)'), findsWidgets);
+    expect(find.text('Spring'), findsOneWidget);
+    expect(find.text('Demo Show, season 01 episode 02'), findsOneWidget);
+    expect(find.text('A giant rabbit.'), findsOneWidget);
+    expect(find.textContaining('TMDB API'), findsOneWidget); // attribution is required
+  }, variant: windows);
+
+  testWidgets('arrow keys move the focus and update the details, no mouse needed', (tester) async {
+    await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+
+    expect(find.text('No description available.'), findsOneWidget); // "Spring" has no metadata
+    expect(find.text('File: /Films/Spring.mp4'), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pumpAndSettle();
+    expect(find.text('A giant rabbit.'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('every item has a spoken label with its rating', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
+
+    expect(find.bySemanticsLabel('Big Buck Bunny (2008), rated 6.4 out of 10'), findsOneWidget);
+    expect(find.bySemanticsLabel('Demo Show, season 01 episode 02'), findsOneWidget);
+    semantics.dispose();
+  }, variant: windows);
+
+  testWidgets('warnings are written out when part of the library or TMDB is missing', (tester) async {
+    await open(
+      tester,
+      FakeClient(
+        known: [const Source('s1', 'http://nas/m')],
+        result: scan(errors: ['http://nas/m/private/ answered 403'], tmdb: 'unavailable'),
+      ),
+    );
+
+    expect(find.textContaining('1 folder(s) could not be read'), findsOneWidget);
+    expect(find.textContaining('TMDB cannot be reached'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('without a source it asks for one, then shows the library', (tester) async {
+    final client = FakeClient(result: scan());
+    await open(tester, client);
+
+    expect(find.text('Add a WebDAV source'), findsOneWidget);
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+
+    expect(client.added, ['http://127.0.0.1:8080/media']);
+    expect(find.text('Spring'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('a refused source keeps the form and says why', (tester) async {
+    await open(tester, FakeClient(addError: 'put the login in username and password, not in the url'));
+
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add a WebDAV source'), findsOneWidget);
+    expect(find.textContaining('not in the url'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('an unreachable daemon shows a message and Retry works', (tester) async {
+    final client = FakeClient(unreachable: true, result: scan());
+    await open(tester, client);
+
+    expect(find.textContaining('Cannot reach the daemon'), findsOneWidget);
+
+    client
+      ..unreachable = false
+      ..known = [const Source('s1', 'http://nas/m')];
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Spring'), findsOneWidget);
+  }, variant: windows);
+}
