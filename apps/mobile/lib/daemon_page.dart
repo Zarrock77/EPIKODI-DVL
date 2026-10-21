@@ -1,0 +1,198 @@
+import 'package:flutter/material.dart';
+
+import 'discovery.dart';
+import 'pairing_client.dart';
+import 'token_store.dart';
+
+/// Minimum touch target (dp), CLAUDE.md accessibility rule.
+const minTarget = 48.0;
+
+/// One daemon: the pairing form while the phone holds no valid token, then its sources.
+class DaemonPage extends StatefulWidget {
+  const DaemonPage({
+    super.key,
+    required this.daemon,
+    required this.client,
+    required this.store,
+  });
+
+  final DaemonEndpoint daemon;
+  final PairingClient client;
+  final TokenStore store;
+
+  @override
+  State<DaemonPage> createState() => _DaemonPageState();
+}
+
+class _DaemonPageState extends State<DaemonPage> {
+  final _formKey = GlobalKey<FormState>();
+  final _code = TextEditingController();
+  final _name = TextEditingController(text: 'My phone');
+
+  bool _loading = true;
+  bool _paired = false;
+  List<Source> _sources = const [];
+  // Shown above the form (pairing) or in place of the list (sources).
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSources();
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadSources() async {
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+    final token = await widget.store.read(widget.daemon);
+    if (token == null) return _show(paired: false);
+    try {
+      final sources = await widget.client.sources(widget.daemon, token);
+      if (mounted) setState(() => _sources = sources);
+      _show(paired: true);
+    } on PairingException catch (error) {
+      if (error.failure == PairingFailure.tokenRejected) {
+        await widget.store.delete(widget.daemon);
+        _show(
+          paired: false,
+          message:
+              'This phone is no longer paired with this media center. '
+              'Ask for a new code on the TV and pair again.',
+        );
+      } else {
+        _show(paired: true, message: _unavailable);
+      }
+    }
+  }
+
+  Future<void> _pair() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+    try {
+      final token = await widget.client.pair(
+        widget.daemon,
+        _code.text,
+        _name.text.trim(),
+      );
+      await widget.store.write(widget.daemon, token);
+      _code.clear();
+      await _loadSources();
+    } on PairingException catch (error) {
+      _show(
+        paired: false,
+        message: error.failure == PairingFailure.codeRefused
+            ? 'Code refused: it is wrong, expired (a code lasts 2 minutes) or '
+                  'already used. Check the code on the TV, or ask for a new one.'
+            : _unavailable,
+      );
+    }
+  }
+
+  void _show({required bool paired, String? message}) {
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _paired = paired;
+      _message = message;
+    });
+  }
+
+  static const _unavailable =
+      'The media center is unreachable or answered something unexpected.';
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.daemon.name)),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _paired
+            ? _sourceList()
+            : _pairingForm(),
+      ),
+    );
+  }
+
+  Widget _sourceList() {
+    final message = _message;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (message != null) _liveMessage(message),
+        if (message == null && _sources.isEmpty)
+          const Text(
+            'Paired. No source is registered on the media center yet.',
+          ),
+        for (final source in _sources)
+          ListTile(minTileHeight: minTarget, title: Text(source.url)),
+        const SizedBox(height: 16),
+        _button('Refresh', _loadSources),
+      ],
+    );
+  }
+
+  Widget _pairingForm() {
+    final message = _message;
+    return Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text('Enter the 6-digit code shown on the media center.'),
+          if (message != null) _liveMessage(message),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _code,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'Pairing code'),
+            validator: (value) => RegExp(r'^\d{6}$').hasMatch(value ?? '')
+                ? null
+                : 'The code has 6 digits.',
+          ),
+          TextFormField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: 'Device name'),
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Give this phone a name.' : null,
+          ),
+          const SizedBox(height: 16),
+          _button('Pair', _pair),
+        ],
+      ),
+    );
+  }
+
+  // Errors are text in the error color, announced when they appear.
+  Widget _liveMessage(String message) => Semantics(
+    liveRegion: true,
+    child: Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Text(
+        message,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+  );
+
+  Widget _button(String label, VoidCallback onPressed) => FilledButton(
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(minTarget, minTarget),
+    ),
+    onPressed: onPressed,
+    child: Text(label),
+  );
+}

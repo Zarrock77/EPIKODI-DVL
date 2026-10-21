@@ -3,19 +3,21 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'discovery.dart';
-import 'health_client.dart';
-
-const _minTarget = 48.0;
+import 'daemon_page.dart';
+import 'pairing_client.dart';
+import 'token_store.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
     required this.discovery,
-    required this.healthClient,
+    required this.pairingClient,
+    required this.tokenStore,
   });
 
   final DaemonDiscovery discovery;
-  final HealthClient healthClient;
+  final PairingClient pairingClient;
+  final TokenStore tokenStore;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -25,7 +27,6 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<List<DaemonEndpoint>>? _subscription;
   List<DaemonEndpoint> _daemons = const [];
   bool _discoveryFailed = false;
-  String? _result;
 
   @override
   void initState() {
@@ -48,40 +49,23 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _check(DaemonEndpoint daemon) async {
-    setState(() => _result = 'Checking ${daemon.name}…');
-    String result;
-    try {
-      result =
-          '${daemon.name}: status ${await widget.healthClient.health(daemon)}';
-    } on HealthException catch (error) {
-      result = '${daemon.name}: ${error.message}';
-    }
-    if (mounted) setState(() => _result = result);
+  void _open(DaemonEndpoint daemon) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DaemonPage(
+          daemon: daemon,
+          client: widget.pairingClient,
+          store: widget.tokenStore,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Media center remote')),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: _body()),
-            if (_result != null)
-              Semantics(
-                liveRegion: true,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(
-                    _result!,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+      body: SafeArea(child: _body()),
     );
   }
 
@@ -95,7 +79,7 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 16),
             FilledButton(
               style: FilledButton.styleFrom(
-                minimumSize: const Size(_minTarget, _minTarget),
+                minimumSize: const Size(minTarget, minTarget),
               ),
               onPressed: () => setState(_startDiscovery),
               child: const Text('Retry'),
@@ -114,14 +98,14 @@ class _HomePageState extends State<HomePage> {
         for (final daemon in _daemons)
           Semantics(
             button: true,
-            label: 'Check ${daemon.name}, ${daemon.host} port ${daemon.port}',
-            onTap: () => _check(daemon),
+            label: 'Open ${daemon.name}, ${daemon.host} port ${daemon.port}',
+            onTap: () => _open(daemon),
             excludeSemantics: true,
             child: ListTile(
-              minTileHeight: _minTarget,
+              minTileHeight: minTarget,
               title: Text(daemon.name),
               subtitle: Text('${daemon.host}:${daemon.port}'),
-              onTap: () => _check(daemon),
+              onTap: () => _open(daemon),
             ),
           ),
       ],

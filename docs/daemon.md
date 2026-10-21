@@ -10,7 +10,8 @@ backend, as described in ADR 0002. In its current state it does five things:
 3. looks the recognized titles up on TMDB (poster, overview, rating),
 4. advertises itself over mDNS as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, and
-   keeps the last position it reports.
+   keeps the last position it reports,
+6. authenticates every call with a local token or a device token obtained by pairing (ADR 0004).
 
 It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP only.
 
@@ -49,6 +50,10 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness check, returns `{"status": "ok"}`. Open, no authentication. |
+| POST | `/pairing` | Start a pairing: `{"code": "123456", "expires_in": 120}`. Local token only. |
+| POST | `/pair` | Body `code`, `device_name`. Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code. |
+| GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
+| DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |
 | POST | `/sources` | Register a source. Body: `url`, optional `username` and `password`. Answers `201` with `id` and `url`. |
 | GET | `/sources` | List the registered sources (`id`, `url`). Never returns the password. |
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
@@ -61,14 +66,40 @@ Scan response: `source`, `items` (each with `path` relative to the share root, `
 answer), `errors` (skipped folders), `tmdb` (`ok`, `no_token`, or `unavailable`) and `attribution`
 (the TMDB notice the UI must display).
 
-Errors: `409` when `POST /player/play` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
+### Authentication
+
+Every route except `GET /health` and `POST /pair` needs `Authorization: Bearer <token>`.
+
+| Route | Device token | Local token |
+|---|---|---|
+| `GET /sources`, `POST /sources/{id}/scan`, `GET /player`, `POST /player/play` | yes | yes |
+| `POST /sources`, `POST /pairing`, `GET /devices`, `DELETE /devices/{id}`, `WS /ws/player` | no | yes |
+
+A missing or wrong token answers `401` (with `WWW-Authenticate: Bearer`), a valid token without the
+right permission answers `403`. On `/ws/player` both cases close the handshake before it is accepted
+(the client sees an HTTP `403`).
+
+- **Local token**: `MEDIAD_LOCAL_TOKEN`, passed by the desktop app. If unset, the daemon generates one
+  and prints `MEDIAD_LOCAL_TOKEN=<hex>` once on its standard output (development). It is never
+  logged again.
+- **Pairing**: `POST /pairing` creates a 6-digit code, valid 120 seconds, single use, one active code
+  at a time (a new request replaces it). The 5th wrong code invalidates it; a new `POST /pairing` is
+  needed. A code that is wrong, expired, burnt or never requested all answer the same `401`.
+- **Device tokens**: random, returned once by `POST /pair`. The daemon keeps only their SHA-256 hash,
+  in memory (lost on restart). All comparisons use `secrets.compare_digest`.
+- Code: `mediad/auth.py` (`Auth`, `refuse`); `create_app()` turns it into the `local_only` and
+  `any_token` FastAPI dependencies.
+
+### Errors
+
+`401`/`403` as above. `409` when `POST /player/play` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a URL that is not plain `http(s)`, or a login
 written inside the URL, or a play body with an empty `url` or no `title`).
 
 ### Player channel
 
 All messages are JSON text frames with a `type` field. The connection itself is the registration:
-there is no hello message and no authentication yet.
+there is no hello message; the handshake needs the local token (see Authentication).
 
 | Direction | Message | Meaning |
 |---|---|---|
@@ -82,8 +113,9 @@ the ADR (`pause`, `seek`, `volume`, tracks) are not defined yet.
 
 Python entry points:
 
-- `mediad.app.create_app(...)`: builds the application. Parameters let tests inject a TMDB token,
-  HTTP transports for WebDAV and TMDB, and a registrar.
+- `mediad.app.create_app(local_token, ...)`: builds the application. The local token is required
+  (and must not be empty). Other parameters let tests inject a TMDB token, HTTP transports for WebDAV
+  and TMDB, a registrar and a clock (for the code expiry).
 - `mediad.app.create_app_from_env()`: factory used in production, reads the environment.
 - `mediad.app.listen_address()`: host and port the server binds to.
 - `mediad.webdav.list_dir()` and `mediad.webdav.walk()`: WebDAV listing and recursive walk.
@@ -101,7 +133,8 @@ below). All variables are optional.
 | Variable | Default | Meaning |
 |---|---|---|
 | `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, scans return items with no metadata and `tmdb: "no_token"`. |
-| `MEDIAD_HOST` | `127.0.0.1` | Address to bind, and address advertised over mDNS. |
+| `MEDIAD_LOCAL_TOKEN` | generated | Token of the desktop app. Generated and printed once when unset. |
+| `MEDIAD_HOST` | `127.0.0.1` | Address to bind, and address advertised over mDNS. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. |
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
@@ -116,7 +149,7 @@ poster size is `w342`.
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 46 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 85 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
@@ -127,22 +160,22 @@ Requirements: `uv`. The WebSocket route needs the `websockets` package (a depend
 - Run in a container: `docker build -t mediad daemon`, then
   `docker run -d -p 127.0.0.1:8000:8000 mediad` (details in `daemon/README.md`). The image
   (`daemon/Dockerfile`) installs from `uv.lock`, runs as a non-root user and has a health check.
-  mDNS is off inside it, and the port must stay published on the loopback until authentication exists.
+  mDNS is off inside it. Pass `MEDIAD_LOCAL_TOKEN` with `-e`, otherwise the generated token only shows in `docker logs`.
 - Build a single executable: `uv run python scripts/build_exe.py`. The result is `daemon/dist/mediad`
   (`mediad.exe` on Windows). PyInstaller does not cross-compile: build on each target OS.
 
 Tests live in `daemon/tests/`: `test_recognize.py` (name recognition, including the hard cases),
 `test_webdav.py` (listing and walking), `test_tmdb.py` (lookup and failure), `test_api.py` (HTTP
-routes, scan behaviour, error cases), `test_mdns.py` (lifespan, environment, service type), `test_player.py` (player channel: forwarding, 409, position reports, ignored garbage, disconnection, replacement).
+routes, scan behaviour, error cases), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing), `test_mdns.py` (lifespan, environment, service type), `test_player.py` (player channel: forwarding, 409, position reports, ignored garbage, disconnection, replacement).
 The shared fixtures are in `conftest.py` and `dav_mock.py`.
 
 ## Known limits
 
 Each limit below is either a `shortcut:` note in the code or stated in `daemon/README.md`.
 
-- **No authentication.** Anyone who can reach the port can register sources and scan them. The server
-  only binds to `127.0.0.1` for that reason. The pairing design (the code cites an ADR 0004 that is
-  not in `docs/adr/` yet) will replace it.
+- **Authentication is in memory and over plain HTTP.** Paired devices are lost on restart (phones pair
+  again), and tokens can be sniffed on the Wi-Fi (ADR 0004: HTTPS is a later issue). The pairing
+  attempts are not limited per client, only per code (5 wrong codes), and `POST /pair` has no rate limit.
 - **Credentials are kept in memory, in clear text.** Sources, passwords included, are lost on restart.
   Encrypted storage is needed before any persistence.
 - **File name recognition is regex-based.** It covers the common patterns only. It will be replaced
@@ -154,8 +187,7 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   The address is resolved when the app is created.
 - **No incremental scan.** Every scan walks the whole share and calls TMDB for every distinct title.
   Nothing is cached between scans.
-- **The player channel is open and minimal.** Same exposure as the rest of the API (loopback only, no
-  authentication), one player at a time, no ping: a player that vanishes without closing is only
+- **The player channel is open and minimal.** Local token only, one player at a time, no ping: a player that vanishes without closing is only
   noticed when the next send fails (`409`). The replaced player's socket is not closed by the
   daemon. Only `play` goes down and only `position` goes up. The reported state is not exposed
   to the mobile app beyond `GET /player`.

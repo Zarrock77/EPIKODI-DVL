@@ -9,7 +9,9 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and the position is reported back (protocol in `docs/daemon.md`, "Player channel");
-- it starts the daemon itself when none answers, and stops it on exit if it started it.
+- it starts the daemon itself when none answers, and stops it on exit if it started it;
+- it authenticates to the daemon with a local token and shows a pairing code for a phone
+  (`docs/adr/0004-pairing-and-authentication.md`).
 
 It is a client of the daemon: it keeps no library data of its own. The daemon remains the single
 authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
@@ -22,10 +24,13 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_client.dart` | Daemon client interface, HTTP implementation, data models |
 | `lib/home_page.dart` | Library screen, connect form, `playableUrl` |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
+| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown; `focusRing` button style |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (commands in, position out), `PlayCommand` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running and stops it on exit |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay, and the `playableUrl` unit test |
+| `test/daemon_client_test.dart` | `HttpDaemonClient` with a mocked HTTP client: token header, pairing code, 401 |
+| `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 
@@ -60,11 +65,13 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 
 Public entry points:
 
-- `abstract class DaemonClient` with `sources()`, `addSource(url, {username, password})` and
-  `scan(sourceId)`. Tests replace it with a fake.
-- `class HttpDaemonClient(baseUrl, {client})`: the implementation. Each call has a 2-minute timeout.
+- `abstract class DaemonClient` with `sources()`, `addSource(url, {username, password})`,
+  `scan(sourceId)` and `createPairingCode()`. Tests replace it with a fake.
+- `class HttpDaemonClient(baseUrl, {token, client})`: the implementation. Each call has a 2-minute
+  timeout and sends `Authorization: Bearer <token>` when `token` is not null.
 - `class DaemonException`: the only error the screens handle. Its `message` is meant for the user.
-- Models: `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`.
+- Models: `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`,
+  `PairingCode` (`code`, `expiresIn`).
 
 Routes used (all served by the daemon, see `daemon/mediad/app.py`):
 
@@ -73,8 +80,10 @@ Routes used (all served by the daemon, see `daemon/mediad/app.py`):
 | `GET /sources` | `sources()` | Returns `id` and `url` of each source |
 | `POST /sources` | `addSource()` | Body: `url`, and `username` / `password` only when not empty. Answers 201 |
 | `POST /sources/{id}/scan` | `scan()` | Returns `items`, `errors`, `tmdb` (`ok`, `no_token`, `unavailable`) and `attribution` |
+| `POST /pairing` | `createPairingCode()` | Local token only. Returns `code` (6 digits) and `expires_in` (seconds) |
 
-Error handling: a network failure becomes `Cannot reach the daemon at <base URL>.`. A status 400 or
+Error handling: a status 401 (missing or wrong token) becomes a message that says to let the app
+start the daemon, or to set `MEDIAD_LOCAL_TOKEN` to the token of the daemon that runs. A network failure becomes `Cannot reach the daemon at <base URL>.`. A status 400 or
 more returns the `detail` of the response when it is a string, otherwise a generic message with the
 status code. Response bodies are decoded as UTF-8 by the client itself, because the daemon sends no
 charset.
@@ -87,7 +96,8 @@ charset.
   scrolls it into view.
 - `_Details` shows the poster (if any), the label, the rating, the overview (or "No description
   available.") and the file path.
-- Only the first source returned by the daemon is scanned.
+- A button "Pair a phone" (top right, outlined, with the focus ring) opens `PairingDialog`.
+- Only the first source is scanned.
 
 ### Player (`lib/player_page.dart`)
 
@@ -97,12 +107,26 @@ charset.
   elapsed time, seek bar and total duration at the bottom. The overlay is shown all the time.
 - The seek bar is disabled while the duration is unknown (zero).
 
+### Pairing a phone (`lib/pairing_dialog.dart`)
+
+`PairingDialog(client:)` calls `createPairingCode()` when it opens and shows the 6 digits (large,
+spaced) and "Valid for N s", counting down every second. The code is single use and valid 120 s
+(ADR 0004); when the countdown ends the dialog says "Expired" and offers "New code". A refusal (for
+example the 401 message) is written in the dialog, with "New code" to ask again. Close is focused at
+start (or New code when there is one); Escape closes the dialog.
+
+Accessibility: the title is a header; the code is spoken digit by digit ("Pairing code: 1 2 3 4 5 6");
+the countdown is not read every second (it would be noise): a fixed sentence says how long the code is
+valid, and an announcement (`liveRegion`) says when it expired. Buttons use `focusRing`, a 4 px white
+side when focused.
+
 ### Player channel (`lib/player_link.dart`)
 
-- `PlayerLink(baseUrl, {retryDelay})` turns `http(s)://host:port` into `ws(s)://host:port/ws/player`,
+- `PlayerLink(baseUrl, {token, retryDelay})` turns `http(s)://host:port` into `ws(s)://host:port/ws/player`,
   connects with `dart:io` `WebSocket` (no extra dependency) and reconnects every `retryDelay`
   (2 s) when the connection is refused or lost, until `close()`. The daemon may therefore start
-  after the app or restart.
+  after the app or restart. The handshake carries `Authorization: Bearer <token>`; a refused handshake
+  (no or wrong token) is retried like any other failure and nothing is shown to the user.
 - `commands` is a broadcast stream of `PlayCommand(url, title)`. Anything else the daemon sends (not
   JSON, unknown `type`, wrong field types) is ignored.
 - `report(position, duration, playing)` sends `{"type": "position", "position_ms", "duration_ms", "playing"}`
@@ -113,16 +137,21 @@ charset.
 
 ### Starting the daemon (`lib/daemon_launcher.dart`)
 
-`DaemonLauncher(baseUrl, {command})`:
+`DaemonLauncher(baseUrl, {command})` (and, for tests, `environment`):
 
-1. `ensureRunning()` calls `GET /health` (1 s timeout). If it answers, the daemon is reused and will
-   never be stopped by this app.
+1. `ensureRunning()` first reads `MEDIAD_LOCAL_TOKEN` from the app environment, then calls
+   `GET /health` (1 s timeout). If it answers, the daemon is reused and will never be stopped by this
+   app; the token to use is the one from the environment (null if unset: the daemon will answer 401).
 2. Otherwise, if the URL host is `127.0.0.1`, `localhost` or `::1`, it starts the daemon with
-   `MEDIAD_PORT` set to the port of the URL, then polls `/health` every 200 ms for up to 30 s. A daemon
+   `MEDIAD_PORT` set to the port of the URL and `MEDIAD_LOCAL_TOKEN` set to a new token
+   (`DaemonLauncher.generateToken()`: 32 bytes from `Random.secure`, hex, kept in memory and never
+   written to disk), then polls `/health` every 200 ms for up to 30 s. A daemon
    on another machine is never started.
 3. It throws `DaemonException` if the executable cannot be run, if the process exits before
    answering, or if it does not answer in time (the process is then killed).
-4. `stop()` kills the process tree if this launcher started it. On Windows it uses
+4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` gives it to
+   `HttpDaemonClient` and `PlayerLink`.
+5. `stop()` kills the process tree if this launcher started it. On Windows it uses
    `taskkill /T /F`, because the daemon is a tree (`uv` or the PyInstaller bootloader spawn the real
    Python process) and killing the root alone leaves the daemon running; elsewhere `kill()`.
 
@@ -169,7 +198,10 @@ a feature). The 48 dp touch target rule applies to the mobile app, not here.
 | Address proposed by the connect form | `HomePage(defaultSourceUrl:)` | `http://127.0.0.1:8080/media` |
 | Command that starts the daemon | `--dart-define=MEDIAD_COMMAND=...`, else environment variable `MEDIAD_COMMAND` | `mediad` next to the app, else `uv run` (see above) |
 
-The app reads no other environment variable and no file. It sends no token to the daemon yet.
+| Local token of a daemon that already runs | environment variable `MEDIAD_LOCAL_TOKEN` of the app | none (the daemon answers 401) |
+
+The app reads no other environment variable and no file. The token it generates is never logged
+or put in a URL.
 
 ## How to run
 
@@ -209,11 +241,16 @@ posters are not loaded in them.
 - `home_page_test.dart` also covers the play command (1 more test): a command opens the player
   page, a second one replaces it, and one back reaches the library. The page is replaced by a
   `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.
-- `player_link_test.dart` (5 tests): registration on `/ws/player` and received commands; invalid
+- `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
+  the answer; no header without token, and a 401 gives the clear message.
+- `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
+  refusal message; Close focused at start.
+- `home_page_test.dart` has one more test: the "Pair a phone" button opens the dialog.
+- `player_link_test.dart` (6 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; invalid
   messages ignored; the report sent once per second and at once on pause; reconnection after the
   daemon hangs up; reporting while disconnected does nothing.
-- `daemon_launcher_test.dart` (9 tests): reuse of a running daemon; start with the port of the URL,
-  wait and stop; no start for a remote daemon; early exit; no answer in time; missing executable;
+- `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
+  environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
 - `player_overlay_test.dart` (6 tests): title, times and the action matching the state; buttons call
   back and have their names; the back button has the focus and its ring; the seek bar reports the
@@ -240,8 +277,11 @@ Limits found by reading the code (not marked in the code yet):
 
 - The player fetches the WebDAV URL itself. ADR 0002 says the player must never access a network
   share directly; this is a POC shortcut to fix with the streaming route.
-- No local token and no playback resume: the daemon has no authentication yet, and the player channel
-  is open. The app only reports a position, the daemon does not store it durably.
+- No playback resume: the app only reports a position, the daemon does not store it durably.
+- A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
+  library shows the 401 message, and the player channel retries silently.
+- Phones are listed and revoked by the daemon (`GET /devices`, `DELETE /devices/{id}`) but this app has
+  no screen for it yet; the pairing button is only on the library screen (not on the connect form).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
   `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through

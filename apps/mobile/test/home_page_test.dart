@@ -1,62 +1,29 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/discovery.dart';
-import 'package:salon_mobile/health_client.dart';
 import 'package:salon_mobile/main.dart';
 
-const _salon = DaemonEndpoint(
-  name: 'Living room',
-  host: '192.168.1.10',
-  port: 8000,
-);
+import 'fakes.dart';
 
-class FakeDiscovery implements DaemonDiscovery {
-  final streams = <StreamController<List<DaemonEndpoint>>>[];
-
-  StreamController<List<DaemonEndpoint>> get current => streams.last;
-
-  @override
-  Stream<List<DaemonEndpoint>> daemons() {
-    final controller = StreamController<List<DaemonEndpoint>>();
-    streams.add(controller);
-    return controller.stream;
-  }
-}
-
-class FakeHealth implements HealthClient {
-  FakeHealth(this.answer);
-
-  final Future<String> Function() answer;
-  final asked = <DaemonEndpoint>[];
-
-  @override
-  Future<String> health(DaemonEndpoint daemon) {
-    asked.add(daemon);
-    return answer();
-  }
-}
-
-Future<(FakeDiscovery, FakeHealth)> _pump(
-  WidgetTester tester,
-  FakeHealth health,
-) async {
+Future<FakeDiscovery> _pump(WidgetTester tester) async {
   final discovery = FakeDiscovery();
   await tester.pumpWidget(
-    RemoteApp(discovery: discovery, healthClient: health),
+    RemoteApp(
+      discovery: discovery,
+      pairingClient: FakeClient(),
+      tokenStore: FakeStore(),
+    ),
   );
-  return (discovery, health);
+  return discovery;
 }
 
 void main() {
   testWidgets('shows a searching message until a daemon is found', (
     tester,
   ) async {
-    final (discovery, _) = await _pump(tester, FakeHealth(() async => 'ok'));
+    final discovery = await _pump(tester);
     expect(find.textContaining('Searching'), findsOneWidget);
 
-    discovery.current.add([_salon]);
+    discovery.current.add([salon]);
     await tester.pump();
 
     expect(find.textContaining('Searching'), findsNothing);
@@ -64,44 +31,19 @@ void main() {
     expect(find.text('192.168.1.10:8000'), findsOneWidget);
   });
 
-  testWidgets('tapping a daemon calls /health and shows the status', (
-    tester,
-  ) async {
-    final (discovery, health) = await _pump(
-      tester,
-      FakeHealth(() async => 'ok'),
-    );
-    discovery.current.add([_salon]);
+  testWidgets('tapping a daemon opens its pairing page', (tester) async {
+    final discovery = await _pump(tester);
+    discovery.current.add([salon]);
     await tester.pump();
 
     await tester.tap(find.text('Living room'));
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(health.asked.single.baseUrl, Uri.parse('http://192.168.1.10:8000'));
-    expect(find.text('Living room: status ok'), findsOneWidget);
-  });
-
-  testWidgets('shows the error when the daemon is unreachable', (tester) async {
-    final (discovery, _) = await _pump(
-      tester,
-      FakeHealth(
-        () async => throw HealthException('The daemon is unreachable.'),
-      ),
-    );
-    discovery.current.add([_salon]);
-    await tester.pump();
-
-    await tester.tap(find.text('Living room'));
-    await tester.pump();
-
-    expect(
-      find.text('Living room: The daemon is unreachable.'),
-      findsOneWidget,
-    );
+    expect(find.text('Pairing code'), findsOneWidget);
   });
 
   testWidgets('a failed discovery can be retried', (tester) async {
-    final (discovery, _) = await _pump(tester, FakeHealth(() async => 'ok'));
+    final discovery = await _pump(tester);
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
     expect(find.textContaining('network search failed'), findsOneWidget);
@@ -117,13 +59,13 @@ void main() {
     tester,
   ) async {
     final handle = tester.ensureSemantics();
-    final (discovery, _) = await _pump(tester, FakeHealth(() async => 'ok'));
-    discovery.current.add([_salon]);
+    final discovery = await _pump(tester);
+    discovery.current.add([salon]);
     await tester.pump();
 
     expect(
       tester.getSemantics(
-        find.bySemanticsLabel('Check Living room, 192.168.1.10 port 8000'),
+        find.bySemanticsLabel('Open Living room, 192.168.1.10 port 8000'),
       ),
       isSemantics(isButton: true, hasTapAction: true),
     );
@@ -135,7 +77,7 @@ void main() {
   });
 
   testWidgets('the retry button is at least 48 dp', (tester) async {
-    final (discovery, _) = await _pump(tester, FakeHealth(() async => 'ok'));
+    final discovery = await _pump(tester);
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
 
