@@ -8,6 +8,7 @@ from urllib.parse import unquote, urlparse
 import httpx
 
 _DAV = "{DAV:}"
+MAX_DEPTH = 20  # a symlink loop on the share would otherwise recurse until Python gives up
 
 
 class WebDavError(Exception):
@@ -49,14 +50,17 @@ def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry
 
 
 def walk(
-    client: httpx.Client, base_url: str, path: str = "/", errors: list[str] | None = None
+    client: httpx.Client, base_url: str, path: str = "/", errors: list[str] | None = None, depth: int = 0
 ) -> Iterator[Entry]:
     """Yield every file below `path`.
 
     The root must be readable. A sub folder that fails is skipped and its error is added to
-    `errors` when given (otherwise it raises WebDavError like the root).
+    `errors` when given (otherwise it raises WebDavError like the root). Folders deeper than
+    MAX_DEPTH are treated the same way.
     """
     try:
+        if depth > MAX_DEPTH:
+            raise WebDavError(f"{path} is more than {MAX_DEPTH} folders deep (a loop?)")
         entries = list_dir(client, base_url, path)
     except WebDavError as exc:
         if errors is None or path == "/":
@@ -65,6 +69,6 @@ def walk(
         return
     for entry in entries:
         if entry.is_dir:
-            yield from walk(client, base_url, entry.path, errors)
+            yield from walk(client, base_url, entry.path, errors, depth + 1)
         else:
             yield entry

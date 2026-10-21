@@ -31,3 +31,13 @@ def share_with_forbidden_folder() -> httpx.MockTransport:
         return httpx.Response(403)
 
     return httpx.MockTransport(handler)
+
+
+def share_with_folder_loop() -> httpx.MockTransport:
+    """http://nas/m holds a folder `loop` that contains itself, forever (a symlink loop)."""
+
+    def handler(request):
+        here = request.url.path
+        return _multistatus((here, True), (here.rstrip("/") + "/loop/", True))
+
+    return httpx.MockTransport(handler)

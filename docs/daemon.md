@@ -27,7 +27,8 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 - At startup, the app registers the service over mDNS (`mediad/mdns.py`) and unregisters it at
   shutdown, even when the lifespan ends with an error.
 - A failing sub folder on the share does not fail the scan: it is skipped and reported in the
-  `errors` list. Only an unreachable or refused root gives an error.
+  `errors` list. Only an unreachable or refused root gives an error. The walk stops at 20 folders
+  deep (a symlink loop on the share), reported the same way.
 - The player channel (`/ws/player`) holds one registered player at a time, in memory. A newer
   registration replaces the previous one; the registration and the last reported position are
   forgotten when the player disconnects. See "Player channel" below.
@@ -114,7 +115,7 @@ poster size is `w342`.
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 44 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 45 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
