@@ -7,6 +7,7 @@ persistence issues replace this. The player channel (/ws/player) holds a single 
 newer registration replaces the previous one.
 """
 
+import logging
 import os
 import secrets
 import time
@@ -29,6 +30,7 @@ from .recognize import is_video, recognize
 from .webdav import WebDavError, walk
 
 TIMEOUT = httpx.Timeout(10.0)
+log = logging.getLogger("mediad")  # events only: never a token, a code or a source password
 
 
 class SourceIn(BaseModel):
@@ -107,14 +109,18 @@ def create_app(
 
     @app.post("/pairing", dependencies=[Depends(local_only)])
     async def start_pairing() -> dict:
+        log.info("pairing code issued, valid %d s", CODE_TTL)
         return {"code": auth.new_code(), "expires_in": CODE_TTL}
 
     @app.post("/pair")
-    async def pair(request: PairRequest) -> dict:
+    async def pair(request: PairRequest, conn: HTTPConnection) -> dict:
+        ip = conn.client.host if conn.client else "?"
         paired = auth.pair(request.code, request.device_name)
         if paired is None:
+            log.warning("pairing refused for %r from %s: wrong, expired or unavailable code", request.device_name, ip)
             raise HTTPException(401, "wrong, expired or unavailable code")
         device, token = paired
+        log.info("device paired: %s %r from %s", device.id, device.name, ip)
         return {"device_id": device.id, "token": token}
 
     @app.get("/devices", dependencies=[Depends(local_only)])
@@ -123,8 +129,10 @@ def create_app(
 
     @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)])
     async def revoke_device(device_id: str) -> Response:
-        if auth.devices.pop(device_id, None) is None:
+        device = auth.devices.pop(device_id, None)
+        if device is None:
             raise HTTPException(404, "unknown device")
+        log.info("device revoked: %s %r", device.id, device.name)
         return Response(status_code=204)
 
     @app.post("/sources", status_code=201, dependencies=[Depends(local_only)])
@@ -164,6 +172,7 @@ def create_app(
                         status = "unavailable"  # stop asking: every call would wait for the timeout
                 info = cache.get(key)
                 items.append({"path": entry.path, "size": entry.size, **asdict(found), "metadata": info})
+        log.info("scan %s: %d videos, %d skipped folders, tmdb %s", source_id, len(items), len(errors), status)
         return {
             "source": source_id,
             "items": items,
@@ -177,6 +186,7 @@ def create_app(
         nonlocal player, player_state
         await ws.accept()
         player, player_state = ws, None
+        log.info("player connected")
         try:
             while True:
                 try:
@@ -190,6 +200,7 @@ def create_app(
         finally:
             if player is ws:
                 player, player_state = None, None
+                log.info("player disconnected")
 
     @app.post("/player/play", dependencies=[Depends(any_token)])
     async def play(request: PlayRequest) -> dict:

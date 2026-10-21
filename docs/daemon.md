@@ -149,7 +149,7 @@ poster size is `w342`.
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 85 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 86 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
@@ -168,6 +168,27 @@ Tests live in `daemon/tests/`: `test_recognize.py` (name recognition, including 
 `test_webdav.py` (listing and walking), `test_tmdb.py` (lookup and failure), `test_api.py` (HTTP
 routes, scan behaviour, error cases), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing), `test_mdns.py` (lifespan, environment, service type), `test_player.py` (player channel: forwarding, 409, position reports, ignored garbage, disconnection, replacement).
 The shared fixtures are in `conftest.py` and `dav_mock.py`.
+
+## Logging
+
+The daemon logs events with the standard `logging` module, to its standard output (configured in
+`mediad/__main__.py`, level INFO, format `time level logger: message`). Next to uvicorn's access
+lines, you get:
+
+| Event | Level | Example |
+|---|---|---|
+| Pairing code issued | INFO | `pairing code issued, valid 120 s` |
+| Device paired | INFO | `device paired: 3f9a1c2b 'Pixel' from 192.168.0.142` |
+| Pairing refused | WARNING | `pairing refused for 'Pixel' from 192.168.0.142: wrong, expired or unavailable code` |
+| Code cancelled | WARNING | `pairing code cancelled after 5 wrong attempts` |
+| Request refused | WARNING | `refused GET '/sources' from 192.168.0.50 (401)` |
+| Device revoked | INFO | `device revoked: 3f9a1c2b 'Pixel'` |
+| Player connected or gone | INFO | `player connected` |
+| Scan done | INFO | `scan a17c95f3: 12 videos, 0 skipped folders, tmdb no_token` |
+
+Rules: a log line never holds a token, a pairing code or a source password (a test checks it), and
+user-supplied text such as a device name is logged escaped (`%r`), so a line break cannot forge a
+line. Nothing is written to a file: redirect the output (`> mediad.log`) or read `docker logs`.
 
 ## Known limits
 

@@ -198,3 +198,22 @@ def test_only_a_hash_of_the_device_token_is_kept():
     device, token = auth.pair(auth.new_code(), "Phone")
     assert device.token_hash == hashlib.sha256(token.encode()).digest()
     assert token not in repr(device)
+
+
+def test_events_are_logged_without_any_secret(anon, local, caplog):
+    caplog.set_level("INFO", logger="mediad")
+    code = local.post("/pairing").json()["code"]
+    _pair(anon, "999999" if code != "999999" else "000000", "Evil\nphone")
+    body = _pair(anon, code, "Pixel").json()
+    anon.get("/sources")  # refused
+    local.delete(f"/devices/{body['device_id']}")
+
+    log = caplog.text
+    assert "pairing code issued" in log
+    assert "pairing refused" in log
+    assert f"device paired: {body['device_id']} 'Pixel'" in log
+    assert "refused GET '/sources'" in log
+    assert f"device revoked: {body['device_id']}" in log
+    assert r"Evil\nphone" in log  # a name with a line break cannot forge a log line
+    for secret in (code, body["token"], LOCAL):
+        assert secret not in log

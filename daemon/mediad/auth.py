@@ -5,6 +5,7 @@ runs each one atomically and no lock is needed.
 """
 
 import hashlib
+import logging
 import secrets
 import time
 from collections.abc import Callable
@@ -13,6 +14,8 @@ from typing import Literal
 
 from fastapi import HTTPException, WebSocketException
 from starlette.requests import HTTPConnection
+
+log = logging.getLogger("mediad.auth")  # events only: never a token or a code
 
 CODE_TTL = 120  # seconds a pairing code stays valid
 MAX_CODE_FAILURES = 5
@@ -70,6 +73,7 @@ class Auth:
             self._failures += 1
             if self._failures >= MAX_CODE_FAILURES:
                 self._code = None
+                log.warning("pairing code cancelled after %d wrong attempts", MAX_CODE_FAILURES)
             return None
         self._code = None
         token = secrets.token_urlsafe(32)
@@ -79,6 +83,13 @@ class Auth:
 
 
 def refuse(conn: HTTPConnection, status: int) -> Exception:
+    log.warning(
+        "refused %s %r from %s (%d)",
+        conn.scope.get("method", "WS"),
+        conn.url.path,
+        conn.client.host if conn.client else "?",
+        status,
+    )
     if conn.scope["type"] == "websocket":  # closed at the handshake, before accept
         return WebSocketException(code=1008)
     if status == 401:
