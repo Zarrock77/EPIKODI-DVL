@@ -57,7 +57,7 @@ settings and limits are in the component docs below.
 | `media_kit` plays a video full screen with an overlay | Works (1080p checked; 4K not checked) |
 | A screen reader announces the focus in a list | Not checked (`Semantics` are set) |
 | The desktop app launches the daemon, connects and starts playback | Works |
-| The mobile app discovers the daemon over mDNS | Code and tests done; not checked on a phone |
+| The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok) |
 | The daemon can be packaged on both operating systems | Windows only (`daemon/scripts/build_exe.py`) |
 
 Known gaps against the architecture: no authentication, sources kept in memory, playback goes

@@ -45,8 +45,8 @@ neither a network nor a daemon.
 | **`nsd`** (5.0.1) | Chosen. Uses the Android system `NsdManager`, which holds the multicast handling itself; also covers iOS, macOS and Windows if the scope grows. Small API (`startDiscovery`, a `ChangeNotifier` of services). |
 | `multicast_dns` | Pure Dart (flutter.dev), but it opens its own multicast sockets: on Android it needs a multicast lock and native code that the app would have to add and maintain. |
 
-The check that `nsd` finds the real daemon on a real phone **has not been done** (see Known
-limits).
+Checked on a real phone (Samsung Galaxy S8, Android, same Wi-Fi as the PC): `nsd` finds the daemon
+and `GET /health` answers `ok`.
 
 ## Android configuration
 
@@ -85,9 +85,9 @@ To have something to discover, start the daemon bound to a LAN address
 
 - shortcut: the health call is a hand-written HTTP request, to be replaced by the generated
   `packages/api_client` once it exists.
-- The `apk` build and the run on a device were **not** verified: no Android SDK on the development
-  machine at the time of writing (`flutter build apk --debug` stops at "No Android SDK found").
-  Discovery against a real daemon is therefore untested.
+- Verified: `flutter build apk --debug` succeeds, and the app runs on a Samsung Galaxy S8 where it
+  discovers the real daemon. Not verified: other phones, Android versions or networks, and the release
+  build.
 - Android emulators sit behind a virtual network that does not forward multicast: discovery needs a
   real phone on the same Wi-Fi as the daemon.
 - The daemon advertises its bind address as is (see the `shortcut:` in `daemon/mediad/mdns.py`), so
