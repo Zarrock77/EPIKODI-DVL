@@ -9,6 +9,7 @@ newer registration replaces the previous one.
 
 import logging
 import os
+import re
 import secrets
 import time
 import uuid
@@ -16,21 +17,37 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, field_validator
+from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
+from starlette.responses import StreamingResponse
 
 from . import tmdb
-from .auth import CODE_TTL, Auth, refuse
+from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .mdns import Registrar, ZeroconfRegistrar
 from .recognize import is_video, recognize
 from .webdav import WebDavError, walk
 
 TIMEOUT = httpx.Timeout(10.0)
-log = logging.getLogger("mediad")  # events only: never a token, a code or a source password
+log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
+_RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
+_FORBIDDEN_IN_PATH = re.compile(r"[\\\x00-\x1f\x7f]|://")  # backslash, control characters, a scheme
+
+
+def clean_relative_path(path: str) -> bool:
+    """True for a path as returned by a scan: starts with "/", stays inside the source."""
+    if not path.startswith("/") or _FORBIDDEN_IN_PATH.search(path):
+        return False
+    try:
+        path.encode()  # a lone surrogate cannot be sent upstream
+    except UnicodeEncodeError:
+        return False
+    decoded = unquote(path)  # "%2e%2e" must not slip through
+    return not _FORBIDDEN_IN_PATH.search(decoded) and not {"..", "."} & set(decoded.split("/"))
 
 
 class SourceIn(BaseModel):
@@ -48,6 +65,10 @@ class SourceIn(BaseModel):
             # The URL is echoed in lists and error messages, so it must never carry a secret.
             raise ValueError("put the login in username and password, not in the url")
         return url
+
+
+def _credentials(source: SourceIn) -> tuple[str, str] | None:
+    return (source.username, source.password or "") if source.username else None
 
 
 class PlayRequest(BaseModel):
@@ -115,7 +136,11 @@ def create_app(
     @app.post("/pair")
     async def pair(request: PairRequest, conn: HTTPConnection) -> dict:
         ip = conn.client.host if conn.client else "?"
-        paired = auth.pair(request.code, request.device_name)
+        try:
+            paired = auth.pair(request.code, request.device_name, ip)
+        except PairingBlocked as exc:
+            log.warning("pairing blocked for %s: too many wrong codes, retry in %d s", ip, exc.retry_after)
+            raise HTTPException(429, str(exc), headers={"Retry-After": str(exc.retry_after)}) from exc
         if paired is None:
             log.warning("pairing refused for %r from %s: wrong, expired or unavailable code", request.device_name, ip)
             raise HTTPException(401, "wrong, expired or unavailable code")
@@ -150,10 +175,9 @@ def create_app(
         source = sources.get(source_id)
         if source is None:
             raise HTTPException(404, "unknown source")
-        auth = (source.username, source.password or "") if source.username else None
         errors: list[str] = []
         try:
-            with httpx.Client(auth=auth, timeout=TIMEOUT, transport=webdav_transport) as dav:
+            with httpx.Client(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport) as dav:
                 files = [e for e in walk(dav, source.url, errors=errors) if is_video(e.path)]
         except WebDavError as exc:
             raise HTTPException(502, str(exc)) from exc
@@ -181,11 +205,65 @@ def create_app(
             "attribution": tmdb.ATTRIBUTION,
         }
 
+    @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)])
+    async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:
+        source = sources.get(source_id)
+        if source is None:
+            raise HTTPException(404, "unknown source")
+        if not clean_relative_path(path):
+            raise HTTPException(400, "path must be a clean relative path as returned by a scan")
+        # The URL is the registered one plus the quoted path: the host can never change (SSRF).
+        url = source.url.rstrip("/") + quote(path)
+        headers = {"Accept-Encoding": "identity"}  # raw bytes: sizes and ranges must match the file
+        wanted = request.headers.get("range", "")
+        if _RANGE.fullmatch(wanted):
+            headers["Range"] = wanted
+        client = httpx.AsyncClient(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport)
+
+        async def close() -> None:  # idempotent: runs when the body ends, fails or the client leaves
+            await upstream.aclose()
+            await client.aclose()
+
+        try:
+            upstream = await client.send(client.build_request("GET", url, headers=headers), stream=True)
+        except httpx.HTTPError as exc:
+            await client.aclose()
+            log.warning("stream %s: share unreachable (%s)", source_id, type(exc).__name__)
+            raise HTTPException(502, "the share cannot be reached") from exc
+        if upstream.status_code not in (200, 206, 404, 416):
+            await close()
+            log.warning("stream %s: share answered %d", source_id, upstream.status_code)
+            raise HTTPException(502, f"the share answered {upstream.status_code}")
+        if upstream.status_code in (404, 416):  # the client's mistake, not the share's
+            await close()
+            raise HTTPException(upstream.status_code, "the share has no such file or range")
+
+        async def body():
+            try:
+                async for chunk in upstream.aiter_raw():
+                    yield chunk
+            finally:
+                await close()
+
+        kept = {k: upstream.headers[k] for k in ("content-length", "content-range") if k in upstream.headers}
+        return StreamingResponse(
+            body(),
+            status_code=upstream.status_code,
+            media_type=upstream.headers.get("content-type", "application/octet-stream"),
+            headers={**kept, "Accept-Ranges": upstream.headers.get("accept-ranges", "none")},
+            background=BackgroundTask(close),
+        )
+
     @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:
         nonlocal player, player_state
         await ws.accept()
-        player, player_state = ws, None
+        previous, player, player_state = player, ws, None
+        if previous is not None:  # a newer registration wins: tell the old one instead of leaving it open
+            try:
+                await previous.close(1000)
+            except RuntimeError:  # it was already closed
+                pass
         log.info("player connected")
         try:
             while True:

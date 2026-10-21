@@ -1,3 +1,5 @@
+import pytest
+from starlette.websockets import WebSocketDisconnect
 from authed import LOCAL, LOCAL_HEADERS, authed
 
 from mediad.app import create_app
@@ -58,9 +60,11 @@ def test_a_newer_player_replaces_the_previous_one():
     client = authed(create_app(LOCAL))
     with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as old:
         with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as new:
+            with pytest.raises(WebSocketDisconnect) as closed:
+                old.receive_json()  # the daemon closes the replaced socket
+            assert closed.value.code == 1000
             client.post("/player/play", json=PLAY)
             assert new.receive_json()["type"] == "play"
         # The newer player left: the old one is not the registered player anymore.
         assert client.post("/player/play", json=PLAY).status_code == 409
-        old.send_json(REPORT)
         assert client.get("/player").json()["state"] is None

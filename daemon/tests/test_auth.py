@@ -7,8 +7,9 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from mediad.app import create_app, create_app_from_env
-from mediad.auth import Auth
+from mediad.auth import Auth, PairingBlocked
 
+IP = "192.168.0.7"
 PLAY = {"url": "http://nas/a.mp4", "title": "A"}
 
 
@@ -158,10 +159,10 @@ def test_a_code_expires_after_120_seconds():
     auth = Auth(LOCAL, clock)
     code = auth.new_code()
     clock.now += 119
-    assert auth.pair(code, "Phone") is not None  # still valid one second before the end
+    assert auth.pair(code, "Phone", IP) is not None  # still valid one second before the end
     code = auth.new_code()
     clock.now += 120
-    assert auth.pair(code, "Phone") is None
+    assert auth.pair(code, "Phone", IP) is None
     assert len(auth.devices) == 1
 
 
@@ -170,32 +171,76 @@ def test_a_new_code_replaces_the_active_one():
     old = auth.new_code()
     new = auth.new_code()
     if old != new:  # one chance in a million that they match
-        assert auth.pair(old, "Phone") is None
-    assert auth.pair(new, "Phone") is not None
+        assert auth.pair(old, "Phone", IP) is None
+    assert auth.pair(new, "Phone", IP) is not None
 
 
-def test_five_wrong_codes_invalidate_the_active_code():
-    auth = Auth(LOCAL)
+def _wrong(code):
+    return "000000" if code != "000000" else "111111"
+
+
+def test_five_wrong_codes_block_that_address_for_five_minutes():
+    clock = Clock()
+    auth = Auth(LOCAL, clock)
     code = auth.new_code()
-    wrong = "000000" if code != "000000" else "111111"
     for _ in range(5):
-        assert auth.pair(wrong, "Phone") is None
-    assert auth.pair(code, "Phone") is None  # even the right one is refused now
-    assert auth.pair(auth.new_code(), "Phone") is not None  # a new code starts with a clean count
+        assert auth.pair(_wrong(code), "Phone", IP) is None
+    with pytest.raises(PairingBlocked) as blocked:
+        auth.pair(code, "Phone", IP)  # even the right code is refused now
+    assert blocked.value.retry_after == 300
+    clock.now += 299
+    with pytest.raises(PairingBlocked) as blocked:
+        auth.pair(code, "Phone", IP)
+    assert blocked.value.retry_after == 1
+    clock.now += 1
+    assert auth.pair(auth.new_code(), "Phone", IP) is not None  # the block is over (the first code expired)
 
 
-def test_four_wrong_codes_do_not_lock_out():
+def test_a_blocked_address_does_not_block_the_others():
     auth = Auth(LOCAL)
     code = auth.new_code()
-    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        auth.pair(_wrong(code), "Phone", "10.0.0.1")
+    assert auth.pair(code, "Phone", "10.0.0.2") is not None
+
+
+def test_four_wrong_codes_do_not_block_and_a_success_resets_the_count():
+    auth = Auth(LOCAL)
+    code = auth.new_code()
     for _ in range(4):
-        auth.pair(wrong, "Phone")
-    assert auth.pair(code, "Phone") is not None
+        auth.pair(_wrong(code), "Phone", IP)
+    assert auth.pair(code, "Phone", IP) is not None
+    code = auth.new_code()
+    for _ in range(4):  # 4 + 4 would block without the reset
+        assert auth.pair(_wrong(code), "Phone", IP) is None
+    assert auth.pair(code, "Phone", IP) is not None
+
+
+def test_thirty_wrong_codes_from_anywhere_cancel_the_active_code():
+    auth = Auth(LOCAL)
+    code = auth.new_code()
+    for n in range(29):
+        auth.pair(_wrong(code), "Phone", f"10.0.0.{n}")  # one wrong code per address: no block
+    assert auth.pair(_wrong(code), "Phone", "10.0.1.1") is None  # the 30th
+    assert auth.pair(code, "Phone", "10.0.2.2") is None  # the code is gone
+    assert auth.pair(auth.new_code(), "Phone", "10.0.2.2") is not None  # a new code starts a clean count
+
+
+def test_the_sixth_wrong_code_over_http_is_a_429_with_retry_after(local, caplog):
+    anon = TestClient(local.app)
+    code = local.post("/pairing").json()["code"]
+    for _ in range(5):
+        assert _pair(anon, _wrong(code)).status_code == 401
+    refused = _pair(anon, code)
+    assert refused.status_code == 429
+    assert int(refused.headers["Retry-After"]) == 300
+    assert "pairing blocked for testclient" in caplog.text
+    assert code not in caplog.text
 
 
 def test_only_a_hash_of_the_device_token_is_kept():
     auth = Auth(LOCAL)
-    device, token = auth.pair(auth.new_code(), "Phone")
+    device, token = auth.pair(auth.new_code(), "Phone", IP)
     assert device.token_hash == hashlib.sha256(token.encode()).digest()
     assert token not in repr(device)
 

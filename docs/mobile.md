@@ -35,7 +35,12 @@ Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Pack
    - **Token**: `GET /sources` with `Authorization: Bearer <token>`; the sources (id's `url`) are
      listed. A Refresh button repeats the call.
 3. Errors, all shown as text in a live region:
-   - `POST /pair` answers 401 or 403: "Code refused: wrong, expired (a code lasts 2 minutes) or
+   - The form shows the daemon address (`host:port`) in large text with a hint to compare it with
+    the address on the TV before typing the code, since a fake service on the Wi-Fi could steal it.
+  - `POST /pair` answers 429 (`PairingFailure.blocked`): "Too many wrong codes: pairing is blocked
+    for about N minutes", N coming from `Retry-After` (seconds, rounded up), or "for a few minutes"
+    when the header is absent or not a number.
+  - `POST /pair` answers 401 or 403: "Code refused: wrong, expired (a code lasts 2 minutes) or
      already used". The user fixes the code or asks for a new one on the TV.
    - `GET /sources` answers 401 (token revoked with `DELETE /devices/{id}`, or daemon restarted
      since devices are in memory): the token is deleted and the form comes back with an

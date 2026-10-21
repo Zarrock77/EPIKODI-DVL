@@ -12,6 +12,7 @@ CASES = [
         "Rambo 5 Last Blood [2019] [Action] [x264 1920x804 AC3].mp4",  # tags and a resolution
         Recognized("movie", "Rambo 5 Last Blood", year=2019),
     ),
+    ("Blade Runner 2049.mkv", Recognized("movie", "Blade Runner 2049")),  # a year far in the future is a title
     ("Spring.mp4", Recognized("movie", "Spring")),  # no year at all
     ("some.show.S01E02.mp4", Recognized("episode", "some show", season=1, episode=2)),
     ("Some Show - s10e11 - Title.mkv", Recognized("episode", "Some Show", season=10, episode=11)),

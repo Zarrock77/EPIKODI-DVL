@@ -10,8 +10,10 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and the position is reported back (protocol in `docs/daemon.md`, "Player channel");
 - it starts the daemon itself when none answers, and stops it on exit if it started it;
-- it authenticates to the daemon with a local token and shows a pairing code for a phone
-  (`docs/adr/0004-pairing-and-authentication.md`).
+- it authenticates to the daemon with a local token, shows a pairing code for a phone (with the
+  daemon address) and lists / revokes the paired phones
+  (`docs/adr/0004-pairing-and-authentication.md`);
+- it plays media through the daemon streaming route, never straight from the WebDAV share (ADR 0002).
 
 It is a client of the daemon: it keeps no library data of its own. The daemon remains the single
 authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
@@ -22,15 +24,17 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 |---|---|
 | `lib/main.dart` | Entry point: starts the daemon if needed, opens the player channel, builds `SalonApp` (which opens the player on a play command) |
 | `lib/daemon_client.dart` | Daemon client interface, HTTP implementation, data models |
-| `lib/home_page.dart` | Library screen, connect form, `playableUrl` |
+| `lib/home_page.dart` | Library screen, connect form |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
-| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown; `focusRing` button style |
+| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address; `focusRing` button style |
+| `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (commands in, position out), `PlayCommand` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running and stops it on exit |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
-| `test/player_overlay_test.dart` | Widget tests of the overlay, and the `playableUrl` unit test |
-| `test/daemon_client_test.dart` | `HttpDaemonClient` with a mocked HTTP client: token header, pairing code, 401 |
+| `test/player_overlay_test.dart` | Widget tests of the overlay |
+| `test/daemon_client_test.dart` | `HttpDaemonClient` with a mocked HTTP client: token header, pairing code, 401, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |
+| `test/devices_dialog_test.dart` | The paired phones dialog with a fake client |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 
@@ -52,8 +56,8 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 3. The library shows a list (left, flex 5) and the details of the focused item (right, flex 6),
    with the TMDB attribution at the bottom.
 4. Pressing Enter (or clicking) on an item pushes `PlayerPage`, with the title of the item and a
-   URL built by `playableUrl`.
-5. `PlayerPage` opens that URL in a `Player` and draws the video with `NoVideoControls`, so the
+   daemon streaming URL (`DaemonClient.streamUrl`) and the Bearer header (`authHeaders`).
+5. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
    streams and are passed to `PlayerOverlay`.
 6. When the daemon sends a `play` command, `SalonApp` goes back to the library (`popUntil` first
@@ -66,12 +70,13 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 Public entry points:
 
 - `abstract class DaemonClient` with `sources()`, `addSource(url, {username, password})`,
-  `scan(sourceId)` and `createPairingCode()`. Tests replace it with a fake.
+  `scan(sourceId)`, `createPairingCode()`, `devices()`, `revokeDevice(id)`, plus `baseUrl`,
+  `authHeaders` and `streamUrl(sourceId, path)`. Tests replace it with a fake.
 - `class HttpDaemonClient(baseUrl, {token, client})`: the implementation. Each call has a 2-minute
   timeout and sends `Authorization: Bearer <token>` when `token` is not null.
 - `class DaemonException`: the only error the screens handle. Its `message` is meant for the user.
 - Models: `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`,
-  `PairingCode` (`code`, `expiresIn`).
+  `PairingCode` (`code`, `expiresIn`), `PairedDevice` (`id`, `name`).
 
 Routes used (all served by the daemon, see `daemon/mediad/app.py`):
 
@@ -81,6 +86,9 @@ Routes used (all served by the daemon, see `daemon/mediad/app.py`):
 | `POST /sources` | `addSource()` | Body: `url`, and `username` / `password` only when not empty. Answers 201 |
 | `POST /sources/{id}/scan` | `scan()` | Returns `items`, `errors`, `tmdb` (`ok`, `no_token`, `unavailable`) and `attribution` |
 | `POST /pairing` | `createPairingCode()` | Local token only. Returns `code` (6 digits) and `expires_in` (seconds) |
+| `GET /devices` | `devices()` | Local token only. Returns `id` and `name` of each paired phone |
+| `DELETE /devices/{id}` | `revokeDevice()` | Local token only. Answers 204; 404 for an unknown id |
+| `GET /sources/{id}/stream?path=...` | `streamUrl()` + `authHeaders` | Fetched by libmpv, not by the client. `path` is the scan path (starts with `/`), sent as an encoded query parameter. The daemon forwards `Range`, answers 200 or 206, 404 for an unknown source, 400 for an unclean path, 502 when the share fails |
 
 Error handling: a status 401 (missing or wrong token) becomes a message that says to let the app
 start the daemon, or to set `MEDIAD_LOCAL_TOKEN` to the token of the daemon that runs. A network failure becomes `Cannot reach the daemon at <base URL>.`. A status 400 or
@@ -96,8 +104,9 @@ charset.
   scrolls it into view.
 - `_Details` shows the poster (if any), the label, the rating, the overview (or "No description
   available.") and the file path.
-- A button "Pair a phone" (top right, outlined, with the focus ring) opens `PairingDialog`.
-- Only the first source is scanned.
+- Two buttons at the top right (outlined, with the focus ring): "Paired phones" opens `DevicesDialog`,
+  "Pair a phone" opens `PairingDialog`.
+- Only the first source is scanned; its id is kept to build the stream URL of the played item.
 
 ### Player (`lib/player_page.dart`)
 
@@ -112,13 +121,25 @@ charset.
 `PairingDialog(client:)` calls `createPairingCode()` when it opens and shows the 6 digits (large,
 spaced) and "Valid for N s", counting down every second. The code is single use and valid 120 s
 (ADR 0004); when the countdown ends the dialog says "Expired" and offers "New code". A refusal (for
-example the 401 message) is written in the dialog, with "New code" to ask again. Close is focused at
+example the 401 message) is written in the dialog, with "New code" to ask again. Above the code,
+"Daemon address: host:port" (from `baseUrl`) lets the person compare it with the address the phone
+shows before typing the code. Close is focused at
 start (or New code when there is one); Escape closes the dialog.
 
 Accessibility: the title is a header; the code is spoken digit by digit ("Pairing code: 1 2 3 4 5 6");
 the countdown is not read every second (it would be noise): a fixed sentence says how long the code is
 valid, and an announcement (`liveRegion`) says when it expired. Buttons use `focusRing`, a 4 px white
 side when focused.
+
+### Paired phones (`lib/devices_dialog.dart`)
+
+`DevicesDialog(client:)` calls `devices()` when it opens and lists each phone (name and id) with a
+"Revoke" button. Revoke opens a confirmation ("Revoke <name>?", Cancel focused); on confirm it calls
+`revokeDevice(id)`, reloads the list and writes "<name> was revoked." in a live region. A daemon
+refusal (401, 404...) is written in the dialog with "Retry"; an empty list says "No phone is paired.".
+
+Accessibility: the title is a header; each Revoke button is named "Revoke <name>" (tooltip), uses
+`focusRing`, and the whole dialog works with Tab, Enter and Escape. Close is focused at start.
 
 ### Player channel (`lib/player_link.dart`)
 
@@ -167,11 +188,13 @@ The daemon inherits the environment of the app (so `TMDB_READ_TOKEN` must be set
 file of the daemon is not loaded by this default command) and its output goes to the console of the
 app, if any.
 
-### `playableUrl`
+### Playing through the daemon
 
-Joins the source URL and the path returned by the scan, encoding each segment, so that
-`http://nas:8080/media/` and `/Films/Big Buck Bunny.mkv` give a URL with `%20` for the space.
-It is a top-level function in `home_page.dart`, tested in `player_overlay_test.dart`.
+`HomePage` keeps the id of the scanned source. To play an item it opens `PlayerPage` with
+`client.streamUrl(sourceId, item.path)` (`<daemon>/sources/<id>/stream?path=<path>`) and
+`client.authHeaders` (`Authorization: Bearer <local token>`), which `PlayerPage` gives to
+`Media(url, httpHeaders:)`. libmpv therefore talks to the daemon only; the WebDAV address and
+credentials never leave it. The old direct-WebDAV URL builder was removed.
 
 ## Accessibility choices (implemented)
 
@@ -245,16 +268,21 @@ posters are not loaded in them.
   the answer; no header without token, and a 401 gives the clear message.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
-- `home_page_test.dart` has one more test: the "Pair a phone" button opens the dialog.
+- `home_page_test.dart` has two more tests: the "Pair a phone" and "Paired phones" buttons open their dialogs.
+- `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
+  revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
+- `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
+  and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (6 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; invalid
   messages ignored; the report sent once per second and at once on pause; reconnection after the
   daemon hangs up; reporting while disconnected does nothing.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
-- `player_overlay_test.dart` (6 tests): title, times and the action matching the state; buttons call
+- `player_overlay_test.dart` (5 tests): title, times and the action matching the state; buttons call
   back and have their names; the back button has the focus and its ring; the seek bar reports the
-  chosen position; the seek bar is disabled without duration; `playableUrl` encoding.
+  chosen position; the seek bar is disabled without duration.
 
 The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
 `PlayerPage` is not (it only forwards the player streams to `PlayerLink.report`). The real
@@ -270,18 +298,18 @@ Notes written in the code (`shortcut:`):
 
 - `lib/daemon_client.dart`: the client is hand-written. It must be replaced by the client generated
   from the OpenAPI schema (`packages/api_client`, issue S0-11).
-- `lib/home_page.dart`, `playableUrl`: no credentials are sent to the player, so a protected WebDAV
-  source does not play. It must be replaced by the daemon streaming route (ADR 0002).
 
 Limits found by reading the code (not marked in the code yet):
 
-- The player fetches the WebDAV URL itself. ADR 0002 says the player must never access a network
-  share directly; this is a POC shortcut to fix with the streaming route.
+- Playback started by a daemon `play` command opens the URL the daemon sent, without the Bearer
+  header (only playback started from the library sends it). If the daemon sends its own stream
+  route, it will answer 401 until `PlayerPage` gets the headers there too.
+- The streaming route and the playback itself (libmpv with the header) were not run together by hand:
+  the tests only check the URL and the headers the client builds.
 - No playback resume: the app only reports a position, the daemon does not store it durably.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   library shows the 401 message, and the player channel retries silently.
-- Phones are listed and revoked by the daemon (`GET /devices`, `DELETE /devices/{id}`) but this app has
-  no screen for it yet; the pairing button is only on the library screen (not on the connect form).
+- The pairing and paired-phones buttons are only on the library screen (not on the connect form).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
   `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through

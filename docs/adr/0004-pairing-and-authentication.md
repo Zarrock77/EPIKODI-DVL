@@ -32,7 +32,9 @@ Two kinds of credentials, both sent as `Authorization: Bearer <token>` (HTTP and
      at a time. The desktop app shows it on screen.
    - The phone sends `POST /pair` with `{"code": "123456", "device_name": "..."}`. This route is open.
      On success the daemon answers `{"device_id": "...", "token": "..."}`; the code is burnt.
-   - After 5 wrong codes the active code is invalidated, and a new one must be requested.
+   - Wrong codes are limited per client address: 5 wrong codes from one IP block that IP for 5 minutes
+     (`429` with `Retry-After`, even for the right code). A global cap of 30 wrong codes, from any
+     address, cancels the active code and a new one must be requested.
    - The daemon keeps only a SHA-256 hash of each device token, never the token itself. Devices live in
      memory for now (persisted with the SQLite issue).
    - `GET /devices` lists paired devices and `DELETE /devices/{device_id}` revokes one (local token only).

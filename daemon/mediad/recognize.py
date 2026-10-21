@@ -5,6 +5,7 @@ rule table) when the recognition issue (S1-02) starts, with the hard-case test s
 """
 
 import re
+from datetime import date
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
@@ -17,7 +18,7 @@ _EPISODE = re.compile(
 )
 # "Movie Name 2008", "Movie Name (2008)", "movie_name_2008_720p". The title is greedy so the
 # LAST year wins: "Blade Runner 2049 2017" is the 2017 film, not the year 2049. "1920x804" is a
-# resolution, not a year.
+# resolution, not a year. A year later than next year is a title ("Blade Runner 2049"), see recognize().
 _YEAR = re.compile(r"^(?P<title>.+)[ ._(\[-]+(?P<year>(?:19|20)\d{2})(?!\d|x\d)")
 
 
@@ -47,6 +48,6 @@ def recognize(path: str) -> Recognized:
             season=int(m["season"] or m["season_x"]),
             episode=int(m["episode"] or m["episode_x"]),
         )
-    if m := _YEAR.match(stem):
+    if (m := _YEAR.match(stem)) and int(m["year"]) <= date.today().year + 1:
         return Recognized(kind="movie", title=_clean(m["title"]), year=int(m["year"]))
     return Recognized(kind="movie", title=_clean(stem))
