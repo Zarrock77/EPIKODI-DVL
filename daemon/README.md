@@ -1,14 +1,15 @@
 # mediad: daemon POC
 
-Proof of concept of the media center daemon (see ADR 0002). It does four things:
+Proof of concept of the media center daemon (see ADR 0002). It does five things:
 
 1. connects to a **WebDAV** share and walks it,
 2. **recognizes** movie and episode file names,
 3. looks them up on **TMDB** (poster, overview, rating),
-4. advertises itself over **mDNS** as `_epikodi._tcp`.
+4. advertises itself over **mDNS** as `_epikodi._tcp`,
+5. relays play commands to the desktop app, which registers as the player on a **WebSocket**.
 
-Not implemented yet: authentication, encrypted credentials, database, WebSocket player channel,
-SMB. See the `shortcut:` notes in the code.
+Not implemented yet: authentication, encrypted credentials, database, SMB.
+The player channel is open (no authentication) and holds a single player. See the `shortcut:` notes in the code.
 
 ## Run
 

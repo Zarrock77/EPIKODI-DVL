@@ -1,7 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/player_link.dart';
 
 class FakeClient implements DaemonClient {
   FakeClient({this.known = const [], this.result, this.unreachable = false, this.addError});
@@ -55,6 +59,26 @@ ScanResult scan({List<String> errors = const [], String tmdb = 'ok'}) => ScanRes
 Future<void> open(WidgetTester tester, FakeClient client) async {
   await tester.pumpWidget(SalonApp(client: client));
   await tester.pumpAndSettle();
+}
+
+/// The daemon side of the player channel, replaced by a controller the test pushes commands into.
+class FakeLink implements PlayerLink {
+  final controller = StreamController<PlayCommand>.broadcast();
+
+  @override
+  Stream<PlayCommand> get commands => controller.stream;
+
+  @override
+  Duration get retryDelay => Duration.zero;
+
+  @override
+  void start() {}
+
+  @override
+  void report(Duration position, Duration duration, bool playing) {}
+
+  @override
+  Future<void> close() async {}
 }
 
 final windows = TargetPlatformVariant.only(TargetPlatform.windows);
@@ -140,6 +164,33 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
 
+    expect(find.text('Spring'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('a play command from the daemon opens the player, and a new one replaces it', (tester) async {
+    final link = FakeLink();
+    await tester.pumpWidget(SalonApp(
+      client: FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()),
+      link: link,
+      playerBuilder: (command) => Text('playing ${command.title} from ${command.url}'),
+    ));
+    await tester.pumpAndSettle();
+
+    link.controller.add(const PlayCommand(url: 'http://nas/a.mp4', title: 'A'));
+    await tester.pumpAndSettle();
+    expect(find.text('playing A from http://nas/a.mp4'), findsOneWidget);
+
+    link.controller.add(const PlayCommand(url: 'http://nas/b.mp4', title: 'B'));
+    await tester.pumpAndSettle();
+    expect(find.text('playing B from http://nas/b.mp4'), findsOneWidget);
+    expect(find.textContaining('playing A'), findsNothing);
+
+    // One back gets to the library: the first video was not left under the second one.
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    expect(navigator.canPop(), isTrue);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(navigator.canPop(), isFalse);
     expect(find.text('Spring'), findsOneWidget);
   }, variant: windows);
 }

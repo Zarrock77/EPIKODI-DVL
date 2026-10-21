@@ -3,12 +3,14 @@
 ## Purpose
 
 The daemon (package `mediad`, proof of concept) is the single authority of the media center
-backend, as described in ADR 0002. In its current state it does four things:
+backend, as described in ADR 0002. In its current state it does five things:
 
 1. connects to a WebDAV share and lists its tree,
 2. recognizes movie and episode file names,
 3. looks the recognized titles up on TMDB (poster, overview, rating),
-4. advertises itself over mDNS as `_epikodi._tcp`.
+4. advertises itself over mDNS as `_epikodi._tcp`,
+5. relays play commands to the desktop app, which registers as the player on a WebSocket, and
+   keeps the last position it reports.
 
 It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP only.
 
@@ -26,6 +28,9 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
   shutdown, even when the lifespan ends with an error.
 - A failing sub folder on the share does not fail the scan: it is skipped and reported in the
   `errors` list. Only an unreachable or refused root gives an error.
+- The player channel (`/ws/player`) holds one registered player at a time, in memory. A newer
+  registration replaces the previous one; the registration and the last reported position are
+  forgotten when the player disconnects. See "Player channel" below.
 
 Recognition rules, in short:
 
@@ -46,15 +51,33 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | POST | `/sources` | Register a source. Body: `url`, optional `username` and `password`. Answers `201` with `id` and `url`. |
 | GET | `/sources` | List the registered sources (`id`, `url`). Never returns the password. |
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
+| POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
+| GET | `/player` | `{"connected": bool, "state": ...}`: whether a player is registered, and its last report (`null` before the first one). |
+| WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol below. |
 
 Scan response: `source`, `items` (each with `path` relative to the share root, `size`, `kind`,
 `title`, `year`, `season`, `episode` and `metadata`, which is `null` when no match or no TMDB
 answer), `errors` (skipped folders), `tmdb` (`ok`, `no_token`, or `unavailable`) and `attribution`
 (the TMDB notice the UI must display).
 
-Errors: `404` for an unknown source, `502` when the share cannot be reached or answers something
+Errors: `409` when `POST /player/play` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a URL that is not plain `http(s)`, or a login
-written inside the URL).
+written inside the URL, or a play body with an empty `url` or no `title`).
+
+### Player channel
+
+All messages are JSON text frames with a `type` field. The connection itself is the registration:
+there is no hello message and no authentication yet.
+
+| Direction | Message | Meaning |
+|---|---|---|
+| daemon to player | `{"type": "play", "url": "...", "title": "..."}` | Open this media full screen. `url` is an http URL or a file path the player can open; a new `play` replaces the video that is playing. |
+| player to daemon | `{"type": "position", "position_ms": 12000, "duration_ms": 90000, "playing": true}` | Where the player is. Sent when the second or the `playing` flag changes (about once per second), and again after a reconnection. `duration_ms` is `0` until known. |
+
+The daemon ignores a message that is not JSON or does not match this shape (wrong `type`, negative
+value) and keeps the connection. The desktop app does the same with commands it does not know.
+The `position` report of a player that was replaced by a newer one is ignored. Later commands from
+the ADR (`pause`, `seek`, `volume`, tracks) are not defined yet.
 
 Python entry points:
 
@@ -65,6 +88,7 @@ Python entry points:
 - `mediad.webdav.list_dir()` and `mediad.webdav.walk()`: WebDAV listing and recursive walk.
 - `mediad.recognize.recognize()`, `is_video()`: file name recognition.
 - `mediad.tmdb.lookup()`: TMDB search; raises `TmdbUnavailable` on failure.
+- `mediad.app.PlayRequest` and `PositionReport`: the two message models of the player channel.
 - `mediad.mdns.ZeroconfRegistrar`: mDNS registration; `Registrar` is the protocol it implements.
 - `mediad/__main__.py`: runs uvicorn with the factory (`python -m mediad`).
 
@@ -87,10 +111,10 @@ poster size is `w342`.
 
 ## How to run and test
 
-Requirements: `uv`. Run every command from the `daemon/` folder.
+Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 38 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 44 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
@@ -103,7 +127,7 @@ Requirements: `uv`. Run every command from the `daemon/` folder.
 
 Tests live in `daemon/tests/`: `test_recognize.py` (name recognition, including the hard cases),
 `test_webdav.py` (listing and walking), `test_tmdb.py` (lookup and failure), `test_api.py` (HTTP
-routes, scan behaviour, error cases), `test_mdns.py` (lifespan, environment, service type).
+routes, scan behaviour, error cases), `test_mdns.py` (lifespan, environment, service type), `test_player.py` (player channel: forwarding, 409, position reports, ignored garbage, disconnection, replacement).
 The shared fixtures are in `conftest.py` and `dav_mock.py`.
 
 ## Known limits
@@ -124,8 +148,13 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   The address is resolved when the app is created.
 - **No incremental scan.** Every scan walks the whole share and calls TMDB for every distinct title.
   Nothing is cached between scans.
-- **No database, no WebSocket, no SMB.** Only WebDAV is implemented.
+- **The player channel is open and minimal.** Same exposure as the rest of the API (loopback only, no
+  authentication), one player at a time, no ping: a player that vanishes without closing is only
+  noticed when the next send fails (`409`). The replaced player's socket is not closed by the
+  daemon. Only `play` goes down and only `position` goes up. The reported state is not exposed
+  to the mobile app beyond `GET /player`.
+- **No database, no SMB.** Only WebDAV is implemented.
 - **Demo library is empty files.** They can be listed and recognized, not played. The real demo
   library with licensed media is issue S1-13.
-- **Platforms.** The executable build is reported as checked on Windows 11 only. Linux and macOS
+- **Platforms.** The executable build, with the WebSocket route, is checked on Windows 11 only. Linux and macOS
   are not checked yet.

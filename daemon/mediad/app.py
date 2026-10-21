@@ -2,19 +2,20 @@
 
 shortcut: no authentication and sources live in memory, passwords included. The pairing
 ADR (0004) and the encrypted storage issue replace this; until then the server only
-binds to 127.0.0.1 (see __main__.py).
+binds to 127.0.0.1 (see __main__.py). The player channel (/ws/player) is open too, and it
+holds a single player: a newer registration replaces the previous one.
 """
 
 import os
 import uuid
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-
+from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, field_validator
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field, field_validator
 
 from . import tmdb
 from .mdns import Registrar, ZeroconfRegistrar
@@ -41,6 +42,20 @@ class SourceIn(BaseModel):
         return url
 
 
+class PlayRequest(BaseModel):
+    url: str = Field(min_length=1)  # an http URL or a file path the player can open
+    title: str
+
+
+class PositionReport(BaseModel):
+    """What the player sends back over /ws/player (protocol in docs/daemon.md)."""
+
+    type: Literal["position"]
+    position_ms: int = Field(ge=0)
+    duration_ms: int = Field(ge=0)
+    playing: bool
+
+
 def create_app(
     tmdb_token: str | None = None,
     webdav_transport: httpx.BaseTransport | None = None,
@@ -59,6 +74,8 @@ def create_app(
 
     app = FastAPI(title="mediad (POC)", lifespan=lifespan)
     sources: dict[str, SourceIn] = {}
+    player: WebSocket | None = None  # the desktop app, once it registered on /ws/player
+    player_state: PositionReport | None = None  # its last report
 
     @app.get("/health")
     def health() -> dict:
@@ -108,6 +125,40 @@ def create_app(
             "tmdb": status,
             "attribution": tmdb.ATTRIBUTION,
         }
+
+    @app.websocket("/ws/player")
+    async def register_player(ws: WebSocket) -> None:
+        nonlocal player, player_state
+        await ws.accept()
+        player, player_state = ws, None
+        try:
+            while True:
+                try:
+                    report = PositionReport.model_validate(await ws.receive_json())
+                except ValueError:  # not JSON, or not a report (pydantic's error is a ValueError too)
+                    continue
+                if player is ws:  # a replaced player no longer drives the state
+                    player_state = report
+        except WebSocketDisconnect:
+            pass
+        finally:
+            if player is ws:
+                player, player_state = None, None
+
+    @app.post("/player/play")
+    async def play(request: PlayRequest) -> dict:
+        if player is None:
+            raise HTTPException(409, "no player is connected")
+        try:
+            await player.send_json({"type": "play", "url": request.url, "title": request.title})
+        except (WebSocketDisconnect, RuntimeError) as exc:  # the player left and we did not notice yet
+            raise HTTPException(409, "no player is connected") from exc
+        return {"status": "sent"}
+
+    @app.get("/player")
+    def player_status() -> dict:
+        state = player_state.model_dump(exclude={"type"}) if player_state else None
+        return {"connected": player is not None, "state": state}
 
     return app
 

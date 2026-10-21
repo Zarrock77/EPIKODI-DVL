@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 /// Full-screen playback through libmpv (media_kit). [url] is an http URL or a file path.
+/// [onReport] receives the position and the playing state whenever the player changes them.
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.title, required this.url});
+  const PlayerPage({super.key, required this.title, required this.url, this.onReport});
 
   final String title;
   final String url;
+  final void Function(Duration position, Duration duration, bool playing)? onReport;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -16,15 +20,25 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   final _player = Player();
   late final _controller = VideoController(_player);
+  final _reports = <StreamSubscription<dynamic>>[];
+
+  void _report() => widget.onReport?.call(_player.state.position, _player.state.duration, _player.state.playing);
 
   @override
   void initState() {
     super.initState();
     _player.open(Media(widget.url));
+    _reports.addAll([
+      _player.stream.position.listen((_) => _report()),
+      _player.stream.playing.listen((_) => _report()),
+    ]);
   }
 
   @override
   void dispose() {
+    for (final report in _reports) {
+      report.cancel();
+    }
     _player.dispose();
     super.dispose();
   }

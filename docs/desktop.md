@@ -2,11 +2,14 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does two things:
+The desktop app is the living-room screen of the media center. In this POC it does four things:
 
 - it lists the media found by the daemon, with the details of the focused item, and it can be
   driven with the keyboard only;
-- it plays a media item full screen with `media_kit` (libmpv) and a small overlay.
+- it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
+- it registers on the daemon as **the player**: a play command sent to the daemon opens the player
+  here, and the position is reported back (protocol in `docs/daemon.md`, "Player channel");
+- it starts the daemon itself when none answers, and stops it on exit if it started it.
 
 It is a client of the daemon: it keeps no library data of its own. The daemon remains the single
 authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
@@ -15,19 +18,27 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 
 | File | Role |
 |---|---|
-| `lib/main.dart` | Entry point: initializes `media_kit`, builds the app with the daemon URL |
+| `lib/main.dart` | Entry point: starts the daemon if needed, opens the player channel, builds `SalonApp` (which opens the player on a play command) |
 | `lib/daemon_client.dart` | Daemon client interface, HTTP implementation, data models |
 | `lib/home_page.dart` | Library screen, connect form, `playableUrl` |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
+| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (commands in, position out), `PlayCommand` |
+| `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running and stops it on exit |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay, and the `playableUrl` unit test |
+| `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
+| `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 
 Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are not described here.
 
 ## How it works
 
-1. `main()` calls `MediaKit.ensureInitialized()` and starts `SalonApp` with an `HttpDaemonClient`
-   pointing at the daemon.
+1. `main()` initializes the Flutter binding and `media_kit`, then asks `DaemonLauncher` to make sure
+   a daemon answers (see "Starting the daemon"). A failure is only printed: the library screen then
+   shows that the daemon cannot be reached, with Retry. `main()` then starts `PlayerLink`, registers
+   an exit hook (`AppLifecycleListener.onExitRequested`: close the link, stop the daemon if the
+   launcher started it) and starts `SalonApp` with an `HttpDaemonClient` and the link. The window
+   stays empty while the daemon starts (a few seconds with `uv run`).
 2. `HomePage` asks the daemon for its sources. Four phases are possible: `loading`,
    `needsSource`, `ready`, `failed`.
    - No source: the connect form is shown.
@@ -40,6 +51,10 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 5. `PlayerPage` opens that URL in a `Player` and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
    streams and are passed to `PlayerOverlay`.
+6. When the daemon sends a `play` command, `SalonApp` goes back to the library (`popUntil` first
+   route) and pushes a `PlayerPage` for it, so a new command replaces the video that is playing.
+   `PlayerPage` reports `position`, `duration` and `playing` to the link on every change of the
+   player streams; the link sends one message per second at most (see below).
 
 ### Daemon client (`lib/daemon_client.dart`)
 
@@ -82,6 +97,47 @@ charset.
   elapsed time, seek bar and total duration at the bottom. The overlay is shown all the time.
 - The seek bar is disabled while the duration is unknown (zero).
 
+### Player channel (`lib/player_link.dart`)
+
+- `PlayerLink(baseUrl, {retryDelay})` turns `http(s)://host:port` into `ws(s)://host:port/ws/player`,
+  connects with `dart:io` `WebSocket` (no extra dependency) and reconnects every `retryDelay`
+  (2 s) when the connection is refused or lost, until `close()`. The daemon may therefore start
+  after the app or restart.
+- `commands` is a broadcast stream of `PlayCommand(url, title)`. Anything else the daemon sends (not
+  JSON, unknown `type`, wrong field types) is ignored.
+- `report(position, duration, playing)` sends `{"type": "position", "position_ms", "duration_ms", "playing"}`
+  only when the whole second or the `playing` flag differs from the last report, and drops it while
+  disconnected. After a reconnection the next call is always sent.
+- Playback started from the library (Enter on an item) does not report: only a page opened by a
+  daemon command does.
+
+### Starting the daemon (`lib/daemon_launcher.dart`)
+
+`DaemonLauncher(baseUrl, {command})`:
+
+1. `ensureRunning()` calls `GET /health` (1 s timeout). If it answers, the daemon is reused and will
+   never be stopped by this app.
+2. Otherwise, if the URL host is `127.0.0.1`, `localhost` or `::1`, it starts the daemon with
+   `MEDIAD_PORT` set to the port of the URL, then polls `/health` every 200 ms for up to 30 s. A daemon
+   on another machine is never started.
+3. It throws `DaemonException` if the executable cannot be run, if the process exits before
+   answering, or if it does not answer in time (the process is then killed).
+4. `stop()` kills the process tree if this launcher started it. On Windows it uses
+   `taskkill /T /F`, because the daemon is a tree (`uv` or the PyInstaller bootloader spawn the real
+   Python process) and killing the root alone leaves the daemon running; elsewhere `kill()`.
+
+The command to run, in order (`DaemonLauncher.resolveCommand`):
+
+1. `MEDIAD_COMMAND`, as a whole command line (`--dart-define=MEDIAD_COMMAND=...` first, then the
+   environment variable of the same name).
+2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable.
+3. `uv run --directory ../../daemon python -m mediad`, relative to the working directory, which is
+   right for `flutter run` from `apps/desktop`.
+
+The daemon inherits the environment of the app (so `TMDB_READ_TOKEN` must be set there; the `.env`
+file of the daemon is not loaded by this default command) and its output goes to the console of the
+app, if any.
+
 ### `playableUrl`
 
 Joins the source URL and the path returned by the scan, encoding each segment, so that
@@ -111,8 +167,9 @@ a feature). The 48 dp touch target rule applies to the mobile app, not here.
 |---|---|---|
 | Daemon address | `--dart-define=DAEMON_URL=...` (read in `main.dart`) | `http://127.0.0.1:8000` |
 | Address proposed by the connect form | `HomePage(defaultSourceUrl:)` | `http://127.0.0.1:8080/media` |
+| Command that starts the daemon | `--dart-define=MEDIAD_COMMAND=...`, else environment variable `MEDIAD_COMMAND` | `mediad` next to the app, else `uv run` (see above) |
 
-The app reads no environment variable and no file. It sends no token to the daemon yet.
+The app reads no other environment variable and no file. It sends no token to the daemon yet.
 
 ## How to run
 
@@ -131,7 +188,9 @@ uv run python scripts/demo_webdav.py
 uv run python -m mediad
 ```
 
-The daemon must be running before the app starts: the app does not start it.
+The app starts the daemon itself when none answers on `DAEMON_URL`, so the second command is only
+needed to run the daemon by hand (for example to load a `.env`). Closing the window stops a daemon
+the app started, and leaves a daemon it found running alone.
 
 ## How to test
 
@@ -140,17 +199,33 @@ flutter analyze
 flutter test
 ```
 
-No network is needed. The tests use a fake `DaemonClient`, and the posters are not loaded in them.
+No network beyond the loopback interface is needed. The tests use a fake `DaemonClient`, and the
+posters are not loaded in them.
 
 - `home_page_test.dart` (7 widget tests): the list and the first details; arrow keys; spoken labels
   with rating; notices; the connect form and its success; a refused source keeps the form; an
   unreachable daemon shows a message and Retry works. The library tests run under the Windows
   platform variant.
+- `home_page_test.dart` also covers the play command (1 more test): a command opens the player
+  page, a second one replaces it, and one back reaches the library. The page is replaced by a
+  `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.
+- `player_link_test.dart` (5 tests): registration on `/ws/player` and received commands; invalid
+  messages ignored; the report sent once per second and at once on pause; reconnection after the
+  daemon hangs up; reporting while disconnected does nothing.
+- `daemon_launcher_test.dart` (9 tests): reuse of a running daemon; start with the port of the URL,
+  wait and stop; no start for a remote daemon; early exit; no answer in time; missing executable;
+  and the three ways to resolve the command.
 - `player_overlay_test.dart` (6 tests): title, times and the action matching the state; buttons call
   back and have their names; the back button has the focus and its ring; the seek bar reports the
   chosen position; the seek bar is disabled without duration; `playableUrl` encoding.
 
-The player itself (libmpv) is not covered by tests: only the overlay is.
+The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
+`PlayerPage` is not (it only forwards the player streams to `PlayerLink.report`). The real
+process kill (`taskkill`), the window close hook and the whole chain were checked by hand on
+Windows 11 with a debug build: the app started the daemon (through `uv run`), registered as the
+player, played a local WAV file started with `POST /player/play` (the daemon then reported
+position and `playing: true` through `GET /player`), and closing the window stopped the daemon and
+its child processes; a daemon started beforehand was reused and still running after the close.
 
 ## Known limits
 
@@ -165,8 +240,16 @@ Limits found by reading the code (not marked in the code yet):
 
 - The player fetches the WebDAV URL itself. ADR 0002 says the player must never access a network
   share directly; this is a POC shortcut to fix with the streaming route.
-- No daemon start from the app, no local token, no WebSocket, no position report and no playback
-  resume. The daemon is started by hand and has no authentication yet.
+- No local token and no playback resume: the daemon has no authentication yet, and the player channel
+  is open. The app only reports a position, the daemon does not store it durably.
+- `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
+  `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
+  `uv run` command is relative to the working directory; an app killed from the outside (not through
+  the window) leaves the daemon it started running, and the next start reuses it.
+- Closing the window is the only exit path checked. The exit hook has no timeout: if the daemon
+  cannot be stopped, the app waits for `taskkill`.
+- Commands other than `play` (pause, seek, volume, tracks) are not handled, and a command is not
+  acknowledged: the daemon answers `200` once the message is sent, not once playback started.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
   `DaemonException`: `_load` only catches that type, so the loading indicator can stay on screen.
   A 422 validation error from the daemon (its `detail` is a list) shows the generic message, not the
