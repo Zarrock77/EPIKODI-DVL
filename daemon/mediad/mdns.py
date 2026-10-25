@@ -17,15 +17,27 @@ class Registrar(Protocol):
     async def unregister(self) -> None: ...
 
 
+def advertised_address(host: str) -> str:
+    """What clients should connect to: the bind address, or the LAN one when bound to every interface."""
+    if host not in ("0.0.0.0", ""):
+        return socket.gethostbyname(host)
+    # shortcut: one address, that of the interface holding the default route; a machine with
+    # several reachable networks advertises only that one. No packet is sent by `connect` on UDP.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))
+            return probe.getsockname()[0]
+        except OSError:  # no route at all (offline): only this machine can reach the daemon
+            return "127.0.0.1"
+
+
 class ZeroconfRegistrar:
     def __init__(self, name: str, host: str, port: int) -> None:
         self._info = ServiceInfo(
             SERVICE_TYPE,
             f"{name}.{SERVICE_TYPE}",
             port=port,
-            # shortcut: advertises the bind address as is, so 0.0.0.0 is not reachable; resolve
-            # the LAN addresses when the daemon stops being loopback-only.
-            addresses=[socket.inet_aton(socket.gethostbyname(host))],
+            addresses=[socket.inet_aton(advertised_address(host))],
         )
         self._zc: AsyncZeroconf | None = None
 

@@ -4,7 +4,7 @@ from authed import LOCAL, authed
 from zeroconf import ServiceInfo
 
 from mediad.app import create_app, create_app_from_env, listen_address
-from mediad.mdns import SERVICE_TYPE, ZeroconfRegistrar
+from mediad.mdns import SERVICE_TYPE, ZeroconfRegistrar, advertised_address
 
 
 class FakeRegistrar:
@@ -58,3 +58,14 @@ def test_mdns_can_be_turned_off(monkeypatch):
     monkeypatch.setattr("mediad.app.ZeroconfRegistrar", refuse)
     with authed(create_app_from_env()) as client:
         assert client.get("/health").status_code == 200
+
+
+def test_a_bind_address_is_advertised_as_it_is():
+    assert advertised_address("127.0.0.1") == "127.0.0.1"
+    assert advertised_address("192.168.1.10") == "192.168.1.10"
+
+
+def test_binding_every_interface_never_advertises_the_wildcard():
+    address = advertised_address("0.0.0.0")
+    assert address != "0.0.0.0"
+    socket.inet_aton(address)  # a real IPv4 address, whatever the machine (loopback when offline)
