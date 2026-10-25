@@ -14,9 +14,11 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   by a dedicated parser (`guessit` or a rule table) with a hard-case test set (issue S1-02).
 - **Episodes resolve to their series only.** The TMDB lookup does not fetch the episode itself
   (season and episode endpoint), see issue S2-01.
-- **mDNS advertises the bind address as is.** With the default `127.0.0.1`, other devices discover the
-  daemon but cannot reach it. `0.0.0.0` is not advertisable either. Only IPv4 addresses are advertised.
-  The address is resolved when the app is created.
+- **mDNS advertises one IPv4 address.** The bind address, or for `0.0.0.0` the address of the interface
+  holding the default route (`advertised_address` in `mdns.py`). With the default `127.0.0.1`, other
+  devices discover the daemon but cannot reach it. A machine reachable on several networks announces
+  only one of them, and a VPN or a virtual adapter holding the default route would make it the wrong
+  one. The address is resolved once, when the app is created, so it is stale if the PC changes network.
 - **No incremental scan.** Every scan walks the whole share and calls TMDB for every distinct title.
   Nothing is cached between scans.
 - **The player channel is open and minimal.** Local token only, one player at a time, no ping: a player that vanishes without closing is only

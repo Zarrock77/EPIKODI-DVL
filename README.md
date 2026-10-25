@@ -23,6 +23,9 @@ Decisions are in [`docs/adr/`](docs/adr/).
 
 ## Run it (Windows, from the repository root)
 
+The step-by-step guide, with the phone and the emulator, the Android setup and a troubleshooting table, is
+[`docs/getting-started.md`](docs/getting-started.md). The short version:
+
 Requirements: [uv](https://docs.astral.sh/uv/) and [Flutter](https://docs.flutter.dev/get-started/install).
 Optional: Docker, Android Studio (for the mobile app).
 
@@ -47,8 +50,9 @@ cd apps/mobile && flutter test
 ```
 
 The daemon also runs in a container (`docker build -t mediad daemon`), and the mobile app is started
-with `flutter run` from `apps/mobile` on an Android phone on the same Wi-Fi as the daemon. Details,
-settings and limits are in the component docs below.
+with `flutter run` from `apps/mobile` on an Android phone on the same Wi-Fi as the daemon. For a phone to
+reach the daemon, set `MEDIAD_HOST=0.0.0.0` before starting the desktop app (the default is loopback only); on
+an emulator, type `10.0.2.2:8000` in the app instead. Details, settings and limits are in the component docs below.
 
 ## Status
 
@@ -65,6 +69,7 @@ straight to the WebDAV share, no generated API client. Each is noted as a `short
 
 ## Documentation
 
+- [Getting started](docs/getting-started.md)
 - [Project context and conventions](CLAUDE.md)
 - [Architecture decision records (ADR)](docs/adr/)
 - [Daemon](docs/daemon/README.md), [desktop app](docs/desktop/README.md), [mobile app](docs/mobile/README.md)

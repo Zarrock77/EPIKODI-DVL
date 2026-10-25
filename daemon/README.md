@@ -51,8 +51,9 @@ curl -X POST http://127.0.0.1:8000/sources/<id>/scan -H "Authorization: Bearer $
 
 At startup the daemon registers `<name>._mediad._tcp.local.` and unregisters it at shutdown. Settings
 (all optional, see `.env.example`): `MEDIAD_HOST` (default `127.0.0.1`), `MEDIAD_PORT` (default `8000`),
-`MEDIAD_MDNS_NAME` (default `Media daemon`). The host is advertised as is: with the default loopback
-address, other devices discover the daemon but cannot reach it yet. Tests inject a fake registrar, so
+`MEDIAD_MDNS_NAME` (default `Media daemon`). The bind address is what is advertised, except for
+`0.0.0.0` (listen on every interface), where the address of the network interface that holds the default
+route is advertised. With the default loopback address, other devices discover the daemon but cannot reach it. Tests inject a fake registrar, so
 they never touch the network.
 
 Single executable (PyInstaller, dev dependency; build on each target OS):
@@ -64,7 +65,8 @@ uv run python scripts/build_exe.py    # writes dist/mediad.exe (dist/mediad on L
 Checked on Windows 11: the executable starts, answers `/health` and is discovered over mDNS.
 Linux and macOS are not checked yet.
 
-The server listens on `127.0.0.1` by default; set `MEDIAD_HOST` to reach it from the network.
+The server listens on `127.0.0.1` by default. To reach it from a phone, set `MEDIAD_HOST=0.0.0.0`: the desktop
+app keeps reaching it on `127.0.0.1`. An explicit LAN address would stop the desktop app from finding it.
 
 ## Behaviour worth knowing
 
