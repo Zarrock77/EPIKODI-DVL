@@ -20,6 +20,26 @@ class DaemonEndpoint {
   Uri get baseUrl => Uri(scheme: 'http', host: host, port: port);
 }
 
+/// Port of the daemon (`MEDIAD_PORT` default), used when an address is typed without one.
+const defaultPort = 8000;
+
+/// Reads `host` or `host:port` typed by the user; null when it is not one.
+/// Only an IPv4 address or a name: no scheme, path or credentials.
+DaemonEndpoint? parseAddress(String text) {
+  final uri = Uri.tryParse('http://${text.trim()}');
+  if (uri == null ||
+      uri.host.isEmpty ||
+      uri.path.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.userInfo.isNotEmpty) {
+    return null;
+  }
+  final port = uri.hasPort ? uri.port : defaultPort;
+  if (port < 1 || port > 65535) return null;
+  return DaemonEndpoint(name: uri.host, host: uri.host, port: port);
+}
+
 /// Source of the daemons found on the network. Tests replace it with a fake.
 abstract class DaemonDiscovery {
   /// Emits the full list of daemons currently visible, each time it changes.

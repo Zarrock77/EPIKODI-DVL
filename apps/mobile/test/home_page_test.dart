@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_mobile/discovery.dart';
 import 'package:salon_mobile/main.dart';
 
 import 'fakes.dart';
@@ -82,6 +83,64 @@ void main() {
     await tester.pump();
 
     final size = tester.getSize(find.byType(FilledButton));
+    expect(size.width, greaterThanOrEqualTo(48));
+    expect(size.height, greaterThanOrEqualTo(48));
+  });
+
+  test('parseAddress reads host or host:port and refuses the rest', () {
+    expect(parseAddress('192.168.1.10:8000')?.port, 8000);
+    expect(parseAddress(' 10.0.2.2 ')?.port, defaultPort);
+    expect(parseAddress('salon.local:9000')?.host, 'salon.local');
+    for (final bad in [
+      '',
+      ':8000',
+      'host:0',
+      'host:70000',
+      'host:abc',
+      'http://host:8000',
+      'host/path',
+      'user@host',
+      'host?x=1',
+    ]) {
+      expect(parseAddress(bad), isNull, reason: bad);
+    }
+  });
+
+  testWidgets('an address typed by hand opens the pairing page, even with no '
+      'daemon found', (tester) async {
+    await _pump(tester);
+    expect(find.textContaining('Searching'), findsOneWidget);
+
+    await tester.tap(find.text('Enter the address by hand'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '10.0.2.2:8000');
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pairing code'), findsOneWidget);
+    expect(find.text('10.0.2.2:8000'), findsWidgets);
+  });
+
+  testWidgets('a wrong address is refused in the dialog', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.text('Enter the address by hand'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'http://nope');
+    await tester.tap(find.text('Connect'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Type an address'), findsOneWidget);
+    expect(find.text('Pairing code'), findsNothing);
+  });
+
+  testWidgets('the manual entry stays when the discovery failed and is 48 dp', (
+    tester,
+  ) async {
+    final discovery = await _pump(tester);
+    discovery.current.addError(StateError('no wifi'));
+    await tester.pump();
+
+    final size = tester.getSize(find.byType(OutlinedButton));
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
   });

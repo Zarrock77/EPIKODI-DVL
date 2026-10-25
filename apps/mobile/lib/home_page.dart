@@ -61,11 +61,36 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _enterAddress() async {
+    final daemon = await showDialog<DaemonEndpoint>(
+      context: context,
+      builder: (_) => const _AddressDialog(),
+    );
+    if (daemon != null && mounted) _open(daemon);
+  }
+
+  // The manual entry is always there: multicast is blocked on many networks and emulators.
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Media center remote')),
-      body: SafeArea(child: _body()),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(child: _body()),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(minTarget, minTarget),
+                ),
+                onPressed: _enterAddress,
+                child: const Text('Enter the address by hand'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -108,6 +133,70 @@ class _HomePageState extends State<HomePage> {
               onTap: () => _open(daemon),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// Asks for `host` or `host:port`; pops the matching [DaemonEndpoint].
+class _AddressDialog extends StatefulWidget {
+  const _AddressDialog();
+
+  @override
+  State<_AddressDialog> createState() => _AddressDialogState();
+}
+
+class _AddressDialogState extends State<_AddressDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _address = TextEditingController();
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_formKey.currentState!.validate()) {
+      Navigator.of(context).pop(parseAddress(_address.text));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Media center address'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _address,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'Address',
+            helperText: 'For example 192.168.1.10:8000',
+          ),
+          validator: (value) => parseAddress(value ?? '') == null
+              ? 'Type an address like 192.168.1.10:8000.'
+              : null,
+          onFieldSubmitted: (_) => _submit(),
+        ),
+      ),
+      actions: [
+        TextButton(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(minTarget, minTarget),
+          ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(minTarget, minTarget),
+          ),
+          onPressed: _submit,
+          child: const Text('Connect'),
+        ),
       ],
     );
   }
