@@ -93,11 +93,12 @@ generation. Do not invent a command: check that it exists before quoting it.
   be disabled. Mobile: touch targets of at least 48 dp.
 - **Offline mode**: the product stays usable without internet and when an external API is down.
 - **Documentation in `docs/`**: every agent (the orchestrator and each sub-agent or worker) documents
-  the code it writes or changes, in the same change. One file per component under `docs/`
-  (`docs/daemon.md`, `docs/desktop.md`, `docs/mobile.md`...): purpose, how it works, public
-  entry points (API routes, classes), configuration, how to run and test it, known limits (the
-  `shortcut:` notes). Update the existing file instead of adding a new one. In English, no
-  copy of the code.
+  the code it writes or changes, in the same change. One folder per component under `docs/`
+  (`docs/daemon/`, `docs/desktop/`, `docs/mobile/`...), each with a `README.md` (purpose, files,
+  index of the pages) and one short page per subject: how it works, API or entry points,
+  configuration, how to run and test it, accessibility, known limits (the `shortcut:` notes).
+  Update the existing page, or add a page to the folder and list it in its `README.md`, instead of
+  growing one long file. Link between pages rather than repeating. In English, no copy of the code.
 - **No dead code** or orphan files. Linter and formatter run automatically (pre-commit or CI).
 
 ## Scope: reduction choices (capacity ~100 person-days for ~165 requested)

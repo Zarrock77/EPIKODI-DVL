@@ -24,7 +24,7 @@ On the first start the app asks for a source: keep the proposed address
 `flutter run -d windows --dart-define=DAEMON_URL=http://192.168.1.10:8000` (a daemon on another
 machine is never started by the app, and one already running keeps its own token: start the app with the
 same `MEDIAD_LOCAL_TOKEN` in its environment). To start the daemon some other way, set `MEDIAD_COMMAND`
-(environment variable or `--dart-define`), see `docs/desktop.md`.
+(environment variable or `--dart-define`), see `docs/desktop/configuration.md`.
 
 ## Tests
 

@@ -1,0 +1,45 @@
+# Daemon: configuration and logging
+
+Part of the [daemon documentation](README.md).
+
+## Configuration
+
+Read from the environment (the daemon does not load `.env` itself; the command line does it, see
+[run-and-test.md](run-and-test.md)). All variables are optional.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, scans return items with no metadata and `tmdb: "no_token"`. |
+| `MEDIAD_LOCAL_TOKEN` | generated | Token of the desktop app. Generated and printed once when unset. |
+| `MEDIAD_HOST` | `127.0.0.1` | Address to bind, and address advertised over mDNS. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. |
+| `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
+| `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
+| `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
+
+`daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
+
+Other values are fixed in the code: the HTTP timeout to WebDAV and TMDB is 10 seconds, and the TMDB
+poster size is `w342`.
+
+## Logging
+
+The daemon logs events with the standard `logging` module, to its standard output (configured in
+`mediad/__main__.py`, level INFO, format `time level logger: message`). Next to uvicorn's access
+lines, you get:
+
+| Event | Level | Example |
+|---|---|---|
+| Pairing code issued | INFO | `pairing code issued, valid 120 s` |
+| Device paired | INFO | `device paired: 3f9a1c2b 'Pixel' from 192.168.0.142` |
+| Pairing refused | WARNING | `pairing refused for 'Pixel' from 192.168.0.142: wrong, expired or unavailable code` |
+| Pairing blocked | WARNING | `pairing blocked for 192.168.0.142: too many wrong codes, retry in 300 s` |
+| Code cancelled | WARNING | `pairing code cancelled after 30 wrong attempts` |
+| Stream failed | WARNING | `stream a17c95f3: share answered 500` |
+| Request refused | WARNING | `refused GET '/sources' from 192.168.0.50 (401)` |
+| Device revoked | INFO | `device revoked: 3f9a1c2b 'Pixel'` |
+| Player connected or gone | INFO | `player connected` |
+| Scan done | INFO | `scan a17c95f3: 12 videos, 0 skipped folders, tmdb no_token` |
+
+Rules: a log line never holds a token, a pairing code, a source password or a media path (a test checks it), and
+user-supplied text such as a device name is logged escaped (`%r`), so a line break cannot forge a
+line. Nothing is written to a file: redirect the output (`> mediad.log`) or read `docker logs`.

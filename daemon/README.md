@@ -37,7 +37,7 @@ uv run --env-file .env python -m mediad    # serves http://127.0.0.1:8000 (docs 
 
 Every route but `/health` and `/pair` needs `Authorization: Bearer <token>`. Set `MEDIAD_LOCAL_TOKEN`, or
 read the one the daemon prints at startup. A phone gets its own token with `POST /pairing` (local token)
-then `POST /pair`; see `docs/daemon.md`.
+then `POST /pair`; see `docs/daemon/authentication.md`.
 
 Try it against any WebDAV server:
 

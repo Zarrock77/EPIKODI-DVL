@@ -82,7 +82,7 @@ class PairRequest(BaseModel):
 
 
 class PositionReport(BaseModel):
-    """What the player sends back over /ws/player (protocol in docs/daemon.md)."""
+    """What the player sends back over /ws/player (protocol in docs/daemon/player-channel.md)."""
 
     type: Literal["position"]
     position_ms: int = Field(ge=0)

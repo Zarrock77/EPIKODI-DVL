@@ -10,7 +10,7 @@ class PlayCommand {
   final String title;
 }
 
-/// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon.md).
+/// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon/player-channel.md).
 /// It reconnects by itself, so the daemon may start after the app or restart.
 class PlayerLink {
   PlayerLink(String baseUrl, {this.token, this.retryDelay = const Duration(seconds: 2)}) {

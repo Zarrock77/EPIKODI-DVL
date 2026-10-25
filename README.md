@@ -17,7 +17,7 @@ Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + 
   TMDB, relays play commands to the player, advertises itself over mDNS.
 - **`apps/desktop/`**: lists the library and plays it full screen through libmpv (`media_kit`). Starts
   the daemon if it is not running.
-- **`apps/mobile/`**: Android app that discovers the daemon over mDNS and checks it is alive.
+- **`apps/mobile/`**: Android app that discovers the daemon over mDNS (or takes its address typed by hand when multicast is blocked, or on an emulator) and pairs with it.
 
 Decisions are in [`docs/adr/`](docs/adr/).
 
@@ -57,7 +57,7 @@ settings and limits are in the component docs below.
 | `media_kit` plays a video full screen with an overlay | Works (1080p checked; 4K not checked) |
 | A screen reader announces the focus in a list | Not checked (`Semantics` are set) |
 | The desktop app launches the daemon, connects and starts playback | Works |
-| The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok) |
+| The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok). Without discovery, the address can be typed by hand: pairing checked on the Android Studio emulator at `10.0.2.2:8000` (see `docs/mobile/discovery-and-pairing.md`) |
 | The daemon can be packaged on both operating systems | Windows only (`daemon/scripts/build_exe.py`) |
 
 Known gaps against the architecture: sources and paired devices kept in memory, plain HTTP, playback goes
@@ -67,7 +67,7 @@ straight to the WebDAV share, no generated API client. Each is noted as a `short
 
 - [Project context and conventions](CLAUDE.md)
 - [Architecture decision records (ADR)](docs/adr/)
-- [Daemon](docs/daemon.md), [desktop app](docs/desktop.md), [mobile app](docs/mobile.md)
+- [Daemon](docs/daemon/README.md), [desktop app](docs/desktop/README.md), [mobile app](docs/mobile/README.md)
 
 ## AI usage
 
