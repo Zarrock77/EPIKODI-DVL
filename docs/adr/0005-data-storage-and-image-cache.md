@@ -9,8 +9,8 @@
 
 ADR 0001 chose SQLite and ADR 0002 makes the daemon the only owner of durable state: clients never
 read the database or the files (rule in `CLAUDE.md`). The prototype keeps almost everything in memory
-(sources with their passwords, scan results) and only paired devices go to a SQLite file (issue #26,
-`MEDIAD_DB`, `~/.mediad/mediad.db`).
+(sources with their passwords, scan results). Issue #26 (pull request #206, in review) moves paired
+devices to a SQLite file (`MEDIAD_DB`, `~/.mediad/mediad.db`).
 
 The next stories all need the same database: incremental scan (#83), recognition and enrichment
 (#96, #98, #99, #101), offline browsing from a cache (#102), playback resume per profile (#123),
@@ -85,8 +85,8 @@ The full entity diagram and the field dictionary are in
 - Each image row (`image`) keeps the provider URL, the local file of each size, the byte size and
   `last_used_at`.
 - **Two sizes, no resizing in the daemon**: a thumbnail for lists and a large one for detail screens.
-  They are fetched in the sizes the providers already offer (TMDB `w185` and `w780`, Cover Art
-  Archive `250` and `1200`), so no imaging library is added. Cover art embedded in audio files is
+  They are fetched in the sizes the providers already offer (TMDB `w185` and `w780`, replacing the
+  single `w342` of the prototype; Cover Art Archive `250` and `1200`), so no imaging library is added. Cover art embedded in audio files is
   stored as found, for both sizes.
 - Clients only get images from the daemon: `GET /images/{id}?size=thumb|large`, with a long
   `Cache-Control` (the content of an id never changes). The player and the phone never call TMDB.

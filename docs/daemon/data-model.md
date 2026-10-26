@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today only `devices` exists (issue #26).
+story that uses it. Today no table exists on `dev`; `devices` arrives with issue #26 (pull request #206).
 
 ## Entity diagram
 
