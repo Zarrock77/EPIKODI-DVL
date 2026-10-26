@@ -6,38 +6,175 @@ This is the target model shared by the scan, enrichment, profiles and extension 
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
 story that uses it. Today no table exists on `dev`; `devices` arrives with issue #26 (pull request #206).
 
-## Entity diagram
+## Entity diagrams
+
+Three diagrams, one per area, so that each stays readable. Only the keys and a few main fields are
+drawn; every field is in the dictionary below.
+
+### Library
 
 ```mermaid
 erDiagram
     source ||--o{ media : contains
-    media ||--o| movie : "is"
-    media ||--o| episode : "is"
-    media ||--o| track : "is"
-    media ||--o| podcast_episode : "downloaded as"
+    media |o--o| movie : "is a"
+    media |o--o| episode : "is a"
+    media |o--o| track : "is a"
+    media |o--o| podcast_episode : "plays"
     series ||--o{ season : has
     season ||--o{ episode : has
     artist ||--o{ album : releases
     album ||--o{ track : has
     artist ||--o{ track : performs
     podcast ||--o{ podcast_episode : has
-    image |o--o{ movie : poster
-    image |o--o{ series : poster
-    image |o--o{ album : cover
+    genre }o--o{ movie : "movie_genre"
+    genre }o--o{ series : "series_genre"
+    genre }o--o{ album : "album_genre"
+
+    source {
+        int id PK
+        text kind
+        text url
+    }
+    media {
+        int id PK
+        int source_id FK
+        text path
+        text fingerprint
+    }
+    movie {
+        int id PK
+        int media_id FK
+        text title
+        int age_rating
+    }
+    series {
+        int id PK
+        text title
+        int age_rating
+    }
+    season {
+        int id PK
+        int series_id FK
+        int number
+    }
+    episode {
+        int id PK
+        int season_id FK
+        int media_id FK
+        int number
+    }
+    artist {
+        int id PK
+        text name
+    }
+    album {
+        int id PK
+        int artist_id FK
+        text title
+    }
+    track {
+        int id PK
+        int album_id FK
+        int artist_id FK
+        int media_id FK
+    }
+    podcast {
+        int id PK
+        text feed_url
+    }
+    podcast_episode {
+        int id PK
+        int podcast_id FK
+        int media_id FK
+        text guid
+    }
+    genre {
+        int id PK
+        text name
+    }
+```
+
+The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
+many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
+through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
+
+### Profiles
+
+```mermaid
+erDiagram
     profile ||--o{ progress : keeps
     media ||--o{ progress : "resumed at"
     profile ||--o{ favourite : marks
     profile ||--o{ playlist : owns
     playlist ||--o{ playlist_item : lists
-    media ||--o{ playlist_item : "played by"
+    media ||--o{ playlist_item : "listed in"
     profile ||--o{ profile_setting : has
-    genre }o--o{ movie : "movie_genre"
-    genre }o--o{ series : "series_genre"
-    genre }o--o{ album : "album_genre"
-    extension ||--o{ extension_permission : granted
+
+    profile {
+        int id PK
+        text name
+        int is_child
+        int max_age_rating
+    }
+    progress {
+        int profile_id PK, FK
+        int media_id PK, FK
+        int position_ms
+        int watched
+    }
+    favourite {
+        int profile_id PK, FK
+        text item_kind PK
+        int item_id PK
+    }
+    playlist {
+        int id PK
+        int profile_id FK
+        text name
+    }
+    playlist_item {
+        int id PK
+        int playlist_id FK
+        int media_id FK
+        int position
+    }
+    profile_setting {
+        int profile_id PK, FK
+        text key PK
+        text value
+    }
+    media {
+        int id PK
+    }
 ```
 
-Not drawn: `devices` (ADR 0004), which links to nothing.
+`favourite` points to an item of several kinds (`item_kind`, `item_id`), so it has no foreign key to
+the library: see the cleaning rules.
+
+### Extensions and devices
+
+```mermaid
+erDiagram
+    extension ||--o{ extension_permission : granted
+
+    extension {
+        text id PK
+        text name
+        text version
+        text state
+    }
+    extension_permission {
+        text extension_id PK, FK
+        text permission PK
+    }
+    devices {
+        text id PK
+        text name
+        blob token_hash
+    }
+```
+
+`devices` (ADR 0004) links to nothing.
 
 ## Conventions
 
