@@ -70,6 +70,7 @@ straight to the WebDAV share, no generated API client. Each is noted as a `short
 ## Documentation
 
 - [Getting started](docs/getting-started.md)
+- [Contributing](CONTRIBUTING.md): branches, commits, pull requests
 - [Project context and conventions](CLAUDE.md)
 - [Architecture decision records (ADR)](docs/adr/)
 - [Daemon](docs/daemon/README.md), [desktop app](docs/desktop/README.md), [mobile app](docs/mobile/README.md)
@@ -88,3 +89,7 @@ we specified and could have done ourselves, to save time. We ran and tested the 
 | Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
+
+## License
+
+Private, for the members of the group only: see [`LICENSE`](LICENSE).
