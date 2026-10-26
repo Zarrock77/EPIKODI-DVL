@@ -47,5 +47,5 @@ Limits found by reading the code (not marked in the code yet):
   `defaultEnterNativeFullscreen()`.
 - The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/recognize.py`), although libmpv
   plays them; the 4K test file had to be renamed `.mkv` to appear in the library.
-- Screen reader: checked with NVDA on Windows only, and NVDA must be started before the app
-  ([screen-reader-check.md](screen-reader-check.md)). Orca on Linux is not checked.
+- Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
+  started before the app ([screen-reader-check.md](screen-reader-check.md)).

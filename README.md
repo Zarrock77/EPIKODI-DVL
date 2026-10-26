@@ -59,7 +59,7 @@ an emulator, type `10.0.2.2:8000` in the app instead. Details, settings and limi
 | S0 criterion | State |
 |---|---|
 | `media_kit` plays a video full screen with an overlay | Works (1080p checked; 4K not checked) |
-| A screen reader announces the focus in a list | Works on Windows 10 with NVDA 2026.3, started before the app (`docs/desktop/screen-reader-check.md`); Orca on Linux not checked |
+| A screen reader announces the focus in a list | Works on Windows 10 with NVDA 2026.3, started before the app (`docs/desktop/screen-reader-check.md`); works on Linux with Orca 51.1 (Hyprland, Wayland) |
 | The desktop app launches the daemon, connects and starts playback | Works |
 | The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok). Without discovery, the address can be typed by hand: pairing checked on the Android Studio emulator at `10.0.2.2:8000` (see `docs/mobile/discovery-and-pairing.md`) |
 | The daemon can be packaged on both operating systems | Works on Windows 11 and Ubuntu 24.04 (WSL): the executable starts, creates its SQLite database and announces itself over mDNS (`daemon/README.md`) |

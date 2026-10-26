@@ -15,7 +15,7 @@ Part of the [desktop app documentation](README.md).
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters that fail to load are simply not shown, so the app works offline.
 
-Checked with NVDA on Windows: see [screen-reader-check.md](screen-reader-check.md).
+Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).
 
 ## Rules for new widgets
 
@@ -30,6 +30,5 @@ Learnt from the NVDA check; a label alone is not enough.
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 
-Not done yet: no check with Orca on Linux (issue #11), no contrast measurement against
-the 4.5:1 rule, no setting to disable animations (the app has no custom animation, but this is not
+Not done yet: no contrast measurement against the 4.5:1 rule, no setting to disable animations (the app has no custom animation, but this is not
 a feature). The 48 dp touch target rule applies to the mobile app, not here.

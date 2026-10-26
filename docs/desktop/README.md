@@ -79,5 +79,5 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |
 | [seek-measurements.md](seek-measurements.md) | Seek benchmark of `media_kit` over the daemon stream route: method, numbers, how to reproduce |
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
-| [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows (S0 prototype): protocol, results, defects fixed, solution chosen |
+| [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows and Orca check on Linux (S0 prototype): protocol, results, defects fixed, solution chosen |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

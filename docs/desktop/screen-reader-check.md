@@ -1,4 +1,4 @@
-# Desktop app: screen reader check (Windows, NVDA)
+# Desktop app: screen reader check (Windows NVDA, Linux Orca)
 
 Part of the [desktop app documentation](README.md).
 
@@ -11,7 +11,8 @@ announced by name as the focus moves, once two defects found by this check were 
 **Solution chosen for Windows: NVDA.** It is free and open source, so every member and the jury can
 run it, it is one of the two most used screen readers, and it reads the app through UI Automation,
 the Windows accessibility API used by Flutter. No speech synthesis is built into the app for Windows.
-Linux (Orca, or built-in speech synthesis as a fallback) is checked separately (issues #11 and #13).
+**Solution chosen for Linux: Orca** (see [Linux check](#linux-check-orca)). It announces the focused
+movie, so the built-in speech synthesis fallback (issue #13) is not needed.
 
 ## Setup
 
@@ -45,6 +46,19 @@ movie goes to the next movie.
 
 Both are covered by widget tests (`home_page_test.dart`, `player_overlay_test.dart`). The rules that
 follow from them are in [accessibility.md](accessibility.md).
+
+## Linux check (Orca)
+
+Setup: Omarchy (Arch Linux) with Hyprland (Wayland), Orca 51.1, AT-SPI 2.62.1, Flutter 3.47.8
+stable, debug build (`flutter run -d linux`), same demo library as above.
+
+Result (2026-10-26): Orca announces the title of the focused movie as the arrow keys move the focus
+in the list. The accessibility tree of the app, read over AT-SPI, shows the fields and buttons with
+their name and the `focusable` and `focused` states, so the fixes made for NVDA (#10) apply as they
+are. No speech synthesis is built into the app for Linux.
+
+Checked by ear: the movie titles in the list. Not checked on Linux: the 20th movie, the library and
+player buttons, the paired phones dialog, other desktops (GNOME, KDE) and X11.
 
 ## Limits
 
