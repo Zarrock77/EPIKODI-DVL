@@ -62,5 +62,14 @@ The command to run, in order (`DaemonLauncher.resolveCommand`):
    right for `flutter run` from `apps/desktop`.
 
 The daemon inherits the environment of the app (so `TMDB_READ_TOKEN` must be set there; the `.env`
-file of the daemon is not loaded by this default command) and its output goes to the console of the
-app, if any.
+file of the daemon is not loaded by this default command) and its output is forwarded to the console
+of the app, if any.
+
+Its standard input is a pipe that the app keeps open and never writes to, and `MEDIAD_EXIT_WITH_PARENT=1`
+is set. When the app process ends in any way (crash, kill, `flutter run` stopped) the OS closes the
+pipe and the daemon shuts down by itself, so no orphan daemon keeps a token that the next launch does
+not know (which would answer 401 forever). See [the daemon configuration](../daemon/configuration.md).
+
+shortcut: a hot restart keeps the same process, so the pipe stays open and the restarted app finds a
+daemon whose token it lost (401). Stop the app instead of hot-restarting when the daemon matters; not
+checked yet with the PyInstaller executable.
