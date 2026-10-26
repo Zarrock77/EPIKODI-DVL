@@ -34,10 +34,14 @@ someone else may have pulled. Never force-push `dev` or `main`.
 
 ## Pull requests
 
-- One pull request per issue, from the issue branch to `dev`, with `Closes #<number>` in the
-  description so the issue closes on merge.
+- One pull request per issue, from the issue branch to `dev`. Link its issues in the
+  **Development** box of the pull request: `Closes #<number>` only works toward the default branch
+  (`main`), so it neither links nor closes anything in a pull request to `dev`. Close the issues by
+  hand once the pull request is merged.
 - At least one approving review from another member before merging.
-- Merge with a **merge commit**, not a squash: the history of the branch stays readable in `dev`.
+- Pull requests of an issue (to `dev`): **squash** the commits, one commit per issue in `dev`.
+- Pull requests from `dev` to `main`: **merge commit**, never a squash, so `main` keeps the commits
+  of `dev`.
 - Delete the branch once it is merged.
 
 Before asking for a review, check the points of the
