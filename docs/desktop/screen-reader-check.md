@@ -12,7 +12,8 @@ announced by name as the focus moves, once two defects found by this check were 
 run it, it is one of the two most used screen readers, and it reads the app through UI Automation,
 the Windows accessibility API used by Flutter. No speech synthesis is built into the app for Windows.
 **Solution chosen for Linux: Orca** (see [Linux check](#linux-check-orca)). It announces the focused
-movie, so the built-in speech synthesis fallback (issue #13) is not needed.
+movie. The built-in speech synthesis (issue #13) is kept as an option for a person with no screen
+reader, off by default (see [Linux fallback](#linux-fallback-built-in-speech-synthesis)).
 
 ## Setup
 
@@ -69,6 +70,18 @@ by a widget test).
 Not defects: Orca does not announce what the mouse pointer hovers (that is its flat review mode, not
 the focus), so the Pause button is announced with Tab, not by hovering. Orca says "grayed" after the
 movie title when a tile is selected; the cause was not investigated.
+
+## Linux fallback: built-in speech synthesis
+
+`flutter run -d linux --dart-define=SPEECH=true` reads the title of each library item that gets the
+focus, through speech-dispatcher (`spd-say`, voice espeak-ng; `speech.dart`). It is a prototype of
+the fallback plan of ADR 0001: the app speaks by itself, with no screen reader.
+
+- Do not run it together with Orca, both would speak. Without the define, the app is silent.
+- Only the library list is spoken, not the buttons, the dialogs or the player.
+- Needs the `speech-dispatcher` and `espeak-ng` packages on the system; with no `spd-say`, the app
+  stays silent and logs it.
+- Covered by a widget test (a fake `speak` receives the title on each focus change).
 
 ## Limits
 

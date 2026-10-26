@@ -16,6 +16,8 @@ Part of the [desktop app documentation](README.md).
 - Posters that fail to load are simply not shown, so the app works offline.
 
 Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).
+On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the library list
+(for a person with no screen reader, see the same page).
 
 ## Rules for new widgets
 

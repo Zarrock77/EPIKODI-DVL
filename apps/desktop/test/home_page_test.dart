@@ -168,6 +168,22 @@ void main() {
     expect(tile.bottom, lessThanOrEqualTo(tester.view.physicalSize.height / tester.view.devicePixelRatio));
   }, variant: windows);
 
+  testWidgets('the built-in speech synthesis reads each item that gets the focus', (tester) async {
+    final spoken = <String>[];
+    await tester.pumpWidget(
+      SalonApp(
+        client: FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()),
+        speak: (text) async => spoken.add(text),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(spoken, ['Big Buck Bunny (2008)']);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(spoken, ['Big Buck Bunny (2008)', 'Spring']);
+  }, variant: windows);
+
   testWidgets('the focused item is flagged as focused for the screen reader', (tester) async {
     final semantics = tester.ensureSemantics();
     await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
