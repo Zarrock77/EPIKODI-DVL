@@ -1,0 +1,74 @@
+"""Minimal WebDAV client: list a directory and walk a tree with PROPFIND."""
+
+import xml.etree.ElementTree as ET
+from collections.abc import Iterator
+from dataclasses import dataclass
+from urllib.parse import unquote, urlparse
+
+import httpx
+
+_DAV = "{DAV:}"
+MAX_DEPTH = 20  # a symlink loop on the share would otherwise recurse until Python gives up
+
+
+class WebDavError(Exception):
+    """The share could not be read (unreachable, refused, malformed answer)."""
+
+
+@dataclass(frozen=True)
+class Entry:
+    path: str  # relative to the source root, always starts with "/"
+    is_dir: bool
+    size: int
+
+
+def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry]:
+    url = base_url.rstrip("/") + path
+    try:
+        response = client.request("PROPFIND", url, headers={"Depth": "1"})
+    except httpx.HTTPError as exc:
+        raise WebDavError(f"cannot reach {url}: {exc}") from exc
+    if response.status_code != 207:
+        raise WebDavError(f"{url} answered {response.status_code}, expected 207")
+    try:
+        root = ET.fromstring(response.content)
+    except ET.ParseError as exc:
+        raise WebDavError(f"{url} returned invalid XML") from exc
+
+    prefix = unquote(urlparse(base_url).path).rstrip("/")  # decoded like the hrefs below
+    here = path.rstrip("/") or "/"
+    entries = []
+    for node in root.iter(f"{_DAV}response"):
+        href = unquote(urlparse(node.findtext(f"{_DAV}href", "")).path)
+        rel = href.removeprefix(prefix) or "/"
+        if rel.rstrip("/") == here.rstrip("/"):
+            continue  # the directory itself
+        is_dir = node.find(f".//{_DAV}resourcetype/{_DAV}collection") is not None
+        size = int(node.findtext(f".//{_DAV}getcontentlength", "0") or 0)
+        entries.append(Entry(path=rel, is_dir=is_dir, size=size))
+    return entries
+
+
+def walk(
+    client: httpx.Client, base_url: str, path: str = "/", errors: list[str] | None = None, depth: int = 0
+) -> Iterator[Entry]:
+    """Yield every file below `path`.
+
+    The root must be readable. A sub folder that fails is skipped and its error is added to
+    `errors` when given (otherwise it raises WebDavError like the root). Folders deeper than
+    MAX_DEPTH are treated the same way.
+    """
+    try:
+        if depth > MAX_DEPTH:
+            raise WebDavError(f"{path} is more than {MAX_DEPTH} folders deep (a loop?)")
+        entries = list_dir(client, base_url, path)
+    except WebDavError as exc:
+        if errors is None or path == "/":
+            raise
+        errors.append(str(exc))
+        return
+    for entry in entries:
+        if entry.is_dir:
+            yield from walk(client, base_url, entry.path, errors, depth + 1)
+        else:
+            yield entry

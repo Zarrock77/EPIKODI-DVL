@@ -1,0 +1,31 @@
+[project]
+name = "mediad"
+version = "0.0.1"
+description = "Media center daemon (POC): WebDAV scan, file name recognition, TMDB lookup."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "httpx>=0.27",
+    "zeroconf>=0.151.5",
+    "websockets>=13",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    # Real WebDAV server used by the tests, so the protocol code is exercised for real.
+    "wsgidav>=4",
+    "cheroot>=10",
+    "pyinstaller>=6.22.3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mediad"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

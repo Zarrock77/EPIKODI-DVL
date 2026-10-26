@@ -1,0 +1,173 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/daemon_launcher.dart';
+
+class FakeProcess implements Process {
+  final exit = Completer<int>();
+
+  @override
+  int get pid => 4242;
+
+  @override
+  Future<int> get exitCode => exit.future;
+
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) => true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A daemon that answers /health once [up], and a starter that brings it up after a short delay.
+class Harness {
+  bool up = false;
+  final started = <List<Object>>[];
+  final killed = <Process>[];
+  final process = FakeProcess();
+
+  late final http.Client client = MockClient((request) async {
+    if (!up) throw http.ClientException('connection refused');
+    return http.Response('{"status":"ok"}', 200);
+  });
+
+  DaemonLauncher launcher({
+    String url = 'http://127.0.0.1:8000',
+    String? command,
+    Map<String, String> environment = const {},
+    Duration timeout = const Duration(seconds: 5),
+    bool comesUp = true,
+    Object? startError,
+  }) =>
+      DaemonLauncher(
+        url,
+        command: command,
+        environment: environment,
+        startupTimeout: timeout,
+        client: client,
+        start: (exe, args, env) async {
+          started.add([exe, args, env]);
+          if (startError != null) throw startError;
+          if (comesUp) Timer(const Duration(milliseconds: 300), () => up = true);
+          return process;
+        },
+        kill: (p) async => killed.add(p),
+      );
+}
+
+void main() {
+  test('a daemon that is already running is reused and left alone', () async {
+    final h = Harness()..up = true;
+    final launcher = h.launcher();
+
+    await launcher.ensureRunning();
+    await launcher.stop();
+
+    expect(h.started, isEmpty);
+    expect(h.killed, isEmpty);
+  });
+
+  test('starts the daemon on the port of the URL, waits for it, and stops what it started', () async {
+    final h = Harness();
+    final launcher = h.launcher(url: 'http://localhost:8123', command: 'mediad --fast');
+
+    await launcher.ensureRunning();
+
+    expect(h.up, isTrue);
+    final env = h.started.single[2] as Map<String, String>;
+    expect(h.started.single.take(2), ['mediad', ['--fast']]);
+    expect(env['MEDIAD_PORT'], '8123');
+    expect(env['MEDIAD_LOCAL_TOKEN'], matches(RegExp(r'^[0-9a-f]{64}$'))); // 32 bytes, hex
+    expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']); // the app sends the token it gave the daemon
+    expect(h.killed, isEmpty);
+
+    await launcher.stop();
+    await launcher.stop(); // a second stop does nothing
+
+    expect(h.killed, [h.process]);
+  });
+
+  test('a daemon already running is authenticated with the token of our environment, if any', () async {
+    final h = Harness()..up = true;
+
+    final withToken = h.launcher(environment: {'MEDIAD_LOCAL_TOKEN': 'from-env'});
+    await withToken.ensureRunning();
+    final without = h.launcher();
+    await without.ensureRunning();
+
+    expect(withToken.token, 'from-env');
+    expect(without.token, isNull);
+  });
+
+  test('each start gets a new token', () {
+    expect(DaemonLauncher.generateToken(), isNot(DaemonLauncher.generateToken()));
+  });
+
+  test('does not start a daemon that lives on another machine', () async {
+    final h = Harness();
+
+    await h.launcher(url: 'http://192.168.1.10:8000').ensureRunning();
+
+    expect(h.started, isEmpty);
+  });
+
+  test('fails with a message when the daemon exits right away', () async {
+    final h = Harness();
+    final launcher = h.launcher(comesUp: false);
+    h.process.exit.complete(1);
+
+    await expectLater(launcher.ensureRunning(), throwsA(isA<DaemonException>()));
+    await launcher.stop();
+
+    expect(h.killed, isEmpty); // nothing left to stop
+  });
+
+  test('fails and stops the process when the daemon never answers', () async {
+    final h = Harness();
+    final launcher = h.launcher(comesUp: false, timeout: const Duration(milliseconds: 500));
+
+    await expectLater(
+      launcher.ensureRunning(),
+      throwsA(isA<DaemonException>().having((e) => e.message, 'message', contains('did not answer'))),
+    );
+
+    expect(h.killed, [h.process]);
+  });
+
+  test('fails with a message when the executable does not exist', () async {
+    final h = Harness();
+    final launcher = h.launcher(startError: const ProcessException('uv', [], 'not found'));
+
+    await expectLater(
+      launcher.ensureRunning(),
+      throwsA(isA<DaemonException>().having((e) => e.message, 'message', contains('Cannot start the daemon'))),
+    );
+  });
+
+  group('resolveCommand', () {
+    test('uses the configured command line as is', () {
+      expect(DaemonLauncher.resolveCommand('  C:\\apps\\mediad.exe  --x '), ['C:\\apps\\mediad.exe', '--x']);
+    });
+
+    test('prefers the mediad executable next to the app', () {
+      final dir = Directory.systemTemp.createTempSync('app');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final exe = File('${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}')
+        ..writeAsStringSync('');
+
+      expect(DaemonLauncher.resolveCommand(null, appDir: dir.path), [exe.path]);
+      expect(DaemonLauncher.resolveCommand('', appDir: dir.path), [exe.path]);
+    });
+
+    test('falls back to the daemon sources through uv', () {
+      final dir = Directory.systemTemp.createTempSync('app');
+      addTearDown(() => dir.deleteSync(recursive: true));
+
+      expect(DaemonLauncher.resolveCommand(null, appDir: dir.path).take(2), ['uv', 'run']);
+    });
+  });
+}
