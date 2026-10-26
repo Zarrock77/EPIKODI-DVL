@@ -5,7 +5,7 @@ Part of the [daemon documentation](README.md).
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 119 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 123 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
@@ -19,8 +19,9 @@ Requirements: `uv`. The WebSocket route needs the `websockets` package (a depend
   mDNS is off inside it. Pass `MEDIAD_LOCAL_TOKEN` with `-e`, otherwise the generated token only shows in `docker logs`.
 - Build a single executable: `uv run python scripts/build_exe.py`. The result is `daemon/dist/mediad`
   (`mediad.exe` on Windows). PyInstaller does not cross-compile: build on each target OS.
+  Both builds (Windows 11 and Ubuntu 24.04 in WSL) and their checks are recorded in `daemon/README.md`.
 
 Tests live in `daemon/tests/`: `test_recognize.py` (name recognition, including the hard cases),
 `test_webdav.py` (listing and walking), `test_tmdb.py` (lookup and failure), `test_api.py` (HTTP
-routes, scan behaviour, error cases), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing), `test_mdns.py` (lifespan, environment, service type), `test_player.py` (player channel: forwarding, 409, position reports, ignored garbage, disconnection, replacement and close of the old socket), `test_stream.py` (streaming: 200, Range 206, traversal and SSRF attempts, 502, closing of the upstream response).
+routes, scan behaviour, error cases), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing, devices kept across a restart, database created at `MEDIAD_DB`), `test_mdns.py` (lifespan, environment, service type), `test_player.py` (player channel: forwarding, 409, position reports, ignored garbage, disconnection, replacement and close of the old socket), `test_stream.py` (streaming: 200, Range 206, traversal and SSRF attempts, 502, closing of the upstream response).
 The shared fixtures are in `conftest.py` and `dav_mock.py`.

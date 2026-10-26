@@ -308,7 +308,7 @@ def create_app_from_env() -> FastAPI:
     if not local_token:  # started by hand: show the token once, for development
         local_token = secrets.token_hex(32)
         print(f"MEDIAD_LOCAL_TOKEN={local_token}", flush=True)
-    db_path = Path(os.environ.get("MEDIAD_DB") or Path.home() / ".mediad" / "mediad.db")
+    db_path = Path(os.environ.get("MEDIAD_DB") or Path.home() / ".mediad" / "mediad.db").expanduser()
     db_path.parent.mkdir(parents=True, exist_ok=True)
     log.info("database %s", db_path)
     return create_app(

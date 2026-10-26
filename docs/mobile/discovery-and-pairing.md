@@ -20,8 +20,8 @@ Part of the [mobile app documentation](README.md).
     when the header is absent or not a number.
   - `POST /pair` answers 401 or 403: "Code refused: wrong, expired (a code lasts 2 minutes) or
      already used". The user fixes the code or asks for a new one on the TV.
-   - `GET /sources` answers 401 (token revoked with `DELETE /devices/{id}`, or daemon restarted
-     since devices are in memory): the token is deleted and the form comes back with an
+   - `GET /sources` answers 401 (token revoked with `DELETE /devices/{id}`, or daemon started
+     with another database): the token is deleted and the form comes back with an
      explanation.
    - Network failure, timeout (5 s), another status or an unexpected body: "unreachable or
      answered something unexpected". The token is kept.

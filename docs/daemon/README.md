@@ -19,7 +19,8 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 ## How it works
 
 - `mediad/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
-  registered in memory, then scanned on demand.
+  registered in memory, then scanned on demand. Paired devices are kept in a SQLite file
+  (`MEDIAD_DB`, see [authentication.md](authentication.md)).
 - A scan walks the share (`mediad/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
   keeps the video files (`mediad/recognize.py`, by extension), recognizes each file name, and
   asks TMDB (`mediad/tmdb.py`) for metadata. TMDB is queried once per distinct

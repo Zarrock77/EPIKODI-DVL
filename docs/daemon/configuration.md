@@ -16,6 +16,7 @@ Read from the environment (the daemon does not load `.env` itself; the command l
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
+| `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file (paired devices). Its folder is created at startup; the path is logged. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 

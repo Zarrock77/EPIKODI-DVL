@@ -4,8 +4,8 @@ Part of the [daemon documentation](README.md).
 
 Each limit below is either a `shortcut:` note in the code or stated in `daemon/README.md`.
 
-- **Authentication is in memory and over plain HTTP.** Paired devices are lost on restart (phones pair
-  again), and tokens can be sniffed on the Wi-Fi (ADR 0004: HTTPS is a later issue). The pairing
+- **Authentication is over plain HTTP.** Paired devices are kept in SQLite (token hashes only), but
+  tokens can be sniffed on the Wi-Fi (ADR 0004: HTTPS is a later issue). The pairing
   attempts are limited per client IP (5 wrong codes, 5 minutes) and globally (30), the counts live in
   memory, and phones behind one NAT share an IP budget. `POST /pair` has no other rate limit.
 - **Credentials are kept in memory, in clear text.** Sources, passwords included, are lost on restart.
