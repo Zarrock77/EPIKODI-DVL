@@ -35,4 +35,5 @@ Limits found by reading the code (not marked in the code yet):
   There is no refresh button; Retry is the only way to scan again after a failure.
 - Playback errors are not shown: the player error stream is not used.
 - Only Windows has been built and run; Linux is untested.
-- Not yet checked with a screen reader.
+- Screen reader: checked with NVDA on Windows only, and NVDA must be started before the app
+  ([screen-reader-check.md](screen-reader-check.md)). Orca on Linux is not checked.
