@@ -57,8 +57,18 @@ in the list. The accessibility tree of the app, read over AT-SPI, shows the fiel
 their name and the `focusable` and `focused` states, so the fixes made for NVDA (#10) apply as they
 are. No speech synthesis is built into the app for Linux.
 
-Checked by ear: the movie titles in the list. Not checked on Linux: the 20th movie, the library and
-player buttons, the paired phones dialog, other desktops (GNOME, KDE) and X11.
+Checked by ear: the movie titles in the list. Checked in the speech log of Orca (`orca --debug-file`):
+Tab in the player reads "Pause button". Not checked on Linux: the 20th movie, the paired phones
+dialog, other desktops (GNOME, KDE) and X11.
+
+Defect found and fixed: **the pairing code was not read.** The dialog puts the focus on Close, the
+code is plain text and a live region is not read by Orca, so only "Close button" was spoken. The
+dialog now announces "Pairing code: 1 2 3 4 5 1" when the code appears (`pairing_dialog.dart`, covered
+by a widget test).
+
+Not defects: Orca does not announce what the mouse pointer hovers (that is its flat review mode, not
+the focus), so the Pause button is announced with Tab, not by hovering. Orca says "grayed" after the
+movie title when a tile is selected; the cause was not investigated.
 
 ## Limits
 

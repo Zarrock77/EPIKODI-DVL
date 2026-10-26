@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import 'daemon_client.dart';
 
@@ -57,6 +58,12 @@ class _PairingDialogState extends State<PairingDialog> {
         _code = code;
         _left = code.expiresIn.inSeconds;
       });
+      // The focus is on Close and a live region is not read by Orca: announce the code when it appears.
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        'Pairing code: ${code.code.split('').join(' ')}',
+        TextDirection.ltr,
+      );
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
         setState(() => _left--);
         if (_left <= 0) timer.cancel();

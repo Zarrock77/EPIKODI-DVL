@@ -26,7 +26,8 @@ Learnt from the NVDA check; a label alone is not enough.
 - `excludeSemantics: true` also drops the focused and selected states of the children: a custom
   widget that uses it sets `focusable`, `focused` and `selected` itself.
 - A change that does not follow a key press (an error, a command from the phone) must be announced:
-  `Semantics(liveRegion: true)` or `SemanticsService.announce`.
+  `SemanticsService.sendAnnouncement`. A `liveRegion` alone is not read by Orca on Linux (checked
+  on the pairing code), so announce explicitly.
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 
