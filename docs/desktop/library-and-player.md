@@ -37,7 +37,8 @@ credentials never leave it. The old direct-WebDAV URL builder was removed.
   (2 s) when the connection is refused or lost, until `close()`. The daemon may therefore start
   after the app or restart. The handshake carries `Authorization: Bearer <token>`; a refused handshake
   (no or wrong token) is retried like any other failure and nothing is shown to the user.
-- `commands` is a broadcast stream of `PlayCommand(url, title)`. Anything else the daemon sends (not
+- `commands` is a broadcast stream of `PlayCommand(url, title)`; `pauses` is a broadcast stream of
+  `true` (`pause`) and `false` (`resume`), applied by the open `PlayerPage`. Anything else the daemon sends (not
   JSON, unknown `type`, wrong field types) is ignored.
 - `report(position, duration, playing)` sends `{"type": "position", "position_ms", "duration_ms", "playing"}`
   only when the whole second or the `playing` flag differs from the last report, and drops it while

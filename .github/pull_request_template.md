@@ -2,7 +2,8 @@
 
 <!-- What this pull request changes, and why. -->
 
-Closes #
+<!-- Link the issues in the Development box: `Closes #` does nothing in a pull request to `dev`. -->
+Issues: #
 
 ## How to check
 

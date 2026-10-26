@@ -22,6 +22,15 @@ def test_play_is_forwarded_to_the_registered_player():
         assert ws.receive_json() == {"type": "play", **PLAY}
 
 
+@pytest.mark.parametrize("action", ["pause", "resume"])
+def test_pause_and_resume_are_forwarded_to_the_player(action):
+    client = authed(create_app(LOCAL))
+    assert client.post(f"/player/{action}").status_code == 409  # no player yet
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws:
+        assert client.post(f"/player/{action}").json() == {"status": "sent"}
+        assert ws.receive_json() == {"type": action}
+
+
 def test_play_needs_a_url_and_a_title():
     client = authed(create_app(LOCAL))
     with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS):

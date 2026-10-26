@@ -72,13 +72,26 @@ void main() {
     final received = <PlayCommand>[];
     link.commands.listen(received.add);
 
-    for (final junk in ['not json', '[]', '{"type":"pause"}', '{"type":"play","url":1,"title":"x"}']) {
+    for (final junk in ['not json', '[]', '{"type":"volume"}', '{"type":"play","url":1,"title":"x"}']) {
       socket.add(junk);
     }
     socket.add(play('Last'));
     await link.commands.first.timeout(const Duration(seconds: 5));
 
     expect(received.map((c) => c.title), ['Last']);
+  });
+
+  test('turns pause and resume commands into the pauses stream', () async {
+    daemon.serve();
+    link = PlayerLink(daemon.url)..start();
+    final socket = await daemon.connections.stream.first;
+    final pauses = link.pauses.take(2).toList();
+
+    socket
+      ..add('{"type":"pause"}')
+      ..add('{"type":"resume"}');
+
+    expect(await pauses.timeout(const Duration(seconds: 5)), [true, false]);
   });
 
   test('reports the position once per second and when the playing state changes', () async {
