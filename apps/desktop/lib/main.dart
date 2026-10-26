@@ -42,6 +42,17 @@ Future<void> main() async {
   runApp(SalonApp(client: HttpDaemonClient(daemonUrl, token: launcher.token), link: link));
 }
 
+/// The token only goes to the daemon: a play command may carry any URL.
+Map<String, String>? headersFor(DaemonClient client, String url) {
+  final target = Uri.tryParse(url);
+  final daemon = Uri.parse(client.baseUrl);
+  final sameOrigin = target != null &&
+      target.scheme == daemon.scheme &&
+      target.host == daemon.host &&
+      target.port == daemon.port;
+  return sameOrigin ? client.authHeaders : null;
+}
+
 class SalonApp extends StatefulWidget {
   const SalonApp({super.key, required this.client, this.link, this.playerBuilder});
 
@@ -84,6 +95,7 @@ class _SalonAppState extends State<SalonApp> {
           PlayerPage(
             title: command.title,
             url: command.url,
+            headers: headersFor(widget.client, command.url),
             onReport: widget.link?.report,
             pauses: widget.link?.pauses,
           ),

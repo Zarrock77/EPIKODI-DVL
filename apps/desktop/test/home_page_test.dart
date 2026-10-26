@@ -232,6 +232,19 @@ void main() {
     expect(find.text('Spring'), findsOneWidget);
   }, variant: windows);
 
+  test('a play command gets the token only for a URL that points to the daemon', () {
+    final client = FakeClient();
+    const auth = {'Authorization': 'Bearer t0k'};
+
+    expect(headersFor(client, 'http://192.168.1.10:8000/sources/s1/stream?path=a.mp4'), auth);
+    expect(headersFor(client, 'http://nas/a.mp4'), isNull);
+    expect(headersFor(client, 'http://192.168.1.10:8000.evil.com/a.mp4'), isNull);
+    expect(headersFor(client, 'http://192.168.1.10:80001/a.mp4'), isNull);
+    expect(headersFor(client, 'http://192.168.1.10/a.mp4'), isNull);
+    expect(headersFor(client, 'https://192.168.1.10:8000/a.mp4'), isNull);
+    expect(headersFor(client, 'not a url'), isNull);
+  });
+
   testWidgets('the library has a button that opens the pairing dialog with the code', (tester) async {
     await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
 
