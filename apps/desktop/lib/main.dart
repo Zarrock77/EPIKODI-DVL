@@ -107,7 +107,7 @@ class _SalonAppState extends State<SalonApp> {
         ),
         child: child!,
       ),
-      home: HomePage(client: widget.client),
+      home: HomePage(client: widget.client, link: widget.link),
     );
   }
 }
