@@ -101,6 +101,9 @@ class FakeLink implements PlayerLink {
   Stream<PlayCommand> get commands => controller.stream;
 
   @override
+  Stream<bool> get pauses => const Stream.empty();
+
+  @override
   String? get token => null;
 
   @override

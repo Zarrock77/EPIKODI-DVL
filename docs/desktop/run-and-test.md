@@ -50,7 +50,7 @@ posters are not loaded in them.
 - `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (6 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; invalid
+- `player_link_test.dart` (7 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; `pause` and `resume` commands; invalid
   messages ignored; the report sent once per second and at once on pause; reconnection after the
   daemon hangs up; reporting while disconnected does nothing.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
@@ -67,3 +67,5 @@ Windows 11 with a debug build: the app started the daemon (through `uv run`), re
 player, played a local WAV file started with `POST /player/play` (the daemon then reported
 position and `playing: true` through `GET /player`), and closing the window stopped the daemon and
 its child processes; a daemon started beforehand was reused and still running after the close.
+On 2026-10-26, with a real 1080p film: `POST /player/pause` froze the reported position with
+`playing: false`, and `POST /player/resume` moved it on with `playing: true`.

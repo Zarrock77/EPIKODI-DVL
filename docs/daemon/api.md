@@ -18,6 +18,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
 | POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
+| POST | `/player/pause`, `/player/resume` | Pause or resume the video of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
 | GET | `/player` | `{"connected": bool, "state": ...}`: whether a player is registered, and its last report (`null` before the first one). |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
 
@@ -28,6 +29,6 @@ answer), `errors` (skipped folders), `tmdb` (`ok`, `no_token`, or `unavailable`)
 
 ## Errors
 
-`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
+`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a URL that is not plain `http(s)`, or a login
 written inside the URL, or a play body with an empty `url` or no `title`).

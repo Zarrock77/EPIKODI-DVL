@@ -28,7 +28,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address; `focusRing` button style |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
-| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (commands in, position out), `PlayCommand` |
+| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, position out), `PlayCommand` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running and stops it on exit |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay |

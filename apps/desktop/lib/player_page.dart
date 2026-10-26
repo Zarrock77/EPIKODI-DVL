@@ -6,14 +6,15 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 /// Full-screen playback through libmpv (media_kit). [url] is an http URL or a file path, fetched with
 /// [headers] (the daemon's Bearer token). [onReport] receives the position and the playing state
-/// whenever the player changes them.
+/// whenever the player changes them. [pauses] pauses (true) or resumes (false) the video from outside.
 class PlayerPage extends StatefulWidget {
-  const PlayerPage({super.key, required this.title, required this.url, this.headers, this.onReport});
+  const PlayerPage({super.key, required this.title, required this.url, this.headers, this.onReport, this.pauses});
 
   final String title;
   final String url;
   final Map<String, String>? headers;
   final void Function(Duration position, Duration duration, bool playing)? onReport;
+  final Stream<bool>? pauses;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -33,6 +34,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _reports.addAll([
       _player.stream.position.listen((_) => _report()),
       _player.stream.playing.listen((_) => _report()),
+      if (widget.pauses case final pauses?) pauses.listen((pause) => pause ? _player.pause() : _player.play()),
     ]);
   }
 
