@@ -18,7 +18,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 119 tests, no network and no TMDB key needed
+uv run pytest            # 125 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use
@@ -62,8 +62,18 @@ Single executable (PyInstaller, dev dependency; build on each target OS):
 uv run python scripts/build_exe.py    # writes dist/mediad.exe (dist/mediad on Linux and macOS)
 ```
 
-Checked on Windows 11: the executable starts, answers `/health` and is discovered over mDNS.
-Linux and macOS are not checked yet.
+Checked on 2026-10-26 with PyInstaller 6.22.3: the executable starts, answers `/health`, creates
+the SQLite file `MEDIAD_DB` with its `devices` table, and its `_mediad._tcp` announcement is seen
+by a zeroconf browser.
+
+| OS | Python | Build time | Size of the executable |
+|---|---|---|---|
+| Windows 11 | 3.13.11 | 42 s | 20,743,323 bytes (`mediad.exe`) |
+| Ubuntu 24.04 (WSL 2) | 3.12.3 | 19 s | 20,712,864 bytes (`mediad`) |
+
+macOS is not checked. On Linux, mDNS was checked from inside WSL only, not from another machine.
+The executable is a PyInstaller bootloader that starts the real daemon as a child process: stop the
+whole process tree, not only the first process.
 
 The server listens on `127.0.0.1` by default. To reach it from a phone, set `MEDIAD_HOST=0.0.0.0`: the desktop
 app keeps reaching it on `127.0.0.1`. An explicit LAN address would stop the desktop app from finding it.
@@ -93,4 +103,5 @@ daemon listens on every interface; publish the port on `127.0.0.1` unless you wa
 network, so it would advertise a wrong address; clients need the daemon address typed in. To reach a
 WebDAV share running on the host, use `http://host.docker.internal:<port>` as the source URL. The image
 runs as a non-root user and has a health check on `/health`. Sources are kept in memory, so they are
-lost when the container restarts.
+lost when the container restarts; paired devices are in the SQLite file `MEDIAD_DB`, inside the
+container unless that path is on a volume.

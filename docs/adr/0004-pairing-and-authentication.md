@@ -35,8 +35,8 @@ Two kinds of credentials, both sent as `Authorization: Bearer <token>` (HTTP and
    - Wrong codes are limited per client address: 5 wrong codes from one IP block that IP for 5 minutes
      (`429` with `Retry-After`, even for the right code). A global cap of 30 wrong codes, from any
      address, cancels the active code and a new one must be requested.
-   - The daemon keeps only a SHA-256 hash of each device token, never the token itself. Devices live in
-     memory for now (persisted with the SQLite issue).
+   - The daemon keeps only a SHA-256 hash of each device token, never the token itself. Devices are kept
+     in SQLite (since #26) and survive a restart.
    - `GET /devices` lists paired devices and `DELETE /devices/{device_id}` revokes one (local token only).
 
 Permissions:
@@ -76,7 +76,6 @@ Negative:
 - Traffic is plain HTTP on the local network, so a token can be read by someone sniffing the Wi-Fi.
   Accepted for the prototype; HTTPS with a self-signed certificate is a later issue.
 - The desktop app and the mobile app both need a pairing screen.
-- Devices are lost when the daemon restarts until persistence exists: phones must be paired again.
 
 ## To validate in the S0 prototype
 

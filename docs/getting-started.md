@@ -147,7 +147,7 @@ What was checked for this path, and what was not:
 | Phone: a daemon is listed but "unreachable" | the daemon listens on `127.0.0.1` only (no `MEDIAD_HOST`); Windows firewall; client isolation | set `MEDIAD_HOST=0.0.0.0`, allow private networks; open `http://<PC address>:8000/health` in the phone's browser: `{"status":"ok"}` means the network path is fine |
 | Phone: "Code refused" | the code is wrong, older than 2 minutes or already used | click **Pair a phone** again for a new code |
 | Phone: "Too many wrong codes" | 5 wrong codes from this address | wait the time shown (5 minutes), then use a new code |
-| Phone: "no longer paired" | the daemon restarted (paired phones are kept in memory) or the phone was revoked | pair again |
+| Phone: "no longer paired" | the phone was revoked, or the daemon started with another database (`MEDIAD_DB`) | pair again |
 | `adb devices` says `unauthorized` | the debugging dialog was not accepted | unplug, replug, accept; or *Revoke USB debugging authorizations* in Developer options and retry |
 | `adb devices` lists nothing | charge-only cable or USB mode | USB mode *File transfer* |
 | Emulator stays `offline` | graphics mode | start it with `-gpu swiftshader_indirect`; to stop it, `taskkill /F /IM qemu-system-x86_64.exe` |
@@ -160,7 +160,7 @@ read them in the terminal that runs the daemon, see [the logging page](daemon/co
 ## Tests
 
 ```powershell
-cd daemon; uv run pytest             # 121 tests, offline
+cd daemon; uv run pytest             # 125 tests, offline
 cd apps/desktop; flutter analyze; flutter test
 cd apps/mobile; flutter analyze; flutter test
 ```

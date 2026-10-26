@@ -23,6 +23,7 @@ right permission answers `403`. On `/ws/player` both cases close the handshake b
   the active code and a new `POST /pairing` is needed. The 5th wrong code still answers `401`, the
   next call from that IP answers `429`. A good code clears the IP's count.
 - **Device tokens**: random, returned once by `POST /pair`. The daemon keeps only their SHA-256 hash,
-  in memory (lost on restart). All comparisons use `secrets.compare_digest`.
+  with the device id and name, in the SQLite table `devices` (kept across restarts, see
+  [configuration.md](configuration.md) for `MEDIAD_DB`). All comparisons use `secrets.compare_digest`.
 - Code: `mediad/auth.py` (`Auth`, `refuse`); `create_app()` turns it into the `local_only` and
   `any_token` FastAPI dependencies.

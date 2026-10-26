@@ -7,6 +7,12 @@ from cheroot import wsgi
 from wsgidav.wsgidav_app import WsgiDAVApp
 
 
+@pytest.fixture(autouse=True)
+def _database_in_tmp(tmp_path, monkeypatch):
+    """create_app_from_env never writes to the real home folder during the tests."""
+    monkeypatch.setenv("MEDIAD_DB", str(tmp_path / "mediad.db"))
+
+
 @pytest.fixture
 def webdav_url(tmp_path):
     """A real WebDAV server serving a small media tree, bound to a free local port.

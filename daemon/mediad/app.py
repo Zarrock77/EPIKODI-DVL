@@ -2,8 +2,8 @@
 
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
 
-shortcut: sources and devices live in memory, passwords included; the encrypted storage and
-persistence issues replace this. The player channel (/ws/player) holds a single player: a
+shortcut: sources live in memory, passwords included (paired devices are in SQLite, see auth.py);
+the encrypted storage and persistence issues replace this. The player channel (/ws/player) holds a single player: a
 newer registration replaces the previous one.
 """
 
@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, unquote, urlparse
 
@@ -97,8 +98,9 @@ def create_app(
     tmdb_transport: httpx.BaseTransport | None = None,
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
+    db_path: str = ":memory:",
 ) -> FastAPI:
-    auth = Auth(local_token, clock)
+    auth = Auth(local_token, clock, db_path)
 
     async def any_token(conn: HTTPConnection) -> None:
         if auth.role(conn) is None:
@@ -154,7 +156,7 @@ def create_app(
 
     @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)])
     async def revoke_device(device_id: str) -> Response:
-        device = auth.devices.pop(device_id, None)
+        device = auth.revoke(device_id)
         if device is None:
             raise HTTPException(404, "unknown device")
         log.info("device revoked: %s %r", device.id, device.name)
@@ -317,12 +319,16 @@ def create_app_from_env() -> FastAPI:
     if not local_token:  # started by hand: show the token once, for development
         local_token = secrets.token_hex(32)
         print(f"MEDIAD_LOCAL_TOKEN={local_token}", flush=True)
+    db_path = Path(os.environ.get("MEDIAD_DB") or Path.home() / ".mediad" / "mediad.db").expanduser()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    log.info("database %s", db_path)
     return create_app(
         local_token,
         tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
         registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "Media daemon"), host, port)
         if advertise
         else None,
+        db_path=str(db_path),
     )
 
 
