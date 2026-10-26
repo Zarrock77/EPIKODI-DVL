@@ -9,9 +9,16 @@ story that uses it. Today no table exists on `dev`; `devices` arrives with issue
 ## Entity diagrams
 
 Three diagrams, one per area, so that each stays readable. Only the keys and a few main fields are
-drawn; every field is in the dictionary below.
+drawn; every field is in the dictionary below. The pictures are SVG files rendered from the Mermaid
+source kept under each one ("Mermaid source"): when the model changes, edit the source, then render
+it again (for example on [mermaid.live](https://mermaid.live), exported as SVG) into `images/`.
 
 ### Library
+
+![Library entity diagram](images/data-model-library.svg)
+
+<details>
+<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -94,11 +101,18 @@ erDiagram
     }
 ```
 
+</details>
+
 The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
 many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
 through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
 
 ### Profiles
+
+![Profiles entity diagram](images/data-model-profiles.svg)
+
+<details>
+<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -148,10 +162,17 @@ erDiagram
     }
 ```
 
+</details>
+
 `favourite` points to an item of several kinds (`item_kind`, `item_id`), so it has no foreign key to
 the library: see the cleaning rules.
 
 ### Extensions and devices
+
+![Extensions and devices entity diagram](images/data-model-extensions.svg)
+
+<details>
+<summary>Mermaid source</summary>
 
 ```mermaid
 erDiagram
@@ -173,6 +194,8 @@ erDiagram
         blob token_hash
     }
 ```
+
+</details>
 
 `devices` (ADR 0004) links to nothing.
 
