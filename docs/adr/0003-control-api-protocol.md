@@ -49,7 +49,7 @@ target on a local network (to be confirmed by the latency POC, issue #23).
   positions are integers in milliseconds with an `_ms` suffix, dates are ISO 8601 strings in UTC
   (`2026-10-26T12:00:00Z`), a volume is an integer from 0 to 100. A missing value is `null`, not an
   absent field.
-- **Identifiers** are the ones of the database (ADR on data, issue #107), opaque to clients: a client
+- **Identifiers** are the ones of the database (ADR 0005, issue #105), opaque to clients: a client
   never builds an id or a path itself, it reuses what a list returned.
 - **Success codes**: `200` with a body, `201` with the created resource, `202` for a job started in the
   background (scan), `204` with no body.
@@ -225,8 +225,8 @@ POST /cast/file   multipart/form-data, field "file"
 - Only the last cast file is kept: a new cast, or a restart of the daemon, deletes the previous one.
   A cast file never enters the library.
 
-Both routes accept a local or a device token and answer `409` without a player, before any upload is
-stored.
+Both routes accept a local or a device token and answer `409` without a player; for `/cast/file` this is
+checked before the upload is saved to disk.
 
 ### 10. Permissions
 
@@ -323,4 +323,5 @@ Negative:
 
 - ADR 0002: daemon + clients architecture (rules 2, 3, 6 and 7 are made precise here).
 - ADR 0004: pairing and authentication (the permission table is extended in section 10).
-- ADRs to come: data (identifiers, image routes), extensions (their events and commands).
+- ADR 0005: data storage and image cache (identifiers, `GET /images/{id}`).
+- ADR to come: extensions (their events and commands).
