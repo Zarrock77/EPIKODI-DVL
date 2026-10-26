@@ -83,8 +83,9 @@ generation. Do not invent a command: check that it exists before quoting it.
   written in **English**.
 - **Commits**: Conventional Commits. No `Co-Authored-By` line mentioning an AI; AI usage is declared
   in the README (tools and usages).
-- **Branches**: protected `main`, integration on `dev`, one branch per issue, one PR per issue to
-  `dev`, reviewed before merge. **Merge type**: PRs of an issue (to `dev`) are **squashed**; PRs from
+- **Branches**: protected `main`, integration on `dev`, one branch and one PR per user story to `dev`
+  (its sub-issues are commits on that branch, no branch of their own), reviewed before merge.
+  **Merge type**: PRs of a story (to `dev`) are **squashed**; PRs from
   `dev` to `main` use a **merge commit**, never a squash. Link the issues in the PR's Development box
   (`Closes #` does nothing toward `dev`). Details in `CONTRIBUTING.md`.
 - **Tests**: calls to external APIs are always mocked, tests pass offline. Cover at least: file name
