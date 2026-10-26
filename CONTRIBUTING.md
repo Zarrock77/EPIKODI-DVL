@@ -69,6 +69,8 @@ Tests run offline: calls to external APIs are always mocked.
 - **No secret** in the repository: API keys and tokens go in `.env` (ignored), documented in
   `.env.example`.
 - **No media file**: the demo library is downloaded by a script.
+- **LF line endings** on every OS, set by `.gitattributes`: do not commit a file whose only change is
+  its line endings.
 - A known limit left on purpose is written in the code as `shortcut: <the limit>, <when to upgrade>`.
 
 ## Issues

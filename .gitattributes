@@ -1,0 +1,3 @@
+# LF in the working copy on every OS: Flutter writes its generated files with LF, so CRLF made
+# them show as modified on Windows.
+* text=auto eol=lf
