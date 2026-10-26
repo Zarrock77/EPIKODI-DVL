@@ -29,7 +29,7 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
 - **No database, no SMB.** Only WebDAV is implemented.
-- **Demo library is empty files.** They can be listed and recognized, not played. The real demo
+- **Demo library is empty files.** They can be listed and recognized, not played (a real video dropped in `media-demo/` is served as-is). The real demo
   library with licensed media is issue S1-13.
 - **Platforms.** The executable build, with the WebSocket route, is checked on Windows 11 only. Linux and macOS
   are not checked yet.
