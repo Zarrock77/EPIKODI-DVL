@@ -38,6 +38,7 @@ dependencies:
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_windows_video: ^1.0.11
+  media_kit_libs_linux: ^1.2.1
 
 dev_dependencies:
   flutter_test:
@@ -49,6 +50,15 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+
+# shortcut: unmerged fork pinned to a commit, it fixes the software rendering fallback on Linux with
+# Flutter 3.38+ (media-kit/media-kit#1404); remove it once #1466 or #1346 is in a release.
+dependency_overrides:
+  media_kit_video:
+    git:
+      url: https://github.com/freeKC/media-kit.git
+      ref: 5c533691f0f1d75747b5cdad2456cc09de91ec9b
+      path: media_kit_video
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

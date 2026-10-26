@@ -6,6 +6,9 @@ Notes written in the code (`shortcut:`):
 
 - `lib/daemon_client.dart`: the client is hand-written. It must be replaced by the client generated
   from the OpenAPI schema (`packages/api_client`, issue S0-11).
+- `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
+  ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
+  the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -34,5 +37,13 @@ Limits found by reading the code (not marked in the code yet):
 - Only the first source is scanned, and the library is scanned only at start and after a connection.
   There is no refresh button; Retry is the only way to scan again after a failure.
 - Playback errors are not shown: the player error stream is not used.
-- Only Windows has been built and run; Linux is untested.
-- Not yet checked with a screen reader.
+- Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
+  daemon it starts, the library, playback through the stream route, pairing and closing
+  ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
+  `d3d11va-copy` (about 42 % of one core): the zero-copy `d3d11va` falls back to software decoding with
+  media_kit's ANGLE output, for a reason not investigated.
+- The app does not switch the window to native full screen: `PlayerPage` fills the window, which the
+  user (or the window manager) has to make full screen. Only the 4K bench calls
+  `defaultEnterNativeFullscreen()`.
+- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/recognize.py`), although libmpv
+  plays them; the 4K test file had to be renamed `.mkv` to appear in the library.- Not yet checked with a screen reader.
