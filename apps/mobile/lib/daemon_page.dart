@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'discovery.dart';
+import 'latency_page.dart';
 import 'pairing_client.dart';
 import 'token_store.dart';
 
@@ -152,6 +153,19 @@ class _DaemonPageState extends State<DaemonPage> {
           ListTile(minTileHeight: minTarget, title: Text(source.url)),
         const SizedBox(height: 16),
         _button('Refresh', _loadSources),
+        const SizedBox(height: 8),
+        _button(
+          'Latency benchmark',
+          () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => LatencyPage(
+                daemon: widget.daemon,
+                client: widget.client,
+                store: widget.store,
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
