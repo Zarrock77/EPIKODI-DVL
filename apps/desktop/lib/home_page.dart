@@ -352,10 +352,14 @@ class _MediaTileState extends State<_MediaTile> {
         ? widget.item.label
         : '${widget.item.label}, rated ${rating.toStringAsFixed(1)} out of 10';
     // The focus is shown by a thick white outline AND a bigger shape, so it never relies on color.
+    // excludeSemantics drops the InkWell's own focus node, so the focused state is set here: a screen
+    // reader follows the node flagged as focused.
     return Semantics(
       label: spoken,
       button: true,
-      selected: _focused,
+      selected: widget.selected,
+      focusable: true,
+      focused: _focused,
       excludeSemantics: true,
       onTap: widget.onPlay,
       child: Padding(

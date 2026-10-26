@@ -6,8 +6,9 @@ Part of the [desktop app documentation](README.md).
   button, the Retry button and the first text field receive the focus at start.
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
   white otherwise), and a 4 px white side on the focused player buttons.
-- Spoken labels: each tile is a button named with its label and rating (`Semantics`, with its
-  selected state); the loading indicator, the posters and the seek bar have labels; the title of the
+- Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
+  also carries the focused state (a screen reader follows the node flagged as focused) and the
+  selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
   player is a header; icon buttons have tooltips, which are their spoken name.
 - Warnings are written out as text next to an icon.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.

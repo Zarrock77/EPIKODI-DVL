@@ -146,6 +146,51 @@ void main() {
     expect(find.text('A giant rabbit.'), findsOneWidget);
   }, variant: windows);
 
+  testWidgets('the arrow keys reach the last of 20 movies, which scrolls into view', (tester) async {
+    final movies = [
+      for (var i = 1; i <= 20; i++) MediaItem(path: '/Films/Movie.$i.mkv', kind: 'movie', title: 'Movie $i'),
+    ];
+    await open(
+      tester,
+      FakeClient(
+        known: [const Source('s1', 'http://nas/m')],
+        result: ScanResult(items: movies, errors: const [], tmdb: 'ok', attribution: 'TMDB'),
+      ),
+    );
+
+    for (var i = 1; i < 20; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('File: /Films/Movie.20.mkv'), findsOneWidget);
+    final tile = tester.getRect(find.widgetWithText(InkWell, 'Movie 20'));
+    expect(tile.bottom, lessThanOrEqualTo(tester.view.physicalSize.height / tester.view.devicePixelRatio));
+  }, variant: windows);
+
+  testWidgets('the focused item is flagged as focused for the screen reader', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Big Buck Bunny (2008), rated 6.4 out of 10')),
+      isSemantics(isButton: true, isFocusable: true, isFocused: true, isSelected: true),
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSemantics(find.widgetWithText(InkWell, 'Spring')), // the details title is also 'Spring'
+      isSemantics(isFocused: true, isSelected: true),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Big Buck Bunny (2008), rated 6.4 out of 10')),
+      isSemantics(isFocused: false, isSelected: false),
+    );
+    semantics.dispose();
+  }, variant: windows);
+
   testWidgets('every item has a spoken label with its rating', (tester) async {
     final semantics = tester.ensureSemantics();
     await open(tester, FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()));
