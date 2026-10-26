@@ -23,12 +23,16 @@ class PlayerLink {
   final Duration retryDelay;
   late final Uri _url;
   final _commands = StreamController<PlayCommand>.broadcast();
+  final _pauses = StreamController<bool>.broadcast();
   WebSocket? _socket;
   bool _closed = false;
   int? _lastSecond;
   bool? _lastPlaying;
 
   Stream<PlayCommand> get commands => _commands.stream;
+
+  /// `pause` (true) and `resume` (false) commands, for the video that is playing.
+  Stream<bool> get pauses => _pauses.stream;
 
   /// Connects, and keeps reconnecting until [close].
   void start() => unawaited(_run());
@@ -63,6 +67,8 @@ class PlayerLink {
     }
     if (data is Map && data['type'] == 'play' && data['url'] is String && data['title'] is String) {
       _commands.add(PlayCommand(url: data['url'] as String, title: data['title'] as String));
+    } else if (data is Map && (data['type'] == 'pause' || data['type'] == 'resume')) {
+      _pauses.add(data['type'] == 'pause');
     }
   }
 
@@ -85,5 +91,6 @@ class PlayerLink {
     _closed = true;
     await _socket?.close();
     await _commands.close();
+    await _pauses.close();
   }
 }

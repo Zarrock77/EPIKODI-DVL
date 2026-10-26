@@ -81,7 +81,12 @@ class _SalonAppState extends State<SalonApp> {
     navigator.push(MaterialPageRoute<void>(
       builder: (_) =>
           widget.playerBuilder?.call(command) ??
-          PlayerPage(title: command.title, url: command.url, onReport: widget.link?.report),
+          PlayerPage(
+            title: command.title,
+            url: command.url,
+            onReport: widget.link?.report,
+            pauses: widget.link?.pauses,
+          ),
     ));
   }
 

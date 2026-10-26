@@ -6,7 +6,7 @@ Every route except `GET /health` and `POST /pair` needs `Authorization: Bearer <
 
 | Route | Device token | Local token |
 |---|---|---|
-| `GET /sources`, `POST /sources/{id}/scan`, `GET /sources/{id}/stream`, `GET /player`, `POST /player/play` | yes | yes |
+| `GET /sources`, `POST /sources/{id}/scan`, `GET /sources/{id}/stream`, `GET /player`, `POST /player/play`, `/pause`, `/resume` | yes | yes |
 | `POST /sources`, `POST /pairing`, `GET /devices`, `DELETE /devices/{id}`, `WS /ws/player` | no | yes |
 
 A missing or wrong token answers `401` (with `WWW-Authenticate: Bearer`), a valid token without the

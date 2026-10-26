@@ -280,15 +280,26 @@ def create_app(
                 player, player_state = None, None
                 log.info("player disconnected")
 
-    @app.post("/player/play", dependencies=[Depends(any_token)])
-    async def play(request: PlayRequest) -> dict:
+    async def send_to_player(command: dict) -> dict:
         if player is None:
             raise HTTPException(409, "no player is connected")
         try:
-            await player.send_json({"type": "play", "url": request.url, "title": request.title})
+            await player.send_json(command)
         except (WebSocketDisconnect, RuntimeError) as exc:  # the player left and we did not notice yet
             raise HTTPException(409, "no player is connected") from exc
         return {"status": "sent"}
+
+    @app.post("/player/play", dependencies=[Depends(any_token)])
+    async def play(request: PlayRequest) -> dict:
+        return await send_to_player({"type": "play", "url": request.url, "title": request.title})
+
+    @app.post("/player/pause", dependencies=[Depends(any_token)])
+    async def pause() -> dict:
+        return await send_to_player({"type": "pause"})
+
+    @app.post("/player/resume", dependencies=[Depends(any_token)])
+    async def resume() -> dict:
+        return await send_to_player({"type": "resume"})
 
     @app.get("/player", dependencies=[Depends(any_token)])
     def player_status() -> dict:
