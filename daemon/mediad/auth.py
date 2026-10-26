@@ -1,6 +1,7 @@
 """Local token, pairing code and device tokens (ADR 0004).
 
-Everything lives in memory. The checks are plain coroutines (no await), so the event loop
+Paired devices (id, name, token hash) are kept in SQLite and survive a restart; codes and
+failure counters live in memory. The checks are plain coroutines (no await), so the event loop
 runs each one atomically and no lock is needed.
 """
 
@@ -8,6 +9,7 @@ import hashlib
 import logging
 import math
 import secrets
+import sqlite3
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -46,12 +48,19 @@ class Device:
 
 
 class Auth:
-    def __init__(self, local_token: str, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self, local_token: str, clock: Callable[[], float] = time.monotonic, db_path: str = ":memory:"
+    ) -> None:
         if not local_token:
             raise ValueError("the local token must not be empty")
         self._local = _digest(local_token)
         self._clock = clock
-        self.devices: dict[str, Device] = {}
+        # Only used from the event loop thread (see above); the check would refuse uvicorn's thread.
+        self._db = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
+        self._db.execute("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash BLOB NOT NULL)")
+        self.devices: dict[str, Device] = {
+            row[0]: Device(*row) for row in self._db.execute("SELECT id, name, token_hash FROM devices")
+        }
         self._code: str | None = None
         self._code_expires = 0.0
         self._failures = 0  # wrong codes from anywhere, for the active code
@@ -105,8 +114,13 @@ class Auth:
         self._ip_failures.pop(ip, None)
         token = secrets.token_urlsafe(32)
         device = Device(secrets.token_hex(4), name, _digest(token))
+        self._db.execute("INSERT INTO devices VALUES (?, ?, ?)", (device.id, device.name, device.token_hash))
         self.devices[device.id] = device
         return device, token
+
+    def revoke(self, device_id: str) -> Device | None:
+        self._db.execute("DELETE FROM devices WHERE id = ?", (device_id,))
+        return self.devices.pop(device_id, None)
 
 
 def refuse(conn: HTTPConnection, status: int) -> Exception:

@@ -146,6 +146,27 @@ def test_a_token_is_generated_and_printed_once_when_unset(monkeypatch, capsys):
     assert client.get("/player", headers=bearer(printed[0])).status_code == 200
 
 
+def test_paired_devices_survive_a_restart_and_revocation_too(tmp_path):
+    db = str(tmp_path / "devices.db")
+    first = authed(create_app(LOCAL, db_path=db))
+    kept, kept_headers = _paired_device(first)
+    revoked, revoked_headers = _paired_device(first)
+    first.delete(f"/devices/{revoked}")
+
+    restarted = authed(create_app(LOCAL, db_path=db))
+    assert restarted.get("/devices").json() == [{"id": kept, "name": "Phone"}]
+    assert restarted.get("/player", headers=kept_headers).status_code == 200
+    assert restarted.get("/player", headers=revoked_headers).status_code == 401
+
+
+def test_the_env_factory_creates_the_database_at_mediad_db(tmp_path, monkeypatch):
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
+    monkeypatch.setenv("MEDIAD_MDNS", "off")
+    monkeypatch.setenv("MEDIAD_DB", str(tmp_path / "sub" / "mediad.db"))
+    create_app_from_env()
+    assert (tmp_path / "sub" / "mediad.db").is_file()
+
+
 def test_an_empty_token_is_refused_at_startup():
     with pytest.raises(ValueError):
         create_app("")
