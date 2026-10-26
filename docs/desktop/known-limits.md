@@ -38,6 +38,6 @@ Limits found by reading the code (not marked in the code yet):
   There is no refresh button; Retry is the only way to scan again after a failure.
 - Playback errors are not shown: the player error stream is not used.
 - On Linux only the 4K playback bench has been run (one machine, Intel GPU, Hyprland); the app with
-  the daemon, the library and the pairing is built but untested there. On Windows the 4K playback is
-  built but not measured.
+  the daemon, the library and the pairing is built but untested there. On Windows the 4K playback
+  uses `d3d11va-copy` (about 61 % of one core): the copy mode was not investigated.
 - Not yet checked with a screen reader.

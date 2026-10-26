@@ -5,9 +5,10 @@ Part of the [desktop app documentation](README.md).
 Question: can `media_kit` (libmpv) play a 4K video full screen under the app's overlay, with hardware
 decoding, at a CPU cost that fits a living-room PC?
 
-Answer: on Linux, yes, but only with a patched `media_kit_video` (see [the rendering fix](#linux-rendering-fix)).
-With the released 2.0.1 the video is drawn by the CPU and one core is saturated. Windows is built but
-not measured yet.
+Answer: yes on both OS. On Linux only with a patched `media_kit_video` (see [the rendering fix](#linux-rendering-fix)):
+with the released 2.0.1 the video is drawn by the CPU and one core is saturated. On Windows the video is
+drawn on the GPU, but decoded frames are copied back to memory (`d3d11va-copy`), which costs more CPU
+than on Linux.
 
 ## How it is measured
 
@@ -26,6 +27,8 @@ for 30 s. The CPU is the share of one core (100 % = one core busy), computed fro
 
 ## Results
 
+### Linux
+
 Machine: Intel Core i7-1255U (12 threads), Intel Iris Xe (ADL GT2), 15 GB RAM, Arch Linux (Omarchy),
 Hyprland (Wayland), Mesa 26.2.5, mpv 0.41, Flutter 3.47.7.
 
@@ -42,6 +45,21 @@ File: Tears of Steel 4K (`tearsofsteel_4k.mov`, H.264, 3840x1714, 24 fps, 6.3 GB
 The rows with 2.0.1 were measured with an earlier standalone version of the bench (same player, a
 simpler overlay); the rows with the fork were measured with `tool/playback_bench.dart`. A screenshot
 taken during playback shows the video full screen with the overlay on top.
+
+### Windows
+
+Machine: AMD Ryzen 5 7600X (6 cores, 12 threads), 31 GB RAM, NVIDIA GeForce RTX 2060 SUPER and the
+Radeon graphics of the CPU, Windows 11 Pro. Same file, `tool/playback_bench.dart` in a release build
+with the override (it only changes Linux code), 30 s after 15 s of playback.
+
+| Video drawn by | `hwdec-current` | CPU (avg / max) | Working set (avg) | Private memory (avg) | GPU video decode engine |
+|---|---|---|---|---|---|
+| GPU (`Using H/W rendering`, ANGLE, Direct3D 11) | `d3d11va-copy` | 61 % / 106 % | 390 MB | 737 MB | 18 % |
+
+CPU is the share of one core from `TotalProcessorTime`, memory from `Get-Process`, the decode engine
+from the `\GPU Engine(pid_<pid>_*engtype_VideoDecode)\Utilization Percentage` counter (all adapters
+summed). Which GPU decoded the video, and why libmpv picked the copy mode instead of `d3d11va`, were not
+checked. The CPU is about twice the Linux figure; it stays under one core of a 12-thread CPU.
 
 ## Linux rendering fix
 
@@ -85,11 +103,20 @@ for i in $(seq 30); do cur=$(awk '{print $14+$15}' /proc/$PID/stat)
   prev=$cur; sleep 1; done
 ```
 
-On Windows: Task Manager, Details tab, `salon_desktop.exe` (CPU, memory), and the "Video Decode" graph
-of the GPU in the Performance tab.
+On Windows, from PowerShell while the video plays (100 = one core):
+
+```powershell
+$p = Get-Process salon_desktop; $prev = $p.TotalProcessorTime.TotalMilliseconds
+1..30 | ForEach-Object { Start-Sleep 1; $p.Refresh(); $cur = $p.TotalProcessorTime.TotalMilliseconds
+  "cpu={0:N0}% ws={1:N0}MB" -f (($cur - $prev) / 10), ($p.WorkingSet64 / 1MB); $prev = $cur }
+```
+
+The Task Manager (Details tab, and the "Video Decode" graph of the GPU in the Performance tab) gives the
+same figures by eye. The bench's `print` output reaches a redirected stdout
+(`Start-Process ... -RedirectStandardOutput`) in a release build.
 
 ## Not measured
 
-- Windows: playback, `hwdec-current`, CPU and RAM.
-- Dropped frames: the CPU drop is clear, but the frames shown on screen were not counted.
+- Dropped frames: the frames shown on screen were not counted, on either OS.
+- On Windows: no screenshot taken during the measured run, and `d3d11va` without copy was not tried.
 - Another Linux machine (X11 desktop, NVIDIA or AMD GPU).
