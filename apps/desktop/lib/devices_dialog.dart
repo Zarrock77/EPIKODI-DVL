@@ -77,6 +77,7 @@ class _DevicesDialogState extends State<DevicesDialog> {
                 for (final device in devices)
                   Row(children: [
                     Expanded(child: Text(device.name)),
+                    const SizedBox(width: 12),
                     Text(device.id, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(width: 12),
                     Tooltip(
