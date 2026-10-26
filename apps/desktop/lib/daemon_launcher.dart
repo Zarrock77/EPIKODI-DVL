@@ -122,6 +122,8 @@ class DaemonLauncher {
 
 /// stdin stays an open pipe (never written): its end of file tells the daemon that we are gone.
 /// stdout and stderr are forwarded to our console, as `inheritStdio` did.
+// shortcut: a hot restart keeps this process and the pipe, so the restarted app loses the token of a
+// daemon that keeps running (401); stop the app instead, until the token survives a restart.
 Future<Process> _startProcess(String executable, List<String> arguments, Map<String, String> environment) async {
   final process = await Process.start(executable, arguments, environment: environment);
   process.stdout.listen(stdout.add);
