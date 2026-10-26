@@ -12,8 +12,9 @@ Limits found by reading the code (not marked in the code yet):
 - Playback started by a daemon `play` command opens the URL the daemon sent, without the Bearer
   header (only playback started from the library sends it). If the daemon sends its own stream
   route, it will answer 401 until `PlayerPage` gets the headers there too.
-- The streaming route and the playback itself (libmpv with the header) were not run together by hand:
-  the tests only check the URL and the headers the client builds.
+- The streaming route and libmpv with the header were run together by hand on one machine: seeks in a
+  1.4 GB file resume in under 0.8 s ([seek-measurements.md](seek-measurements.md)). That was on loopback
+  only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
 - No playback resume: the app only reports a position, the daemon does not store it durably.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   library shows the 401 message, and the player channel retries silently.
