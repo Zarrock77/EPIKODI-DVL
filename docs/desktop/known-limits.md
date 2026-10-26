@@ -37,7 +37,13 @@ Limits found by reading the code (not marked in the code yet):
 - Only the first source is scanned, and the library is scanned only at start and after a connection.
   There is no refresh button; Retry is the only way to scan again after a failure.
 - Playback errors are not shown: the player error stream is not used.
-- On Linux only the 4K playback bench has been run (one machine, Intel GPU, Hyprland); the app with
-  the daemon, the library and the pairing is built but untested there. On Windows the 4K playback
-  uses `d3d11va-copy` (about 61 % of one core): the copy mode was not investigated.
-- Not yet checked with a screen reader.
+- Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
+  daemon it starts, the library, playback through the stream route, pairing and closing
+  ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
+  `d3d11va-copy` (about 42 % of one core): the zero-copy `d3d11va` falls back to software decoding with
+  media_kit's ANGLE output, for a reason not investigated.
+- The app does not switch the window to native full screen: `PlayerPage` fills the window, which the
+  user (or the window manager) has to make full screen. Only the 4K bench calls
+  `defaultEnterNativeFullscreen()`.
+- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/recognize.py`), although libmpv
+  plays them; the 4K test file had to be renamed `.mkv` to appear in the library.- Not yet checked with a screen reader.

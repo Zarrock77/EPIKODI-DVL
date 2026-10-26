@@ -1,7 +1,9 @@
 // Playback benchmark: plays a local file full screen in a media_kit Player under the app's
 // PlayerOverlay, and prints which hardware decoder and which video output libmpv uses, so CPU and
-// RAM can be measured from outside. See docs/desktop/playback-measurements.md.
+// RAM can be measured from outside. Every 10 s it prints mpv's dropped and delayed frame counters.
+// See docs/desktop/playback-measurements.md.
 // ignore_for_file: avoid_print
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,6 +12,9 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'package:salon_desktop/player_page.dart';
 
 const _path = String.fromEnvironment('MEDIA_FILE');
+
+/// mpv `--hwdec` value; empty keeps media_kit's default (`auto` on desktop).
+const _hwdec = String.fromEnvironment('HWDEC');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,16 +26,27 @@ Future<void> main() async {
   // Level v prints the hwdec negotiation; the plugin itself prints "media_kit: VideoOutput: ..."
   // (H/W or S/W rendering) on stdout.
   final player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.v));
+  final native = player.platform as NativePlayer;
   player.stream.log.listen((log) {
-    if (log.text.contains('Using hardware decoding') || log.text.contains('Using software decoding')) {
-      print('[mpv/${log.prefix}] ${log.text.trim()}');
+    final text = log.text.trim();
+    if (text.startsWith('Using ') || text.contains('hwdec') || text.contains('adapter') || text.contains('interop')) {
+      print('[mpv/${log.prefix}] $text');
     }
   });
   player.stream.videoParams.listen((params) async {
-    final hwdec = await (player.platform as NativePlayer).getProperty('hwdec-current');
-    print('[bench] ${params.w}x${params.h} hwdec-current=$hwdec');
+    print('[bench] ${params.w}x${params.h} hwdec-current=${await native.getProperty('hwdec-current')}');
   });
-  final controller = VideoController(player);
+  Timer.periodic(const Duration(seconds: 10), (_) async {
+    final counters = [
+      for (final name in ['frame-drop-count', 'decoder-frame-drop-count', 'vo-delayed-frame-count'])
+        '$name=${await native.getProperty(name)}',
+    ];
+    print('[bench] ${player.state.position.inSeconds} s ${counters.join(' ')}');
+  });
+  final controller = VideoController(
+    player,
+    configuration: VideoControllerConfiguration(hwdec: _hwdec.isEmpty ? null : _hwdec),
+  );
   player.open(Media(_path));
   runApp(MaterialApp(theme: ThemeData.dark(), home: _BenchPage(player: player, controller: controller)));
   WidgetsBinding.instance.addPostFrameCallback((_) => defaultEnterNativeFullscreen());

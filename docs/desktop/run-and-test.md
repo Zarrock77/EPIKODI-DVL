@@ -13,8 +13,9 @@ flutter run -d windows --dart-define=DAEMON_URL=http://192.168.1.10:8000
 ```
 
 On Linux the build needs libmpv and the GTK toolchain (Debian/Ubuntu: `clang cmake ninja-build
-pkg-config libgtk-3-dev libmpv-dev`). It was built and run on Arch Linux (Hyprland) on 2026-10-26, with
-the 4K playback bench only ([playback-measurements.md](playback-measurements.md)).
+pkg-config libgtk-3-dev libmpv-dev`). It was built and run on Arch Linux (Hyprland) on 2026-10-26: the 4K
+playback bench, and the app with the daemon it starts, the library, playback, pairing and closing
+([playback-measurements.md](playback-measurements.md)).
 
 On Windows, a build from a deep folder (a git worktree for example) can fail with
 `error C1083: Impossible d'ouvrir le fichier include : 'include/media_kit_libs_windows_video/...'`
