@@ -6,6 +6,9 @@ Notes written in the code (`shortcut:`):
 
 - `lib/daemon_client.dart`: the client is hand-written. It must be replaced by the client generated
   from the OpenAPI schema (`packages/api_client`, issue S0-11).
+- `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
+  ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
+  the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -34,5 +37,7 @@ Limits found by reading the code (not marked in the code yet):
 - Only the first source is scanned, and the library is scanned only at start and after a connection.
   There is no refresh button; Retry is the only way to scan again after a failure.
 - Playback errors are not shown: the player error stream is not used.
-- Only Windows has been built and run; Linux is untested.
+- On Linux only the 4K playback bench has been run (one machine, Intel GPU, Hyprland); the app with
+  the daemon, the library and the pairing is built but untested there. On Windows the 4K playback is
+  built but not measured.
 - Not yet checked with a screen reader.
