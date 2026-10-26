@@ -19,3 +19,20 @@ source credentials and relays the answer.
   not followed. Only `Range` is copied from the client request, nothing else.
 - The upstream response is closed when the body ends, fails, or the client leaves. The path, the
   source password and the tokens are never logged (a `502` logs the source id and the error class).
+
+## Validation and trying it by hand
+
+`tests/test_stream_webdav.py` streams a generated 3 MB binary file from a real wsgidav server (no
+mock transport) and checks, byte for byte: the full `200` with `Accept-Ranges: bytes`, a `206` slice
+with its `Content-Range` and `Content-Length`, an open range (`bytes=a-`), the last bytes
+(`bytes=-n`) and a `416` past the end of the file. It runs offline in a few seconds.
+
+By hand, with the demo server (`uv run python scripts/demo_webdav.py`, a video dropped in
+`media-demo/Films/` is served as-is), a running daemon and a source added with `POST /sources`:
+
+```
+curl -s -o /dev/null -D - -H "Authorization: Bearer $TOKEN" -H "Range: bytes=0-99"   "http://127.0.0.1:8000/sources/$SOURCE_ID/stream?path=/Films/big.mkv"
+```
+
+Expect `206`, `Content-Range: bytes 0-99/<size>` and `Content-Length: 100`.
+
