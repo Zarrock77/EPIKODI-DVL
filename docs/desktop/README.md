@@ -30,6 +30,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, position out), `PlayCommand` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running and stops it on exit |
+| `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a mocked HTTP client: token header, pairing code, 401, stream URL, devices |
@@ -75,4 +76,5 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [accessibility.md](accessibility.md) | What is implemented |
 | [configuration.md](configuration.md) | Defines and environment variables |
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |
+| [seek-measurements.md](seek-measurements.md) | Seek benchmark of `media_kit` over the daemon stream route: method, numbers, how to reproduce |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |
