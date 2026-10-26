@@ -43,5 +43,5 @@ credentials never leave it. The old direct-WebDAV URL builder was removed.
 - `report(position, duration, playing)` sends `{"type": "position", "position_ms", "duration_ms", "playing"}`
   only when the whole second or the `playing` flag differs from the last report, and drops it while
   disconnected. After a reconnection the next call is always sent.
-- Playback started from the library (Enter on an item) does not report: only a page opened by a
-  daemon command does.
+- Playback started from the library (Enter on an item) uses the same link as a page opened by a
+  daemon command: it reports its position and obeys `pause` and `resume`.

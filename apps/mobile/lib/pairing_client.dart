@@ -15,6 +15,9 @@ enum PairingFailure {
   /// An authenticated call answered 401: the token was revoked or is unknown.
   tokenRejected,
 
+  /// A player call answered 409: no desktop app is registered as the player.
+  noPlayer,
+
   /// Network failure, timeout, or an answer that does not follow ADR 0004.
   unavailable,
 }
@@ -43,6 +46,12 @@ abstract class PairingClient {
 
   /// `GET /sources` with the device token, or throws [PairingException].
   Future<List<Source>> sources(DaemonEndpoint daemon, String token);
+
+  /// `POST /player/resume` or `/player/pause`, or throws [PairingException].
+  Future<void> setPlaying(DaemonEndpoint daemon, String token, bool playing);
+
+  /// `GET /player`: whether the player is playing, null when none is connected.
+  Future<bool?> isPlaying(DaemonEndpoint daemon, String token);
 }
 
 class HttpPairingClient implements PairingClient {
@@ -97,6 +106,47 @@ class HttpPairingClient implements PairingClient {
           Source(id: item['id'] as String, url: item['url'] as String),
       ],
     );
+  }
+
+  @override
+  Future<void> setPlaying(
+    DaemonEndpoint daemon,
+    String token,
+    bool playing,
+  ) async {
+    final response = await _send(
+      () => _client.post(
+        daemon.baseUrl.resolve(playing ? '/player/resume' : '/player/pause'),
+        headers: {'Authorization': 'Bearer $token'},
+      ),
+    );
+    _checkPlayer(response);
+  }
+
+  @override
+  Future<bool?> isPlaying(DaemonEndpoint daemon, String token) async {
+    final response = await _send(
+      () => _client.get(
+        daemon.baseUrl.resolve('/player'),
+        headers: {'Authorization': 'Bearer $token'},
+      ),
+    );
+    _checkPlayer(response);
+    return _parse(
+      response,
+      (body) => body['connected'] == true
+          ? (body['state']?['playing'] as bool?)
+          : null,
+    );
+  }
+
+  void _checkPlayer(http.Response response) {
+    if (response.statusCode == 401) {
+      throw PairingException(PairingFailure.tokenRejected);
+    }
+    if (response.statusCode == 409) {
+      throw PairingException(PairingFailure.noPlayer);
+    }
   }
 
   /// Parses a 2xx JSON body; anything else is outside ADR 0004.

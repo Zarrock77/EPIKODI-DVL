@@ -20,7 +20,8 @@ Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Pack
 | `lib/pairing_client.dart` | `PairingClient` interface, `HttpPairingClient` (`POST /pair`, `GET /sources`), `PairingException`, `Source` |
 | `lib/token_store.dart` | `TokenStore` interface, `SecureTokenStore` (`flutter_secure_storage`) |
 | `lib/home_page.dart` | List of daemons found, "Enter the address by hand" button and its dialog; either way opens the daemon page |
-| `lib/daemon_page.dart` | Pairing form, then the sources of the daemon |
+| `lib/daemon_page.dart` | Pairing form, then the sources of the daemon and the entry to the benchmark |
+| `lib/latency_page.dart`, `lib/latency_stats.dart` | Latency benchmark screen, and its statistics (pure Dart) |
 | `test/fakes.dart` | Fake discovery, token store and pairing client shared by the widget tests |
 | `test/*_test.dart` | Offline tests: `MockClient` for the HTTP client, fakes for the screens |
 
@@ -30,6 +31,7 @@ Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Pack
 |---|---|
 | [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon, and the manual address used when discovery does not work |
 | [technical-choices.md](technical-choices.md) | Token storage, the mDNS package, the Android configuration |
+| [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |
 | [run-and-test.md](run-and-test.md) | Commands, and the three ways to try the app (phone, emulator, network without multicast) |
 | [known-limits.md](known-limits.md) | Shortcuts, and what is verified or not |

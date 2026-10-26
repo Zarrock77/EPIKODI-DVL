@@ -45,11 +45,22 @@ class FakeStore implements TokenStore {
 
 /// Answers `pair` and `sources` with the given outcomes and records the calls.
 class FakeClient implements PairingClient {
-  FakeClient({this.pairFailure, this.pairRetryAfter, this.sourcesFailure});
+  FakeClient({
+    this.pairFailure,
+    this.pairRetryAfter,
+    this.sourcesFailure,
+    this.playing = true,
+    this.playerFailure,
+    this.stuck = false,
+  });
 
   PairingFailure? pairFailure;
   Duration? pairRetryAfter;
   PairingFailure? sourcesFailure;
+  // Player state: [stuck] ignores commands, [playerFailure] makes every player call throw.
+  bool? playing;
+  PairingFailure? playerFailure;
+  bool stuck;
   final paired = <(String, String)>[];
   final tokensUsed = <String>[];
 
@@ -67,5 +78,21 @@ class FakeClient implements PairingClient {
     tokensUsed.add(token);
     if (sourcesFailure != null) throw PairingException(sourcesFailure!);
     return const [Source(id: 's1', url: 'http://nas.local/videos')];
+  }
+
+  @override
+  Future<void> setPlaying(
+    DaemonEndpoint daemon,
+    String token,
+    bool playing,
+  ) async {
+    if (playerFailure != null) throw PairingException(playerFailure!);
+    if (!stuck) this.playing = playing;
+  }
+
+  @override
+  Future<bool?> isPlaying(DaemonEndpoint daemon, String token) async {
+    if (playerFailure != null) throw PairingException(playerFailure!);
+    return playing;
   }
 }

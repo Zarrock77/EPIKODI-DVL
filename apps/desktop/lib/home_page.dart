@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'daemon_client.dart';
 import 'devices_dialog.dart';
 import 'pairing_dialog.dart';
+import 'player_link.dart';
 import 'player_page.dart';
 
 enum _Phase { loading, needsSource, ready, failed }
@@ -13,10 +14,14 @@ class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
     required this.client,
+    this.link,
     this.defaultSourceUrl = 'http://127.0.0.1:8080/media',
   });
 
   final DaemonClient client;
+
+  /// The player channel: a video started here is reported to the daemon and obeys pause/resume too.
+  final PlayerLink? link;
   final String defaultSourceUrl;
 
   @override
@@ -109,6 +114,8 @@ class _HomePageState extends State<HomePage> {
                     title: item.label,
                     url: widget.client.streamUrl(_sourceId, item.path),
                     headers: widget.client.authHeaders,
+                    onReport: widget.link?.report,
+                    pauses: widget.link?.pauses,
                   ),
                 ),
               ),
