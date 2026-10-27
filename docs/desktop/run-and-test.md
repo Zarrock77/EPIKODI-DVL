@@ -23,7 +23,8 @@ although the file exists: the path is over the 260-character limit of MSVC. Map 
 drive letter and build from there: `subst W: <repository root>`, then `flutter clean` and the build
 from `W:\apps\desktop` (`subst W: /D` removes the drive).
 
-To have a library to show, start the fake WebDAV library and the daemon first, from `daemon/`:
+To have a library to show (20 films and 3 episodes, the list used for the screen reader check),
+start the fake WebDAV library and the daemon first, from `daemon/`:
 
 ```bash
 uv run python scripts/demo_webdav.py
@@ -48,6 +49,9 @@ posters are not loaded in them.
   with rating; notices; the connect form and its success; a refused source keeps the form; an
   unreachable daemon shows a message and Retry works. The library tests run under the Windows
   platform variant.
+- `home_page_test.dart` also covers the screen reader list (2 more tests): the arrow keys reach the
+  last of 20 movies, which scrolls into view; the focused tile is flagged focused and selected in
+  the semantics tree, and the flags move with the focus.
 - `home_page_test.dart` also covers the play command (1 more test): a command opens the player
   page, a second one replaces it, and one back reaches the library. The page is replaced by a
   `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.

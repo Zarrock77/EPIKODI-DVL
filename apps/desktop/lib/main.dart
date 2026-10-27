@@ -10,6 +10,7 @@ import 'daemon_launcher.dart';
 import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'speech.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
 const daemonUrl = String.fromEnvironment('DAEMON_URL', defaultValue: 'http://127.0.0.1:8000');
@@ -17,6 +18,9 @@ const daemonUrl = String.fromEnvironment('DAEMON_URL', defaultValue: 'http://127
 // Command line that starts the daemon when it is not running: --dart-define=MEDIAD_COMMAND=... or the
 // environment variable of the same name. Default: see DaemonLauncher.resolveCommand.
 const _daemonCommand = String.fromEnvironment('MEDIAD_COMMAND');
+
+// Built-in speech synthesis (Linux only), for use without a screen reader: --dart-define=SPEECH=true
+const _speech = bool.fromEnvironment('SPEECH');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized(); // before runApp: the exit listener below needs the binding
@@ -39,13 +43,22 @@ Future<void> main() async {
       return AppExitResponse.exit;
     },
   );
-  runApp(SalonApp(client: HttpDaemonClient(daemonUrl, token: launcher.token), link: link));
+  runApp(
+    SalonApp(
+      client: HttpDaemonClient(daemonUrl, token: launcher.token),
+      link: link,
+      speak: _speech && Platform.isLinux ? speakWithSpeechDispatcher : null,
+    ),
+  );
 }
 
 class SalonApp extends StatefulWidget {
-  const SalonApp({super.key, required this.client, this.link, this.playerBuilder});
+  const SalonApp({super.key, required this.client, this.link, this.playerBuilder, this.speak});
 
   final DaemonClient client;
+
+  /// Built-in speech synthesis, passed to the library. Null: silent (a screen reader does the job).
+  final Speak? speak;
 
   /// Where play commands come from, and where the position goes. Null: a standalone app.
   final PlayerLink? link;
@@ -107,7 +120,7 @@ class _SalonAppState extends State<SalonApp> {
         ),
         child: child!,
       ),
-      home: HomePage(client: widget.client, link: widget.link),
+      home: HomePage(client: widget.client, link: widget.link, speak: widget.speak),
     );
   }
 }

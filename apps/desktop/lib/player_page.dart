@@ -134,7 +134,8 @@ class PlayerOverlay extends StatelessWidget {
               autofocus: true,
               tooltip: 'Back to the library',
               style: focusRing,
-              icon: const Icon(Icons.arrow_back),
+              // The name is also the icon's semantic label: NVDA on Windows does not read a tooltip.
+              icon: const Icon(Icons.arrow_back, semanticLabel: 'Back to the library'),
               onPressed: onBack,
             ),
             const SizedBox(width: 16),
@@ -149,7 +150,7 @@ class PlayerOverlay extends StatelessWidget {
             IconButton(
               tooltip: playing ? 'Pause' : 'Play',
               style: focusRing,
-              icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+              icon: Icon(playing ? Icons.pause : Icons.play_arrow, semanticLabel: playing ? 'Pause' : 'Play'),
               onPressed: onPlayPause,
             ),
             Text(_format(position)),
