@@ -74,9 +74,10 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
-| [accessibility.md](accessibility.md) | What is implemented |
+| [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |
 | [seek-measurements.md](seek-measurements.md) | Seek benchmark of `media_kit` over the daemon stream route: method, numbers, how to reproduce |
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
+| [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows and Orca check on Linux (S0 prototype): protocol, results, defects fixed, solution chosen |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

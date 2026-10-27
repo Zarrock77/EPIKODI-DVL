@@ -5,6 +5,7 @@ import 'devices_dialog.dart';
 import 'pairing_dialog.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'speech.dart';
 
 enum _Phase { loading, needsSource, ready, failed }
 
@@ -16,9 +17,13 @@ class HomePage extends StatefulWidget {
     required this.client,
     this.link,
     this.defaultSourceUrl = 'http://127.0.0.1:8080/media',
+    this.speak,
   });
 
   final DaemonClient client;
+
+  /// Built-in speech synthesis: reads the title of the item that gets the focus. Null: silent.
+  final Speak? speak;
 
   /// The player channel: a video started here is reported to the daemon and obeys pause/resume too.
   final PlayerLink? link;
@@ -103,7 +108,10 @@ class _HomePageState extends State<HomePage> {
           _Phase.ready => _Library(
               result: _result!,
               selected: _selected,
-              onSelect: (item) => setState(() => _selected = item),
+              onSelect: (item) {
+                setState(() => _selected = item);
+                widget.speak?.call(item.label);
+              },
               onPair: () => showDialog<void>(
                 context: context,
                 builder: (_) => PairingDialog(client: widget.client),
@@ -352,10 +360,14 @@ class _MediaTileState extends State<_MediaTile> {
         ? widget.item.label
         : '${widget.item.label}, rated ${rating.toStringAsFixed(1)} out of 10';
     // The focus is shown by a thick white outline AND a bigger shape, so it never relies on color.
+    // excludeSemantics drops the InkWell's own focus node, so the focused state is set here: a screen
+    // reader follows the node flagged as focused.
     return Semantics(
       label: spoken,
       button: true,
-      selected: _focused,
+      selected: widget.selected,
+      focusable: true,
+      focused: _focused,
       excludeSemantics: true,
       onTap: widget.onPlay,
       child: Padding(

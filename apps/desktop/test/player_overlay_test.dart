@@ -45,10 +45,10 @@ void main() {
     var left = 0;
     await show(tester, onPlayPause: () => toggled++, onBack: () => left++);
 
-    // IconButton exposes its tooltip as the spoken name.
+    // The name is the label, not only the tooltip: NVDA on Windows does not read a tooltip.
     for (final name in ['Play', 'Back to the library']) {
       final data = tester.getSemantics(find.byTooltip(name)).getSemanticsData();
-      expect(data.tooltip, name);
+      expect(data.label, name);
       expect(data.flagsCollection.isButton, isTrue);
     }
     await tester.tap(find.byTooltip('Play'));

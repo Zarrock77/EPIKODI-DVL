@@ -26,6 +26,18 @@ FILES = [
     "Films/Spring.mp4",  # no year
     "Films/Night of the Living Dead 1968.avi",
     "Films/sintel.2010.4k.mkv",  # same film as above, other spelling
+    "Films/Caminandes.Llama.Drama.2013.mkv",
+    "Films/Glass Half (2015).mp4",
+    "Films/Agent.327.Operation.Barbershop.2017.mkv",
+    "Films/Hero.2018.1080p.mkv",
+    "Films/Coffee Run (2020).mkv",
+    "Films/Sprite.Fright.2021.mkv",
+    "Films/Charge.2022.webm",
+    "Films/Wing.It.2023.mkv",
+    "Films/Nosferatu.1922.mkv",
+    "Films/The General (1926).mp4",
+    "Films/sherlock_jr_1924.avi",
+    "Films/The.Kid.1921.mkv",  # 20 films: the list of the screen reader check (issue #9)
     "Series/Demo Show/Demo.Show.S01E01.mkv",
     "Series/Demo Show/Demo.Show.S01E02.mkv",
     "Series/Demo Show/Demo Show 1x03.mkv",

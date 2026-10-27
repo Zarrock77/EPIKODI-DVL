@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/pairing_dialog.dart';
 
@@ -32,6 +33,21 @@ void main() {
     expect(find.text('1 2 3 4 5 2'), findsOneWidget);
     expect(find.text('Valid for 120 s'), findsOneWidget);
     semantics.dispose();
+  });
+
+  testWidgets('announces the code when it appears, as the focus is on Close', (tester) async {
+    final announced = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, (m) async {
+      if (m['type'] == 'announce') {
+        announced.add(m['data']['message'] as String);
+      }
+    });
+    addTearDown(() => messenger.setMockDecodedMessageHandler<dynamic>(SystemChannels.accessibility, null));
+
+    await openDialog(tester, FakeClient());
+
+    expect(announced, ['Pairing code: 1 2 3 4 5 1']);
   });
 
   testWidgets('shows the reason when the daemon refuses, and New code asks again', (tester) async {
