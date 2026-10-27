@@ -82,6 +82,7 @@ void main() {
     expect(h.started.single.take(2), ['mediad', ['--fast']]);
     expect(env['MEDIAD_PORT'], '8123');
     expect(env['MEDIAD_LOCAL_TOKEN'], matches(RegExp(r'^[0-9a-f]{64}$'))); // 32 bytes, hex
+    expect(env['MEDIAD_EXIT_WITH_PARENT'], '1');
     expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']); // the app sends the token it gave the daemon
     expect(h.killed, isEmpty);
 

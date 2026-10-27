@@ -1,6 +1,6 @@
 import httpx
 import pytest
-from dav_mock import share_with_folder_loop, share_with_forbidden_folder
+from dav_mock import share_with_folder_loop, share_with_forbidden_folder, share_with_special_folder_names
 
 from mediad.webdav import WebDavError, list_dir, walk
 
@@ -51,6 +51,14 @@ def test_forbidden_sub_folder_is_skipped_and_reported():
 def test_forbidden_sub_folder_raises_when_errors_are_not_collected():
     with httpx.Client(transport=share_with_forbidden_folder()) as client, pytest.raises(WebDavError, match="403"):
         list(walk(client, "http://nas/m"))
+
+
+def test_folder_names_with_url_special_characters_are_listed_once():
+    errors = []
+    with httpx.Client(transport=share_with_special_folder_names()) as client:
+        files = sorted(e.path for e in walk(client, "http://nas/m", errors=errors))
+    assert errors == []
+    assert files == ["/100%41/a.2008.mkv", "/Film #1/a.2008.mkv", "/Q?/a.2008.mkv"]
 
 
 def test_folder_loop_stops_at_the_depth_limit_and_is_reported():

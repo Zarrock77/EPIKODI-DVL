@@ -1,5 +1,7 @@
 """Tiny fake WebDAV shares for cases a real server cannot easily produce."""
 
+from urllib.parse import quote
+
 import httpx
 
 
@@ -29,6 +31,23 @@ def share_with_forbidden_folder() -> httpx.MockTransport:
         if request.url.path.rstrip("/") == "/m":
             return _multistatus(("/m/", True), ("/m/private/", True), ("/m/a.2008.mkv", False))
         return httpx.Response(403)
+
+    return httpx.MockTransport(handler)
+
+
+def share_with_special_folder_names() -> httpx.MockTransport:
+    """http://nas/m holds folders whose names are '#', '?' and '%' traps, one file each."""
+    folders = ["Film #1", "Q?", "100%41"]
+
+    def handler(request):
+        # url.path is what the server would route on: '#' and '?' left raw would cut it short.
+        here = request.url.path.rstrip("/")
+        if here == "/m":
+            return _multistatus(("/m/", True), *((f"/m/{quote(f)}/", True) for f in folders))
+        for f in folders:
+            if here == f"/m/{f}":
+                return _multistatus((f"/m/{quote(f)}/", True), (f"/m/{quote(f)}/a.2008.mkv", False))
+        return httpx.Response(404)
 
     return httpx.MockTransport(handler)
 

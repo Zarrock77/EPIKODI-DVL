@@ -30,6 +30,10 @@ Part of the [desktop app documentation](README.md).
 `Media(url, httpHeaders:)`. libmpv therefore talks to the daemon only; the WebDAV address and
 credentials never leave it. The old direct-WebDAV URL builder was removed.
 
+A play command from the daemon (see below) may carry any URL, so `headersFor(client, url)` in
+`main.dart` adds the token only when the URL has the same scheme, host and port as
+`client.baseUrl` (parsed `Uri` comparison); any other URL is opened without headers.
+
 ## Player channel (`lib/player_link.dart`)
 
 - `PlayerLink(baseUrl, {token, retryDelay})` turns `http(s)://host:port` into `ws(s)://host:port/ws/player`,

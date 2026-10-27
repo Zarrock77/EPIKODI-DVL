@@ -3,7 +3,7 @@
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass
-from urllib.parse import unquote, urlparse
+from urllib.parse import quote, unquote, urlparse
 
 import httpx
 
@@ -23,7 +23,7 @@ class Entry:
 
 
 def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry]:
-    url = base_url.rstrip("/") + path
+    url = base_url.rstrip("/") + quote(path)  # base_url is already encoded, path is decoded
     try:
         response = client.request("PROPFIND", url, headers={"Depth": "1"})
     except httpx.HTTPError as exc:

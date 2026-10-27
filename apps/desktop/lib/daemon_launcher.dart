@@ -86,7 +86,11 @@ class DaemonLauncher {
     final token = generateToken();
     final Process process;
     try {
-      process = await _start(cmd.first, cmd.sublist(1), {'MEDIAD_PORT': '${uri.port}', 'MEDIAD_LOCAL_TOKEN': token});
+      process = await _start(cmd.first, cmd.sublist(1), {
+        'MEDIAD_PORT': '${uri.port}',
+        'MEDIAD_LOCAL_TOKEN': token,
+        'MEDIAD_EXIT_WITH_PARENT': '1', // the daemon quits when our stdin pipe closes, crash included
+      });
     } on ProcessException catch (e) {
       throw DaemonException('Cannot start the daemon (${cmd.join(' ')}): ${e.message}');
     }
@@ -116,8 +120,16 @@ class DaemonLauncher {
   }
 }
 
-Future<Process> _startProcess(String executable, List<String> arguments, Map<String, String> environment) =>
-    Process.start(executable, arguments, environment: environment, mode: ProcessStartMode.inheritStdio);
+/// stdin stays an open pipe (never written): its end of file tells the daemon that we are gone.
+/// stdout and stderr are forwarded to our console, as `inheritStdio` did.
+// shortcut: a hot restart keeps this process and the pipe, so the restarted app loses the token of a
+// daemon that keeps running (401); stop the app instead, until the token survives a restart.
+Future<Process> _startProcess(String executable, List<String> arguments, Map<String, String> environment) async {
+  final process = await Process.start(executable, arguments, environment: environment);
+  process.stdout.listen(stdout.add);
+  process.stderr.listen(stderr.add);
+  return process;
+}
 
 /// On Windows the daemon is a tree (the PyInstaller bootloader or `uv` spawns the real process),
 /// and killing the root would leave the daemon running.
