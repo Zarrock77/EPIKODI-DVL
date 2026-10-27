@@ -1,6 +1,6 @@
 # ADR 0002: Daemon + clients architecture, and location of playback
 
-- **Status**: accepted, with reservations (S0 report of 2026-10-26: see [the POC report](../poc-report.md); the 200 ms latency target is not met at p95)
+- **Status**: accepted, with reservations (S0 report of 2026-10-27: see [the POC report](../poc-report.md); the 200 ms latency target is not met at p95)
 - **Date**: 2026-10-21
 - **Decision makers**: the group (names to be filled in)
 - **Depends on**: ADR 0001 (stack)
@@ -84,7 +84,7 @@ Negative:
 
 ## S0 results
 
-Measured on 2026-10-26, details in [the POC report](../poc-report.md).
+Measured on 2026-10-26 and 2026-10-27, details in [the POC report](../poc-report.md).
 
 | Item to validate | Result |
 |---|---|

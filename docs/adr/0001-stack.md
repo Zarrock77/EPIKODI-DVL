@@ -1,6 +1,6 @@
 # ADR 0001: Technology stack of the media center
 
-- **Status**: accepted, with reservations (S0 report of 2026-10-26: see [the POC report](../poc-report.md); the Orca/NVDA check is still open)
+- **Status**: accepted, confirmed by the S0 report of 2026-10-27 (see [the POC report](../poc-report.md)), with reservations on Linux
 - **Date**: 2026-10-21
 - **Decision makers**: the group (names to be filled in)
 
@@ -89,16 +89,16 @@ is replaced by Qt/QML + libmpv (the daemon and the mobile app stay unchanged tha
 
 ## S0 results
 
-Measured on 2026-10-26, details in [the POC report](../poc-report.md).
+Measured on 2026-10-26 and 2026-10-27, details in [the POC report](../poc-report.md).
 
 | Switch criterion | Result |
 |---|---|
 | 1. 4K full screen with OSD | Passed, with reservations: needs a patched `media_kit_video` on Linux |
-| 2. Focus announced by Orca or NVDA | Not measured |
+| 2. Focus announced by Orca or NVDA | Passed, with reservations: NVDA (Windows) and Orca (Linux) announce it after two defects were fixed |
 | 3. Desktop client starts the daemon and plays | Passed |
 
-No criterion has durably failed, so the switch to Qt/QML is not triggered. The decision stays provisional
-until criterion 2 is measured.
+No criterion has durably failed, so the switch to Qt/QML is not triggered. Decision of 2026-10-27: Flutter is
+kept for the desktop app.
 
 ## Related decisions
 

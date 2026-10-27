@@ -1,17 +1,23 @@
 # S0 POC report
 
-Decision of **2026-10-26**: the stack of [ADR 0001](adr/0001-stack.md) (Flutter, `media_kit`, Python
-daemon) and the architecture of [ADR 0002](adr/0002-daemon-clients-architecture.md) are **kept**. The
-decision is provisional until the accessibility criterion (2) is measured: if it durably fails, only the
-desktop client is replaced by Qt/QML + libmpv.
+Decision of **2026-10-27**: the stack of [ADR 0001](adr/0001-stack.md) (Flutter, `media_kit`, Python
+daemon) and the architecture of [ADR 0002](adr/0002-daemon-clients-architecture.md) are **kept**. No switch
+criterion has failed, so the desktop client is not replaced by Qt/QML + libmpv. The reasons for Flutter are the
+experience the group already has with it and the mobile app being Flutter too (see ADR 0001).
 
 ## Switch criteria
 
 | # | Criterion | Result | Evidence |
 |---|---|---|---|
 | 1 | `media_kit` plays a 4K video full screen with an OSD | **Passed, with reservations** | [playback-measurements.md](desktop/playback-measurements.md) |
-| 2 | Orca or NVDA announces the focus in a list | **Not measured** | [accessibility.md](desktop/accessibility.md): "no check with Orca or NVDA" |
+| 2 | Orca or NVDA announces the focus in a list | **Passed, with reservations** | [screen-reader-check.md](desktop/screen-reader-check.md) |
 | 3 | The desktop client starts the daemon and plays | **Passed** | [daemon-connection.md](desktop/daemon-connection.md), whole app run on Linux |
+
+Criterion 2: NVDA 2026.3 on Windows and Orca 51.1 on Linux (Wayland) announce the focused movie, the library
+buttons and the player buttons. The check found two defects, fixed before the result: the focus of a tile was not
+exposed, and the player buttons were named only by a tooltip, which NVDA does not read. Reservations: NVDA must
+be started before the app, the pairing code announcement was not rechecked with NVDA, Orca adds "grayed" after a
+selected tile, and only one Linux desktop was tested (no GNOME, KDE or X11).
 
 Criterion 1: Tears of Steel 4K (3840x1714, 24 fps) plays full screen under the overlay on Windows 11 and
 Arch Linux (Wayland). Reservations: on Linux, `media_kit_video` 2.0.1 draws the video on the CPU (about
@@ -47,6 +53,6 @@ The latency figure is an upper bound (debug builds, one extra `GET /player` roun
 
 ## Open items
 
-- Criterion 2 (#9) is not measured, so the decision is provisional.
+- Accessibility: check NVDA started after the app, Narrator, JAWS and other Linux desktops; the WCAG audit comes later.
 - Latency: measure a release build and a WebSocket from the phone before changing the architecture.
 - Remove the `media_kit_video` override once a release contains media-kit#1466.
