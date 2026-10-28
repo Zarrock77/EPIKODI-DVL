@@ -179,9 +179,21 @@ def create_app(
             db.close()
 
     # operationId = function name, so the generated Dart methods are called health(), scan()...
-    app = FastAPI(title="mediad (POC)", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
+    # No built-in docs pages: they would be open. The schema is served below, behind a token.
+    app = FastAPI(
+        title="mediad (POC)",
+        lifespan=lifespan,
+        generate_unique_id_function=lambda route: route.name,
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+    )
     sources: dict[str, SourceIn] = {}
     player = PlayerChannel()
+
+    @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(any_token)])
+    def openapi_schema() -> dict:
+        return app.openapi()
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
