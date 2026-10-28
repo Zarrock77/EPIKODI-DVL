@@ -10,6 +10,9 @@ All notable changes are listed here, newest first. The format follows
 
 - Pre-commit hooks: ruff for the daemon, dart format and flutter analyze for the apps, gitleaks, and
   commit message checks (Conventional Commits, no AI co-author line).
+- CI on every pull request (GitHub Actions): lint, daemon tests and executable on Linux and Windows,
+  desktop analysis, tests and builds on Linux and Windows, mobile analysis, tests and debug APK,
+  gitleaks over the whole history, and a status badge in the README.
 
 ## [0.1.0] - 2026-10-28
 
