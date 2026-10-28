@@ -1,0 +1,287 @@
+# Daemon: data model
+
+Part of the [daemon documentation](README.md). Why it is built this way: [ADR 0005](../adr/0005-data-storage-and-image-cache.md).
+
+This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
+adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
+story that uses it. Today no table exists on `dev`; `devices` arrives with issue #26 (pull request #206).
+
+## Entity diagrams
+
+Three diagrams, one per area, so that each stays readable. Only the keys and a few main fields are
+drawn; every field is in the dictionary below. The pictures are SVG files rendered from the Mermaid
+source kept under each one ("Mermaid source"): when the model changes, edit the source, then render
+it again (for example on [mermaid.live](https://mermaid.live), exported as SVG) into `images/`.
+
+### Library
+
+![Library entity diagram](images/data-model-library.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+erDiagram
+    source ||--o{ media : contains
+    media |o--o| movie : "is a"
+    media |o--o| episode : "is a"
+    media |o--o| track : "is a"
+    media |o--o| podcast_episode : "plays"
+    series ||--o{ season : has
+    season ||--o{ episode : has
+    artist ||--o{ album : releases
+    album ||--o{ track : has
+    artist ||--o{ track : performs
+    podcast ||--o{ podcast_episode : has
+    genre }o--o{ movie : "movie_genre"
+    genre }o--o{ series : "series_genre"
+    genre }o--o{ album : "album_genre"
+
+    source {
+        int id PK
+        text kind
+        text url
+    }
+    media {
+        int id PK
+        int source_id FK
+        text path
+        text fingerprint
+    }
+    movie {
+        int id PK
+        int media_id FK
+        text title
+        int age_rating
+    }
+    series {
+        int id PK
+        text title
+        int age_rating
+    }
+    season {
+        int id PK
+        int series_id FK
+        int number
+    }
+    episode {
+        int id PK
+        int season_id FK
+        int media_id FK
+        int number
+    }
+    artist {
+        int id PK
+        text name
+    }
+    album {
+        int id PK
+        int artist_id FK
+        text title
+    }
+    track {
+        int id PK
+        int album_id FK
+        int artist_id FK
+        int media_id FK
+    }
+    podcast {
+        int id PK
+        text feed_url
+    }
+    podcast_episode {
+        int id PK
+        int podcast_id FK
+        int media_id FK
+        text guid
+    }
+    genre {
+        int id PK
+        text name
+    }
+```
+
+</details>
+
+The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
+many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
+through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
+
+### Profiles
+
+![Profiles entity diagram](images/data-model-profiles.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+erDiagram
+    profile ||--o{ progress : keeps
+    media ||--o{ progress : "resumed at"
+    profile ||--o{ favourite : marks
+    profile ||--o{ playlist : owns
+    playlist ||--o{ playlist_item : lists
+    media ||--o{ playlist_item : "listed in"
+    profile ||--o{ profile_setting : has
+
+    profile {
+        int id PK
+        text name
+        int is_child
+        int max_age_rating
+    }
+    progress {
+        int profile_id PK, FK
+        int media_id PK, FK
+        int position_ms
+        int watched
+    }
+    favourite {
+        int profile_id PK, FK
+        text item_kind PK
+        int item_id PK
+    }
+    playlist {
+        int id PK
+        int profile_id FK
+        text name
+    }
+    playlist_item {
+        int id PK
+        int playlist_id FK
+        int media_id FK
+        int position
+    }
+    profile_setting {
+        int profile_id PK, FK
+        text key PK
+        text value
+    }
+    media {
+        int id PK
+    }
+```
+
+</details>
+
+`favourite` points to an item of several kinds (`item_kind`, `item_id`), so it has no foreign key to
+the library: see the cleaning rules.
+
+### Extensions and devices
+
+![Extensions and devices entity diagram](images/data-model-extensions.svg)
+
+<details>
+<summary>Mermaid source</summary>
+
+```mermaid
+erDiagram
+    extension ||--o{ extension_permission : granted
+
+    extension {
+        text id PK
+        text name
+        text version
+        text state
+    }
+    extension_permission {
+        text extension_id PK, FK
+        text permission PK
+    }
+    devices {
+        text id PK
+        text name
+        blob token_hash
+    }
+```
+
+</details>
+
+`devices` (ADR 0004) links to nothing.
+
+## Conventions
+
+- Every table has `id INTEGER PRIMARY KEY` unless stated. Foreign keys are `<table>_id`.
+- Dates: ISO 8601 text in UTC. Durations and positions: integers in ms (`_ms`). Sizes: bytes.
+  Booleans: `0`/`1`. Text is stored as given; sort keys (`sort_title`, `sort_name`) are lower case
+  without leading articles.
+- `locked = 1` on a catalogue row means a user correction: enrichment never overwrites it (#104).
+- `age_rating` is an age (`0`, `10`, `12`, `16`, `18`); `NULL` means unknown.
+
+## Field dictionary
+
+### Library
+
+| Table | Field | Meaning |
+|---|---|---|
+| `source` | `kind` | `local` (folder) or `webdav` |
+| | `url` | Folder path or share URL, never with a login inside |
+| | `name` | Label shown to the user |
+| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login |
+| | `last_scan_at` | End of the last complete scan |
+| `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
+| | `path` | Path inside the source, as a scan returns it (unique with `source_id`) |
+| | `remote_url` | Media URL when there is no source (podcast enclosure) |
+| | `kind` | `video` or `audio` |
+| | `size`, `mtime` | Size and modification date reported by the source |
+| | `fingerprint` | Hash of the size and the first and last 64 KB, to spot a moved or replaced file |
+| | `duration_ms` | Length once known (tags or player) |
+| | `status` | `ok` or `missing` (not seen in the last scan; kept so progress is not lost) |
+| | `added_at` | First time the file was seen |
+| `movie` | `media_id` | The file (unique) |
+| | `title`, `sort_title`, `original_title`, `year` | Identity |
+| | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
+| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images |
+| | `match` | `auto`, `none` (not found) or `manual` |
+| | `locked` | User correction |
+| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `tmdb_id`, `poster_image_id`, `locked` | One TV series |
+| `season` | `series_id`, `number`, `title`, `poster_image_id` | Season `0` holds the specials |
+| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one |
+| `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
+| `album` | `artist_id`, `title`, `year`, `mbid`, `cover_image_id`, `locked` | `artist_id` is the album artist |
+| `track` | `album_id`, `artist_id`, `media_id`, `title`, `disc`, `number`, `duration_ms`, `mbid`, `lyrics` | From the audio tags (#98); `lyrics` text when available (#126) |
+| `genre` | `name` | Unique; linked through `movie_genre`, `series_genre`, `album_genre` (two ids each) |
+| `podcast` | `feed_url`, `title`, `author`, `description`, `image_id`, `last_fetched_at` | One subscription (#127) |
+| `podcast_episode` | `podcast_id`, `guid`, `title`, `published_at`, `duration_ms`, `media_id` | `guid` unique per podcast; `media_id` points to a remote or downloaded `media` |
+| `image` | `url` | Provider URL (unique) |
+| | `thumb_file`, `large_file` | File names in `cache/images/`, `NULL` when evicted or never fetched |
+| | `bytes`, `last_used_at` | For the cache cap and the eviction order |
+
+### Profiles
+
+| Table | Field | Meaning |
+|---|---|---|
+| `profile` | `name`, `avatar_image_id` | Shown on the profile screen |
+| | `is_child`, `max_age_rating` | Parental control (#131) |
+| | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
+| | `created_at` | |
+| `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file) |
+| | `position_ms`, `duration_ms` | Where to resume (#123) |
+| | `watched`, `watched_at` | Marked as seen, by the user or past 90 % |
+| | `updated_at` | Last save; also gives the history and "continue watching" |
+| `favourite` | `profile_id`, `item_kind`, `item_id` | `item_kind` is `movie`, `series`, `album`, `artist`, `track` or `podcast`; primary key of the three |
+| `playlist` | `profile_id`, `name`, `created_at` | |
+| `playlist_item` | `playlist_id`, `position`, `media_id` | Order inside the playlist |
+| `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitles language...), value as text |
+
+### Extensions and devices
+
+| Table | Field | Meaning |
+|---|---|---|
+| `extension` | `id` | Text identifier from the manifest (primary key) |
+| | `name`, `version`, `type`, `api_version`, `author` | Copied from the validated manifest (#135) |
+| | `path` | Install folder |
+| | `state` | `enabled`, `disabled` or `failed` |
+| | `installed_at` | |
+| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
+| `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
+
+## Cleaning rules
+
+- Deleting a source deletes its `media`, then their `movie`, `episode` and `track` rows (cascade);
+  `progress` rows of those files go too.
+- `favourite` and `playlist_item` cannot be foreign keys to several tables: the daemon deletes the
+  rows that point to a deleted item in the same transaction.
+- A file not seen by a scan is marked `missing`, not deleted, until the user removes the source or a
+  later scan finds it moved (same `fingerprint`), in which case the row is updated and the progress
+  kept.

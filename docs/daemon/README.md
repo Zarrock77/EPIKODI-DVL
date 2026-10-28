@@ -59,6 +59,7 @@ Recognition rules, in short:
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code, lockout |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
+| [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
 | [configuration.md](configuration.md) | Environment variables and the event log |
 | [run-and-test.md](run-and-test.md) | Commands to run, test, package and containerize the daemon |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |
