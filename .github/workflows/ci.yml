@@ -76,11 +76,73 @@ jobs:
       - name: Single executable
         run: uv run python scripts/build_exe.py
 
+  desktop:
+    name: Desktop app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze
+        if: runner.os == 'Linux'
+        run: flutter analyze
+      - name: Tests
+        if: runner.os == 'Linux'
+        run: flutter test
+      - name: Build (Linux)
+        if: runner.os == 'Linux'
+        run: flutter build linux --release
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: flutter build windows --release
+
+  mobile:
+    name: Mobile app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Tests
+        run: flutter test
+      - name: Build
+        run: flutter build apk --debug
+
   result:
     # The one check to require: it fails when any job above failed or was cancelled.
     name: CI result
     if: always()
-    needs: [lint, daemon]
+    needs: [lint, daemon, desktop, mobile]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
