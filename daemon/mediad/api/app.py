@@ -6,6 +6,7 @@ shortcut: sources live in memory, passwords included (paired devices are in the 
 the encrypted storage and persistence issues replace this.
 """
 
+import asyncio
 import logging
 import re
 import secrets
@@ -19,7 +20,7 @@ from typing import Literal
 from urllib.parse import quote, unquote, urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
 from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
@@ -28,6 +29,7 @@ from starlette.responses import StreamingResponse
 from ..config import Settings
 from ..db import open_database
 from ..library import tmdb
+from ..library.index import apply_scan
 from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, walk
 from ..playback.player import PlayerChannel, PositionState
@@ -136,6 +138,15 @@ class ScanResult(BaseModel):
     attribution: str
 
 
+class IndexProgress(BaseModel):
+    state: Literal["idle", "running", "done", "failed"] = "idle"
+    found: int = 0  # video files seen so far by the walk
+    added: int = 0
+    modified: int = 0
+    deleted: int = 0
+    error: str | None = None
+
+
 class Sent(BaseModel):
     status: str
 
@@ -182,6 +193,33 @@ def create_app(
     app = FastAPI(title="mediad (POC)", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
     sources: dict[str, SourceIn] = {}
     player = PlayerChannel()
+    indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
+
+    async def run_index(source_id: str, source: SourceIn) -> None:
+        progress = indexing[source_id]
+        entries, errors = [], []
+
+        def walk_source() -> None:
+            with httpx.Client(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport) as dav:
+                for e in walk(dav, source.url, errors=errors):
+                    if is_video(e.path):
+                        entries.append(e)
+                        progress.found += 1
+
+        try:
+            await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
+            changes = apply_scan(db, source_id, entries, complete=not errors)
+        except WebDavError as exc:
+            progress.state, progress.error = "failed", str(exc)
+            return
+        except Exception:
+            log.exception("index %s failed", source_id)
+            progress.state, progress.error = "failed", "internal error"
+            return
+        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+        progress.error = f"{len(errors)} folders skipped" if errors else None
+        progress.state = "done"
+        log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
@@ -263,6 +301,23 @@ def create_app(
             "tmdb": status,
             "attribution": tmdb.ATTRIBUTION,
         }
+
+    @app.post("/sources/{source_id}/index", status_code=202, dependencies=[Depends(any_token)], tags=["sources"])
+    def start_index(source_id: str, background: BackgroundTasks) -> IndexProgress:
+        source = sources.get(source_id)
+        if source is None:
+            raise HTTPException(404, "unknown source")
+        if indexing.get(source_id, IndexProgress()).state == "running":
+            raise HTTPException(409, "this source is already being indexed")
+        indexing[source_id] = IndexProgress(state="running")
+        background.add_task(run_index, source_id, source)
+        return indexing[source_id]
+
+    @app.get("/sources/{source_id}/index", dependencies=[Depends(any_token)], tags=["sources"])
+    def index_progress(source_id: str) -> IndexProgress:
+        if source_id not in sources:
+            raise HTTPException(404, "unknown source")
+        return indexing.get(source_id, IndexProgress())
 
     @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:

@@ -5,6 +5,7 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/index_progress.dart';
 import '../models/scan_result.dart';
 import '../models/source_in.dart';
 import '../models/source_out.dart';
@@ -26,6 +27,18 @@ abstract class SourcesClient {
   /// Scan
   @POST('/sources/{source_id}/scan')
   Future<ScanResult> scan({@Path('source_id') required String sourceId});
+
+  /// Start Index
+  @POST('/sources/{source_id}/index')
+  Future<IndexProgress> startIndex({
+    @Path('source_id') required String sourceId,
+  });
+
+  /// Index Progress
+  @GET('/sources/{source_id}/index')
+  Future<IndexProgress> indexProgress({
+    @Path('source_id') required String sourceId,
+  });
 
   /// Stream
   @GET('/sources/{source_id}/stream')
