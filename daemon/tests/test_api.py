@@ -1,8 +1,8 @@
 import httpx
-from dav_mock import flat_share, share_with_forbidden_folder
 from authed import LOCAL, authed
+from dav_mock import flat_share, share_with_forbidden_folder
 
-from mediad.app import create_app
+from mediad.api.app import create_app
 
 
 def _tmdb_ok(request):
@@ -66,7 +66,12 @@ def test_scan_still_works_when_tmdb_is_down(webdav_url):
 def test_scan_stops_asking_tmdb_after_the_first_failure():
     transport, calls = _counting_tmdb(503)
     client = authed(
-        create_app(LOCAL, tmdb_token="T", tmdb_transport=transport, webdav_transport=flat_share("a.2001.mkv", "b.2002.mkv", "c.2003.mkv"))
+        create_app(
+            LOCAL,
+            tmdb_token="T",
+            tmdb_transport=transport,
+            webdav_transport=flat_share("a.2001.mkv", "b.2002.mkv", "c.2003.mkv"),
+        )
     )
     source = _add_source(client, "http://nas/m")
 

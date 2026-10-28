@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-from mediad import tmdb
-from mediad.recognize import Recognized
+from mediad.library import tmdb
+from mediad.library.recognize import Recognized
 
 
 def _client(handler):
