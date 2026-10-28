@@ -18,14 +18,17 @@ the ADR (`seek`, `volume`, tracks) are not defined yet.
 
 Python entry points:
 
-- `mediad.app.create_app(local_token, ...)`: builds the application. The local token is required
-  (and must not be empty). Other parameters let tests inject a TMDB token, HTTP transports for WebDAV
-  and TMDB, a registrar and a clock (for the code expiry).
-- `mediad.app.create_app_from_env()`: factory used in production, reads the environment.
-- `mediad.app.listen_address()`: host and port the server binds to.
-- `mediad.webdav.list_dir()` and `mediad.webdav.walk()`: WebDAV listing and recursive walk.
-- `mediad.recognize.recognize()`, `is_video()`: file name recognition.
-- `mediad.tmdb.lookup()`: TMDB search; raises `TmdbUnavailable` on failure.
-- `mediad.app.PlayRequest` and `PositionReport`: the two message models of the player channel.
-- `mediad.mdns.ZeroconfRegistrar`: mDNS registration; `Registrar` is the protocol it implements.
-- `mediad/__main__.py`: runs uvicorn with the factory (`python -m mediad`).
+- `mediad.api.app.create_app(local_token, ...)`: builds the application and opens its database
+  (in memory unless `db_path` is given). The local token is required (and must not be empty). Other
+  parameters let tests inject a TMDB token, HTTP transports for WebDAV and TMDB, a registrar and a
+  clock (for the code expiry).
+- `mediad.api.app.create_app_from_settings(settings)`: used in production, from the
+  [settings](configuration.md) read by `mediad.config.load()`.
+- `mediad.library.webdav.list_dir()` and `walk()`: WebDAV listing and recursive walk.
+- `mediad.library.recognize.recognize()`, `is_video()`: file name recognition.
+- `mediad.library.tmdb.lookup()`: TMDB search; raises `TmdbUnavailable` on failure.
+- `mediad.playback.player.PlayerChannel`: the registered player, the commands sent to it and its
+  last `PositionReport`. `mediad.api.app.PlayRequest` is the body of `POST /player/play`.
+- `mediad.api.mdns.ZeroconfRegistrar`: mDNS registration; `Registrar` is the protocol it implements.
+- `mediad/__main__.py`: reads the settings, sets up the log, builds the app and runs uvicorn
+  (`python -m mediad`).

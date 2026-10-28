@@ -1,13 +1,14 @@
 import logging
-import os
+import sqlite3
 import sys
 import threading
 
 import uvicorn
 
-# Absolute import and a factory object (not a "module:name" string): PyInstaller runs this file as a
-# plain script and cannot see a module that is only imported by name at run time.
-from mediad.app import create_app_from_env, listen_address
+# Absolute imports: PyInstaller runs this file as a plain script, outside of the package.
+from mediad import config, logs
+from mediad.api.app import create_app_from_settings
+from mediad.db import DatabaseTooNew
 
 
 def exit_when_closed(stream, server: uvicorn.Server) -> None:
@@ -16,12 +17,27 @@ def exit_when_closed(stream, server: uvicorn.Server) -> None:
     server.should_exit = True
 
 
-if __name__ == "__main__":
-    # Loopback by default; MEDIAD_HOST opens it to the network (requests are authenticated, see auth.py).
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    host, port = listen_address()
-    server = uvicorn.Server(uvicorn.Config(create_app_from_env, factory=True, host=host, port=port))
+def main() -> int:
+    try:
+        settings = config.load()
+    except config.ConfigError as exc:
+        print(f"mediad: {exc}", file=sys.stderr)
+        return 2
+    logs.setup(settings.log_level)
+    try:
+        app = create_app_from_settings(settings)
+    except (DatabaseTooNew, sqlite3.Error) as exc:  # a newer, damaged or unreadable database, or a failed migration
+        logging.getLogger("mediad").error("cannot start: %s", exc)
+        return 1
+    # Loopback by default; MEDIAD_HOST opens it to the network (requests are authenticated, see api/auth.py).
+    # log_config=None: uvicorn's loggers keep the format set by logs.setup.
+    server = uvicorn.Server(uvicorn.Config(app, host=settings.host, port=settings.port, log_config=None))
     # The desktop app keeps our stdin open; when it dies, even by a crash, the OS closes the pipe.
-    if os.environ.get("MEDIAD_EXIT_WITH_PARENT") == "1":
+    if settings.exit_with_parent:
         threading.Thread(target=exit_when_closed, args=(sys.stdin.buffer, server), daemon=True).start()
     server.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

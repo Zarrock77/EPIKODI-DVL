@@ -1,6 +1,6 @@
 import pytest
 
-from mediad.recognize import Recognized, is_video, recognize
+from mediad.library.recognize import Recognized, is_video, recognize
 
 CASES = [
     ("/Films/Big.Buck.Bunny.2008.1080p.mkv", Recognized("movie", "Big Buck Bunny", year=2008)),

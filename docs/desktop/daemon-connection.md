@@ -20,7 +20,7 @@ Public entry points:
 - Models (app-level, built from the generated ones with `from`): `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`,
   `PairingCode` (`code`, `expiresIn`), `PairedDevice` (`id`, `name`).
 
-Routes used (all served by the daemon, see `daemon/mediad/app.py`):
+Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
 
 | Method and path | Used by | Notes |
 |---|---|---|

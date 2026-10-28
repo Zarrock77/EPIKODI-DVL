@@ -29,7 +29,7 @@ runs the same command and fails if any file differs (see [CI pipeline](../ci/pip
 
 Give it a response model (`-> Model`, never `-> dict`) and a `tags=[...]`: without them the schema
 has no response type and the route lands in a client without a name. The function name becomes the
-Dart method name (`generate_unique_id_function` in `app.py`).
+Dart method name (`generate_unique_id_function` in `mediad/api/app.py`).
 
 ## Known limits
 
