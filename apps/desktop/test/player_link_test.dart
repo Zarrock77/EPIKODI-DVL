@@ -33,7 +33,11 @@ class FakeDaemon {
   Future<void> stop() => _server.close(force: true);
 }
 
-String play(String title) => jsonEncode({'type': 'play', 'url': 'http://nas/$title.mp4', 'title': title});
+String play(String title) => jsonEncode({
+  'type': 'play',
+  'url': 'http://nas/$title.mp4',
+  'title': title,
+});
 
 void main() {
   late FakeDaemon daemon;
@@ -49,7 +53,9 @@ void main() {
     daemon.serve(greeting: play('Spring'));
     link = PlayerLink(daemon.url)..start();
 
-    final command = await link.commands.first.timeout(const Duration(seconds: 5));
+    final command = await link.commands.first.timeout(
+      const Duration(seconds: 5),
+    );
 
     expect(daemon.paths, ['/ws/player']);
     expect(command.title, 'Spring');
@@ -72,7 +78,12 @@ void main() {
     final received = <PlayCommand>[];
     link.commands.listen(received.add);
 
-    for (final junk in ['not json', '[]', '{"type":"volume"}', '{"type":"play","url":1,"title":"x"}']) {
+    for (final junk in [
+      'not json',
+      '[]',
+      '{"type":"volume"}',
+      '{"type":"play","url":1,"title":"x"}',
+    ]) {
       socket.add(junk);
     }
     socket.add(play('Last'));
@@ -94,34 +105,68 @@ void main() {
     expect(await pauses.timeout(const Duration(seconds: 5)), [true, false]);
   });
 
-  test('reports the position once per second and when the playing state changes', () async {
-    daemon.serve(greeting: play('Spring'));
-    link = PlayerLink(daemon.url)..start();
-    final socket = await daemon.connections.stream.first;
-    final reports = <Map<String, dynamic>>[];
-    socket.listen((m) => reports.add(jsonDecode(m as String) as Map<String, dynamic>));
-    await link.commands.first.timeout(const Duration(seconds: 5)); // the link is now connected
+  test(
+    'reports the position once per second and when the playing state changes',
+    () async {
+      daemon.serve(greeting: play('Spring'));
+      link = PlayerLink(daemon.url)..start();
+      final socket = await daemon.connections.stream.first;
+      final reports = <Map<String, dynamic>>[];
+      socket.listen(
+        (m) => reports.add(jsonDecode(m as String) as Map<String, dynamic>),
+      );
+      await link.commands.first.timeout(
+        const Duration(seconds: 5),
+      ); // the link is now connected
 
-    const total = Duration(minutes: 1);
-    link
-      ..report(const Duration(milliseconds: 1200), total, true)
-      ..report(const Duration(milliseconds: 1700), total, true) // same second: skipped
-      ..report(const Duration(milliseconds: 2100), total, true)
-      ..report(const Duration(milliseconds: 2200), total, false); // paused: sent at once
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+      const total = Duration(minutes: 1);
+      link
+        ..report(const Duration(milliseconds: 1200), total, true)
+        ..report(
+          const Duration(milliseconds: 1700),
+          total,
+          true,
+        ) // same second: skipped
+        ..report(const Duration(milliseconds: 2100), total, true)
+        ..report(
+          const Duration(milliseconds: 2200),
+          total,
+          false,
+        ); // paused: sent at once
+      await Future<void>.delayed(const Duration(milliseconds: 200));
 
-    expect(reports, [
-      {'type': 'position', 'position_ms': 1200, 'duration_ms': 60000, 'playing': true},
-      {'type': 'position', 'position_ms': 2100, 'duration_ms': 60000, 'playing': true},
-      {'type': 'position', 'position_ms': 2200, 'duration_ms': 60000, 'playing': false},
-    ]);
-  });
+      expect(reports, [
+        {
+          'type': 'position',
+          'position_ms': 1200,
+          'duration_ms': 60000,
+          'playing': true,
+        },
+        {
+          'type': 'position',
+          'position_ms': 2100,
+          'duration_ms': 60000,
+          'playing': true,
+        },
+        {
+          'type': 'position',
+          'position_ms': 2200,
+          'duration_ms': 60000,
+          'playing': false,
+        },
+      ]);
+    },
+  );
 
   test('reconnects when the daemon drops the connection', () async {
     daemon.serve(hangUp: true);
-    link = PlayerLink(daemon.url, retryDelay: const Duration(milliseconds: 50))..start();
+    link = PlayerLink(daemon.url, retryDelay: const Duration(milliseconds: 50))
+      ..start();
 
-    await daemon.connections.stream.take(2).toList().timeout(const Duration(seconds: 5));
+    await daemon.connections.stream
+        .take(2)
+        .toList()
+        .timeout(const Duration(seconds: 5));
 
     expect(daemon.paths, ['/ws/player', '/ws/player']);
   });

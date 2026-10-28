@@ -9,11 +9,11 @@ labels: []
 
 ## Acceptance criteria
 
-- [ ] 
+- [ ]
 
 ## Details
 
-- Epic: 
+- Epic:
 - Priority: Must / Should / Could
 - Estimate:  points
-- Target sprint: 
+- Target sprint:

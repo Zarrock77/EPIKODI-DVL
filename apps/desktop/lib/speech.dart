@@ -11,7 +11,9 @@ typedef Speak = Future<void> Function(String text);
 // replace it by a binding if the fallback is kept.
 Future<void> speakWithSpeechDispatcher(String text) async {
   try {
-    await Process.run('spd-say', ['--cancel']); // the previous item is cut, as the focus moved on
+    await Process.run('spd-say', [
+      '--cancel',
+    ]); // the previous item is cut, as the focus moved on
     await Process.run('spd-say', ['--', text]);
   } on ProcessException catch (e) {
     debugPrint('Speech synthesis unavailable: ${e.message}');

@@ -26,10 +26,10 @@ class DaemonLauncher {
     http.Client? client,
     ProcessStarter? start,
     Future<void> Function(Process)? kill,
-  })  : _environment = environment ?? Platform.environment,
-        _http = client ?? http.Client(),
-        _start = start ?? _startProcess,
-        _kill = kill ?? _killTree;
+  }) : _environment = environment ?? Platform.environment,
+       _http = client ?? http.Client(),
+       _start = start ?? _startProcess,
+       _kill = kill ?? _killTree;
 
   final String baseUrl;
 
@@ -51,23 +51,40 @@ class DaemonLauncher {
   /// 32 random bytes, hex. Held in memory and given to the daemon through its environment only.
   static String generateToken() {
     final random = Random.secure();
-    return [for (var i = 0; i < 32; i++) random.nextInt(256).toRadixString(16).padLeft(2, '0')].join();
+    return [
+      for (var i = 0; i < 32; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
   }
 
   /// The command to run: [command] if set, else the `mediad` executable next to the app if it
   /// exists, else the daemon sources through `uv`.
   static List<String> resolveCommand(String? command, {String? appDir}) {
-    if (command != null && command.trim().isNotEmpty) return command.trim().split(RegExp(r'\s+'));
+    if (command != null && command.trim().isNotEmpty) {
+      return command.trim().split(RegExp(r'\s+'));
+    }
     final dir = appDir ?? File(Platform.resolvedExecutable).parent.path;
-    final bundled = File('$dir${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}');
+    final bundled = File(
+      '$dir${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
+    );
     if (bundled.existsSync()) return [bundled.path];
     // Relative to the working directory: right for `flutter run` from apps/desktop.
-    return ['uv', 'run', '--directory', '../../daemon', 'python', '-m', 'mediad'];
+    return [
+      'uv',
+      'run',
+      '--directory',
+      '../../daemon',
+      'python',
+      '-m',
+      'mediad',
+    ];
   }
 
   Future<bool> _healthy() async {
     try {
-      final response = await _http.get(Uri.parse('$baseUrl/health')).timeout(const Duration(seconds: 1));
+      final response = await _http
+          .get(Uri.parse('$baseUrl/health'))
+          .timeout(const Duration(seconds: 1));
       return response.statusCode == 200;
     } on Exception {
       return false;
@@ -80,7 +97,9 @@ class DaemonLauncher {
     if (await _healthy()) return;
     final uri = Uri.parse(baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
-    if (!loopback.contains(uri.host)) return; // a remote daemon is not ours to start
+    if (!loopback.contains(uri.host)) {
+      return; // a remote daemon is not ours to start
+    }
 
     final cmd = resolveCommand(command);
     final token = generateToken();
@@ -89,10 +108,13 @@ class DaemonLauncher {
       process = await _start(cmd.first, cmd.sublist(1), {
         'MEDIAD_PORT': '${uri.port}',
         'MEDIAD_LOCAL_TOKEN': token,
-        'MEDIAD_EXIT_WITH_PARENT': '1', // the daemon quits when our stdin pipe closes, crash included
+        'MEDIAD_EXIT_WITH_PARENT':
+            '1', // the daemon quits when our stdin pipe closes, crash included
       });
     } on ProcessException catch (e) {
-      throw DaemonException('Cannot start the daemon (${cmd.join(' ')}): ${e.message}');
+      throw DaemonException(
+        'Cannot start the daemon (${cmd.join(' ')}): ${e.message}',
+      );
     }
     _process = process;
     _token = token;
@@ -103,13 +125,17 @@ class DaemonLauncher {
     while (DateTime.now().isBefore(deadline)) {
       if (exited) {
         _process = null;
-        throw DaemonException('The daemon stopped right after it was started (${cmd.join(' ')}).');
+        throw DaemonException(
+          'The daemon stopped right after it was started (${cmd.join(' ')}).',
+        );
       }
       if (await _healthy()) return;
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     await stop();
-    throw DaemonException('The daemon did not answer within ${startupTimeout.inSeconds} s.');
+    throw DaemonException(
+      'The daemon did not answer within ${startupTimeout.inSeconds} s.',
+    );
   }
 
   /// Stops the daemon if this launcher started it.
@@ -124,8 +150,16 @@ class DaemonLauncher {
 /// stdout and stderr are forwarded to our console, as `inheritStdio` did.
 // shortcut: a hot restart keeps this process and the pipe, so the restarted app loses the token of a
 // daemon that keeps running (401); stop the app instead, until the token survives a restart.
-Future<Process> _startProcess(String executable, List<String> arguments, Map<String, String> environment) async {
-  final process = await Process.start(executable, arguments, environment: environment);
+Future<Process> _startProcess(
+  String executable,
+  List<String> arguments,
+  Map<String, String> environment,
+) async {
+  final process = await Process.start(
+    executable,
+    arguments,
+    environment: environment,
+  );
   process.stdout.listen(stdout.add);
   process.stderr.listen(stderr.add);
   return process;

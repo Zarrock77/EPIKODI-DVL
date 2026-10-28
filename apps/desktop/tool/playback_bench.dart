@@ -25,31 +25,51 @@ Future<void> main() async {
   }
   // Level v prints the hwdec negotiation; the plugin itself prints "media_kit: VideoOutput: ..."
   // (H/W or S/W rendering) on stdout.
-  final player = Player(configuration: const PlayerConfiguration(logLevel: MPVLogLevel.v));
+  final player = Player(
+    configuration: const PlayerConfiguration(logLevel: MPVLogLevel.v),
+  );
   final native = player.platform as NativePlayer;
   player.stream.log.listen((log) {
     final text = log.text.trim();
-    if (text.startsWith('Using ') || text.contains('hwdec') || text.contains('adapter') || text.contains('interop')) {
+    if (text.startsWith('Using ') ||
+        text.contains('hwdec') ||
+        text.contains('adapter') ||
+        text.contains('interop')) {
       print('[mpv/${log.prefix}] $text');
     }
   });
   player.stream.videoParams.listen((params) async {
-    print('[bench] ${params.w}x${params.h} hwdec-current=${await native.getProperty('hwdec-current')}');
+    print(
+      '[bench] ${params.w}x${params.h} hwdec-current=${await native.getProperty('hwdec-current')}',
+    );
   });
   Timer.periodic(const Duration(seconds: 10), (_) async {
     final counters = [
-      for (final name in ['frame-drop-count', 'decoder-frame-drop-count', 'vo-delayed-frame-count'])
+      for (final name in [
+        'frame-drop-count',
+        'decoder-frame-drop-count',
+        'vo-delayed-frame-count',
+      ])
         '$name=${await native.getProperty(name)}',
     ];
     print('[bench] ${player.state.position.inSeconds} s ${counters.join(' ')}');
   });
   final controller = VideoController(
     player,
-    configuration: VideoControllerConfiguration(hwdec: _hwdec.isEmpty ? null : _hwdec),
+    configuration: VideoControllerConfiguration(
+      hwdec: _hwdec.isEmpty ? null : _hwdec,
+    ),
   );
   player.open(Media(_path));
-  runApp(MaterialApp(theme: ThemeData.dark(), home: _BenchPage(player: player, controller: controller)));
-  WidgetsBinding.instance.addPostFrameCallback((_) => defaultEnterNativeFullscreen());
+  runApp(
+    MaterialApp(
+      theme: ThemeData.dark(),
+      home: _BenchPage(player: player, controller: controller),
+    ),
+  );
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => defaultEnterNativeFullscreen(),
+  );
 }
 
 /// The same layout as PlayerPage: the video, then the overlay at the bottom.
@@ -65,7 +85,9 @@ class _BenchPage extends StatelessWidget {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          Positioned.fill(child: Video(controller: controller, controls: NoVideoControls)),
+          Positioned.fill(
+            child: Video(controller: controller, controls: NoVideoControls),
+          ),
           Align(
             alignment: Alignment.bottomCenter,
             child: StreamBuilder<bool>(

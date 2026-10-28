@@ -13,9 +13,16 @@ class PlayCommand {
 /// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon/player-channel.md).
 /// It reconnects by itself, so the daemon may start after the app or restart.
 class PlayerLink {
-  PlayerLink(String baseUrl, {this.token, this.retryDelay = const Duration(seconds: 2)}) {
+  PlayerLink(
+    String baseUrl, {
+    this.token,
+    this.retryDelay = const Duration(seconds: 2),
+  }) {
     final base = Uri.parse(baseUrl);
-    _url = base.replace(scheme: base.scheme == 'https' ? 'wss' : 'ws', path: '/ws/player');
+    _url = base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '/ws/player',
+    );
   }
 
   /// Local token sent in the handshake; the daemon refuses the registration without it.
@@ -45,7 +52,8 @@ class PlayerLink {
           headers: token == null ? null : {'Authorization': 'Bearer $token'},
         );
         _socket = socket;
-        _lastSecond = _lastPlaying = null; // the daemon knows nothing of us yet: report again
+        _lastSecond = _lastPlaying =
+            null; // the daemon knows nothing of us yet: report again
         await for (final message in socket) {
           _handle(message);
         }
@@ -65,9 +73,15 @@ class PlayerLink {
     } on FormatException {
       return;
     }
-    if (data is Map && data['type'] == 'play' && data['url'] is String && data['title'] is String) {
-      _commands.add(PlayCommand(url: data['url'] as String, title: data['title'] as String));
-    } else if (data is Map && (data['type'] == 'pause' || data['type'] == 'resume')) {
+    if (data is Map &&
+        data['type'] == 'play' &&
+        data['url'] is String &&
+        data['title'] is String) {
+      _commands.add(
+        PlayCommand(url: data['url'] as String, title: data['title'] as String),
+      );
+    } else if (data is Map &&
+        (data['type'] == 'pause' || data['type'] == 'resume')) {
       _pauses.add(data['type'] == 'pause');
     }
   }
@@ -76,15 +90,20 @@ class PlayerLink {
   /// not on every tick of the player. Dropped while disconnected.
   void report(Duration position, Duration duration, bool playing) {
     final socket = _socket;
-    if (socket == null || (position.inSeconds == _lastSecond && playing == _lastPlaying)) return;
+    if (socket == null ||
+        (position.inSeconds == _lastSecond && playing == _lastPlaying)) {
+      return;
+    }
     _lastSecond = position.inSeconds;
     _lastPlaying = playing;
-    socket.add(jsonEncode({
-      'type': 'position',
-      'position_ms': position.inMilliseconds,
-      'duration_ms': duration.inMilliseconds,
-      'playing': playing,
-    }));
+    socket.add(
+      jsonEncode({
+        'type': 'position',
+        'position_ms': position.inMilliseconds,
+        'duration_ms': duration.inMilliseconds,
+        'playing': playing,
+      }),
+    );
   }
 
   Future<void> close() async {

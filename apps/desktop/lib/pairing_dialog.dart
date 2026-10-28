@@ -8,7 +8,9 @@ import 'daemon_client.dart';
 /// A thick white side on the focused button, so the focus never relies on color alone.
 final focusRing = ButtonStyle(
   side: WidgetStateProperty.resolveWith(
-    (states) => states.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 4) : null,
+    (states) => states.contains(WidgetState.focused)
+        ? const BorderSide(color: Colors.white, width: 4)
+        : null,
   ),
 );
 
@@ -86,13 +88,18 @@ class _PairingDialogState extends State<PairingDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (_error != null)
-              Row(children: [
-                const Icon(Icons.error_outline),
-                const SizedBox(width: 8),
-                Expanded(child: Text(_error!)),
-              ])
+              Row(
+                children: [
+                  const Icon(Icons.error_outline),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_error!)),
+                ],
+              )
             else if (code == null)
-              Semantics(label: 'Requesting a pairing code', child: const CircularProgressIndicator())
+              Semantics(
+                label: 'Requesting a pairing code',
+                child: const CircularProgressIndicator(),
+              )
             else ...[
               const Text('Enter this code in the phone app:'),
               const SizedBox(height: 16),
@@ -105,7 +112,9 @@ class _PairingDialogState extends State<PairingDialog> {
                 child: ExcludeSemantics(
                   child: Text(
                     code.code.split('').join(' '),
-                    style: theme.textTheme.displayMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                    style: theme.textTheme.displayMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),
@@ -113,13 +122,22 @@ class _PairingDialogState extends State<PairingDialog> {
               // A ticking value would be read out every second: the readout is silent, the label is static.
               Semantics(
                 liveRegion: expired,
-                label: expired ? 'The code has expired' : 'The code is valid for ${code.expiresIn.inSeconds} seconds',
+                label: expired
+                    ? 'The code has expired'
+                    : 'The code is valid for ${code.expiresIn.inSeconds} seconds',
                 child: ExcludeSemantics(
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(expired ? Icons.timer_off_outlined : Icons.timer_outlined),
-                    const SizedBox(width: 8),
-                    Text(expired ? 'Expired' : 'Valid for $_left s'),
-                  ]),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        expired
+                            ? Icons.timer_off_outlined
+                            : Icons.timer_outlined,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(expired ? 'Expired' : 'Valid for $_left s'),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -128,7 +146,12 @@ class _PairingDialogState extends State<PairingDialog> {
       ),
       actions: [
         if (_error != null || expired)
-          FilledButton(autofocus: true, style: focusRing, onPressed: _request, child: const Text('New code')),
+          FilledButton(
+            autofocus: true,
+            style: focusRing,
+            onPressed: _request,
+            child: const Text('New code'),
+          ),
         TextButton(
           autofocus: _error == null && !expired,
           style: focusRing,
