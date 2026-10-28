@@ -2,7 +2,7 @@ import httpx
 from dav_mock import flat_share, share_with_forbidden_folder
 from authed import LOCAL, authed
 
-from mediad.app import create_app
+from mediad.api.app import create_app
 
 
 def _tmdb_ok(request):

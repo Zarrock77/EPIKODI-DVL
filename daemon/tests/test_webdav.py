@@ -2,7 +2,7 @@ import httpx
 import pytest
 from dav_mock import share_with_folder_loop, share_with_forbidden_folder, share_with_special_folder_names
 
-from mediad.webdav import WebDavError, list_dir, walk
+from mediad.library.webdav import WebDavError, list_dir, walk
 
 
 def test_list_dir_marks_directories_and_skips_itself(webdav_url):

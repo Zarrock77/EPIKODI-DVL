@@ -3,8 +3,8 @@ import socket
 from authed import LOCAL, authed
 from zeroconf import ServiceInfo
 
-from mediad.app import create_app, create_app_from_env, listen_address
-from mediad.mdns import SERVICE_TYPE, ZeroconfRegistrar, advertised_address
+from mediad.api.app import create_app, create_app_from_env, listen_address
+from mediad.api.mdns import SERVICE_TYPE, ZeroconfRegistrar, advertised_address
 
 
 class FakeRegistrar:
@@ -55,7 +55,7 @@ def test_mdns_can_be_turned_off(monkeypatch):
 
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
-    monkeypatch.setattr("mediad.app.ZeroconfRegistrar", refuse)
+    monkeypatch.setattr("mediad.api.app.ZeroconfRegistrar", refuse)
     with authed(create_app_from_env()) as client:
         assert client.get("/health").status_code == 200
 

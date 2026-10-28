@@ -25,5 +25,5 @@ right permission answers `403`. On `/ws/player` both cases close the handshake b
 - **Device tokens**: random, returned once by `POST /pair`. The daemon keeps only their SHA-256 hash,
   with the device id and name, in the SQLite table `devices` (kept across restarts, see
   [configuration.md](configuration.md) for `MEDIAD_DB`). All comparisons use `secrets.compare_digest`.
-- Code: `mediad/auth.py` (`Auth`, `refuse`); `create_app()` turns it into the `local_only` and
+- Code: `mediad/api/auth.py` (`Auth`, `refuse`); `create_app()` turns it into the `local_only` and
   `any_token` FastAPI dependencies.

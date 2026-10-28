@@ -6,8 +6,8 @@ from authed import LOCAL, LOCAL_HEADERS, authed, bearer
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from mediad.app import create_app, create_app_from_env
-from mediad.auth import Auth, PairingBlocked
+from mediad.api.app import create_app, create_app_from_env
+from mediad.api.auth import Auth, PairingBlocked
 
 IP = "192.168.0.7"
 PLAY = {"url": "http://nas/a.mp4", "title": "A"}

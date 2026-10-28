@@ -15,7 +15,7 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
 - **Episodes resolve to their series only.** The TMDB lookup does not fetch the episode itself
   (season and episode endpoint), see issue S2-01.
 - **mDNS advertises one IPv4 address.** The bind address, or for `0.0.0.0` the address of the interface
-  holding the default route (`advertised_address` in `mdns.py`). With the default `127.0.0.1`, other
+  holding the default route (`advertised_address` in `api/mdns.py`). With the default `127.0.0.1`, other
   devices discover the daemon but cannot reach it. A machine reachable on several networks announces
   only one of them, and a VPN or a virtual adapter holding the default route would make it the wrong
   one. The address is resolved once, when the app is created, so it is stale if the PC changes network.
@@ -29,6 +29,8 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
 - **No database, no SMB.** Only WebDAV is implemented.
+- **Empty packages.** `profiles` and `extensions` are empty until their stories start (`shortcut:`
+  in their `__init__.py`).
 - **Demo library is empty files.** They can be listed and recognized, not played (a real video dropped in `media-demo/` is served as-is). The real demo
   library with licensed media is issue S1-13.
 - **Platforms.** The executable build, with the WebSocket route, is checked on Windows 11 only. Linux and macOS

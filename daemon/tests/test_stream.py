@@ -3,7 +3,7 @@ import pytest
 from authed import authed, bearer
 from fastapi.testclient import TestClient
 
-from mediad.app import create_app
+from mediad.api.app import create_app
 
 FILE = b"0123456789" * 10  # 100 bytes
 SOURCE = {"url": "http://nas/m", "username": "kodi", "password": "s3cret-pass"}

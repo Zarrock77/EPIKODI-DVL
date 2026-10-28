@@ -3,8 +3,7 @@
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
 
 shortcut: sources live in memory, passwords included (paired devices are in SQLite, see auth.py);
-the encrypted storage and persistence issues replace this. The player channel (/ws/player) holds a single player: a
-newer registration replaces the previous one.
+the encrypted storage and persistence issues replace this.
 """
 
 import logging
@@ -17,21 +16,21 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Literal
 from urllib.parse import quote, unquote, urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket
 from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import StreamingResponse
 
-from . import tmdb
+from ..library import tmdb
+from ..library.recognize import is_video, recognize
+from ..library.webdav import WebDavError, walk
+from ..playback.player import PlayerChannel
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .mdns import Registrar, ZeroconfRegistrar
-from .recognize import is_video, recognize
-from .webdav import WebDavError, walk
 
 TIMEOUT = httpx.Timeout(10.0)
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
@@ -82,15 +81,6 @@ class PairRequest(BaseModel):
     device_name: str = Field(min_length=1, max_length=64)
 
 
-class PositionReport(BaseModel):
-    """What the player sends back over /ws/player (protocol in docs/daemon/player-channel.md)."""
-
-    type: Literal["position"]
-    position_ms: int = Field(ge=0)
-    duration_ms: int = Field(ge=0)
-    playing: bool
-
-
 def create_app(
     local_token: str,
     tmdb_token: str | None = None,
@@ -123,8 +113,7 @@ def create_app(
 
     app = FastAPI(title="mediad (POC)", lifespan=lifespan)
     sources: dict[str, SourceIn] = {}
-    player: WebSocket | None = None  # the desktop app, once it registered on /ws/player
-    player_state: PositionReport | None = None  # its last report
+    player = PlayerChannel()
 
     @app.get("/health")
     def health() -> dict:
@@ -258,55 +247,23 @@ def create_app(
 
     @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:
-        nonlocal player, player_state
-        await ws.accept()
-        previous, player, player_state = player, ws, None
-        if previous is not None:  # a newer registration wins: tell the old one instead of leaving it open
-            try:
-                await previous.close(1000)
-            except RuntimeError:  # it was already closed
-                pass
-        log.info("player connected")
-        try:
-            while True:
-                try:
-                    report = PositionReport.model_validate(await ws.receive_json())
-                except ValueError:  # not JSON, or not a report (pydantic's error is a ValueError too)
-                    continue
-                if player is ws:  # a replaced player no longer drives the state
-                    player_state = report
-        except WebSocketDisconnect:
-            pass
-        finally:
-            if player is ws:
-                player, player_state = None, None
-                log.info("player disconnected")
-
-    async def send_to_player(command: dict) -> dict:
-        if player is None:
-            raise HTTPException(409, "no player is connected")
-        try:
-            await player.send_json(command)
-        except (WebSocketDisconnect, RuntimeError) as exc:  # the player left and we did not notice yet
-            raise HTTPException(409, "no player is connected") from exc
-        return {"status": "sent"}
+        await player.serve(ws)
 
     @app.post("/player/play", dependencies=[Depends(any_token)])
     async def play(request: PlayRequest) -> dict:
-        return await send_to_player({"type": "play", "url": request.url, "title": request.title})
+        return await player.send({"type": "play", "url": request.url, "title": request.title})
 
     @app.post("/player/pause", dependencies=[Depends(any_token)])
     async def pause() -> dict:
-        return await send_to_player({"type": "pause"})
+        return await player.send({"type": "pause"})
 
     @app.post("/player/resume", dependencies=[Depends(any_token)])
     async def resume() -> dict:
-        return await send_to_player({"type": "resume"})
+        return await player.send({"type": "resume"})
 
     @app.get("/player", dependencies=[Depends(any_token)])
     def player_status() -> dict:
-        state = player_state.model_dump(exclude={"type"}) if player_state else None
-        return {"connected": player is not None, "state": state}
+        return player.status()
 
     return app
 

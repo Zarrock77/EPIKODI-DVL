@@ -70,7 +70,7 @@ address only leads to an unreachable message, never to a pairing with someone el
 read on the desktop app of the daemon the user means to reach.
 
 `NsdDaemonDiscovery` browses `_mediad._tcp`, the type registered by the daemon in
-`daemon/mediad/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
+`daemon/mediad/api/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
 OS has resolved its address and port.
 
 `DaemonDiscovery`, `PairingClient` and `TokenStore` are injected in `RemoteApp`, so tests use fakes

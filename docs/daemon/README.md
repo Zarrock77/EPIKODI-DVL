@@ -16,18 +16,32 @@ backend, as described in ADR 0002. In its current state it does seven things:
 
 It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP only.
 
+## Files
+
+| Path (under `daemon/mediad/`) | What it holds |
+|---|---|
+| `__main__.py` | Entry point (`python -m mediad`): runs uvicorn |
+| `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
+| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`) |
+| `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)) |
+| `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
+| `extensions/` | Empty: extension system (#134, #135, #137) |
+
+`api` is the only package that knows HTTP routes: it uses `library` and `playback`,
+and none of them imports `api`.
+
 ## How it works
 
-- `mediad/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
+- `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
   registered in memory, then scanned on demand. Paired devices are kept in a SQLite file
   (`MEDIAD_DB`, see [authentication.md](authentication.md)).
-- A scan walks the share (`mediad/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
-  keeps the video files (`mediad/recognize.py`, by extension), recognizes each file name, and
-  asks TMDB (`mediad/tmdb.py`) for metadata. TMDB is queried once per distinct
+- A scan walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
+  keeps the video files (`library/recognize.py`, by extension), recognizes each file name, and
+  asks TMDB (`library/tmdb.py`) for metadata. TMDB is queried once per distinct
   (kind, title, year) in a scan, not once per file.
 - If TMDB fails once during a scan, the scan stops calling it and still returns every file, with
   no metadata.
-- At startup, the app registers the service over mDNS (`mediad/mdns.py`) and unregisters it at
+- At startup, the app registers the service over mDNS (`api/mdns.py`) and unregisters it at
   shutdown, even when the lifespan ends with an error.
 - A failing sub folder on the share does not fail the scan: it is skipped and reported in the
   `errors` list. Only an unreachable or refused root gives an error. The walk stops at 20 folders
