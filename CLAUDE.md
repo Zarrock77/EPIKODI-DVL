@@ -72,9 +72,15 @@ flutter analyze && flutter test
 flutter run
 flutter analyze && flutter test
 flutter build apk --debug
+
+# hooks (from the root): ruff, dart format, flutter analyze, gitleaks, commit messages
+uv tool install pre-commit && pre-commit install
+pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
-Still to provide: one-command install, one-command tests for the whole repository, CI, API client
+CI: `.github/workflows/ci.yml` runs these on every pull request (see `docs/ci/`).
+
+Still to provide: one-command install, one-command tests for the whole repository, API client
 generation. Do not invent a command: check that it exists before quoting it.
 
 ## Conventions

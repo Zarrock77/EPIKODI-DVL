@@ -1,5 +1,7 @@
 # Living-room media center (product name TBD)
 
+[![CI](https://github.com/comelemasnedechermont/EPIKODI-DVL/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/comelemasnedechermont/EPIKODI-DVL/actions/workflows/ci.yml?query=branch%3Adev)
+
 A living-room media center (library, playback, extensions, themes) that can be controlled from a
 mobile app acting as a remote control.
 

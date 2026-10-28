@@ -1,0 +1,45 @@
+# CI pipeline
+
+Part of the [code quality and CI documentation](README.md).
+
+The workflow `.github/workflows/ci.yml` (GitHub Actions) runs on every pull request, on every push
+to `dev` and `main`, and by hand (*Actions*, *CI*, *Run workflow*). A newer push to a pull request
+cancels the run in progress. Status: the badge at the top of the [README](../../README.md).
+
+## Jobs
+
+| Job | Runner | What it does |
+|---|---|---|
+| Lint (pre-commit) | Ubuntu | Pull request title is a Conventional Commit (it becomes the squash commit); the [pre-commit hooks](pre-commit.md) on the files changed since the base branch |
+| Daemon | Ubuntu, Windows | `uv sync --locked`, `uv run pytest`, then the single executable (`scripts/build_exe.py`) |
+| Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: `flutter build windows --release` |
+| Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
+| Secrets (gitleaks) | Ubuntu | gitleaks on the whole git history, with the allowlist of `.gitleaks.toml` |
+| CI result | Ubuntu | Passes only when every job above passed: the check to require (see [required checks](required-checks.md)) |
+
+Versions are pinned in the workflow: Flutter 3.47.7 and uv 0.9.28 (the ones of
+[getting started](../getting-started.md)), ruff through `daemon/uv.lock` and the hooks through
+`.pre-commit-config.yaml`, gitleaks 8.30.1 (the release binary, checked against its checksum).
+`uv sync --locked` fails when `uv.lock` does not match `pyproject.toml`.
+
+## Offline tests
+
+The tests never call an external API: TMDB and failures use mocked HTTP transports, WebDAV a local
+server on the loopback interface, the Flutter apps fakes and `MockClient`. The jobs need the network
+only to install the toolchains and the dependencies, and for the Windows desktop build, which
+downloads libmpv.
+
+## Reproduce a job locally
+
+From the folder of the part, the same commands as the table above. The lint job is
+`pre-commit run --from-ref origin/dev --to-ref HEAD` from the root.
+
+## Known limits
+
+- shortcut: the extensions have no job yet, because `extensions/` has no code; add one with the
+  first extension.
+- shortcut: the builds are thrown away; the installable packages produced on each merge are a
+  separate story.
+- The lint job only checks the changed files (see [pre-commit](pre-commit.md)), so `ruff check .`
+  over the whole daemon still reports the issues of files nobody touched yet.
+- macOS and iOS are not built (out of scope).
