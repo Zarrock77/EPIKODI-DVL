@@ -82,13 +82,78 @@ class PairRequest(BaseModel):
     device_name: str = Field(min_length=1, max_length=64)
 
 
-class PositionReport(BaseModel):
-    """What the player sends back over /ws/player (protocol in docs/daemon/player-channel.md)."""
-
-    type: Literal["position"]
+class PositionState(BaseModel):
     position_ms: int = Field(ge=0)
     duration_ms: int = Field(ge=0)
     playing: bool
+
+
+class PositionReport(PositionState):
+    """What the player sends back over /ws/player (protocol in docs/daemon/player-channel.md)."""
+
+    type: Literal["position"]
+
+
+# Response models: they put the answers in the OpenAPI schema, so the generated Dart client is typed.
+class Health(BaseModel):
+    status: str
+
+
+class PairingCode(BaseModel):
+    code: str
+    expires_in: int
+
+
+class Paired(BaseModel):
+    device_id: str
+    token: str
+
+
+class DeviceOut(BaseModel):
+    id: str
+    name: str
+
+
+class SourceOut(BaseModel):
+    id: str
+    url: str
+
+
+class Metadata(BaseModel):
+    tmdb_id: int
+    title: str | None
+    year: int | None
+    overview: str
+    rating: float | None
+    poster_url: str | None
+
+
+class MediaItem(BaseModel):
+    path: str
+    size: int
+    kind: str  # "movie" or "episode"
+    title: str
+    year: int | None = None
+    season: int | None = None
+    episode: int | None = None
+    metadata: Metadata | None
+
+
+class ScanResult(BaseModel):
+    source: str
+    items: list[MediaItem]
+    errors: list[str]
+    tmdb: Literal["ok", "no_token", "unavailable"]
+    attribution: str
+
+
+class Sent(BaseModel):
+    status: str
+
+
+class PlayerStatus(BaseModel):
+    connected: bool
+    state: PositionState | None
 
 
 def create_app(
@@ -121,22 +186,23 @@ def create_app(
             if registrar:
                 await registrar.unregister()
 
-    app = FastAPI(title="mediad (POC)", lifespan=lifespan)
+    # operationId = function name, so the generated Dart methods are called health(), scan()...
+    app = FastAPI(title="mediad (POC)", lifespan=lifespan, generate_unique_id_function=lambda route: route.name)
     sources: dict[str, SourceIn] = {}
     player: WebSocket | None = None  # the desktop app, once it registered on /ws/player
     player_state: PositionReport | None = None  # its last report
 
-    @app.get("/health")
-    def health() -> dict:
+    @app.get("/health", tags=["health"])
+    def health() -> Health:
         return {"status": "ok"}
 
-    @app.post("/pairing", dependencies=[Depends(local_only)])
-    async def start_pairing() -> dict:
+    @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
+    async def start_pairing() -> PairingCode:
         log.info("pairing code issued, valid %d s", CODE_TTL)
         return {"code": auth.new_code(), "expires_in": CODE_TTL}
 
-    @app.post("/pair")
-    async def pair(request: PairRequest, conn: HTTPConnection) -> dict:
+    @app.post("/pair", tags=["pairing"])
+    async def pair(request: PairRequest, conn: HTTPConnection) -> Paired:
         ip = conn.client.host if conn.client else "?"
         try:
             paired = auth.pair(request.code, request.device_name, ip)
@@ -150,11 +216,11 @@ def create_app(
         log.info("device paired: %s %r from %s", device.id, device.name, ip)
         return {"device_id": device.id, "token": token}
 
-    @app.get("/devices", dependencies=[Depends(local_only)])
-    async def list_devices() -> list[dict]:
+    @app.get("/devices", dependencies=[Depends(local_only)], tags=["devices"])
+    async def list_devices() -> list[DeviceOut]:
         return [{"id": d.id, "name": d.name} for d in auth.devices.values()]
 
-    @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)])
+    @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)], tags=["devices"])
     async def revoke_device(device_id: str) -> Response:
         device = auth.revoke(device_id)
         if device is None:
@@ -162,18 +228,18 @@ def create_app(
         log.info("device revoked: %s %r", device.id, device.name)
         return Response(status_code=204)
 
-    @app.post("/sources", status_code=201, dependencies=[Depends(local_only)])
-    def add_source(source: SourceIn) -> dict:
+    @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
+    def add_source(source: SourceIn) -> SourceOut:
         source_id = uuid.uuid4().hex[:8]
         sources[source_id] = source
         return {"id": source_id, "url": source.url}
 
-    @app.get("/sources", dependencies=[Depends(any_token)])
-    def list_sources() -> list[dict]:
+    @app.get("/sources", dependencies=[Depends(any_token)], tags=["sources"])
+    def list_sources() -> list[SourceOut]:
         return [{"id": i, "url": s.url} for i, s in sources.items()]  # never the password
 
-    @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)])
-    def scan(source_id: str) -> dict:
+    @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)], tags=["sources"])
+    def scan(source_id: str) -> ScanResult:
         source = sources.get(source_id)
         if source is None:
             raise HTTPException(404, "unknown source")
@@ -207,7 +273,7 @@ def create_app(
             "attribution": tmdb.ATTRIBUTION,
         }
 
-    @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)])
+    @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:
         source = sources.get(source_id)
         if source is None:
@@ -282,7 +348,7 @@ def create_app(
                 player, player_state = None, None
                 log.info("player disconnected")
 
-    async def send_to_player(command: dict) -> dict:
+    async def send_to_player(command: dict) -> Sent:
         if player is None:
             raise HTTPException(409, "no player is connected")
         try:
@@ -291,20 +357,20 @@ def create_app(
             raise HTTPException(409, "no player is connected") from exc
         return {"status": "sent"}
 
-    @app.post("/player/play", dependencies=[Depends(any_token)])
-    async def play(request: PlayRequest) -> dict:
+    @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
+    async def play(request: PlayRequest) -> Sent:
         return await send_to_player({"type": "play", "url": request.url, "title": request.title})
 
-    @app.post("/player/pause", dependencies=[Depends(any_token)])
-    async def pause() -> dict:
+    @app.post("/player/pause", dependencies=[Depends(any_token)], tags=["player"])
+    async def pause() -> Sent:
         return await send_to_player({"type": "pause"})
 
-    @app.post("/player/resume", dependencies=[Depends(any_token)])
-    async def resume() -> dict:
+    @app.post("/player/resume", dependencies=[Depends(any_token)], tags=["player"])
+    async def resume() -> Sent:
         return await send_to_player({"type": "resume"})
 
-    @app.get("/player", dependencies=[Depends(any_token)])
-    def player_status() -> dict:
+    @app.get("/player", dependencies=[Depends(any_token)], tags=["player"])
+    def player_status() -> PlayerStatus:
         state = player_state.model_dump(exclude={"type"}) if player_state else None
         return {"connected": player is not None, "state": state}
 

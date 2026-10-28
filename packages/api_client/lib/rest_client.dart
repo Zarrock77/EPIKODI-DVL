@@ -1,0 +1,40 @@
+// coverage:ignore-file
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// ignore_for_file: type=lint, unused_import, invalid_annotation_target, unnecessary_import
+
+import 'package:dio/dio.dart';
+
+import 'health/health_client.dart';
+import 'pairing/pairing_client.dart';
+import 'devices/devices_client.dart';
+import 'sources/sources_client.dart';
+import 'player/player_client.dart';
+
+/// mediad (POC) `v0.1.0`
+class RestClient {
+  RestClient(Dio dio, {String? baseUrl}) : _dio = dio, _baseUrl = baseUrl;
+
+  final Dio _dio;
+  final String? _baseUrl;
+
+  static String get version => '0.1.0';
+
+  HealthClient? _health;
+  PairingClient? _pairing;
+  DevicesClient? _devices;
+  SourcesClient? _sources;
+  PlayerClient? _player;
+
+  HealthClient get health => _health ??= HealthClient(_dio, baseUrl: _baseUrl);
+
+  PairingClient get pairing =>
+      _pairing ??= PairingClient(_dio, baseUrl: _baseUrl);
+
+  DevicesClient get devices =>
+      _devices ??= DevicesClient(_dio, baseUrl: _baseUrl);
+
+  SourcesClient get sources =>
+      _sources ??= SourcesClient(_dio, baseUrl: _baseUrl);
+
+  PlayerClient get player => _player ??= PlayerClient(_dio, baseUrl: _baseUrl);
+}

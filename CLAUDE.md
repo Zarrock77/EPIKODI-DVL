@@ -46,7 +46,7 @@ Daemon (Python, FastAPI, SQLite)  <-- HTTP + WebSocket -->  Desktop app (Flutter
 daemon/               FastAPI: library, auth, streaming, API, mDNS (extensions: to do)
 apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
-packages/api_client/  Dart client generated from the OpenAPI schema (to do: the clients are hand-written for now)
+packages/api_client/  Dart client generated from the OpenAPI schema (the apps still use hand-written clients: migration in progress)
 extensions/           the 3 delivered extensions + examples (to do)
 docs/                 ADRs, user docs, technical docs, extension guide
 ```
