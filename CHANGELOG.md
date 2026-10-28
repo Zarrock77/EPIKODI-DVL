@@ -6,6 +6,11 @@ All notable changes are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Pre-commit hooks: ruff for the daemon, dart format and flutter analyze for the apps, gitleaks, and
+  commit message checks (Conventional Commits, no AI co-author line).
+
 ## [0.1.0] - 2026-10-28
 
 First milestone (S0 prototype): the proof-of-concept checks of the brief.
