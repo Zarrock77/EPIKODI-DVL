@@ -5,8 +5,8 @@ rule table) when the recognition issue (S1-02) starts, with the hard-case test s
 """
 
 import re
-from datetime import date
 from dataclasses import dataclass
+from datetime import date
 from pathlib import PurePosixPath
 
 VIDEO_EXTENSIONS = {".mkv", ".mp4", ".webm", ".avi", ".m4v"}

@@ -189,7 +189,7 @@ def test_the_upstream_response_is_closed_after_the_body_and_when_the_share_fails
     assert bodies[0].closed
 
     client, sid = client_for(serving(fail=True))
-    with pytest.raises(Exception):  # the response is cut: the test client re-raises the share's error
+    with pytest.raises(httpx.ReadError):  # the response is cut: the test client re-raises the share's error
         client.get(f"/sources/{sid}/stream", params={"path": "/a.mkv"})
     assert bodies[1].closed
 

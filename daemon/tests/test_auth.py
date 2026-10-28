@@ -46,10 +46,18 @@ def local(anon):
 
 
 # (method, path, body) of the routes a device may call, and of the local-only ones
-DEVICE_OK = [("GET", "/sources", None), ("POST", "/sources/x/scan", None), ("GET", "/player", None),
-             ("POST", "/player/play", PLAY)]
-LOCAL_ONLY = [("POST", "/sources", {"url": "http://nas/m"}), ("POST", "/pairing", None),
-              ("GET", "/devices", None), ("DELETE", "/devices/x", None)]
+DEVICE_OK = [
+    ("GET", "/sources", None),
+    ("POST", "/sources/x/scan", None),
+    ("GET", "/player", None),
+    ("POST", "/player/play", PLAY),
+]
+LOCAL_ONLY = [
+    ("POST", "/sources", {"url": "http://nas/m"}),
+    ("POST", "/pairing", None),
+    ("GET", "/devices", None),
+    ("DELETE", "/devices/x", None),
+]
 
 
 def test_health_and_pair_are_open(anon):

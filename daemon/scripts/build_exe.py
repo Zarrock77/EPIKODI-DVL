@@ -12,17 +12,25 @@ root = Path(__file__).resolve().parent.parent
 PyInstaller.__main__.run(
     [
         str(root / "mediad" / "__main__.py"),
-        "--name", "mediad",
+        "--name",
+        "mediad",
         "--onefile",
-        "--paths", str(root),
+        "--paths",
+        str(root),
         # Imported lazily by uvicorn or zeroconf, so the static analysis misses them.
-        "--collect-submodules", "uvicorn",
-        "--collect-submodules", "zeroconf",
+        "--collect-submodules",
+        "uvicorn",
+        "--collect-submodules",
+        "zeroconf",
         # The SQL migrations are read from the package folder at startup (mediad/db.py).
-        "--add-data", f"{root / 'mediad' / 'migrations'}{os.pathsep}mediad/migrations",
-        "--distpath", str(root / "dist"),
-        "--workpath", str(root / "build"),
-        "--specpath", str(root / "build"),
+        "--add-data",
+        f"{root / 'mediad' / 'migrations'}{os.pathsep}mediad/migrations",
+        "--distpath",
+        str(root / "dist"),
+        "--workpath",
+        str(root / "build"),
+        "--specpath",
+        str(root / "build"),
         "--noconfirm",
     ]
 )

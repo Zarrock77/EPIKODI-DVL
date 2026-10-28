@@ -5,6 +5,7 @@ Protocol in docs/daemon/player-channel.md.
 shortcut: a single player, in memory; a newer registration replaces the previous one.
 """
 
+import contextlib
 import logging
 from typing import Literal
 
@@ -33,10 +34,8 @@ class PlayerChannel:
         await ws.accept()
         previous, self.player, self.state = self.player, ws, None
         if previous is not None:  # a newer registration wins: tell the old one instead of leaving it open
-            try:
+            with contextlib.suppress(RuntimeError):  # it was already closed
                 await previous.close(1000)
-            except RuntimeError:  # it was already closed
-                pass
         log.info("player connected")
         try:
             while True:

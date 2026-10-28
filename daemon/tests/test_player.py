@@ -1,6 +1,6 @@
 import pytest
-from starlette.websockets import WebSocketDisconnect
 from authed import LOCAL, LOCAL_HEADERS, authed
+from starlette.websockets import WebSocketDisconnect
 
 from mediad.api.app import create_app
 

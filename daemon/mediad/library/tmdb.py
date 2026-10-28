@@ -26,9 +26,7 @@ def lookup(client: httpx.Client, token: str, item: Recognized) -> dict | None:
         if item.year:
             params["year"] = item.year
     try:
-        response = client.get(
-            API + endpoint, params=params, headers={"Authorization": f"Bearer {token}"}
-        )
+        response = client.get(API + endpoint, params=params, headers={"Authorization": f"Bearer {token}"})
         response.raise_for_status()
         results = response.json().get("results") or []
     except (httpx.HTTPError, ValueError) as exc:

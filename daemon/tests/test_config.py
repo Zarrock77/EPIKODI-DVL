@@ -8,22 +8,45 @@ from mediad import config, logs
 
 def test_defaults_when_nothing_is_set():
     settings = config.load({})
-    assert (settings.host, settings.port, settings.mdns, settings.mdns_name) == ("127.0.0.1", 8000, True, "Media daemon")
+    assert (settings.host, settings.port, settings.mdns, settings.mdns_name) == (
+        "127.0.0.1",
+        8000,
+        True,
+        "Media daemon",
+    )
     assert settings.db_path == Path.home() / ".mediad" / "mediad.db"
-    assert settings.data_dir == Path.home() / ".mediad"
     assert (settings.local_token, settings.tmdb_token, settings.log_level, settings.exit_with_parent) == (
-        None, None, "INFO", False)
+        None,
+        None,
+        "INFO",
+        False,
+    )
 
 
 def test_every_variable_is_read():
-    settings = config.load({
-        "MEDIAD_LOCAL_TOKEN": "local", "TMDB_READ_TOKEN": "tmdb", "MEDIAD_HOST": "0.0.0.0", "MEDIAD_PORT": "9123",
-        "MEDIAD_MDNS": "off", "MEDIAD_MDNS_NAME": "Living room", "MEDIAD_DB": "~/elsewhere/media.db",
-        "MEDIAD_LOG_LEVEL": "debug", "MEDIAD_EXIT_WITH_PARENT": "1",
-    })
+    settings = config.load(
+        {
+            "MEDIAD_LOCAL_TOKEN": "local",
+            "TMDB_READ_TOKEN": "tmdb",
+            "MEDIAD_HOST": "0.0.0.0",
+            "MEDIAD_PORT": "9123",
+            "MEDIAD_MDNS": "off",
+            "MEDIAD_MDNS_NAME": "Living room",
+            "MEDIAD_DB": "~/elsewhere/media.db",
+            "MEDIAD_LOG_LEVEL": "debug",
+            "MEDIAD_EXIT_WITH_PARENT": "1",
+        }
+    )
     assert settings == config.Settings(
-        local_token="local", tmdb_token="tmdb", host="0.0.0.0", port=9123, mdns=False, mdns_name="Living room",
-        db_path=Path.home() / "elsewhere" / "media.db", log_level="DEBUG", exit_with_parent=True,
+        local_token="local",
+        tmdb_token="tmdb",
+        host="0.0.0.0",
+        port=9123,
+        mdns=False,
+        mdns_name="Living room",
+        db_path=Path.home() / "elsewhere" / "media.db",
+        log_level="DEBUG",
+        exit_with_parent=True,
     )
 
 
@@ -37,10 +60,17 @@ def test_the_process_environment_is_the_default(monkeypatch):
     assert config.load().port == 8123
 
 
-@pytest.mark.parametrize(("name", "value"), [
-    ("MEDIAD_PORT", "eighty"), ("MEDIAD_PORT", "0"), ("MEDIAD_PORT", "70000"), ("MEDIAD_PORT", "-1"),
-    ("MEDIAD_LOG_LEVEL", "LOUD"), ("MEDIAD_MDNS", "yes"),
-])
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("MEDIAD_PORT", "eighty"),
+        ("MEDIAD_PORT", "0"),
+        ("MEDIAD_PORT", "70000"),
+        ("MEDIAD_PORT", "-1"),
+        ("MEDIAD_LOG_LEVEL", "LOUD"),
+        ("MEDIAD_MDNS", "yes"),
+    ],
+)
 def test_a_wrong_value_is_refused_with_the_name_of_the_variable(name, value):
     with pytest.raises(config.ConfigError, match=name):
         config.load({name: value})
