@@ -17,11 +17,13 @@ the tables to come are in [data-model.md](data-model.md).
 
 ## Migrations
 
-- One SQL file per schema version in `daemon/mediad/migrations/`, named `NNNN_<what>.sql` and
-  numbered from `0001` with no gap. A gap stops the daemon.
+- One SQL file per schema version in `daemon/mediad/migrations/`, named `NNNN_<what>.sql` (lower
+  case words and `_`) and numbered from `0001` with no gap. A gap or a misnamed `.sql` file stops
+  the daemon.
 - The version of a file is `PRAGMA user_version`. At startup the missing files are applied in
   order; each one runs in its own transaction with the new version, so a failing file changes
-  nothing and the daemon stops with the SQLite error.
+  nothing and the daemon stops with the SQLite error in one log line (exit code 1). A file that is
+  not a SQLite database stops it the same way.
 - If the file already holds tables and a migration is pending, it is first copied to
   `mediad.db.bak` next to it (SQLite backup, safe while open). Only the last copy is kept.
 - A file at a higher version than the code (an older daemon started on a newer database) stops the
@@ -46,5 +48,5 @@ Docker image copies it with the package.
 
 `tests/test_db.py`: every migration on an empty database, numbering, connection settings, a
 database of issue #26 upgraded with its devices and its backup, a database at the previous version,
-a failing migration rolled back, a gap refused, a newer database refused and left alone, and the
-daemon stopping on it.
+a failing migration rolled back, a gap or a misnamed file refused, a newer database refused and
+left alone, and the daemon stopping on it or on a file that is not a database.

@@ -25,11 +25,6 @@ class Settings:
     log_level: str = "INFO"
     exit_with_parent: bool = False
 
-    @property
-    def data_dir(self) -> Path:
-        """The daemon data folder (ADR 0005): the database, then the image cache."""
-        return self.db_path.parent
-
 
 def load(env: dict[str, str] | None = None) -> Settings:
     """Read the settings from `env` (default: the process environment). An empty value means unset."""

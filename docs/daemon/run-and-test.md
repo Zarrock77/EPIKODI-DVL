@@ -5,7 +5,7 @@ Part of the [daemon documentation](README.md).
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 152 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 154 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
 - Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with

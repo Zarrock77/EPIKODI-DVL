@@ -19,7 +19,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 152 tests, no network and no TMDB key needed
+uv run pytest            # 154 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use

@@ -13,7 +13,7 @@ from pathlib import Path
 log = logging.getLogger("mediad.db")
 
 MIGRATIONS = Path(__file__).parent / "migrations"
-_NAME = re.compile(r"(\d{4})_[a-z0-9_]+\.sql")
+_NAME = re.compile(r"\d{4}_[a-z0-9_]+\.sql")
 
 
 class DatabaseTooNew(RuntimeError):
@@ -22,7 +22,10 @@ class DatabaseTooNew(RuntimeError):
 
 def migrations(folder: Path = MIGRATIONS) -> list[Path]:
     """The migration files in order; their numbers must be 1, 2, 3... with no gap."""
-    files = sorted(p for p in folder.iterdir() if _NAME.fullmatch(p.name))
+    files = sorted(folder.glob("*.sql"))
+    for path in files:  # a misnamed file would otherwise be skipped without a word
+        if not _NAME.fullmatch(path.name):
+            raise RuntimeError(f"migration {path.name} must be named NNNN_lower_case_words.sql")
     for expected, path in enumerate(files, start=1):
         if int(path.name[:4]) != expected:
             raise RuntimeError(f"migration {expected:04d} is missing before {path.name}")

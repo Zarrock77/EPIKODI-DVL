@@ -98,6 +98,13 @@ def test_a_gap_in_the_numbers_is_refused(tmp_path):
         db.migrations(folder)
 
 
+def test_a_misnamed_migration_is_refused(tmp_path):
+    folder = _folder(tmp_path, "CREATE TABLE a (x);")
+    (folder / "0002-Late.sql").write_text("CREATE TABLE b (y);")
+    with pytest.raises(RuntimeError, match="0002-Late.sql must be named"):
+        db.migrations(folder)
+
+
 def test_a_database_newer_than_the_code_is_refused_and_left_alone(tmp_path):
     path = tmp_path / "mediad.db"
     newer = sqlite3.connect(path)
@@ -121,6 +128,17 @@ def test_the_daemon_stops_with_a_message_on_a_newer_database(tmp_path, monkeypat
 
     assert main() == 1  # before the server starts
     assert "cannot start: the database is at schema version" in caplog.text
+
+
+def test_the_daemon_stops_with_a_message_on_a_file_that_is_not_a_database(tmp_path, monkeypatch, caplog):
+    path = tmp_path / "mediad.db"
+    path.write_bytes(b"not a database" * 100)
+    monkeypatch.setenv("MEDIAD_DB", str(path))
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "local")
+    monkeypatch.setattr("mediad.logs.setup", lambda level: None)
+
+    assert main() == 1
+    assert "cannot start: file is not a database" in caplog.text
 
 
 def test_the_daemon_stops_on_a_wrong_setting(monkeypatch, capsys):
