@@ -1,0 +1,91 @@
+# Checks every pull request: lint, tests and builds of each part.
+# Documented in docs/ci/pipeline.md. "CI result" is the check to require on main and dev.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Same versions as docs/getting-started.md.
+  FLUTTER_VERSION: 3.47.7
+  UV_VERSION: 0.9.28
+
+jobs:
+  lint:
+    name: Lint (pre-commit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Pull request title is a Conventional Commit
+        # The title becomes the commit of the squash merge into dev.
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|docs|test|refactor|chore|ci|build|perf)(\([a-z-]+\))?!?: .+'; then
+            echo "::error::The title '$TITLE' is not '<type>(<scope>): <what it does>' (see CONTRIBUTING.md)."
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Hooks on the changed files
+        env:
+          FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          # The Flutter jobs run the analyzer on the whole app.
+          SKIP: flutter-analyze-desktop,flutter-analyze-mobile
+        run: uvx pre-commit@4.7.0 run --show-diff-on-failure --from-ref "$FROM" --to-ref HEAD
+
+  daemon:
+    name: Daemon (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: daemon
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - run: uv sync --locked
+      - name: Tests
+        run: uv run pytest
+      - name: Single executable
+        run: uv run python scripts/build_exe.py
+
+  result:
+    # The one check to require: it fails when any job above failed or was cancelled.
+    name: CI result
+    if: always()
+    needs: [lint, daemon]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
