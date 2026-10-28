@@ -8,14 +8,30 @@ cancels the run in progress. Status: the badge at the top of the [README](../../
 
 ## Jobs
 
-On a pull request, the job *Changed parts* looks at the files changed and the Daemon, Desktop app,
-Mobile app and API client jobs run only when their part changed: `daemon/` for the daemon and the API
-client, `apps/desktop/` or `apps/mobile/` for each app. A change in `packages/api_client/` or in
-`ci.yml` runs all of them. Lint and Secrets always run. Pushes to `dev` and `main` and manual runs
-run every job.
+## Which jobs run
+
+On a pull request, the job *Changed parts* (`dorny/paths-filter`) compares the files changed with
+the base branch, and each part runs only when something in it changed. Lint and Secrets always run.
+
+| The pull request changes | Jobs that run |
+|---|---|
+| `daemon/` | Daemon, API client is up to date |
+| `apps/desktop/` | Desktop app |
+| `apps/mobile/` | Mobile app |
+| `packages/api_client/` or `.github/workflows/ci.yml` | Daemon, API client is up to date, Desktop app, Mobile app |
+| anything else (docs, hooks, `.gitleaks.toml`...) | Lint and Secrets only |
+
+A job skipped this way counts as passed for *CI result*. Pushes to `dev` and `main` and manual runs
+skip the filter and run every job, so the integration branches are always fully checked.
+
+The filters live in the `changes` job of `ci.yml`: add the folder there when a part gets its own job
+(the extensions, for instance).
+
+## Jobs
 
 | Job | Runner | What it does |
 |---|---|---|
+| Changed parts | Ubuntu | Tells which parts the pull request changes (see above); the jobs below depend on it |
 | Lint (pre-commit) | Ubuntu | Pull request title is a Conventional Commit (it becomes the squash commit); the [pre-commit hooks](pre-commit.md) on the files changed since the base branch |
 | Daemon | Ubuntu, Windows | `uv sync --locked`, `uv run pytest`, then the single executable (`scripts/build_exe.py`) |
 | API client is up to date | Ubuntu | Regenerates `packages/api_client` with `scripts/generate_api_client.py` and fails if a file differs from what is committed (see [API client](../daemon/api-client.md)) |
@@ -47,6 +63,10 @@ From the folder of the part, the same commands as the table above. The lint job 
   first extension.
 - shortcut: the builds are thrown away; the installable packages produced on each merge are a
   separate story.
+- shortcut: `dorny/paths-filter` is a third-party action on its moving `v3` tag; pin it to a commit
+  if the supply chain becomes a concern.
+- A part only reacts to its own folder and to `packages/api_client/`: a change elsewhere that
+  affects it (a root tool version, for example) does not run its job until the next push to `dev`.
 - The lint job only checks the changed files (see [pre-commit](pre-commit.md)), so `ruff check .`
   over the whole daemon still reports the issues of files nobody touched yet.
 - macOS and iOS are not built (out of scope).

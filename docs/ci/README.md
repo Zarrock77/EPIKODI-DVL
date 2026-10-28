@@ -4,7 +4,8 @@
 
 Style and commit messages are checked by machines, so that reviews focus on substance. The same
 checks run on a contributor's machine (pre-commit hooks) and on every pull request (GitHub Actions),
-which also tests and builds each part and scans the history for secrets.
+which also tests and builds each part and scans the history for secrets. A pull request only runs
+the jobs of the parts it changes (see [pipeline.md](pipeline.md)).
 
 ## Files
 
@@ -21,4 +22,4 @@ which also tests and builds each part and scans the history for secrets.
 | Page | What is in it |
 |---|---|
 | [pre-commit.md](pre-commit.md) | Installing the hooks, what each one checks, running them by hand, known limits |
-| [pipeline.md](pipeline.md) | The CI jobs, pinned versions, offline tests, reproducing a job, known limits |
+| [pipeline.md](pipeline.md) | Which jobs run, the CI jobs, pinned versions, offline tests, reproducing a job, known limits |
