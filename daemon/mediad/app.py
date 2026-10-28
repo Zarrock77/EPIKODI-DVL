@@ -14,7 +14,7 @@ import secrets
 import time
 import uuid
 from collections.abc import Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import Literal
@@ -328,10 +328,8 @@ def create_app(
         await ws.accept()
         previous, player, player_state = player, ws, None
         if previous is not None:  # a newer registration wins: tell the old one instead of leaving it open
-            try:
+            with suppress(RuntimeError):  # it was already closed
                 await previous.close(1000)
-            except RuntimeError:  # it was already closed
-                pass
         log.info("player connected")
         try:
             while True:
