@@ -147,7 +147,7 @@ def test_a_token_is_generated_and_printed_once_when_unset(monkeypatch, capsys):
 
 
 def test_paired_devices_survive_a_restart_and_revocation_too(tmp_path):
-    db = str(tmp_path / "devices.db")
+    db = tmp_path / "devices.db"
     first = authed(create_app(LOCAL, db_path=db))
     kept, kept_headers = _paired_device(first)
     revoked, revoked_headers = _paired_device(first)

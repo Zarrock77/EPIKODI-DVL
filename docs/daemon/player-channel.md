@@ -18,9 +18,10 @@ the ADR (`seek`, `volume`, tracks) are not defined yet.
 
 Python entry points:
 
-- `mediad.api.app.create_app(local_token, ...)`: builds the application. The local token is required
-  (and must not be empty). Other parameters let tests inject a TMDB token, HTTP transports for WebDAV
-  and TMDB, a registrar and a clock (for the code expiry).
+- `mediad.api.app.create_app(local_token, ...)`: builds the application and opens its database
+  (in memory unless `db_path` is given). The local token is required (and must not be empty). Other
+  parameters let tests inject a TMDB token, HTTP transports for WebDAV and TMDB, a registrar and a
+  clock (for the code expiry).
 - `mediad.api.app.create_app_from_env()`: factory used in production, reads the environment.
 - `mediad.api.app.listen_address()`: host and port the server binds to.
 - `mediad.library.webdav.list_dir()` and `walk()`: WebDAV listing and recursive walk.

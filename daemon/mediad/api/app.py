@@ -2,7 +2,7 @@
 
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
 
-shortcut: sources live in memory, passwords included (paired devices are in SQLite, see auth.py);
+shortcut: sources live in memory, passwords included (paired devices are in the database, see auth.py);
 the encrypted storage and persistence issues replace this.
 """
 
@@ -25,6 +25,7 @@ from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import StreamingResponse
 
+from ..db import open_database
 from ..library import tmdb
 from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, walk
@@ -88,9 +89,11 @@ def create_app(
     tmdb_transport: httpx.BaseTransport | None = None,
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
-    db_path: str = ":memory:",
+    db_path: Path | None = None,
 ) -> FastAPI:
-    auth = Auth(local_token, clock, db_path)
+    """The API; the database at `db_path` is created or migrated here (in memory when None)."""
+    db = open_database(db_path)
+    auth = Auth(local_token, clock, db)
 
     async def any_token(conn: HTTPConnection) -> None:
         if auth.role(conn) is None:
@@ -110,6 +113,7 @@ def create_app(
         finally:
             if registrar:
                 await registrar.unregister()
+            db.close()
 
     app = FastAPI(title="mediad (POC)", lifespan=lifespan)
     sources: dict[str, SourceIn] = {}
@@ -277,15 +281,13 @@ def create_app_from_env() -> FastAPI:
         local_token = secrets.token_hex(32)
         print(f"MEDIAD_LOCAL_TOKEN={local_token}", flush=True)
     db_path = Path(os.environ.get("MEDIAD_DB") or Path.home() / ".mediad" / "mediad.db").expanduser()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    log.info("database %s", db_path)
     return create_app(
         local_token,
         tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
         registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "Media daemon"), host, port)
         if advertise
         else None,
-        db_path=str(db_path),
+        db_path=db_path,
     )
 
 

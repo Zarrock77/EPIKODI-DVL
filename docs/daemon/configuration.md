@@ -16,7 +16,7 @@ Read from the environment (the daemon does not load `.env` itself; the command l
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
-| `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file (paired devices). Its folder is created at startup; the path is logged. |
+| `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). |
 | `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app. Leave it unset when running from a terminal or a container. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
@@ -42,6 +42,9 @@ lines, you get:
 | Device revoked | INFO | `device revoked: 3f9a1c2b 'Pixel'` |
 | Player connected or gone | INFO | `player connected` |
 | Scan done | INFO | `scan a17c95f3: 12 videos, 0 skipped folders, tmdb no_token` |
+| Database opened | INFO | `database /home/me/.mediad/mediad.db` |
+| Copy before a migration | INFO | `database copied to /home/me/.mediad/mediad.db.bak before migrating` |
+| Migration applied | INFO | `database migrated to version 1 (0001_init.sql)` |
 
 Rules: a log line never holds a token, a pairing code, a source password or a media path (a test checks it), and
 user-supplied text such as a device name is logged escaped (`%r`), so a line break cannot forge a
