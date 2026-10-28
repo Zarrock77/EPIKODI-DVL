@@ -8,6 +8,12 @@ cancels the run in progress. Status: the badge at the top of the [README](../../
 
 ## Jobs
 
+On a pull request, the job *Changed parts* looks at the files changed and the Daemon, Desktop app,
+Mobile app and API client jobs run only when their part changed: `daemon/` for the daemon and the API
+client, `apps/desktop/` or `apps/mobile/` for each app. A change in `packages/api_client/` or in
+`ci.yml` runs all of them. Lint and Secrets always run. Pushes to `dev` and `main` and manual runs
+run every job.
+
 | Job | Runner | What it does |
 |---|---|---|
 | Lint (pre-commit) | Ubuntu | Pull request title is a Conventional Commit (it becomes the squash commit); the [pre-commit hooks](pre-commit.md) on the files changed since the base branch |
@@ -16,7 +22,7 @@ cancels the run in progress. Status: the badge at the top of the [README](../../
 | Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: `flutter build windows --release` |
 | Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
 | Secrets (gitleaks) | Ubuntu | gitleaks on the whole git history, with the allowlist of `.gitleaks.toml` |
-| CI result | Ubuntu | Passes only when every job above passed: the one check to look at before merging |
+| CI result | Ubuntu | Passes only when every job above passed or was skipped because its part did not change: the one check to look at before merging |
 
 Versions are pinned in the workflow: Flutter 3.47.7 and uv 0.9.28 (the ones of
 [getting started](../getting-started.md)), ruff through `daemon/uv.lock` and the hooks through
