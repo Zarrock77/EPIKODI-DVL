@@ -17,7 +17,7 @@ Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Pack
 |---|---|
 | `lib/main.dart` | Entry point and `RemoteApp` (theme), takes the discovery, the pairing client and the token store |
 | `lib/discovery.dart` | `DaemonEndpoint`, `DaemonDiscovery` interface, `NsdDaemonDiscovery`, `parseAddress` (manual entry), `defaultPort` |
-| `lib/pairing_client.dart` | `PairingClient` interface, `HttpPairingClient` (`POST /pair`, `GET /sources`), `PairingException`, `Source` |
+| `lib/pairing_client.dart` | `PairingClient` interface, `HttpPairingClient` (built on the generated `packages/api_client`), `PairingException` |
 | `lib/token_store.dart` | `TokenStore` interface, `SecureTokenStore` (`flutter_secure_storage`) |
 | `lib/home_page.dart` | List of daemons found, "Enter the address by hand" button and its dialog; either way opens the daemon page |
 | `lib/daemon_page.dart` | Pairing form, then the sources of the daemon and the entry to the benchmark |

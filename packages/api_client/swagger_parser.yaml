@@ -1,0 +1,8 @@
+swagger_parser:
+  schema_path: openapi.json
+  output_directory: lib
+  language: dart
+  client_postfix: Client
+  json_serializer: json_serializable
+  put_in_folder: true
+  squash_clients: true

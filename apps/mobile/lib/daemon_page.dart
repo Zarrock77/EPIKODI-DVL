@@ -1,3 +1,4 @@
+import 'package:api_client/export.dart' show SourceOut;
 import 'package:flutter/material.dart';
 
 import 'discovery.dart';
@@ -32,7 +33,7 @@ class _DaemonPageState extends State<DaemonPage> {
 
   bool _loading = true;
   bool _paired = false;
-  List<Source> _sources = const [];
+  List<SourceOut> _sources = const [];
   // Shown above the form (pairing) or in place of the list (sources).
   String? _message;
 

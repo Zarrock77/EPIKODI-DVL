@@ -1,0 +1,36 @@
+// coverage:ignore-file
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// ignore_for_file: type=lint, unused_import, invalid_annotation_target, unnecessary_import
+
+import 'package:dio/dio.dart';
+import 'package:retrofit/retrofit.dart';
+
+import '../models/scan_result.dart';
+import '../models/source_in.dart';
+import '../models/source_out.dart';
+
+part 'sources_client.g.dart';
+
+@RestApi()
+abstract class SourcesClient {
+  factory SourcesClient(Dio dio, {String? baseUrl}) = _SourcesClient;
+
+  /// List Sources
+  @GET('/sources')
+  Future<List<SourceOut>> listSources();
+
+  /// Add Source
+  @POST('/sources')
+  Future<SourceOut> addSource({@Body() required SourceIn body});
+
+  /// Scan
+  @POST('/sources/{source_id}/scan')
+  Future<ScanResult> scan({@Path('source_id') required String sourceId});
+
+  /// Stream
+  @GET('/sources/{source_id}/stream')
+  Future<void> stream({
+    @Path('source_id') required String sourceId,
+    @Query('path') required String path,
+  });
+}

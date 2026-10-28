@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:api_client/export.dart' show SourceOut;
 import 'package:salon_mobile/discovery.dart';
 import 'package:salon_mobile/pairing_client.dart';
 import 'package:salon_mobile/token_store.dart';
@@ -74,10 +75,10 @@ class FakeClient implements PairingClient {
   }
 
   @override
-  Future<List<Source>> sources(DaemonEndpoint daemon, String token) async {
+  Future<List<SourceOut>> sources(DaemonEndpoint daemon, String token) async {
     tokensUsed.add(token);
     if (sourcesFailure != null) throw PairingException(sourcesFailure!);
-    return const [Source(id: 's1', url: 'http://nas.local/videos')];
+    return const [SourceOut(id: 's1', url: 'http://nas.local/videos')];
   }
 
   @override

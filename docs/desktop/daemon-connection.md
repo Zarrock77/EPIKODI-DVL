@@ -9,10 +9,15 @@ Public entry points:
 - `abstract class DaemonClient` with `sources()`, `addSource(url, {username, password})`,
   `scan(sourceId)`, `createPairingCode()`, `devices()`, `revokeDevice(id)`, plus `baseUrl`,
   `authHeaders` and `streamUrl(sourceId, path)`. Tests replace it with a fake.
-- `class HttpDaemonClient(baseUrl, {token, client})`: the implementation. Each call has a 2-minute
-  timeout and sends `Authorization: Bearer <token>` when `token` is not null.
+- `class HttpDaemonClient(baseUrl, {token, adapter})`: the implementation, built on the client
+  generated from the OpenAPI schema ([`packages/api_client`](../daemon/api-client.md)) over a Dio
+  that carries `Authorization: Bearer <token>` when `token` is not null and a 2-minute timeout.
+  `adapter` replaces Dio's HTTP adapter in tests. A non-2xx answer (`DioException` with a response)
+  becomes the daemon's `detail` (or a generic message, or the token hint on 401); no response means
+  "Cannot reach the daemon". `GET /sources/{id}/stream` is generated as `Future<void>`, so the
+  player keeps using `streamUrl` and `authHeaders`.
 - `class DaemonException`: the only error the screens handle. Its `message` is meant for the user.
-- Models: `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`,
+- Models (app-level, built from the generated ones with `from`): `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`,
   `PairingCode` (`code`, `expiresIn`), `PairedDevice` (`id`, `name`).
 
 Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
