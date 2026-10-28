@@ -1,0 +1,61 @@
+"""Daemon settings, read once from the environment (documented in daemon/.env.example).
+
+The daemon does not load `.env` itself: `uv run --env-file .env` or the container does it.
+"""
+
+import logging
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+class ConfigError(ValueError):
+    """A variable has a value the daemon cannot use; the message names it."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    local_token: str | None = None  # generated at startup when unset
+    tmdb_token: str | None = None
+    host: str = "127.0.0.1"
+    port: int = 8000
+    mdns: bool = True
+    mdns_name: str = "Media daemon"
+    db_path: Path = Path.home() / ".mediad" / "mediad.db"
+    log_level: str = "INFO"
+    exit_with_parent: bool = False
+
+    @property
+    def data_dir(self) -> Path:
+        """The daemon data folder (ADR 0005): the database, then the image cache."""
+        return self.db_path.parent
+
+
+def load(env: dict[str, str] | None = None) -> Settings:
+    """Read the settings from `env` (default: the process environment). An empty value means unset."""
+    env = os.environ if env is None else env
+
+    def get(name: str) -> str | None:
+        return env.get(name) or None
+
+    port = get("MEDIAD_PORT") or "8000"
+    if not port.isdigit() or not 0 < int(port) < 65536:
+        raise ConfigError(f"MEDIAD_PORT must be a port number (1 to 65535), not {port!r}")
+    level = (get("MEDIAD_LOG_LEVEL") or "INFO").upper()
+    if level not in logging.getLevelNamesMapping():
+        raise ConfigError(f"MEDIAD_LOG_LEVEL must be DEBUG, INFO, WARNING or ERROR, not {level!r}")
+    mdns = get("MEDIAD_MDNS") or "on"
+    if mdns not in ("on", "off"):
+        raise ConfigError(f"MEDIAD_MDNS must be on or off, not {mdns!r}")
+    db = get("MEDIAD_DB")
+    return Settings(
+        local_token=get("MEDIAD_LOCAL_TOKEN"),
+        tmdb_token=get("TMDB_READ_TOKEN"),
+        host=get("MEDIAD_HOST") or Settings.host,
+        port=int(port),
+        mdns=mdns == "on",
+        mdns_name=get("MEDIAD_MDNS_NAME") or Settings.mdns_name,
+        db_path=Path(db).expanduser() if db else Settings.db_path,
+        log_level=level,
+        exit_with_parent=get("MEDIAD_EXIT_WITH_PARENT") == "1",
+    )

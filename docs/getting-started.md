@@ -160,7 +160,7 @@ read them in the terminal that runs the daemon, see [the logging page](daemon/co
 ## Tests
 
 ```powershell
-cd daemon; uv run pytest             # 125 tests, offline
+cd daemon; uv run pytest             # 152 tests, offline
 cd apps/desktop; flutter analyze; flutter test
 cd apps/mobile; flutter analyze; flutter test
 ```

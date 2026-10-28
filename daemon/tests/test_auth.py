@@ -6,7 +6,8 @@ from authed import LOCAL, LOCAL_HEADERS, authed, bearer
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from mediad.api.app import create_app, create_app_from_env
+from mediad import config
+from mediad.api.app import create_app, create_app_from_settings
 from mediad.api.auth import Auth, PairingBlocked
 
 IP = "192.168.0.7"
@@ -132,7 +133,7 @@ def test_revoking_a_device_stops_its_token(anon, local):
 def test_the_local_token_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "from-env")
     monkeypatch.setenv("MEDIAD_MDNS", "off")
-    client = TestClient(create_app_from_env())
+    client = TestClient(create_app_from_settings(config.load()))
     assert client.get("/player", headers=bearer("from-env")).status_code == 200
     assert client.get("/player", headers=bearer(LOCAL)).status_code == 401
 
@@ -140,7 +141,7 @@ def test_the_local_token_comes_from_the_environment(monkeypatch):
 def test_a_token_is_generated_and_printed_once_when_unset(monkeypatch, capsys):
     monkeypatch.delenv("MEDIAD_LOCAL_TOKEN", raising=False)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
-    client = TestClient(create_app_from_env())
+    client = TestClient(create_app_from_settings(config.load()))
     printed = re.findall(r"MEDIAD_LOCAL_TOKEN=([0-9a-f]{64})", capsys.readouterr().out)
     assert len(printed) == 1
     assert client.get("/player", headers=bearer(printed[0])).status_code == 200
@@ -163,7 +164,7 @@ def test_the_env_factory_creates_the_database_at_mediad_db(tmp_path, monkeypatch
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
     monkeypatch.setenv("MEDIAD_DB", str(tmp_path / "sub" / "mediad.db"))
-    create_app_from_env()
+    create_app_from_settings(config.load())
     assert (tmp_path / "sub" / "mediad.db").is_file()
 
 

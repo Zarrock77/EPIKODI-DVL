@@ -3,6 +3,7 @@ import sqlite3
 import pytest
 
 from mediad import db
+from mediad.__main__ import main
 
 LATEST = len(db.migrations())
 
@@ -108,3 +109,21 @@ def test_a_database_newer_than_the_code_is_refused_and_left_alone(tmp_path):
     assert _version(sqlite3.connect(path)) == LATEST + 1
     assert not path.with_name("mediad.db.bak").exists()
 
+
+def test_the_daemon_stops_with_a_message_on_a_newer_database(tmp_path, monkeypatch, caplog):
+    path = tmp_path / "mediad.db"
+    newer = sqlite3.connect(path)
+    newer.execute(f"PRAGMA user_version = {LATEST + 1}")
+    newer.close()
+    monkeypatch.setenv("MEDIAD_DB", str(path))
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "local")
+    monkeypatch.setattr("mediad.logs.setup", lambda level: None)  # keep pytest's log capture
+
+    assert main() == 1  # before the server starts
+    assert "cannot start: the database is at schema version" in caplog.text
+
+
+def test_the_daemon_stops_on_a_wrong_setting(monkeypatch, capsys):
+    monkeypatch.setenv("MEDIAD_PORT", "eighty")
+    assert main() == 2
+    assert "MEDIAD_PORT" in capsys.readouterr().err

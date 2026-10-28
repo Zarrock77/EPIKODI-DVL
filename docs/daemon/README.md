@@ -20,7 +20,9 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 
 | Path (under `daemon/mediad/`) | What it holds |
 |---|---|
-| `__main__.py` | Entry point (`python -m mediad`): runs uvicorn |
+| `__main__.py` | Entry point (`python -m mediad`): settings, log, app, uvicorn |
+| `config.py` | Settings read from the environment ([configuration.md](configuration.md)) |
+| `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
 | `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`) |
@@ -28,7 +30,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
 
-`api` is the only package that knows HTTP routes: it uses `library`, `playback` and `db`,
+`api` is the only package that knows HTTP routes: it uses `library`, `playback`, `config` and `db`,
 and none of them imports `api`.
 
 ## How it works
@@ -42,7 +44,7 @@ and none of them imports `api`.
   (kind, title, year) in a scan, not once per file.
 - If TMDB fails once during a scan, the scan stops calling it and still returns every file, with
   no metadata.
-- At startup, the daemon opens the database and applies the missing migrations,
+- At startup, the daemon reads its settings, opens the database and applies the missing migrations,
   then registers the service over mDNS (`api/mdns.py`) and unregisters it at
   shutdown, even when the lifespan ends with an error.
 - A failing sub folder on the share does not fail the scan: it is skipped and reported in the

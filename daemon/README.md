@@ -9,7 +9,8 @@ Proof of concept of the media center daemon (see ADR 0002). It does six things:
 5. relays play commands to the desktop app, which registers as the player on a **WebSocket**,
 6. streams a source file to the player (`GET /sources/{id}/stream`, with `Range`).
 
-Every call is authenticated (local token or paired device token, ADR 0004). Not implemented yet: encrypted credentials, database, SMB.
+Every call is authenticated (local token or paired device token, ADR 0004). Paired devices are in a SQLite database with versioned migrations (`docs/daemon/database.md`).
+Not implemented yet: encrypted credentials, the library in the database, SMB.
 The player channel holds a single player. See the `shortcut:` notes in the code.
 
 ## Run
@@ -18,7 +19,7 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 125 tests, no network and no TMDB key needed
+uv run pytest            # 152 tests, no network and no TMDB key needed
 ```
 
 No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use
@@ -64,7 +65,9 @@ uv run python scripts/build_exe.py    # writes dist/mediad.exe (dist/mediad on L
 
 Checked on 2026-10-26 with PyInstaller 6.22.3: the executable starts, answers `/health`, creates
 the SQLite file `MEDIAD_DB` with its `devices` table, and its `_mediad._tcp` announcement is seen
-by a zeroconf browser.
+by a zeroconf browser. Checked again on 2026-10-28 on Windows 11 after the migrations were added: the
+executable finds `migrations/`, upgrades a database created before them (devices kept, `.bak` copy
+made) and refuses a newer one (exit code 1).
 
 | OS | Python | Build time | Size of the executable |
 |---|---|---|---|

@@ -7,7 +7,6 @@ the encrypted storage and persistence issues replace this.
 """
 
 import logging
-import os
 import re
 import secrets
 import time
@@ -25,6 +24,7 @@ from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import StreamingResponse
 
+from ..config import Settings
 from ..db import open_database
 from ..library import tmdb
 from ..library.recognize import is_video, recognize
@@ -272,24 +272,15 @@ def create_app(
     return app
 
 
-def create_app_from_env() -> FastAPI:
-    host, port = listen_address()
-    # Off in a container: it cannot see the host network, so it would advertise a wrong address.
-    advertise = os.environ.get("MEDIAD_MDNS", "on") != "off"
-    local_token = os.environ.get("MEDIAD_LOCAL_TOKEN")
+def create_app_from_settings(settings: Settings) -> FastAPI:
+    local_token = settings.local_token
     if not local_token:  # started by hand: show the token once, for development
         local_token = secrets.token_hex(32)
         print(f"MEDIAD_LOCAL_TOKEN={local_token}", flush=True)
-    db_path = Path(os.environ.get("MEDIAD_DB") or Path.home() / ".mediad" / "mediad.db").expanduser()
     return create_app(
         local_token,
-        tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
-        registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "Media daemon"), host, port)
-        if advertise
-        else None,
-        db_path=db_path,
+        tmdb_token=settings.tmdb_token,
+        # Off in a container: it cannot see the host network, so it would advertise a wrong address.
+        registrar=ZeroconfRegistrar(settings.mdns_name, settings.host, settings.port) if settings.mdns else None,
+        db_path=settings.db_path,
     )
-
-
-def listen_address() -> tuple[str, int]:
-    return os.environ.get("MEDIAD_HOST", "127.0.0.1"), int(os.environ.get("MEDIAD_PORT", "8000"))

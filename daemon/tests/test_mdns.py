@@ -3,7 +3,8 @@ import socket
 from authed import LOCAL, authed
 from zeroconf import ServiceInfo
 
-from mediad.api.app import create_app, create_app_from_env, listen_address
+from mediad import config
+from mediad.api.app import create_app, create_app_from_settings
 from mediad.api.mdns import SERVICE_TYPE, ZeroconfRegistrar, advertised_address
 
 
@@ -36,13 +37,6 @@ def test_unregisters_even_if_shutdown_follows_an_error():
     assert registrar.events == ["register", "unregister"]
 
 
-def test_env_configures_the_listen_address(monkeypatch):
-    assert listen_address() == ("127.0.0.1", 8000)
-    monkeypatch.setenv("MEDIAD_HOST", "10.0.0.5")
-    monkeypatch.setenv("MEDIAD_PORT", "9123")
-    assert listen_address() == ("10.0.0.5", 9123)
-
-
 def test_advertises_the_mediad_service_type():
     info = ZeroconfRegistrar("Living room", "127.0.0.1", 9123)._info
     assert (info.type, info.name, info.port) == (SERVICE_TYPE, f"Living room.{SERVICE_TYPE}", 9123)
@@ -56,7 +50,7 @@ def test_mdns_can_be_turned_off(monkeypatch):
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
     monkeypatch.setattr("mediad.api.app.ZeroconfRegistrar", refuse)
-    with authed(create_app_from_env()) as client:
+    with authed(create_app_from_settings(config.load())) as client:
         assert client.get("/health").status_code == 200
 
 

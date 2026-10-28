@@ -4,8 +4,11 @@ Part of the [daemon documentation](README.md).
 
 ## Configuration
 
-Read from the environment (the daemon does not load `.env` itself; the command line does it, see
-[run-and-test.md](run-and-test.md)). All variables are optional.
+Read once at startup from the environment by `mediad/config.py` (the daemon does not load `.env`
+itself; the command line does it, see [run-and-test.md](run-and-test.md)). All variables are
+optional, and an empty value counts as unset. A value the daemon cannot use (a port that is not a
+number from 1 to 65535, an unknown log level, `MEDIAD_MDNS` other than `on` or `off`) stops it
+before anything starts, with a message naming the variable and exit code 2.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -17,6 +20,7 @@ Read from the environment (the daemon does not load `.env` itself; the command l
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
 | `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). |
+| `MEDIAD_LOG_LEVEL` | `INFO` | Lowest level written to the log: `DEBUG`, `INFO`, `WARNING` or `ERROR` (any case). |
 | `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app. Leave it unset when running from a terminal or a container. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
@@ -26,9 +30,18 @@ poster size is `w342`.
 
 ## Logging
 
-The daemon logs events with the standard `logging` module, to its standard output (configured in
-`mediad/__main__.py`, level INFO, format `time level logger: message`). Next to uvicorn's access
-lines, you get:
+The daemon logs events with the standard `logging` module, to its standard error, set up by
+`mediad/logs.py` at the level of `MEDIAD_LOG_LEVEL`. Every line, uvicorn's included (it is started
+without its own logging configuration), has the same format:
+
+```
+2026-10-28 09:12:03 INFO    mediad.auth: device paired: 3f9a1c2b 'Pixel' from 192.168.0.142
+```
+
+The logger name says which part wrote the line: `mediad` (API), `mediad.auth`, `mediad.db`,
+`mediad.playback`, `uvicorn.error` (start and stop) and `uvicorn.access` (one line per request).
+Only the generated local token goes to the standard output (see
+[authentication.md](authentication.md)). The events:
 
 | Event | Level | Example |
 |---|---|---|
@@ -45,7 +58,8 @@ lines, you get:
 | Database opened | INFO | `database /home/me/.mediad/mediad.db` |
 | Copy before a migration | INFO | `database copied to /home/me/.mediad/mediad.db.bak before migrating` |
 | Migration applied | INFO | `database migrated to version 1 (0001_init.sql)` |
+| Database too new | ERROR | `cannot start: the database is at schema version 3, this daemon only knows up to 1: ...` |
 
 Rules: a log line never holds a token, a pairing code, a source password or a media path (a test checks it), and
 user-supplied text such as a device name is logged escaped (`%r`), so a line break cannot forge a
-line. Nothing is written to a file: redirect the output (`> mediad.log`) or read `docker logs`.
+line. Nothing is written to a file: redirect the error output (`2> mediad.log`) or read `docker logs`.
