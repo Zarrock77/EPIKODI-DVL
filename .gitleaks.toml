@@ -1,0 +1,8 @@
+# gitleaks settings: the default rules, plus the placeholders the documentation uses on purpose.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder token in the documentation examples"
+regexTarget = "secret"
+regexes = ['''^my-token$''']

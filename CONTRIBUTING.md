@@ -64,6 +64,10 @@ cd apps/mobile; flutter analyze; flutter test
 
 Tests run offline: calls to external APIs are always mocked.
 
+The CI runs the same checks, plus the builds and a secret scan, on every pull request: a pull
+request is merged only when its **`CI result`** check is green. See
+[`docs/ci/pipeline.md`](docs/ci/pipeline.md).
+
 ## What every change carries
 
 - **Documentation** of the code it adds or changes, in the same pull request, under the folder of its
