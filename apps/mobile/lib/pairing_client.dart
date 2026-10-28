@@ -1,6 +1,6 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
+import 'package:api_client/export.dart' as api;
+import 'package:api_client/export.dart' show SourceOut;
+import 'package:dio/dio.dart';
 
 import 'discovery.dart';
 
@@ -31,21 +31,13 @@ class PairingException implements Exception {
   final Duration? retryAfter;
 }
 
-/// A media source listed by `GET /sources` (the daemon never returns its password).
-class Source {
-  const Source({required this.id, required this.url});
-
-  final String id;
-  final String url;
-}
-
 /// Pairing and authenticated calls of ADR 0004. Tests replace it with a fake.
 abstract class PairingClient {
   /// `POST /pair`: returns the device token, or throws [PairingException].
   Future<String> pair(DaemonEndpoint daemon, String code, String deviceName);
 
   /// `GET /sources` with the device token, or throws [PairingException].
-  Future<List<Source>> sources(DaemonEndpoint daemon, String token);
+  Future<List<SourceOut>> sources(DaemonEndpoint daemon, String token);
 
   /// `POST /player/resume` or `/player/pause`, or throws [PairingException].
   Future<void> setPlaying(DaemonEndpoint daemon, String token, bool playing);
@@ -55,113 +47,87 @@ abstract class PairingClient {
 }
 
 class HttpPairingClient implements PairingClient {
-  HttpPairingClient({http.Client? client}) : _client = client ?? http.Client();
+  /// [adapter] lets tests answer without a network.
+  HttpPairingClient({this._adapter});
 
-  final http.Client _client;
+  final HttpClientAdapter? _adapter;
 
   @override
-  Future<String> pair(
-    DaemonEndpoint daemon,
-    String code,
-    String deviceName,
-  ) async {
-    final response = await _send(
-      () => _client.post(
-        daemon.baseUrl.resolve('/pair'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'code': code, 'device_name': deviceName}),
-      ),
-    );
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw PairingException(PairingFailure.codeRefused);
-    }
-    if (response.statusCode == 429) {
-      // shortcut: only the delay-seconds form of Retry-After, not the HTTP-date form.
-      final seconds = int.tryParse(response.headers['retry-after'] ?? '');
-      throw PairingException(
-        PairingFailure.blocked,
-        retryAfter: seconds == null || seconds <= 0
-            ? null
-            : Duration(seconds: seconds),
+  Future<String> pair(DaemonEndpoint daemon, String code, String deviceName) =>
+      _call(
+        daemon,
+        null,
+        {401: PairingFailure.codeRefused, 403: PairingFailure.codeRefused},
+        (rest) async => (await rest.pairing.pair(
+          body: api.PairRequest(code: code, deviceName: deviceName),
+        )).token,
       );
-    }
-    return _parse(response, (body) => body['token'] as String);
-  }
 
   @override
-  Future<List<Source>> sources(DaemonEndpoint daemon, String token) async {
-    final response = await _send(
-      () => _client.get(
-        daemon.baseUrl.resolve('/sources'),
-        headers: {'Authorization': 'Bearer $token'},
-      ),
-    );
-    if (response.statusCode == 401) {
-      throw PairingException(PairingFailure.tokenRejected);
-    }
-    return _parse(
-      response,
-      (body) => [
-        for (final item in body as List<dynamic>)
-          Source(id: item['id'] as String, url: item['url'] as String),
-      ],
-    );
-  }
+  Future<List<SourceOut>> sources(DaemonEndpoint daemon, String token) => _call(
+    daemon,
+    token,
+    {401: PairingFailure.tokenRejected},
+    (rest) => rest.sources.listSources(),
+  );
 
   @override
-  Future<void> setPlaying(
+  Future<void> setPlaying(DaemonEndpoint daemon, String token, bool playing) =>
+      _call(
+        daemon,
+        token,
+        _playerFailures,
+        (rest) => playing ? rest.player.resume() : rest.player.pause(),
+      );
+
+  @override
+  Future<bool?> isPlaying(DaemonEndpoint daemon, String token) =>
+      _call(daemon, token, _playerFailures, (rest) async {
+        final status = await rest.player.playerStatus();
+        return status.connected ? status.state?.playing : null;
+      });
+
+  static const _playerFailures = {
+    401: PairingFailure.tokenRejected,
+    409: PairingFailure.noPlayer,
+  };
+
+  /// Runs [request] on a generated client; [failures] maps a status to its failure, any other
+  /// error (network, timeout, status, body outside ADR 0004) is [PairingFailure.unavailable].
+  Future<T> _call<T>(
     DaemonEndpoint daemon,
-    String token,
-    bool playing,
+    String? token,
+    Map<int, PairingFailure> failures,
+    Future<T> Function(api.RestClient rest) request,
   ) async {
-    final response = await _send(
-      () => _client.post(
-        daemon.baseUrl.resolve(playing ? '/player/resume' : '/player/pause'),
-        headers: {'Authorization': 'Bearer $token'},
+    const timeout = Duration(seconds: 5);
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: daemon.baseUrl.toString(),
+        connectTimeout: timeout,
+        sendTimeout: timeout,
+        receiveTimeout: timeout,
+        headers: {if (token != null) 'Authorization': 'Bearer $token'},
       ),
     );
-    _checkPlayer(response);
-  }
-
-  @override
-  Future<bool?> isPlaying(DaemonEndpoint daemon, String token) async {
-    final response = await _send(
-      () => _client.get(
-        daemon.baseUrl.resolve('/player'),
-        headers: {'Authorization': 'Bearer $token'},
-      ),
-    );
-    _checkPlayer(response);
-    return _parse(
-      response,
-      (body) => body['connected'] == true
-          ? (body['state']?['playing'] as bool?)
-          : null,
-    );
-  }
-
-  void _checkPlayer(http.Response response) {
-    if (response.statusCode == 401) {
-      throw PairingException(PairingFailure.tokenRejected);
-    }
-    if (response.statusCode == 409) {
-      throw PairingException(PairingFailure.noPlayer);
-    }
-  }
-
-  /// Parses a 2xx JSON body; anything else is outside ADR 0004.
-  T _parse<T>(http.Response response, T Function(dynamic body) read) {
+    if (_adapter != null) dio.httpClientAdapter = _adapter;
     try {
-      if (response.statusCode ~/ 100 != 2) throw const FormatException();
-      return read(jsonDecode(response.body));
-    } on Object {
-      throw PairingException(PairingFailure.unavailable);
-    }
-  }
-
-  Future<http.Response> _send(Future<http.Response> Function() request) async {
-    try {
-      return await request().timeout(const Duration(seconds: 5));
+      return await request(api.RestClient(dio));
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 429 && token == null) {
+        // shortcut: only the delay-seconds form of Retry-After, not the HTTP-date form.
+        final seconds = int.tryParse(
+          e.response?.headers.value('retry-after') ?? '',
+        );
+        throw PairingException(
+          PairingFailure.blocked,
+          retryAfter: seconds == null || seconds <= 0
+              ? null
+              : Duration(seconds: seconds),
+        );
+      }
+      throw PairingException(failures[status] ?? PairingFailure.unavailable);
     } on Object {
       throw PairingException(PairingFailure.unavailable);
     }

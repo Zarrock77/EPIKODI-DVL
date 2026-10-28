@@ -12,6 +12,7 @@ cancels the run in progress. Status: the badge at the top of the [README](../../
 |---|---|---|
 | Lint (pre-commit) | Ubuntu | Pull request title is a Conventional Commit (it becomes the squash commit); the [pre-commit hooks](pre-commit.md) on the files changed since the base branch |
 | Daemon | Ubuntu, Windows | `uv sync --locked`, `uv run pytest`, then the single executable (`scripts/build_exe.py`) |
+| API client is up to date | Ubuntu | Regenerates `packages/api_client` with `scripts/generate_api_client.py` and fails if a file differs from what is committed (see [API client](../daemon/api-client.md)) |
 | Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: `flutter build windows --release` |
 | Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
 | Secrets (gitleaks) | Ubuntu | gitleaks on the whole git history, with the allowlist of `.gitleaks.toml` |

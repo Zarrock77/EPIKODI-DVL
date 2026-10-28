@@ -15,13 +15,16 @@ from pydantic import BaseModel, Field
 log = logging.getLogger("mediad.playback")
 
 
-class PositionReport(BaseModel):
-    """What the player sends back over /ws/player."""
-
-    type: Literal["position"]
+class PositionState(BaseModel):
     position_ms: int = Field(ge=0)
     duration_ms: int = Field(ge=0)
     playing: bool
+
+
+class PositionReport(PositionState):
+    """What the player sends back over /ws/player."""
+
+    type: Literal["position"]
 
 
 class PlayerChannel:

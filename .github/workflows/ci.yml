@@ -138,6 +138,35 @@ jobs:
       - name: Build
         run: flutter build apk --debug
 
+  api-client:
+    name: API client is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Regenerate packages/api_client
+        working-directory: daemon
+        run: |
+          uv sync --locked
+          uv run python scripts/generate_api_client.py
+      - name: Nothing changed
+        # Also catches new untracked files, which `git diff` ignores.
+        run: |
+          if [ -n "$(git status --porcelain packages/api_client)" ]; then
+            git status --short packages/api_client
+            echo "::error::packages/api_client is out of date with the API. Run 'uv run python scripts/generate_api_client.py' from daemon/ and commit the result."
+            exit 1
+          fi
+
   secrets:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
@@ -163,7 +192,7 @@ jobs:
     # The one check to require: it fails when any job above failed or was cancelled.
     name: CI result
     if: always()
-    needs: [lint, daemon, desktop, mobile, secrets]
+    needs: [lint, daemon, api-client, desktop, mobile, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

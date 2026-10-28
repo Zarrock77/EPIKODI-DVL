@@ -46,7 +46,7 @@ Daemon (Python, FastAPI, SQLite)  <-- HTTP + WebSocket -->  Desktop app (Flutter
 daemon/               FastAPI: library, auth, streaming, API, mDNS (extensions: to do)
 apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
-packages/api_client/  Dart client generated from the OpenAPI schema (to do: the clients are hand-written for now)
+packages/api_client/  Dart client generated from the OpenAPI schema (used by both apps)
 extensions/           the 3 delivered extensions + examples (to do)
 docs/                 ADRs, user docs, technical docs, extension guide
 ```
@@ -62,6 +62,7 @@ uv run pytest                          # tests, offline
 uv run python scripts/demo_webdav.py   # fake WebDAV library on http://127.0.0.1:8080/media
 uv run python -m mediad                # starts the API; prints MEDIAD_LOCAL_TOKEN if it is not set
 uv run python scripts/build_exe.py     # single executable (PyInstaller)
+uv run python scripts/generate_api_client.py   # schema export + packages/api_client (needs dart)
 docker build -t mediad daemon          # container (see daemon/README.md)
 
 # desktop app (from apps/desktop/), it starts the daemon itself
@@ -80,8 +81,8 @@ pre-commit run --from-ref origin/dev --to-ref HEAD
 
 CI: `.github/workflows/ci.yml` runs these on every pull request (see `docs/ci/`).
 
-Still to provide: one-command install, one-command tests for the whole repository, API client
-generation. Do not invent a command: check that it exists before quoting it.
+Still to provide: one-command install, one-command tests for the whole repository. Do not invent a command:
+check that it exists before quoting it.
 
 ## Conventions
 

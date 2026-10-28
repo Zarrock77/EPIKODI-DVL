@@ -74,6 +74,7 @@ Recognition rules, in short:
 | Page | What is in it |
 |---|---|
 | [api.md](api.md) | The routes, who may call them, and the error format |
+| [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code, lockout |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
