@@ -97,8 +97,13 @@ def test_every_route_is_listed_here_or_open(anon):
     known = {path for _, path, _ in DEVICE_OK + LOCAL_ONLY}
     for route in anon.app.routes:
         path = re.sub(r"\{[^}]+\}", "x", route.path)
-        assert path in open_routes | known | {"/ws/player", "/sources/x/stream", "/player/pause", "/player/resume",
-                                              "/openapi.json"}, route.path
+        assert path in open_routes | known | {
+            "/ws/player",
+            "/sources/x/stream",
+            "/player/pause",
+            "/player/resume",
+            "/openapi.json",
+        }, route.path
 
 
 def test_the_schema_needs_a_token_and_no_docs_page_is_served(anon, local):
