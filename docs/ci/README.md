@@ -22,4 +22,3 @@ which also tests and builds each part and scans the history for secrets.
 |---|---|
 | [pre-commit.md](pre-commit.md) | Installing the hooks, what each one checks, running them by hand, known limits |
 | [pipeline.md](pipeline.md) | The CI jobs, pinned versions, offline tests, reproducing a job, known limits |
-| [required-checks.md](required-checks.md) | Making the CI required to merge into `main` and `dev` |

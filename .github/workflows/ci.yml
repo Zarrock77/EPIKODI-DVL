@@ -1,5 +1,5 @@
 # Checks every pull request: lint, tests and builds of each part, secret scan.
-# Documented in docs/ci/pipeline.md. "CI result" is the check to require on main and dev.
+# Documented in docs/ci/pipeline.md.
 name: CI
 
 on:
@@ -189,7 +189,7 @@ jobs:
         run: ./gitleaks git --redact --verbose .
 
   result:
-    # The one check to require: it fails when any job above failed or was cancelled.
+    # One check for the whole run: it fails when any job above failed or was cancelled.
     name: CI result
     if: always()
     needs: [lint, daemon, api-client, desktop, mobile, secrets]
