@@ -38,7 +38,7 @@ jobs:
             echo "::error::The title '$TITLE' is not '<type>(<scope>): <what it does>' (see CONTRIBUTING.md)."
             exit 1
           fi
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - uses: subosito/flutter-action@v2
@@ -65,7 +65,7 @@ jobs:
         working-directory: daemon
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
