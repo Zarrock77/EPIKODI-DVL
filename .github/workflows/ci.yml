@@ -1,4 +1,4 @@
-# Checks every pull request: lint, tests and builds of each part.
+# Checks every pull request: lint, tests and builds of each part, secret scan.
 # Documented in docs/ci/pipeline.md. "CI result" is the check to require on main and dev.
 name: CI
 
@@ -49,8 +49,8 @@ jobs:
       - name: Hooks on the changed files
         env:
           FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          # The Flutter jobs run the analyzer on the whole app.
-          SKIP: flutter-analyze-desktop,flutter-analyze-mobile
+          # gitleaks has its own job, the Flutter jobs run the analyzer on the whole app.
+          SKIP: gitleaks,flutter-analyze-desktop,flutter-analyze-mobile
         run: uvx pre-commit@4.7.0 run --show-diff-on-failure --from-ref "$FROM" --to-ref HEAD
 
   daemon:
@@ -138,11 +138,32 @@ jobs:
       - name: Build
         run: flutter build apk --debug
 
+  secrets:
+    name: Secrets (gitleaks)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        # The release binary, checked against its checksum (the gitleaks action needs a licence for
+        # some accounts).
+        run: |
+          base=https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION
+          archive=gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz
+          curl -sSfLO "$base/$archive"
+          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep " $archive\$" | sha256sum -c -
+          tar -xzf "$archive" gitleaks
+      - name: Scan the whole history
+        run: ./gitleaks git --redact --verbose .
+
   result:
     # The one check to require: it fails when any job above failed or was cancelled.
     name: CI result
     if: always()
-    needs: [lint, daemon, desktop, mobile]
+    needs: [lint, daemon, desktop, mobile, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
