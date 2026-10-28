@@ -28,12 +28,12 @@ class Metadata {
   });
 
   factory Metadata.from(api.Metadata m) => Metadata(
-        title: m.title ?? '',
-        year: m.year,
-        overview: m.overview,
-        rating: m.rating?.toDouble(),
-        posterUrl: m.posterUrl,
-      );
+    title: m.title ?? '',
+    year: m.year,
+    overview: m.overview,
+    rating: m.rating?.toDouble(),
+    posterUrl: m.posterUrl,
+  );
 
   final String title;
   final int? year;
@@ -54,14 +54,14 @@ class MediaItem {
   });
 
   factory MediaItem.from(api.MediaItem i) => MediaItem(
-        path: i.path,
-        kind: i.kind,
-        title: i.title,
-        year: i.year,
-        season: i.season,
-        episode: i.episode,
-        metadata: i.metadata == null ? null : Metadata.from(i.metadata!),
-      );
+    path: i.path,
+    kind: i.kind,
+    title: i.title,
+    year: i.year,
+    season: i.season,
+    episode: i.episode,
+    metadata: i.metadata == null ? null : Metadata.from(i.metadata!),
+  );
 
   final String path;
   final String kind;
@@ -95,11 +95,11 @@ class ScanResult {
   });
 
   factory ScanResult.from(api.ScanResult r) => ScanResult(
-        items: [for (final item in r.items) MediaItem.from(item)],
-        errors: r.errors,
-        tmdb: r.tmdb.json!,
-        attribution: r.attribution,
-      );
+    items: [for (final item in r.items) MediaItem.from(item)],
+    errors: r.errors,
+    tmdb: r.tmdb.json!,
+    attribution: r.attribution,
+  );
 
   final List<MediaItem> items;
 
@@ -169,20 +169,29 @@ class HttpDaemonClient implements DaemonClient {
   late final api.RestClient _api;
 
   @override
-  Map<String, String> get authHeaders => {if (token != null) 'Authorization': 'Bearer $token'};
+  Map<String, String> get authHeaders => {
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
   @override
   String streamUrl(String sourceId, String path) => Uri.parse(baseUrl)
-      .replace(pathSegments: ['sources', sourceId, 'stream'], queryParameters: {'path': path})
+      .replace(
+        pathSegments: ['sources', sourceId, 'stream'],
+        queryParameters: {'path': path},
+      )
       .toString();
 
   @override
   Future<List<Source>> sources() async => [
-        for (final s in await _send(_api.sources.listSources)) Source(s.id, s.url),
-      ];
+    for (final s in await _send(_api.sources.listSources)) Source(s.id, s.url),
+  ];
 
   @override
-  Future<Source> addSource(String url, {String? username, String? password}) async {
+  Future<Source> addSource(
+    String url, {
+    String? username,
+    String? password,
+  }) async {
     final s = await _send(
       () => _api.sources.addSource(
         body: api.SourceIn(
@@ -207,18 +216,22 @@ class HttpDaemonClient implements DaemonClient {
 
   @override
   Future<List<PairedDevice>> devices() async => [
-        for (final d in await _send(_api.devices.listDevices)) PairedDevice(d.id, d.name),
-      ];
+    for (final d in await _send(_api.devices.listDevices))
+      PairedDevice(d.id, d.name),
+  ];
 
   @override
-  Future<void> revokeDevice(String id) => _send(() => _api.devices.revokeDevice(deviceId: id));
+  Future<void> revokeDevice(String id) =>
+      _send(() => _api.devices.revokeDevice(deviceId: id));
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on DioException catch (e) {
       final status = e.response?.statusCode;
-      if (status == null) throw DaemonException('Cannot reach the daemon at $baseUrl.');
+      if (status == null) {
+        throw DaemonException('Cannot reach the daemon at $baseUrl.');
+      }
       if (status == 401) {
         throw DaemonException(
           'The daemon refused the local token. Let this app start the daemon, or set MEDIAD_LOCAL_TOKEN '
@@ -227,7 +240,9 @@ class HttpDaemonClient implements DaemonClient {
       }
       final data = e.response?.data;
       final detail = data is Map<String, dynamic> ? data['detail'] : null;
-      throw DaemonException(detail is String ? detail : 'The daemon refused the request ($status).');
+      throw DaemonException(
+        detail is String ? detail : 'The daemon refused the request ($status).',
+      );
     }
   }
 }

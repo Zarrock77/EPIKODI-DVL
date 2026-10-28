@@ -12,20 +12,23 @@ class FakeAdapter implements HttpClientAdapter {
   final ResponseBody Function(RequestOptions options) answer;
 
   @override
-  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
-      answer(options);
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => answer(options);
 
   @override
   void close({bool force = false}) {}
 }
 
 ResponseBody reply(Object? body, int status) => ResponseBody.fromString(
-      body is String ? body : jsonEncode(body),
-      status,
-      headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      },
-    );
+  body is String ? body : jsonEncode(body),
+  status,
+  headers: {
+    Headers.contentTypeHeader: [Headers.jsonContentType],
+  },
+);
 
 void main() {
   test('every call carries the local token, and the pairing code is read from the answer', () async {
@@ -34,7 +37,8 @@ void main() {
       'http://d',
       token: 'abc',
       adapter: FakeAdapter((request) {
-        seen['${request.method} ${request.path}'] = request.headers['Authorization'];
+        seen['${request.method} ${request.path}'] =
+            request.headers['Authorization'];
         if (request.path == '/pairing') {
           return reply({'code': '123456', 'expires_in': 120}, 200);
         }
@@ -50,7 +54,10 @@ void main() {
     final code = await client.createPairingCode();
 
     expect(seen.values, everyElement('Bearer abc'));
-    expect(seen.keys, containsAll(['GET /sources', 'POST /sources', 'POST /pairing']));
+    expect(
+      seen.keys,
+      containsAll(['GET /sources', 'POST /sources', 'POST /pairing']),
+    );
     expect(code.code, '123456');
     expect(code.expiresIn, const Duration(seconds: 120));
   });
@@ -73,9 +80,13 @@ void main() {
       'http://d',
       token: 'abc',
       adapter: FakeAdapter((request) {
-        calls.add('${request.method} ${request.path} ${request.headers['Authorization']}');
+        calls.add(
+          '${request.method} ${request.path} ${request.headers['Authorization']}',
+        );
         if (request.method == 'DELETE') return reply('', 204);
-        return reply([{'id': 'd1', 'name': 'Pixel 8'}], 200);
+        return reply([
+          {'id': 'd1', 'name': 'Pixel 8'},
+        ], 200);
       }),
     );
 
@@ -94,7 +105,13 @@ void main() {
 
     await expectLater(
       client.revokeDevice('x'),
-      throwsA(isA<DaemonException>().having((e) => e.message, 'message', 'unknown device')),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          'unknown device',
+        ),
+      ),
     );
   });
 
@@ -110,7 +127,13 @@ void main() {
 
     await expectLater(
       client.sources(),
-      throwsA(isA<DaemonException>().having((e) => e.message, 'message', contains('MEDIAD_LOCAL_TOKEN'))),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          contains('MEDIAD_LOCAL_TOKEN'),
+        ),
+      ),
     );
     expect(header, isNull);
   });
