@@ -31,12 +31,12 @@ class Metadata {
   });
 
   factory Metadata.fromJson(Map<String, dynamic> json) => Metadata(
-        title: json['title'] as String? ?? '',
-        year: json['year'] as int?,
-        overview: json['overview'] as String? ?? '',
-        rating: (json['rating'] as num?)?.toDouble(),
-        posterUrl: json['poster_url'] as String?,
-      );
+    title: json['title'] as String? ?? '',
+    year: json['year'] as int?,
+    overview: json['overview'] as String? ?? '',
+    rating: (json['rating'] as num?)?.toDouble(),
+    posterUrl: json['poster_url'] as String?,
+  );
 
   final String title;
   final int? year;
@@ -57,16 +57,16 @@ class MediaItem {
   });
 
   factory MediaItem.fromJson(Map<String, dynamic> json) => MediaItem(
-        path: json['path'] as String,
-        kind: json['kind'] as String,
-        title: json['title'] as String,
-        year: json['year'] as int?,
-        season: json['season'] as int?,
-        episode: json['episode'] as int?,
-        metadata: json['metadata'] == null
-            ? null
-            : Metadata.fromJson(json['metadata'] as Map<String, dynamic>),
-      );
+    path: json['path'] as String,
+    kind: json['kind'] as String,
+    title: json['title'] as String,
+    year: json['year'] as int?,
+    season: json['season'] as int?,
+    episode: json['episode'] as int?,
+    metadata: json['metadata'] == null
+        ? null
+        : Metadata.fromJson(json['metadata'] as Map<String, dynamic>),
+  );
 
   final String path;
   final String kind;
@@ -100,14 +100,14 @@ class ScanResult {
   });
 
   factory ScanResult.fromJson(Map<String, dynamic> json) => ScanResult(
-        items: [
-          for (final item in json['items'] as List<dynamic>)
-            MediaItem.fromJson(item as Map<String, dynamic>),
-        ],
-        errors: List<String>.from(json['errors'] as List<dynamic>),
-        tmdb: json['tmdb'] as String,
-        attribution: json['attribution'] as String,
-      );
+    items: [
+      for (final item in json['items'] as List<dynamic>)
+        MediaItem.fromJson(item as Map<String, dynamic>),
+    ],
+    errors: List<String>.from(json['errors'] as List<dynamic>),
+    tmdb: json['tmdb'] as String,
+    attribution: json['attribution'] as String,
+  );
 
   final List<MediaItem> items;
 
@@ -154,7 +154,8 @@ abstract class DaemonClient {
 }
 
 class HttpDaemonClient implements DaemonClient {
-  HttpDaemonClient(this.baseUrl, {this.token, http.Client? client}) : _http = client ?? http.Client();
+  HttpDaemonClient(this.baseUrl, {this.token, http.Client? client})
+    : _http = client ?? http.Client();
 
   @override
   final String baseUrl;
@@ -168,19 +169,28 @@ class HttpDaemonClient implements DaemonClient {
 
   @override
   String streamUrl(String sourceId, String path) => Uri.parse(baseUrl)
-      .replace(pathSegments: ['sources', sourceId, 'stream'], queryParameters: {'path': path})
+      .replace(
+        pathSegments: ['sources', sourceId, 'stream'],
+        queryParameters: {'path': path},
+      )
       .toString();
 
   @override
   Future<List<Source>> sources() async {
-    final data = await _send(() => _http.get(Uri.parse('$baseUrl/sources'), headers: _headers())) as List<dynamic>;
+    final data = await _send(
+      () => _http.get(Uri.parse('$baseUrl/sources'), headers: _headers()),
+    ) as List<dynamic>;
     return [
       for (final s in data) Source(s['id'] as String, s['url'] as String),
     ];
   }
 
   @override
-  Future<Source> addSource(String url, {String? username, String? password}) async {
+  Future<Source> addSource(
+    String url, {
+    String? username,
+    String? password,
+  }) async {
     final data = await _send(
       () => _http.post(
         Uri.parse('$baseUrl/sources'),
@@ -197,23 +207,34 @@ class HttpDaemonClient implements DaemonClient {
 
   @override
   Future<ScanResult> scan(String sourceId) async {
-    final data = await _send(() => _http.post(Uri.parse('$baseUrl/sources/$sourceId/scan'), headers: _headers()))
-        as Map<String, dynamic>;
+    final data = await _send(
+      () => _http.post(
+        Uri.parse('$baseUrl/sources/$sourceId/scan'),
+        headers: _headers(),
+      ),
+    ) as Map<String, dynamic>;
     return ScanResult.fromJson(data);
   }
 
   @override
   Future<PairingCode> createPairingCode() async {
-    final data = await _send(() => _http.post(Uri.parse('$baseUrl/pairing'), headers: _headers()))
-        as Map<String, dynamic>;
-    return PairingCode(data['code'] as String, Duration(seconds: data['expires_in'] as int));
+    final data = await _send(
+      () => _http.post(Uri.parse('$baseUrl/pairing'), headers: _headers()),
+    ) as Map<String, dynamic>;
+    return PairingCode(
+      data['code'] as String,
+      Duration(seconds: data['expires_in'] as int),
+    );
   }
 
   @override
   Future<List<PairedDevice>> devices() async {
-    final data = await _send(() => _http.get(Uri.parse('$baseUrl/devices'), headers: _headers())) as List<dynamic>;
+    final data = await _send(
+      () => _http.get(Uri.parse('$baseUrl/devices'), headers: _headers()),
+    ) as List<dynamic>;
     return [
-      for (final d in data) PairedDevice(d['id'] as String, d['name'] as String),
+      for (final d in data)
+        PairedDevice(d['id'] as String, d['name'] as String),
     ];
   }
 
@@ -223,8 +244,10 @@ class HttpDaemonClient implements DaemonClient {
     await _send(() => _http.delete(uri, headers: _headers()));
   }
 
-  Map<String, String> _headers([Map<String, String> extra = const {}]) =>
-      {...extra, if (token != null) 'Authorization': 'Bearer $token'};
+  Map<String, String> _headers([Map<String, String> extra = const {}]) => {
+    ...extra,
+    if (token != null) 'Authorization': 'Bearer $token',
+  };
 
   Future<dynamic> _send(Future<http.Response> Function() call) async {
     final http.Response response;
@@ -234,7 +257,9 @@ class HttpDaemonClient implements DaemonClient {
       throw DaemonException('Cannot reach the daemon at $baseUrl.');
     }
     // The daemon sends UTF-8 JSON without a charset: decode the bytes ourselves, or accents break.
-    final dynamic body = response.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
+    final dynamic body = response.bodyBytes.isEmpty
+        ? null
+        : jsonDecode(utf8.decode(response.bodyBytes));
     if (response.statusCode == 401) {
       throw DaemonException(
         'The daemon refused the local token. Let this app start the daemon, or set MEDIAD_LOCAL_TOKEN '
@@ -244,7 +269,9 @@ class HttpDaemonClient implements DaemonClient {
     if (response.statusCode >= 400) {
       final detail = body is Map<String, dynamic> ? body['detail'] : null;
       throw DaemonException(
-        detail is String ? detail : 'The daemon refused the request (${response.statusCode}).',
+        detail is String
+            ? detail
+            : 'The daemon refused the request (${response.statusCode}).',
       );
     }
     return body;

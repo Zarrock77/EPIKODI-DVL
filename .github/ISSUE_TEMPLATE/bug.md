@@ -11,13 +11,13 @@ labels: [bug]
 
 ## Steps to reproduce
 
-1. 
+1.
 
 ## Environment
 
 - Component: daemon / desktop / mobile
-- OS and device: 
-- Commit or branch: 
+- OS and device:
+- Commit or branch:
 
 ## Logs
 

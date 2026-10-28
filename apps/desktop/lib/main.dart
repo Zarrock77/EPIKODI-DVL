@@ -13,7 +13,10 @@ import 'player_page.dart';
 import 'speech.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
-const daemonUrl = String.fromEnvironment('DAEMON_URL', defaultValue: 'http://127.0.0.1:8000');
+const daemonUrl = String.fromEnvironment(
+  'DAEMON_URL',
+  defaultValue: 'http://127.0.0.1:8000',
+);
 
 // Command line that starts the daemon when it is not running: --dart-define=MEDIAD_COMMAND=... or the
 // environment variable of the same name. Default: see DaemonLauncher.resolveCommand.
@@ -27,7 +30,9 @@ Future<void> main() async {
   MediaKit.ensureInitialized();
   final launcher = DaemonLauncher(
     daemonUrl,
-    command: _daemonCommand.isNotEmpty ? _daemonCommand : Platform.environment['MEDIAD_COMMAND'],
+    command: _daemonCommand.isNotEmpty
+        ? _daemonCommand
+        : Platform.environment['MEDIAD_COMMAND'],
   );
   try {
     await launcher.ensureRunning();
@@ -56,7 +61,8 @@ Future<void> main() async {
 Map<String, String>? headersFor(DaemonClient client, String url) {
   final target = Uri.tryParse(url);
   final daemon = Uri.parse(client.baseUrl);
-  final sameOrigin = target != null &&
+  final sameOrigin =
+      target != null &&
       target.scheme == daemon.scheme &&
       target.host == daemon.host &&
       target.port == daemon.port;
@@ -64,7 +70,13 @@ Map<String, String>? headersFor(DaemonClient client, String url) {
 }
 
 class SalonApp extends StatefulWidget {
-  const SalonApp({super.key, required this.client, this.link, this.playerBuilder, this.speak});
+  const SalonApp({
+    super.key,
+    required this.client,
+    this.link,
+    this.playerBuilder,
+    this.speak,
+  });
 
   final DaemonClient client;
 
@@ -102,17 +114,19 @@ class _SalonAppState extends State<SalonApp> {
     if (navigator == null) return;
     // Back to the library first, so a new command replaces the video that is playing.
     navigator.popUntil((route) => route.isFirst);
-    navigator.push(MaterialPageRoute<void>(
-      builder: (_) =>
-          widget.playerBuilder?.call(command) ??
-          PlayerPage(
-            title: command.title,
-            url: command.url,
-            headers: headersFor(widget.client, command.url),
-            onReport: widget.link?.report,
-            pauses: widget.link?.pauses,
-          ),
-    ));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            widget.playerBuilder?.call(command) ??
+            PlayerPage(
+              title: command.title,
+              url: command.url,
+              headers: headersFor(widget.client, command.url),
+              onReport: widget.link?.report,
+              pauses: widget.link?.pauses,
+            ),
+      ),
+    );
   }
 
   @override
@@ -123,16 +137,25 @@ class _SalonAppState extends State<SalonApp> {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo, brightness: Brightness.dark),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          brightness: Brightness.dark,
+        ),
       ),
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1.0) * 1.15),
+          textScaler: TextScaler.linear(
+            MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+          ),
         ),
         child: child!,
       ),
-      home: HomePage(client: widget.client, link: widget.link, speak: widget.speak),
+      home: HomePage(
+        client: widget.client,
+        link: widget.link,
+        speak: widget.speak,
+      ),
     );
   }
 }

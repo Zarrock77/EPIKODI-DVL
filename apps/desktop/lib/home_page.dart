@@ -81,7 +81,11 @@ class _HomePageState extends State<HomePage> {
   Future<void> _connect(String url, String username, String password) async {
     setState(() => _formError = null);
     try {
-      final source = await widget.client.addSource(url, username: username, password: password);
+      final source = await widget.client.addSource(
+        url,
+        username: username,
+        password: password,
+      );
       await _scan(source);
     } on DaemonException catch (e) {
       setState(() {
@@ -97,41 +101,47 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         child: switch (_phase) {
           _Phase.loading => Center(
-              child: Semantics(label: 'Loading the library', child: const CircularProgressIndicator()),
+            child: Semantics(
+              label: 'Loading the library',
+              child: const CircularProgressIndicator(),
             ),
-          _Phase.failed => _Message(text: _error ?? 'Something went wrong.', onRetry: _load),
+          ),
+          _Phase.failed => _Message(
+            text: _error ?? 'Something went wrong.',
+            onRetry: _load,
+          ),
           _Phase.needsSource => _ConnectForm(
-              initialUrl: widget.defaultSourceUrl,
-              error: _formError,
-              onSubmit: _connect,
-            ),
+            initialUrl: widget.defaultSourceUrl,
+            error: _formError,
+            onSubmit: _connect,
+          ),
           _Phase.ready => _Library(
-              result: _result!,
-              selected: _selected,
-              onSelect: (item) {
-                setState(() => _selected = item);
-                widget.speak?.call(item.label);
-              },
-              onPair: () => showDialog<void>(
-                context: context,
-                builder: (_) => PairingDialog(client: widget.client),
-              ),
-              onPlay: (item) => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PlayerPage(
-                    title: item.label,
-                    url: widget.client.streamUrl(_sourceId, item.path),
-                    headers: widget.client.authHeaders,
-                    onReport: widget.link?.report,
-                    pauses: widget.link?.pauses,
-                  ),
+            result: _result!,
+            selected: _selected,
+            onSelect: (item) {
+              setState(() => _selected = item);
+              widget.speak?.call(item.label);
+            },
+            onPair: () => showDialog<void>(
+              context: context,
+              builder: (_) => PairingDialog(client: widget.client),
+            ),
+            onPlay: (item) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PlayerPage(
+                  title: item.label,
+                  url: widget.client.streamUrl(_sourceId, item.path),
+                  headers: widget.client.authHeaders,
+                  onReport: widget.link?.report,
+                  pauses: widget.link?.pauses,
                 ),
               ),
-              onDevices: () => showDialog<void>(
-                context: context,
-                builder: (_) => DevicesDialog(client: widget.client),
-              ),
             ),
+            onDevices: () => showDialog<void>(
+              context: context,
+              builder: (_) => DevicesDialog(client: widget.client),
+            ),
+          ),
         },
       ),
     );
@@ -152,9 +162,17 @@ class _Message extends StatelessWidget {
         children: [
           const Icon(Icons.error_outline, size: 48),
           const SizedBox(height: 16),
-          Text(text, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+          Text(
+            text,
+            style: Theme.of(context).textTheme.titleLarge,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 24),
-          FilledButton(autofocus: true, onPressed: onRetry, child: const Text('Retry')),
+          FilledButton(
+            autofocus: true,
+            onPressed: onRetry,
+            child: const Text('Retry'),
+          ),
         ],
       ),
     );
@@ -162,11 +180,16 @@ class _Message extends StatelessWidget {
 }
 
 class _ConnectForm extends StatefulWidget {
-  const _ConnectForm({required this.initialUrl, required this.onSubmit, this.error});
+  const _ConnectForm({
+    required this.initialUrl,
+    required this.onSubmit,
+    this.error,
+  });
 
   final String initialUrl;
   final String? error;
-  final Future<void> Function(String url, String username, String password) onSubmit;
+  final Future<void> Function(String url, String username, String password)
+  onSubmit;
 
   @override
   State<_ConnectForm> createState() => _ConnectFormState();
@@ -195,12 +218,18 @@ class _ConnectFormState extends State<_ConnectForm> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Add a WebDAV source', style: Theme.of(context).textTheme.headlineMedium),
+              Text(
+                'Add a WebDAV source',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
               const SizedBox(height: 24),
               TextField(
                 controller: _url,
                 autofocus: true,
-                decoration: const InputDecoration(labelText: 'Address', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: 'Address',
+                  border: OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 16),
               TextField(
@@ -221,15 +250,21 @@ class _ConnectFormState extends State<_ConnectForm> {
               ),
               if (widget.error != null) ...[
                 const SizedBox(height: 16),
-                Row(children: [
-                  const Icon(Icons.error_outline),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(widget.error!)),
-                ]),
+                Row(
+                  children: [
+                    const Icon(Icons.error_outline),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(widget.error!)),
+                  ],
+                ),
               ],
               const SizedBox(height: 24),
               FilledButton(
-                onPressed: () => widget.onSubmit(_url.text.trim(), _user.text, _password.text),
+                onPressed: () => widget.onSubmit(
+                  _url.text.trim(),
+                  _user.text,
+                  _password.text,
+                ),
                 child: const Text('Connect'),
               ),
             ],
@@ -259,11 +294,12 @@ class _Library extends StatelessWidget {
 
   /// Warnings are written out (with an icon), never conveyed by color alone.
   List<String> get _notices => [
-        if (result.errors.isNotEmpty)
-          '${result.errors.length} folder(s) could not be read; the rest of the library is shown.',
-        if (result.tmdb == 'unavailable') 'TMDB cannot be reached: details are missing.',
-        if (result.tmdb == 'no_token') 'No TMDB token is set: details are missing.',
-      ];
+    if (result.errors.isNotEmpty)
+      '${result.errors.length} folder(s) could not be read; the rest of the library is shown.',
+    if (result.tmdb == 'unavailable')
+      'TMDB cannot be reached: details are missing.',
+    if (result.tmdb == 'no_token') 'No TMDB token is set: details are missing.',
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -273,30 +309,35 @@ class _Library extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            child: Wrap(spacing: 12, children: [
-              OutlinedButton.icon(
-                style: focusRing,
-                onPressed: onDevices,
-                icon: const Icon(Icons.phonelink_setup),
-                label: const Text('Paired phones'),
-              ),
-              OutlinedButton.icon(
-                style: focusRing,
-                onPressed: onPair,
-                icon: const Icon(Icons.smartphone),
-                label: const Text('Pair a phone'),
-              ),
-            ]),
+            child: Wrap(
+              spacing: 12,
+              children: [
+                OutlinedButton.icon(
+                  style: focusRing,
+                  onPressed: onDevices,
+                  icon: const Icon(Icons.phonelink_setup),
+                  label: const Text('Paired phones'),
+                ),
+                OutlinedButton.icon(
+                  style: focusRing,
+                  onPressed: onPair,
+                  icon: const Icon(Icons.smartphone),
+                  label: const Text('Pair a phone'),
+                ),
+              ],
+            ),
           ),
         ),
         for (final notice in _notices)
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-            child: Row(children: [
-              const Icon(Icons.info_outline),
-              const SizedBox(width: 8),
-              Expanded(child: Text(notice)),
-            ]),
+            child: Row(
+              children: [
+                const Icon(Icons.info_outline),
+                const SizedBox(width: 8),
+                Expanded(child: Text(notice)),
+              ],
+            ),
           ),
         Expanded(
           child: result.items.isEmpty
@@ -324,7 +365,10 @@ class _Library extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(result.attribution, style: Theme.of(context).textTheme.bodySmall),
+          child: Text(
+            result.attribution,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ),
       ],
     );
@@ -392,19 +436,21 @@ class _MediaTileState extends State<_MediaTile> {
                 color: _focused ? Colors.white : Colors.white24,
               ),
             ),
-            child: Row(children: [
-              Icon(widget.item.isEpisode ? Icons.tv : Icons.movie_outlined),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  widget.item.label,
-                  style: Theme.of(context).textTheme.titleMedium,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+            child: Row(
+              children: [
+                Icon(widget.item.isEpisode ? Icons.tv : Icons.movie_outlined),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    widget.item.label,
+                    style: Theme.of(context).textTheme.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-              if (rating != null) Text(rating.toStringAsFixed(1)),
-            ]),
+                if (rating != null) Text(rating.toStringAsFixed(1)),
+              ],
+            ),
           ),
         ),
       ),
@@ -435,7 +481,8 @@ class _Details extends StatelessWidget {
                 meta!.posterUrl!,
                 width: 200,
                 semanticLabel: 'Poster of ${meta.title}',
-                errorBuilder: (_, _, _) => const SizedBox.shrink(), // offline: just no poster
+                errorBuilder: (_, _, _) =>
+                    const SizedBox.shrink(), // offline: just no poster
               ),
             ),
           Expanded(
@@ -444,10 +491,13 @@ class _Details extends StatelessWidget {
               children: [
                 Text(item.label, style: theme.textTheme.headlineMedium),
                 const SizedBox(height: 12),
-                if (meta?.rating != null) Text('Rating: ${meta!.rating!.toStringAsFixed(1)} / 10'),
+                if (meta?.rating != null)
+                  Text('Rating: ${meta!.rating!.toStringAsFixed(1)} / 10'),
                 const SizedBox(height: 12),
                 Text(
-                  meta?.overview.isNotEmpty == true ? meta!.overview : 'No description available.',
+                  meta?.overview.isNotEmpty == true
+                      ? meta!.overview
+                      : 'No description available.',
                   style: theme.textTheme.bodyLarge,
                 ),
                 const SizedBox(height: 24),

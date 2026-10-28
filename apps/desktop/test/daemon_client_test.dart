@@ -12,12 +12,19 @@ void main() {
       'http://d',
       token: 'abc',
       client: MockClient((request) async {
-        seen['${request.method} ${request.url.path}'] = request.headers['Authorization'];
+        seen['${request.method} ${request.url.path}'] =
+            request.headers['Authorization'];
         if (request.url.path == '/pairing') {
-          return http.Response(jsonEncode({'code': '123456', 'expires_in': 120}), 200);
+          return http.Response(
+            jsonEncode({'code': '123456', 'expires_in': 120}),
+            200,
+          );
         }
         if (request.url.path == '/sources' && request.method == 'POST') {
-          return http.Response(jsonEncode({'id': 's1', 'url': 'http://nas'}), 201);
+          return http.Response(
+            jsonEncode({'id': 's1', 'url': 'http://nas'}),
+            201,
+          );
         }
         return http.Response('[]', 200);
       }),
@@ -28,7 +35,10 @@ void main() {
     final code = await client.createPairingCode();
 
     expect(seen.values, everyElement('Bearer abc'));
-    expect(seen.keys, containsAll(['GET /sources', 'POST /sources', 'POST /pairing']));
+    expect(
+      seen.keys,
+      containsAll(['GET /sources', 'POST /sources', 'POST /pairing']),
+    );
     expect(code.code, '123456');
     expect(code.expiresIn, const Duration(seconds: 120));
   });
@@ -51,9 +61,16 @@ void main() {
       'http://d',
       token: 'abc',
       client: MockClient((request) async {
-        calls.add('${request.method} ${request.url.path} ${request.headers['Authorization']}');
+        calls.add(
+          '${request.method} ${request.url.path} ${request.headers['Authorization']}',
+        );
         if (request.method == 'DELETE') return http.Response('', 204);
-        return http.Response(jsonEncode([{'id': 'd1', 'name': 'Pixel 8'}]), 200);
+        return http.Response(
+          jsonEncode([
+            {'id': 'd1', 'name': 'Pixel 8'},
+          ]),
+          200,
+        );
       }),
     );
 
@@ -67,12 +84,20 @@ void main() {
   test('a refused revocation reports the daemon reason', () async {
     final client = HttpDaemonClient(
       'http://d',
-      client: MockClient((_) async => http.Response('{"detail":"unknown device"}', 404)),
+      client: MockClient(
+        (_) async => http.Response('{"detail":"unknown device"}', 404),
+      ),
     );
 
     await expectLater(
       client.revokeDevice('x'),
-      throwsA(isA<DaemonException>().having((e) => e.message, 'message', 'unknown device')),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          'unknown device',
+        ),
+      ),
     );
   });
 
@@ -88,7 +113,13 @@ void main() {
 
     await expectLater(
       client.sources(),
-      throwsA(isA<DaemonException>().having((e) => e.message, 'message', contains('MEDIAD_LOCAL_TOKEN'))),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          contains('MEDIAD_LOCAL_TOKEN'),
+        ),
+      ),
     );
     expect(header, isNull);
   });
