@@ -1,5 +1,6 @@
 # Hooks run on the files of each commit, and in CI on the files changed by a pull request.
 # Install once per clone: see docs/ci/pre-commit.md.
+default_install_hook_types: [pre-commit, commit-msg]
 default_stages: [pre-commit]
 
 repos:
@@ -29,8 +30,22 @@ repos:
     hooks:
       - id: gitleaks
 
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.4.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        # The types of CONTRIBUTING.md.
+        args: [feat, fix, docs, test, refactor, chore, ci, build, perf]
+
   - repo: local
     hooks:
+      - id: no-ai-co-author
+        name: no Co-Authored-By line naming an AI tool
+        language: pygrep
+        entry: '(?i)^co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gemini|cursor)'
+        stages: [commit-msg]
+
       # Dart and Flutter come from the Flutter SDK on the PATH (see docs/getting-started.md).
       - id: dart-format
         name: dart format
