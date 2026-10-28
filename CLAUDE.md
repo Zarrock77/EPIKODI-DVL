@@ -72,6 +72,10 @@ flutter analyze && flutter test
 flutter run
 flutter analyze && flutter test
 flutter build apk --debug
+
+# hooks (from the root): ruff, dart format, flutter analyze, gitleaks, commit messages
+uv tool install pre-commit && pre-commit install
+pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
 Still to provide: one-command install, one-command tests for the whole repository, CI, API client

@@ -1,0 +1,68 @@
+# Hooks run on the files of each commit, and in CI on the files changed by a pull request.
+# Install once per clone: see docs/ci/pre-commit.md.
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-added-large-files
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Same version as the ruff of daemon/uv.lock, so the hook and `uv run ruff` agree.
+    rev: v0.17.3
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+        files: ^daemon/
+      - id: ruff-format
+        files: ^daemon/
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.4.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        # The types of CONTRIBUTING.md.
+        args: [feat, fix, docs, test, refactor, chore, ci, build, perf]
+
+  - repo: local
+    hooks:
+      - id: no-ai-co-author
+        name: no Co-Authored-By line naming an AI tool
+        language: pygrep
+        entry: '(?i)^co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gemini|cursor)'
+        stages: [commit-msg]
+
+      # Dart and Flutter come from the Flutter SDK on the PATH (see docs/getting-started.md).
+      - id: dart-format
+        name: dart format
+        language: system
+        entry: dart format
+        types: [dart]
+      - id: flutter-analyze-desktop
+        name: flutter analyze (desktop)
+        language: system
+        entry: flutter analyze apps/desktop
+        files: ^apps/desktop/
+        types_or: [dart, yaml]
+        pass_filenames: false
+      - id: flutter-analyze-mobile
+        name: flutter analyze (mobile)
+        language: system
+        entry: flutter analyze apps/mobile
+        files: ^apps/mobile/
+        types_or: [dart, yaml]
+        pass_filenames: false

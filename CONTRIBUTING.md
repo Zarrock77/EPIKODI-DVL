@@ -37,6 +37,10 @@ someone else may have pulled. Never force-push `dev` or `main`.
 - The body says why, when the title is not enough.
 - No `Co-Authored-By` line naming an AI tool. AI usage is declared in the README instead.
 
+Install the hooks once per clone (`uv tool install pre-commit`, then `pre-commit install`): they
+format and lint the files of each commit and check its message. See
+[`docs/ci/pre-commit.md`](docs/ci/pre-commit.md).
+
 ## Pull requests
 
 - One pull request per user story, from the story branch to `dev`. Link the story and its sub-issues in the
