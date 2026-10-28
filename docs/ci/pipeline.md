@@ -16,7 +16,7 @@ cancels the run in progress. Status: the badge at the top of the [README](../../
 | Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: `flutter build windows --release` |
 | Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
 | Secrets (gitleaks) | Ubuntu | gitleaks on the whole git history, with the allowlist of `.gitleaks.toml` |
-| CI result | Ubuntu | Passes only when every job above passed: the check to require (see [required checks](required-checks.md)) |
+| CI result | Ubuntu | Passes only when every job above passed: the one check to look at before merging |
 
 Versions are pinned in the workflow: Flutter 3.47.7 and uv 0.9.28 (the ones of
 [getting started](../getting-started.md)), ruff through `daemon/uv.lock` and the hooks through
