@@ -91,8 +91,9 @@ class PlayerLink {
   void report(Duration position, Duration duration, bool playing) {
     final socket = _socket;
     if (socket == null ||
-        (position.inSeconds == _lastSecond && playing == _lastPlaying))
+        (position.inSeconds == _lastSecond && playing == _lastPlaying)) {
       return;
+    }
     _lastSecond = position.inSeconds;
     _lastPlaying = playing;
     socket.add(

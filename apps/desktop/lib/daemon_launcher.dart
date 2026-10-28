@@ -60,8 +60,9 @@ class DaemonLauncher {
   /// The command to run: [command] if set, else the `mediad` executable next to the app if it
   /// exists, else the daemon sources through `uv`.
   static List<String> resolveCommand(String? command, {String? appDir}) {
-    if (command != null && command.trim().isNotEmpty)
+    if (command != null && command.trim().isNotEmpty) {
       return command.trim().split(RegExp(r'\s+'));
+    }
     final dir = appDir ?? File(Platform.resolvedExecutable).parent.path;
     final bundled = File(
       '$dir${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
@@ -96,8 +97,9 @@ class DaemonLauncher {
     if (await _healthy()) return;
     final uri = Uri.parse(baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
-    if (!loopback.contains(uri.host))
+    if (!loopback.contains(uri.host)) {
       return; // a remote daemon is not ours to start
+    }
 
     final cmd = resolveCommand(command);
     final token = generateToken();

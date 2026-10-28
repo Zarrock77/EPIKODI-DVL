@@ -54,8 +54,9 @@ class FakeClient implements DaemonClient {
 
   @override
   Future<List<Source>> sources() async {
-    if (unreachable)
+    if (unreachable) {
       throw DaemonException('Cannot reach the daemon at http://test.');
+    }
     return known;
   }
 
