@@ -1,9 +1,31 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
+import 'package:dio/dio.dart';
 import 'package:salon_desktop/daemon_client.dart';
+
+/// Answers every request with [answer] instead of reaching the network.
+class FakeAdapter implements HttpClientAdapter {
+  FakeAdapter(this.answer);
+
+  final ResponseBody Function(RequestOptions options) answer;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async =>
+      answer(options);
+
+  @override
+  void close({bool force = false}) {}
+}
+
+ResponseBody reply(Object? body, int status) => ResponseBody.fromString(
+      body is String ? body : jsonEncode(body),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
 
 void main() {
   test('every call carries the local token, and the pairing code is read from the answer', () async {
@@ -11,15 +33,15 @@ void main() {
     final client = HttpDaemonClient(
       'http://d',
       token: 'abc',
-      client: MockClient((request) async {
-        seen['${request.method} ${request.url.path}'] = request.headers['Authorization'];
-        if (request.url.path == '/pairing') {
-          return http.Response(jsonEncode({'code': '123456', 'expires_in': 120}), 200);
+      adapter: FakeAdapter((request) {
+        seen['${request.method} ${request.path}'] = request.headers['Authorization'];
+        if (request.path == '/pairing') {
+          return reply({'code': '123456', 'expires_in': 120}, 200);
         }
-        if (request.url.path == '/sources' && request.method == 'POST') {
-          return http.Response(jsonEncode({'id': 's1', 'url': 'http://nas'}), 201);
+        if (request.path == '/sources' && request.method == 'POST') {
+          return reply({'id': 's1', 'url': 'http://nas'}, 201);
         }
-        return http.Response('[]', 200);
+        return reply('[]', 200);
       }),
     );
 
@@ -50,10 +72,10 @@ void main() {
     final client = HttpDaemonClient(
       'http://d',
       token: 'abc',
-      client: MockClient((request) async {
-        calls.add('${request.method} ${request.url.path} ${request.headers['Authorization']}');
-        if (request.method == 'DELETE') return http.Response('', 204);
-        return http.Response(jsonEncode([{'id': 'd1', 'name': 'Pixel 8'}]), 200);
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path} ${request.headers['Authorization']}');
+        if (request.method == 'DELETE') return reply('', 204);
+        return reply([{'id': 'd1', 'name': 'Pixel 8'}], 200);
       }),
     );
 
@@ -67,7 +89,7 @@ void main() {
   test('a refused revocation reports the daemon reason', () async {
     final client = HttpDaemonClient(
       'http://d',
-      client: MockClient((_) async => http.Response('{"detail":"unknown device"}', 404)),
+      adapter: FakeAdapter((_) => reply({'detail': 'unknown device'}, 404)),
     );
 
     await expectLater(
@@ -80,9 +102,9 @@ void main() {
     String? header = 'unset';
     final client = HttpDaemonClient(
       'http://d',
-      client: MockClient((request) async {
+      adapter: FakeAdapter((request) {
         header = request.headers['Authorization'];
-        return http.Response('{"detail":"Unauthorized"}', 401);
+        return reply({'detail': 'Unauthorized'}, 401);
       }),
     );
 

@@ -2,8 +2,6 @@
 
 Part of the [mobile app documentation](README.md).
 
-- shortcut: the `/pair` and `/sources` calls are hand-written HTTP requests, to be replaced by the
-  generated `packages/api_client` once it exists.
 - shortcut: the token is keyed by `host:port`, so a daemon whose IP changes must be paired again;
   to upgrade with a stable daemon id from the discovery.
 - ADR 0004 gives no status for a wrong versus an expired code, so both are one message. The app

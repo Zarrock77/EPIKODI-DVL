@@ -4,8 +4,6 @@ Part of the [desktop app documentation](README.md).
 
 Notes written in the code (`shortcut:`):
 
-- `lib/daemon_client.dart`: the client is hand-written. It must be replaced by the client generated
-  from the OpenAPI schema (`packages/api_client`, issue S0-11).
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).

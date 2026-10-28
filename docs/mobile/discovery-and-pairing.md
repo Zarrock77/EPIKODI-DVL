@@ -76,3 +76,9 @@ OS has resolved its address and port.
 `DaemonDiscovery`, `PairingClient` and `TokenStore` are injected in `RemoteApp`, so tests use fakes
 and need neither a network, a daemon nor the Android keystore. The token is never logged, shown or
 put in a URL.
+
+`HttpPairingClient` is the only implementation of `PairingClient`. It calls the generated
+`packages/api_client` (see [generated client](../daemon/api-client.md)) through a `Dio` built per
+call, with the daemon base URL, 5 s timeouts and, once paired, the `Authorization: Bearer` header.
+`PairingClient` keeps the screens independent of it: they use the generated `SourceOut` model, and
+the client tests give `HttpPairingClient` a fake Dio `HttpClientAdapter`.

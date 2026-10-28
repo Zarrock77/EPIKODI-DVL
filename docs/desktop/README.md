@@ -23,7 +23,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | File | Role |
 |---|---|
 | `lib/main.dart` | Entry point: starts the daemon if needed, opens the player channel, builds `SalonApp` (which opens the player on a play command) |
-| `lib/daemon_client.dart` | Daemon client interface, HTTP implementation, data models |
+| `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/home_page.dart` | Library screen, connect form |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address; `focusRing` button style |
@@ -34,7 +34,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay |
-| `test/daemon_client_test.dart` | `HttpDaemonClient` with a mocked HTTP client: token header, pairing code, 401, stream URL, devices |
+| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |
 | `test/devices_dialog_test.dart` | The paired phones dialog with a fake client |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |

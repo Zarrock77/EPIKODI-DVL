@@ -1,8 +1,5 @@
-// shortcut: hand-written client of the daemon API. Replace it by the client generated from the
-// OpenAPI schema (packages/api_client, issue S0-11) once that package exists.
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
+import 'package:api_client/export.dart' as api;
+import 'package:dio/dio.dart';
 
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
@@ -30,12 +27,12 @@ class Metadata {
     this.posterUrl,
   });
 
-  factory Metadata.fromJson(Map<String, dynamic> json) => Metadata(
-        title: json['title'] as String? ?? '',
-        year: json['year'] as int?,
-        overview: json['overview'] as String? ?? '',
-        rating: (json['rating'] as num?)?.toDouble(),
-        posterUrl: json['poster_url'] as String?,
+  factory Metadata.from(api.Metadata m) => Metadata(
+        title: m.title ?? '',
+        year: m.year,
+        overview: m.overview,
+        rating: m.rating?.toDouble(),
+        posterUrl: m.posterUrl,
       );
 
   final String title;
@@ -56,16 +53,14 @@ class MediaItem {
     this.metadata,
   });
 
-  factory MediaItem.fromJson(Map<String, dynamic> json) => MediaItem(
-        path: json['path'] as String,
-        kind: json['kind'] as String,
-        title: json['title'] as String,
-        year: json['year'] as int?,
-        season: json['season'] as int?,
-        episode: json['episode'] as int?,
-        metadata: json['metadata'] == null
-            ? null
-            : Metadata.fromJson(json['metadata'] as Map<String, dynamic>),
+  factory MediaItem.from(api.MediaItem i) => MediaItem(
+        path: i.path,
+        kind: i.kind,
+        title: i.title,
+        year: i.year,
+        season: i.season,
+        episode: i.episode,
+        metadata: i.metadata == null ? null : Metadata.from(i.metadata!),
       );
 
   final String path;
@@ -99,14 +94,11 @@ class ScanResult {
     required this.attribution,
   });
 
-  factory ScanResult.fromJson(Map<String, dynamic> json) => ScanResult(
-        items: [
-          for (final item in json['items'] as List<dynamic>)
-            MediaItem.fromJson(item as Map<String, dynamic>),
-        ],
-        errors: List<String>.from(json['errors'] as List<dynamic>),
-        tmdb: json['tmdb'] as String,
-        attribution: json['attribution'] as String,
+  factory ScanResult.from(api.ScanResult r) => ScanResult(
+        items: [for (final item in r.items) MediaItem.from(item)],
+        errors: r.errors,
+        tmdb: r.tmdb.json!,
+        attribution: r.attribution,
       );
 
   final List<MediaItem> items;
@@ -154,17 +146,30 @@ abstract class DaemonClient {
 }
 
 class HttpDaemonClient implements DaemonClient {
-  HttpDaemonClient(this.baseUrl, {this.token, http.Client? client}) : _http = client ?? http.Client();
+  HttpDaemonClient(this.baseUrl, {this.token, HttpClientAdapter? adapter}) {
+    const timeout = Duration(minutes: 2);
+    final dio = Dio(
+      BaseOptions(
+        baseUrl: baseUrl,
+        headers: authHeaders,
+        connectTimeout: timeout,
+        sendTimeout: timeout,
+        receiveTimeout: timeout,
+      ),
+    );
+    if (adapter != null) dio.httpClientAdapter = adapter;
+    _api = api.RestClient(dio);
+  }
 
   @override
   final String baseUrl;
 
   /// Local token sent as `Authorization: Bearer` on every call; null when the app does not know it.
   final String? token;
-  final http.Client _http;
+  late final api.RestClient _api;
 
   @override
-  Map<String, String> get authHeaders => _headers();
+  Map<String, String> get authHeaders => {if (token != null) 'Authorization': 'Bearer $token'};
 
   @override
   String streamUrl(String sourceId, String path) => Uri.parse(baseUrl)
@@ -172,81 +177,57 @@ class HttpDaemonClient implements DaemonClient {
       .toString();
 
   @override
-  Future<List<Source>> sources() async {
-    final data = await _send(() => _http.get(Uri.parse('$baseUrl/sources'), headers: _headers())) as List<dynamic>;
-    return [
-      for (final s in data) Source(s['id'] as String, s['url'] as String),
-    ];
-  }
+  Future<List<Source>> sources() async => [
+        for (final s in await _send(_api.sources.listSources)) Source(s.id, s.url),
+      ];
 
   @override
   Future<Source> addSource(String url, {String? username, String? password}) async {
-    final data = await _send(
-      () => _http.post(
-        Uri.parse('$baseUrl/sources'),
-        headers: _headers({'Content-Type': 'application/json'}),
-        body: jsonEncode({
-          'url': url,
-          if (username != null && username.isNotEmpty) 'username': username,
-          if (password != null && password.isNotEmpty) 'password': password,
-        }),
+    final s = await _send(
+      () => _api.sources.addSource(
+        body: api.SourceIn(
+          url: url,
+          username: username != null && username.isNotEmpty ? username : null,
+          password: password != null && password.isNotEmpty ? password : null,
+        ),
       ),
-    ) as Map<String, dynamic>;
-    return Source(data['id'] as String, data['url'] as String);
+    );
+    return Source(s.id, s.url);
   }
 
   @override
-  Future<ScanResult> scan(String sourceId) async {
-    final data = await _send(() => _http.post(Uri.parse('$baseUrl/sources/$sourceId/scan'), headers: _headers()))
-        as Map<String, dynamic>;
-    return ScanResult.fromJson(data);
-  }
+  Future<ScanResult> scan(String sourceId) async =>
+      ScanResult.from(await _send(() => _api.sources.scan(sourceId: sourceId)));
 
   @override
   Future<PairingCode> createPairingCode() async {
-    final data = await _send(() => _http.post(Uri.parse('$baseUrl/pairing'), headers: _headers()))
-        as Map<String, dynamic>;
-    return PairingCode(data['code'] as String, Duration(seconds: data['expires_in'] as int));
+    final c = await _send(_api.pairing.startPairing);
+    return PairingCode(c.code, Duration(seconds: c.expiresIn));
   }
 
   @override
-  Future<List<PairedDevice>> devices() async {
-    final data = await _send(() => _http.get(Uri.parse('$baseUrl/devices'), headers: _headers())) as List<dynamic>;
-    return [
-      for (final d in data) PairedDevice(d['id'] as String, d['name'] as String),
-    ];
-  }
+  Future<List<PairedDevice>> devices() async => [
+        for (final d in await _send(_api.devices.listDevices)) PairedDevice(d.id, d.name),
+      ];
 
   @override
-  Future<void> revokeDevice(String id) async {
-    final uri = Uri.parse(baseUrl).replace(pathSegments: ['devices', id]);
-    await _send(() => _http.delete(uri, headers: _headers()));
-  }
+  Future<void> revokeDevice(String id) => _send(() => _api.devices.revokeDevice(deviceId: id));
 
-  Map<String, String> _headers([Map<String, String> extra = const {}]) =>
-      {...extra, if (token != null) 'Authorization': 'Bearer $token'};
-
-  Future<dynamic> _send(Future<http.Response> Function() call) async {
-    final http.Response response;
+  Future<T> _send<T>(Future<T> Function() call) async {
     try {
-      response = await call().timeout(const Duration(minutes: 2));
-    } on Exception {
-      throw DaemonException('Cannot reach the daemon at $baseUrl.');
+      return await call();
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == null) throw DaemonException('Cannot reach the daemon at $baseUrl.');
+      if (status == 401) {
+        throw DaemonException(
+          'The daemon refused the local token. Let this app start the daemon, or set MEDIAD_LOCAL_TOKEN '
+          'to the token of the daemon that is running.',
+        );
+      }
+      final data = e.response?.data;
+      final detail = data is Map<String, dynamic> ? data['detail'] : null;
+      throw DaemonException(detail is String ? detail : 'The daemon refused the request ($status).');
     }
-    // The daemon sends UTF-8 JSON without a charset: decode the bytes ourselves, or accents break.
-    final dynamic body = response.bodyBytes.isEmpty ? null : jsonDecode(utf8.decode(response.bodyBytes));
-    if (response.statusCode == 401) {
-      throw DaemonException(
-        'The daemon refused the local token. Let this app start the daemon, or set MEDIAD_LOCAL_TOKEN '
-        'to the token of the daemon that is running.',
-      );
-    }
-    if (response.statusCode >= 400) {
-      final detail = body is Map<String, dynamic> ? body['detail'] : null;
-      throw DaemonException(
-        detail is String ? detail : 'The daemon refused the request (${response.statusCode}).',
-      );
-    }
-    return body;
   }
 }
