@@ -7,8 +7,8 @@ from mediad.library.index import Changes, apply_scan
 from mediad.library.webdav import Entry
 
 
-def _file(path, size=1, mtime="t1"):
-    return Entry(path=path, is_dir=False, size=size, mtime=mtime)
+def _file(path, size=1, mtime="t1", fingerprint=None):
+    return Entry(path=path, is_dir=False, size=size, mtime=mtime, fingerprint=fingerprint)
 
 
 def _rows(db):
@@ -43,11 +43,55 @@ def test_deleted_file_is_marked_missing_then_back_counts_as_added():
     assert _rows(db)["/b.mkv"] == "ok"
 
 
-def test_renamed_file_is_one_deletion_and_one_addition():
+def test_renamed_file_without_fingerprint_is_one_deletion_and_one_addition():
     db = open_database(None)
     apply_scan(db, "s", [_file("/a.mkv")])
     assert apply_scan(db, "s", [_file("/b.mkv")]) == Changes(added=1, deleted=1)
     assert _rows(db) == {"/a.mkv": "missing", "/b.mkv": "ok"}
+
+
+def test_renamed_file_with_the_same_fingerprint_keeps_its_row():
+    db = open_database(None)
+    apply_scan(db, "s", [_file("/a.mkv", fingerprint="f1"), _file("/c.mkv", fingerprint="f2")])
+    before = db.execute("SELECT id FROM media WHERE path = '/a.mkv'").fetchone()
+    assert apply_scan(db, "s", [_file("/b.mkv", fingerprint="f1"), _file("/c.mkv")]) == Changes(renamed=1)
+    assert db.execute("SELECT id FROM media WHERE path = '/b.mkv'").fetchone() == before
+    assert _rows(db) == {"/b.mkv": "ok", "/c.mkv": "ok"}
+
+
+def test_two_identical_files_renamed_together_are_matched_one_to_one():
+    db = open_database(None)
+    apply_scan(db, "s", [_file("/a.mkv", fingerprint="f"), _file("/b.mkv", fingerprint="f")])
+    assert apply_scan(db, "s", [_file("/c.mkv", fingerprint="f"), _file("/d.mkv", fingerprint="f")]) == Changes(
+        renamed=2
+    )
+    assert _rows(db) == {"/c.mkv": "ok", "/d.mkv": "ok"}
+
+
+def test_a_different_file_with_a_new_name_is_an_addition_not_a_rename():
+    db = open_database(None)
+    apply_scan(db, "s", [_file("/a.mkv", fingerprint="f1")])
+    assert apply_scan(db, "s", [_file("/b.mkv", fingerprint="f2")]) == Changes(added=1, deleted=1)
+
+
+def test_rename_of_a_missing_file_is_followed_and_an_incomplete_walk_does_not_guess():
+    db = open_database(None)
+    apply_scan(db, "s", [_file("/a.mkv", fingerprint="f"), _file("/private/b.mkv", fingerprint="g")])
+    # Folder `private` unread: its file may be anywhere, so the new file is an addition.
+    assert apply_scan(
+        db, "s", [_file("/a.mkv", fingerprint="f"), _file("/x.mkv", fingerprint="g")], complete=False
+    ) == (Changes(added=1))
+    apply_scan(db, "s", [_file("/x.mkv", fingerprint="g")])  # complete: a.mkv and private/b.mkv are gone
+    assert apply_scan(db, "s", [_file("/y.mkv", fingerprint="f"), _file("/x.mkv", fingerprint="g")]) == Changes(
+        renamed=1
+    )
+
+
+def test_fingerprint_is_filled_in_for_an_unchanged_file():
+    db = open_database(None)
+    apply_scan(db, "s", [_file("/a.mkv")])
+    assert apply_scan(db, "s", [_file("/a.mkv", fingerprint="f")]) == Changes()
+    assert apply_scan(db, "s", [_file("/b.mkv", fingerprint="f")]) == Changes(renamed=1)
 
 
 def test_incomplete_walk_marks_nothing_missing():
@@ -80,6 +124,7 @@ def test_index_route_reports_progress_and_result():
         "added": 2,
         "modified": 0,
         "deleted": 0,
+        "renamed": 0,
         "error": None,
     }
     client.post(f"/sources/{source}/index")
@@ -105,3 +150,18 @@ def test_index_of_an_unknown_source_is_404():
     client = authed(create_app(LOCAL))
     assert client.post("/sources/nope/index").status_code == 404
     assert client.get("/sources/nope/index").status_code == 404
+
+
+def test_index_follows_a_rename_on_a_real_server(webdav_url, tmp_path):
+    client = authed(create_app(LOCAL))
+    source = _source(client, webdav_url)
+    client.post(f"/sources/{source}/index")
+    first = client.get(f"/sources/{source}/index").json()
+    assert first["added"] == 3 and first["renamed"] == 0
+    (tmp_path / "My Media" / "Café 1x03.mkv").rename(tmp_path / "My Media" / "Café renamed 1x03.mkv")
+    (tmp_path / "My Media" / "Films" / "Big.Buck.Bunny.2008.1080p.mkv").rename(
+        tmp_path / "My Media" / "Films" / "Big.Buck.Bunny.2008.mkv"
+    )
+    client.post(f"/sources/{source}/index")
+    second = client.get(f"/sources/{source}/index").json()
+    assert (second["added"], second["deleted"], second["renamed"]) == (0, 0, 2)

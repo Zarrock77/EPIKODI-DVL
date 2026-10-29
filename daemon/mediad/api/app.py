@@ -14,7 +14,7 @@ import time
 import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, unquote, urlparse
@@ -31,7 +31,7 @@ from ..db import open_database
 from ..library import tmdb
 from ..library.index import apply_scan
 from ..library.recognize import is_video, recognize
-from ..library.webdav import WebDavError, walk
+from ..library.webdav import WebDavError, fingerprint, walk
 from ..playback.player import PlayerChannel, PositionState
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .mdns import Registrar, ZeroconfRegistrar
@@ -144,6 +144,7 @@ class IndexProgress(BaseModel):
     added: int = 0
     modified: int = 0
     deleted: int = 0
+    renamed: int = 0
     error: str | None = None
 
 
@@ -206,11 +207,21 @@ def create_app(
     async def run_index(source_id: str, source: SourceIn) -> None:
         progress = indexing[source_id]
         entries, errors = [], []
+        known = {
+            path: (size, mtime, status, print_)
+            for path, size, mtime, status, print_ in db.execute(
+                "SELECT path, size, mtime, status, fingerprint FROM media WHERE source_id = ?", (source_id,)
+            )
+        }
 
         def walk_source() -> None:
             with httpx.Client(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport) as dav:
                 for e in walk(dav, source.url, errors=errors):
                     if is_video(e.path):
+                        row = known.get(e.path)
+                        # Only new, changed or not yet fingerprinted files cost two reads of the share.
+                        if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
+                            e = replace(e, fingerprint=fingerprint(dav, source.url, e))
                         entries.append(e)
                         progress.found += 1
 
@@ -225,6 +236,7 @@ def create_app(
             progress.state, progress.error = "failed", "internal error"
             return
         progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+        progress.renamed = changes.renamed
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
         log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
