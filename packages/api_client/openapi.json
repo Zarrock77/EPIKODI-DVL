@@ -569,6 +569,11 @@
             "title": "Deleted",
             "default": 0
           },
+          "renamed": {
+            "type": "integer",
+            "title": "Renamed",
+            "default": 0
+          },
           "error": {
             "anyOf": [
               {

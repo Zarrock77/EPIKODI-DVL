@@ -14,7 +14,8 @@ the same comparison; only the starting point differs (no rows yet).
 | Same path, different size or `getlastmodified` | row updated (`modified`) |
 | Path no longer seen | row kept, `status = missing` (`deleted`), so progress is not lost |
 | `missing` file seen again | `status = ok` (counted as `added`) |
-| Renamed file | old path `missing` + new path added |
+| Renamed file (same fingerprint) | the row keeps its id, only its path changes (`renamed`) |
+| Renamed file, fingerprint unknown | old path `missing` + new path added |
 
 Unchanged files are not written. The comparison runs in one transaction. The walk runs in a
 thread; the database is only touched from the event loop thread.
@@ -22,20 +23,31 @@ thread; the database is only touched from the event loop thread.
 If a sub folder could not be read, nothing is marked `missing` (its files were not seen, not
 deleted) and `error` reads `N folders skipped`. If the root cannot be read the state is `failed`.
 
+## Fingerprint
+
+`media.fingerprint` is a SHA-256 of the size and of the first and last 64 KB of the file, read with
+two `Range` requests (never more than 128 KB per file). Only new, changed or not yet fingerprinted
+files are read, so a scan without changes costs no extra request. It is `NULL` for an empty file or
+when the server does not answer `206`. A new file whose fingerprint matches a file that
+disappeared (`missing`, or not seen in a complete walk) is that file renamed: the row is kept, so
+the playback progress follows. With an incomplete walk an `ok` row is never taken for a rename source.
+
 ## Progress
 
 `GET /sources/{id}/index` returns `state`, `found` (videos seen so far, grows during the walk),
-and `added`, `modified`, `deleted` once `state` is `done`. A second `POST` while `running` answers `409`.
+and `added`, `modified`, `deleted`, `renamed` once `state` is `done`. A second `POST` while `running` answers `409`.
 
 ## Tests
 
 `uv run pytest tests/test_index.py`: first scan, unchanged, modification, deletion and return,
-rename, incomplete walk, progress route.
+rename with and without fingerprint, incomplete walk, progress route; `tests/test_webdav.py` for the fingerprint itself.
 
 ## Known limits
 
 - shortcut: sources are still in memory (#91), so `media.source_id` is the in-memory id and the
   rows are orphaned after a restart; progress is also lost at restart.
-- shortcut: no `fingerprint`, so a rename loses the progress of the file.
+- shortcut: a file is followed through a rename only when its fingerprint is known (empty file, or a
+  server without `Range`: it is not). Two identical files deleted and added together are taken for a rename.
+- A server without `Range` support costs one failed read per file at every scan.
 - The old `POST /sources/{id}/scan` (list with TMDB metadata) is unchanged; enrichment will move
   onto the indexed rows in its own story.

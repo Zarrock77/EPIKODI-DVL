@@ -2,7 +2,7 @@ import httpx
 import pytest
 from dav_mock import share_with_folder_loop, share_with_forbidden_folder, share_with_special_folder_names
 
-from mediad.library.webdav import WebDavError, list_dir, walk
+from mediad.library.webdav import Entry, WebDavError, fingerprint, list_dir, walk
 
 
 def test_list_dir_marks_directories_and_skips_itself(webdav_url):
@@ -67,3 +67,29 @@ def test_folder_loop_stops_at_the_depth_limit_and_is_reported():
         assert list(walk(client, "http://nas/m", errors=errors)) == []
     assert len(errors) == 1
     assert "deep" in errors[0]
+
+
+def test_fingerprint_follows_the_content_and_reads_only_the_ends(webdav_url, tmp_path):
+    big = tmp_path / "My Media" / "big.mkv"
+    big.write_bytes(b"a" * 100_000 + b"m" * 100_000 + b"z" * 100_000)
+    with httpx.Client() as client:
+
+        def print_of(path):
+            return fingerprint(client, webdav_url, next(e for e in list_dir(client, webdav_url) if e.path == path))
+
+        first = print_of("/big.mkv")
+        assert first and first == print_of("/big.mkv")
+        big.write_bytes(b"a" * 100_000 + b"M" * 100_000 + b"z" * 100_000)  # the middle is not read
+        assert print_of("/big.mkv") == first
+        big.write_bytes(b"a" * 100_000 + b"m" * 100_000 + b"Z" * 100_000)
+        assert print_of("/big.mkv") != first
+        small = print_of("/Café 1x03.mkv")
+        assert small and small != first
+        (tmp_path / "My Media" / "empty.mkv").write_bytes(b"")
+        assert print_of("/empty.mkv") is None
+
+
+def test_fingerprint_is_none_when_the_server_ignores_ranges():
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, content=b"x" * 10))
+    with httpx.Client(transport=transport) as client:
+        assert fingerprint(client, "http://nas/m", Entry(path="/a.mkv", is_dir=False, size=10)) is None
