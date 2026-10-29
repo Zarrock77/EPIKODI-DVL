@@ -91,6 +91,27 @@ def test_the_local_token_is_allowed_everywhere(local, method, path, body):
     assert local.request(method, path, json=body).status_code not in (401, 403)
 
 
+def test_every_route_is_listed_here_or_open(anon):
+    """A new route must be added to the tables above (or be /health, /pair): no route is forgotten."""
+    open_routes = {"/health", "/pair"}
+    known = {path for _, path, _ in DEVICE_OK + LOCAL_ONLY}
+    for route in anon.app.routes:
+        path = re.sub(r"\{[^}]+\}", "x", route.path)
+        assert path in open_routes | known | {
+            "/ws/player",
+            "/sources/x/stream",
+            "/player/pause",
+            "/player/resume",
+            "/openapi.json",
+        }, route.path
+
+
+def test_the_schema_needs_a_token_and_no_docs_page_is_served(anon, local):
+    assert anon.get("/openapi.json").status_code == 401
+    assert "/health" in local.get("/openapi.json").json()["paths"]
+    assert anon.get("/docs").status_code == 404 and anon.get("/redoc").status_code == 404
+
+
 def test_the_player_websocket_is_local_only(anon, local):
     _, headers = _paired_device(local)
     for bad in ({}, bearer("wrong"), headers):
