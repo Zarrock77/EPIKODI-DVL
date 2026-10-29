@@ -49,6 +49,8 @@ def local(anon):
 DEVICE_OK = [
     ("GET", "/sources", None),
     ("POST", "/sources/x/scan", None),
+    ("POST", "/sources/x/index", None),
+    ("GET", "/sources/x/index", None),
     ("GET", "/player", None),
     ("POST", "/player/play", PLAY),
 ]
