@@ -20,6 +20,7 @@ class Entry:
     path: str  # relative to the source root, always starts with "/"
     is_dir: bool
     size: int
+    mtime: str | None = None  # getlastmodified as the server wrote it, only compared for equality
 
 
 def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry]:
@@ -45,7 +46,8 @@ def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry
             continue  # the directory itself
         is_dir = node.find(f".//{_DAV}resourcetype/{_DAV}collection") is not None
         size = int(node.findtext(f".//{_DAV}getcontentlength", "0") or 0)
-        entries.append(Entry(path=rel, is_dir=is_dir, size=size))
+        mtime = node.findtext(f".//{_DAV}getlastmodified")
+        entries.append(Entry(path=rel, is_dir=is_dir, size=size, mtime=mtime))
     return entries
 
 

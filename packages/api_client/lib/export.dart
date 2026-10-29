@@ -12,6 +12,7 @@ export 'player/player_client.dart';
 export 'models/device_out.dart';
 export 'models/http_validation_error.dart';
 export 'models/health.dart';
+export 'models/index_progress.dart';
 export 'models/media_item.dart';
 export 'models/metadata.dart';
 export 'models/pair_request.dart';
@@ -25,6 +26,7 @@ export 'models/sent.dart';
 export 'models/source_in.dart';
 export 'models/source_out.dart';
 export 'models/validation_error.dart';
+export 'models/index_progress_state.dart';
 export 'models/scan_result_tmdb.dart';
 // Root client
 export 'rest_client.dart';
