@@ -40,11 +40,9 @@ Limits found by reading the code (not marked in the code yet):
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
   `d3d11va-copy` (about 42 % of one core): the zero-copy `d3d11va` falls back to software decoding with
   media_kit's ANGLE output, for a reason not investigated.
-- The app does not switch the window to native full screen: `PlayerPage` fills the window, which the
-  user (or the window manager) has to make full screen. Only the 4K bench calls
-  `defaultEnterNativeFullscreen()`.
+- Full screen was checked on Windows only; there is no key to leave it (Alt+F4 closes the app).
 - Only the cards grow on focus: the buttons get the thick outline without growing.
-- Back on the library (the first screen) does nothing: the app is closed by closing its window.
+- Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
 - The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
   plays them; the 4K test file had to be renamed `.mkv` to appear in the library.
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be

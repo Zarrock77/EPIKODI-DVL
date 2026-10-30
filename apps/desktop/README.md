@@ -19,7 +19,8 @@ flutter pub get
 flutter run -d windows        # or: -d linux
 ```
 
-The arrows, Enter and Escape (Back) drive every screen.
+The app starts full screen (Alt+F4 closes it); `--dart-define=WINDOWED=true` keeps a window. The
+arrows, Enter and Escape (Back) drive every screen.
 
 On the first start the app asks for a source: keep the proposed address
 (`http://127.0.0.1:8080/media`) and press Connect. To use another daemon address:

@@ -2,7 +2,8 @@
 
 Part of the [desktop app documentation](README.md).
 
-The app is driven from a sofa with the arrows, Enter and Back: no mouse is needed.
+The app is driven from a sofa with the arrows, Enter and Back: no mouse is needed. It starts full
+screen.
 
 ## Keys
 
@@ -45,6 +46,15 @@ The focus can be seen from 3 m away and never relies on color alone (`lib/focus_
   system turns animations off (`MediaQuery.disableAnimations`). The card is a button for a screen
   reader, with its spoken label and its focused and selected states (see [accessibility.md](accessibility.md)).
 - `focusRing` (every button): a 4 px white side on the focused button.
+
+## Full screen
+
+After the first frame, `main()` calls `defaultEnterNativeFullscreen()` from `media_kit_video`, which
+covers the whole monitor (no frame, no taskbar) on Windows and Linux. `--dart-define=WINDOWED=true`
+keeps a window, for development (see [configuration.md](configuration.md)).
+
+Checked on Windows 10 on 2026-10-30 with a debug build: the window covers the 1920x1080 screen, and a
+1280x720 window with `WINDOWED=true`. Not checked on Linux.
 
 ## Limits
 

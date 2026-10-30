@@ -10,6 +10,7 @@ From `apps/desktop` (commands from its README):
 flutter pub get
 flutter run -d windows        # or: -d linux
 flutter run -d windows --dart-define=DAEMON_URL=http://192.168.1.10:8000
+flutter run -d windows --dart-define=WINDOWED=true   # a window instead of full screen
 ```
 
 On Linux the build needs libmpv and the GTK toolchain (Debian/Ubuntu: `clang cmake ninja-build
