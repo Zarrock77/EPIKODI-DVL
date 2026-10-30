@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
 import 'devices_dialog.dart';
+import 'focus_style.dart';
 import 'pairing_dialog.dart';
 import 'player_link.dart';
 import 'player_page.dart';
@@ -375,7 +376,7 @@ class _Library extends StatelessWidget {
   }
 }
 
-class _MediaTile extends StatefulWidget {
+class _MediaTile extends StatelessWidget {
   const _MediaTile({
     required this.item,
     required this.autofocus,
@@ -391,67 +392,32 @@ class _MediaTile extends StatefulWidget {
   final VoidCallback onPlay;
 
   @override
-  State<_MediaTile> createState() => _MediaTileState();
-}
-
-class _MediaTileState extends State<_MediaTile> {
-  bool _focused = false;
-
-  @override
   Widget build(BuildContext context) {
-    final rating = widget.item.metadata?.rating;
-    final spoken = rating == null
-        ? widget.item.label
-        : '${widget.item.label}, rated ${rating.toStringAsFixed(1)} out of 10';
-    // The focus is shown by a thick white outline AND a bigger shape, so it never relies on color.
-    // excludeSemantics drops the InkWell's own focus node, so the focused state is set here: a screen
-    // reader follows the node flagged as focused.
-    return Semantics(
-      label: spoken,
-      button: true,
-      selected: widget.selected,
-      focusable: true,
-      focused: _focused,
-      excludeSemantics: true,
-      onTap: widget.onPlay,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: InkWell(
-          autofocus: widget.autofocus,
-          onTap: widget.onPlay,
-          borderRadius: BorderRadius.circular(12),
-          onFocusChange: (focused) {
-            setState(() => _focused = focused);
-            if (focused) {
-              widget.onFocused();
-              Scrollable.ensureVisible(context, alignment: 0.5);
-            }
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                width: _focused ? 4 : 1,
-                color: _focused ? Colors.white : Colors.white24,
+    final rating = item.metadata?.rating;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: FocusableCard(
+        label: rating == null
+            ? item.label
+            : '${item.label}, rated ${rating.toStringAsFixed(1)} out of 10',
+        selected: selected,
+        autofocus: autofocus,
+        onFocused: onFocused,
+        onPressed: onPlay,
+        child: Row(
+          children: [
+            Icon(item.isEpisode ? Icons.tv : Icons.movie_outlined),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                item.label,
+                style: Theme.of(context).textTheme.titleMedium,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            child: Row(
-              children: [
-                Icon(widget.item.isEpisode ? Icons.tv : Icons.movie_outlined),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Text(
-                    widget.item.label,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (rating != null) Text(rating.toStringAsFixed(1)),
-              ],
-            ),
-          ),
+            if (rating != null) Text(rating.toStringAsFixed(1)),
+          ],
         ),
       ),
     );

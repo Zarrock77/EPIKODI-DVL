@@ -26,8 +26,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/home_page.dart` | Library screen, connect form |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
+| `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
-| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address; `focusRing` button style |
+| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, position out), `PlayCommand` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running and stops it on exit |
@@ -75,7 +76,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
-| [keyboard-navigation.md](keyboard-navigation.md) | Keys and the shared focus manager |
+| [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |

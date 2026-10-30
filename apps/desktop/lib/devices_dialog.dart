@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
-import 'pairing_dialog.dart' show focusRing;
+import 'focus_style.dart';
 
 /// Lists the phones paired with the daemon and revokes them one by one (ADR 0004).
 class DevicesDialog extends StatefulWidget {

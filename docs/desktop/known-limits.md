@@ -43,6 +43,7 @@ Limits found by reading the code (not marked in the code yet):
 - The app does not switch the window to native full screen: `PlayerPage` fills the window, which the
   user (or the window manager) has to make full screen. Only the 4K bench calls
   `defaultEnterNativeFullscreen()`.
+- Only the cards grow on focus: the buttons get the thick outline without growing.
 - Back on the library (the first screen) does nothing: the app is closed by closing its window.
 - The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
   plays them; the 4K test file had to be renamed `.mkv` to appear in the library.

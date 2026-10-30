@@ -36,6 +36,16 @@ When a page or a dialog closes, the focus goes back to the control that had it o
 The phone remote will go through the same code: ADR 0003 (section 8) relays its keys to the app as if
 they were pressed on the keyboard. That relay is not built yet.
 
+## Focus look
+
+The focus can be seen from 3 m away and never relies on color alone (`lib/focus_style.dart`):
+
+- `FocusableCard` (the library items): a 4 px white outline (1 px translucent white otherwise) and a
+  card 5 % bigger (`FocusableCard.focusedScale`). The growth lasts 150 ms, and is instant when the
+  system turns animations off (`MediaQuery.disableAnimations`). The card is a button for a screen
+  reader, with its spoken label and its focused and selected states (see [accessibility.md](accessibility.md)).
+- `focusRing` (every button): a 4 px white side on the focused button.
+
 ## Limits
 
 In [known-limits.md](known-limits.md).
