@@ -14,6 +14,11 @@ All notable changes are listed here, newest first. The format follows
   desktop analysis, tests and builds on Linux and Windows, mobile analysis, tests and debug APK,
   gitleaks over the whole history, and a status badge in the README.
 
+### Changed
+
+- The README "Use of AI" section covers backlog drafting and all the ADRs, and every pull request now
+  checks that it is up to date.
+
 ## [0.1.0] - 2026-10-28
 
 First milestone (S0 prototype): the proof-of-concept checks of the brief.

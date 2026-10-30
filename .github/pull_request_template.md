@@ -17,6 +17,7 @@ Issues: #
 - [ ] Accessibility: `Semantics` on interactive widgets, visible focus, 4.5:1 contrast, 48 dp targets on mobile.
 - [ ] No secret, API key or media file added.
 - [ ] Known limits left on purpose are marked `shortcut:` in the code.
+- [ ] A new AI tool, or a new kind of task given to one, is declared in the README (Use of AI).
 
 ## Not checked
 
