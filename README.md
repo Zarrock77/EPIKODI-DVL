@@ -71,6 +71,9 @@ straight to the WebDAV share, no generated API client. Each is noted as a `short
 
 ## Documentation
 
+The [`docs/`](docs/README.md) folder is also a MkDocs site (user guide, technical, ADR, extensions):
+see [`docs/README.md`](docs/README.md) to build or preview it.
+
 - [Getting started](docs/getting-started.md)
 - [Contributing](CONTRIBUTING.md): branches, commits, pull requests
 - [Project context and conventions](CLAUDE.md)

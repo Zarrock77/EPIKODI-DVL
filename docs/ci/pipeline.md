@@ -4,7 +4,7 @@ Part of the [code quality and CI documentation](README.md).
 
 The workflow `.github/workflows/ci.yml` (GitHub Actions) runs on every pull request, on every push
 to `dev` and `main`, and by hand (*Actions*, *CI*, *Run workflow*). A newer push to a pull request
-cancels the run in progress. Status: the badge at the top of the [README](../../README.md).
+cancels the run in progress. Status: the badge at the top of the [README](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/README.md).
 
 ## Jobs
 

@@ -13,6 +13,9 @@ All notable changes are listed here, newest first. The format follows
 - CI on every pull request (GitHub Actions): lint, daemon tests and executable on Linux and Windows,
   desktop analysis, tests and builds on Linux and Windows, mobile analysis, tests and debug APK,
   gitleaks over the whole history, and a status badge in the README.
+- Documentation site (MkDocs, Material theme) built from `docs/`, with the user guide, technical, ADR
+  and extensions sections, and a strict build that fails on a broken link or a page missing from the
+  navigation.
 
 ### Changed
 

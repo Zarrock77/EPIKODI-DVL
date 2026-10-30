@@ -10,6 +10,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Documentation site (mkdocs build)
+site/
+
 # Flutter / Dart
 .dart_tool/
 .flutter-plugins
