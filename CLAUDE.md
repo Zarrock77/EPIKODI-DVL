@@ -84,7 +84,7 @@ pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
 CI: `.github/workflows/ci.yml` runs these on every pull request, only for the parts it changes
-(daemon, desktop, mobile; see `docs/ci/`).
+(daemon, desktop, mobile, documentation site; see `docs/ci/`).
 
 Still to provide: one-command install, one-command tests for the whole repository. Do not invent a command:
 check that it exists before quoting it.

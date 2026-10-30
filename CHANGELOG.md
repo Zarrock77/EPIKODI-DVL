@@ -15,7 +15,7 @@ All notable changes are listed here, newest first. The format follows
   gitleaks over the whole history, and a status badge in the README.
 - Documentation site (MkDocs, Material theme) built from `docs/`, with the user guide, technical, ADR
   and extensions sections, and a strict build that fails on a broken link or a page missing from the
-  navigation.
+  navigation, run by CI on every pull request that changes the documentation.
 - Architecture overview (`docs/architecture.md`): the components, the six data flows (start and
   discovery, pairing, library, playback, remote control, extensions) and where each state lives.
 

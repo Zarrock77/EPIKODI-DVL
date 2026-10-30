@@ -46,6 +46,7 @@ it with an error. Port 8000 is also the daemon's: stop one, or add `-a 127.0.0.1
 
 ## Known limits
 
-- The site is not published and the build is not run by CI yet: run `build` before pushing a
-  documentation change.
+- The site is not published. CI runs the strict build on every pull request that changes `docs/`
+  or `mkdocs.yml` ([CI pipeline](ci/pipeline.md)), but it does not check links to files outside
+  `docs/` (full GitHub URLs).
 - MkDocs is pinned to 1.6.1: MkDocs 2.0 drops the plugin and theme system that Material relies on.
