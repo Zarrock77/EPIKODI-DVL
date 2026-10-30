@@ -72,6 +72,14 @@ posters are not loaded in them.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
+- `focus_navigation_test.dart` (8 tests): Up goes from the list to the buttons, Right between them,
+  Down back to the list, and the focus stays where there is nothing; Tab follows the reading order;
+  Escape, Browser Back and Backspace close a dialog and give the focus back to its button; Back leaves
+  a player opened by a play command for the item that had the focus, and does nothing on the library;
+  in a text field Backspace deletes, Up and Down leave, Escape still goes back; on the seek bar Left and
+  Right seek, Up leaves; the focused card has the 4 px outline and grows; its growth is instant with
+  animations off. Full screen is not covered (native window, see
+  [keyboard-navigation.md](keyboard-navigation.md)).
 - `player_overlay_test.dart` (5 tests): title, times and the action matching the state; buttons call
   back and have their names; the back button has the focus and its ring; the seek bar reports the
   chosen position; the seek bar is disabled without duration.

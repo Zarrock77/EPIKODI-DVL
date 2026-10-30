@@ -42,6 +42,8 @@ Limits found by reading the code (not marked in the code yet):
   media_kit's ANGLE output, for a reason not investigated.
 - Full screen was checked on Windows only; there is no key to leave it (Alt+F4 closes the app).
 - Only the cards grow on focus: the buttons get the thick outline without growing.
+- The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
+  covered by widget tests, not by a hand check on a TV.
 - Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
 - The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
   plays them; the 4K test file had to be renamed `.mkv` to appear in the library.

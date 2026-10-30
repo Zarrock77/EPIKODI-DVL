@@ -56,6 +56,7 @@ keeps a window, for development (see [configuration.md](configuration.md)).
 Checked on Windows 10 on 2026-10-30 with a debug build: the window covers the 1920x1080 screen, and a
 1280x720 window with `WINDOWED=true`. Not checked on Linux.
 
-## Limits
+## Tests
 
-In [known-limits.md](known-limits.md).
+`test/focus_navigation_test.dart`, listed in [run-and-test.md](run-and-test.md). Limits are in
+[known-limits.md](known-limits.md).
