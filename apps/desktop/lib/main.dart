@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'daemon_client.dart';
 import 'daemon_launcher.dart';
+import 'focus_navigation.dart';
 import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
@@ -143,13 +144,16 @@ class _SalonAppState extends State<SalonApp> {
         ),
       ),
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(
-            MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+      // FocusNavigation wraps the navigator, so its keys work on every page and dialog.
+      builder: (context, child) => FocusNavigation(
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(
+              MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+            ),
           ),
+          child: child!,
         ),
-        child: child!,
       ),
       home: HomePage(
         client: widget.client,

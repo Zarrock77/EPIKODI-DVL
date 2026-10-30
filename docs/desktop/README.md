@@ -2,10 +2,10 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does six things:
+The desktop app is the living-room screen of the media center. In this POC it does seven things:
 
-- it lists the media found by the daemon, with the details of the focused item, and it can be
-  driven with the keyboard only;
+- every screen is driven with the arrows, Enter and Back (no mouse);
+- it lists the media found by the daemon, with the details of the focused item;
 - it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and the position is reported back (protocol in [the daemon's player channel](../daemon/player-channel.md));
@@ -25,6 +25,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/main.dart` | Entry point: starts the daemon if needed, opens the player channel, builds `SalonApp` (which opens the player on a play command) |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/home_page.dart` | Library screen, connect form |
+| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address; `focusRing` button style |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
@@ -74,6 +75,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
+| [keyboard-navigation.md](keyboard-navigation.md) | Keys and the shared focus manager |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |

@@ -2,8 +2,10 @@
 
 Part of the [desktop app documentation](README.md).
 
-- Keyboard: arrow keys move the focus in the list, Enter activates it. The first item, the back
-  button, the Retry button and the first text field receive the focus at start.
+- Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
+  back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
+  first item, the back button, the Retry button and the first text field receive the focus at start;
+  closing a page or a dialog gives the focus back to the control that opened it.
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
   white otherwise), and a 4 px white side on the focused player buttons.
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node

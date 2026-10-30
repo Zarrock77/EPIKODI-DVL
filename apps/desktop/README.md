@@ -19,6 +19,8 @@ flutter pub get
 flutter run -d windows        # or: -d linux
 ```
 
+The arrows, Enter and Escape (Back) drive every screen.
+
 On the first start the app asks for a source: keep the proposed address
 (`http://127.0.0.1:8080/media`) and press Connect. To use another daemon address:
 `flutter run -d windows --dart-define=DAEMON_URL=http://192.168.1.10:8000` (a daemon on another
