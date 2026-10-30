@@ -2,10 +2,14 @@
 
 Part of the [desktop app documentation](README.md).
 
-- Keyboard: arrow keys move the focus in the list, Enter activates it. The first item, the back
-  button, the Retry button and the first text field receive the focus at start.
+- Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
+  back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
+  first item, the back button, the Retry button and the first text field receive the focus at start;
+  closing a page or a dialog gives the focus back to the control that opened it.
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
-  white otherwise), and a 4 px white side on the focused player buttons.
+  white otherwise) which also grows by 5 %, and a 4 px white side on the focused buttons.
+- Animations: the only one (the growth of the focused tile) is instant when the system turns
+  animations off.
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
   also carries the focused state (a screen reader follows the node flagged as focused) and the
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
@@ -30,8 +34,10 @@ Learnt from the NVDA check; a label alone is not enough.
 - A change that does not follow a key press (an error, a command from the phone) must be announced:
   `SemanticsService.sendAnnouncement`. A `liveRegion` alone is not read by Orca on Linux (checked
   on the pairing code), so announce explicitly.
+- A new list item or tile uses `FocusableCard`, a new button `style: focusRing`; a new screen needs
+  nothing more to get the keys ([keyboard-navigation.md](keyboard-navigation.md)).
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 
-Not done yet: no contrast measurement against the 4.5:1 rule, no setting to disable animations (the app has no custom animation, but this is not
-a feature). The 48 dp touch target rule applies to the mobile app, not here.
+Not done yet: no contrast measurement against the 4.5:1 rule, no setting of the app itself to disable
+animations (the system setting is followed). The 48 dp touch target rule applies to the mobile app, not here.

@@ -4,9 +4,12 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart'
+    show defaultEnterNativeFullscreen;
 
 import 'daemon_client.dart';
 import 'daemon_launcher.dart';
+import 'focus_navigation.dart';
 import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
@@ -24,6 +27,9 @@ const _daemonCommand = String.fromEnvironment('MEDIAD_COMMAND');
 
 // Built-in speech synthesis (Linux only), for use without a screen reader: --dart-define=SPEECH=true
 const _speech = bool.fromEnvironment('SPEECH');
+
+// The app starts full screen, as on a TV. To keep a window while developing: --dart-define=WINDOWED=true
+const _windowed = bool.fromEnvironment('WINDOWED');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized(); // before runApp: the exit listener below needs the binding
@@ -55,6 +61,12 @@ Future<void> main() async {
       speak: _speech && Platform.isLinux ? speakWithSpeechDispatcher : null,
     ),
   );
+  // After the first frame: the window is only shown then (Windows and Linux runners).
+  if (!_windowed) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => defaultEnterNativeFullscreen(),
+    );
+  }
 }
 
 /// The token only goes to the daemon: a play command may carry any URL.
@@ -143,13 +155,16 @@ class _SalonAppState extends State<SalonApp> {
         ),
       ),
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(
-            MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+      // FocusNavigation wraps the navigator, so its keys work on every page and dialog.
+      builder: (context, child) => FocusNavigation(
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(
+              MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+            ),
           ),
+          child: child!,
         ),
-        child: child!,
       ),
       home: HomePage(
         client: widget.client,

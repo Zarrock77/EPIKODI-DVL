@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'focus_style.dart';
+
 /// Full-screen playback through libmpv (media_kit). [url] is an http URL or a file path, fetched with
 /// [headers] (the daemon's Bearer token). [onReport] receives the position and the playing state
 /// whenever the player changes them. [pauses] pauses (true) or resumes (false) the video from outside.
@@ -129,14 +131,6 @@ class PlayerOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final max = duration.inMilliseconds.toDouble();
-    // The focus is shown by a thick white outline, never by color alone.
-    final focusRing = ButtonStyle(
-      side: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.focused)
-            ? const BorderSide(color: Colors.white, width: 4)
-            : null,
-      ),
-    );
     return Container(
       color: Colors.black54,
       padding: const EdgeInsets.all(24),

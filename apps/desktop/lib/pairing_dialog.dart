@@ -4,15 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import 'daemon_client.dart';
-
-/// A thick white side on the focused button, so the focus never relies on color alone.
-final focusRing = ButtonStyle(
-  side: WidgetStateProperty.resolveWith(
-    (states) => states.contains(WidgetState.focused)
-        ? const BorderSide(color: Colors.white, width: 4)
-        : null,
-  ),
-);
+import 'focus_style.dart';
 
 /// Asks the daemon for a pairing code and shows it with the time left (ADR 0004). The phone types it.
 class PairingDialog extends StatefulWidget {
