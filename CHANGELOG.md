@@ -13,6 +13,16 @@ All notable changes are listed here, newest first. The format follows
 - CI on every pull request (GitHub Actions): lint, daemon tests and executable on Linux and Windows,
   desktop analysis, tests and builds on Linux and Windows, mobile analysis, tests and debug APK,
   gitleaks over the whole history, and a status badge in the README.
+- Documentation site (MkDocs, Material theme) built from `docs/`, with the user guide, technical, ADR
+  and extensions sections, and a strict build that fails on a broken link or a page missing from the
+  navigation, run by CI on every pull request that changes the documentation.
+- Architecture overview (`docs/architecture.md`): the components, the six data flows (start and
+  discovery, pairing, library, playback, remote control, extensions) and where each state lives.
+
+### Changed
+
+- The README "Use of AI" section covers backlog drafting and all the ADRs, and every pull request now
+  checks that it is up to date.
 
 ## [0.1.0] - 2026-10-28
 

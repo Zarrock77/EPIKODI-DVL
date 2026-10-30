@@ -19,6 +19,9 @@ env:
   # Same versions as docs/getting-started.md.
   FLUTTER_VERSION: 3.47.7
   UV_VERSION: 0.9.28
+  # Same versions as docs/README.md.
+  MKDOCS_VERSION: 1.6.1
+  MKDOCS_MATERIAL_VERSION: 9.7.7
 
 jobs:
   changes:
@@ -31,6 +34,7 @@ jobs:
       daemon: ${{ github.event_name != 'pull_request' || steps.filter.outputs.daemon == 'true' }}
       desktop: ${{ github.event_name != 'pull_request' || steps.filter.outputs.desktop == 'true' }}
       mobile: ${{ github.event_name != 'pull_request' || steps.filter.outputs.mobile == 'true' }}
+      docs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.docs == 'true' }}
     steps:
       # Pushes and manual runs skip the filter: every job runs.
       - uses: dorny/paths-filter@v3
@@ -50,6 +54,10 @@ jobs:
             mobile:
               - 'apps/mobile/**'
               - 'packages/api_client/**'
+              - '.github/workflows/ci.yml'
+            docs:
+              - 'docs/**'
+              - 'mkdocs.yml'
               - '.github/workflows/ci.yml'
 
   lint:
@@ -206,6 +214,20 @@ jobs:
             exit 1
           fi
 
+  docs:
+    name: Documentation site
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+      - name: Strict build
+        # strict in mkdocs.yml: a broken link or a page missing from nav fails the build.
+        run: uvx --with "mkdocs-material==$MKDOCS_MATERIAL_VERSION" "mkdocs@$MKDOCS_VERSION" build
+
   secrets:
     name: Secrets (gitleaks)
     runs-on: ubuntu-latest
@@ -232,7 +254,7 @@ jobs:
     # because its part did not change is fine.
     name: CI result
     if: always()
-    needs: [changes, lint, daemon, api-client, desktop, mobile, secrets]
+    needs: [changes, lint, daemon, api-client, desktop, mobile, docs, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

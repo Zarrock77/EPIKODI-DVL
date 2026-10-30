@@ -1,0 +1,15 @@
+# User guide
+
+## Purpose
+
+How to use the media center in the living room and drive it from the phone, for someone who did not
+build it. Each page is written with the feature it describes.
+
+## Pages
+
+| Page | What is in it |
+|---|---|
+| [Getting started](../getting-started.md) | Running the prototype on Windows, with the phone or the emulator |
+
+Planned, with their features: installing the media center, adding a source, browsing and playing,
+pairing the phone and using the remote control, profiles and parental control, accessibility settings.

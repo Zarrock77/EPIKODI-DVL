@@ -48,7 +48,7 @@ apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
 packages/api_client/  Dart client generated from the OpenAPI schema (used by both apps)
 extensions/           the 3 delivered extensions + examples (to do)
-docs/                 ADRs, user docs, technical docs, extension guide
+docs/                 MkDocs site (mkdocs.yml at the root): user guide, technical, ADRs, extension guide
 ```
 
 ## Commands
@@ -74,13 +74,17 @@ flutter run
 flutter analyze && flutter test
 flutter build apk --debug
 
+# documentation site (from the root), strict: fails on a broken link or a page missing from nav
+uvx --with mkdocs-material==9.7.7 mkdocs@1.6.1 build
+uvx --with mkdocs-material==9.7.7 mkdocs@1.6.1 serve   # preview on http://127.0.0.1:8000
+
 # hooks (from the root): ruff, dart format, flutter analyze, gitleaks, commit messages
 uv tool install pre-commit && pre-commit install
 pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
 CI: `.github/workflows/ci.yml` runs these on every pull request, only for the parts it changes
-(daemon, desktop, mobile; see `docs/ci/`).
+(daemon, desktop, mobile, documentation site; see `docs/ci/`).
 
 Still to provide: one-command install, one-command tests for the whole repository. Do not invent a command:
 check that it exists before quoting it.
@@ -108,8 +112,10 @@ check that it exists before quoting it.
   (`docs/daemon/`, `docs/desktop/`, `docs/mobile/`...), each with a `README.md` (purpose, files,
   index of the pages) and one short page per subject: how it works, API or entry points,
   configuration, how to run and test it, accessibility, known limits (the `shortcut:` notes).
-  Update the existing page, or add a page to the folder and list it in its `README.md`, instead of
-  growing one long file. Link between pages rather than repeating. In English, no copy of the code.
+  Update the existing page, or add a page to the folder and list it in its `README.md` and in the
+  `nav` of `mkdocs.yml`, instead of growing one long file. Link between pages rather than repeating;
+  a file outside `docs/` is linked by its GitHub URL on `dev` (see `docs/README.md`). In English, no
+  copy of the code.
 - **No dead code** or orphan files. Linter and formatter run automatically (pre-commit or CI).
 
 ## Scope: reduction choices (capacity ~100 person-days for ~165 requested)
