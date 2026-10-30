@@ -36,6 +36,7 @@ nav:
       - user/README.md
       - Getting started: getting-started.md
   - Technical:
+      - Architecture overview: architecture.md
       - Daemon:
           - daemon/README.md
           - daemon/api.md

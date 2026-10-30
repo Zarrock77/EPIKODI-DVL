@@ -21,7 +21,8 @@ Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + 
   the daemon if it is not running.
 - **`apps/mobile/`**: Android app that discovers the daemon over mDNS (or takes its address typed by hand when multicast is blocked, or on an emulator) and pairs with it.
 
-Decisions are in [`docs/adr/`](docs/adr/).
+The data flows between them are in the [architecture overview](docs/architecture.md); decisions are
+in [`docs/adr/`](docs/adr/).
 
 ## Run it (Windows, from the repository root)
 

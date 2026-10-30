@@ -11,7 +11,7 @@ searchable site with the same content.
 | Section | For whom | Where |
 |---|---|---|
 | User guide | The person using the media center and its remote control | [`user/`](user/README.md), and [getting started](getting-started.md) for running the prototype |
-| Technical | Members of the group: how each component works, its API, settings, tests and limits | One folder per component: [`daemon/`](daemon/README.md), [`desktop/`](desktop/README.md), [`mobile/`](mobile/README.md), [`ci/`](ci/README.md); and the [POC report](poc-report.md) |
+| Technical | Members of the group: how each component works, its API, settings, tests and limits | The [architecture overview](architecture.md) (components, data flows), then one folder per component: [`daemon/`](daemon/README.md), [`desktop/`](desktop/README.md), [`mobile/`](mobile/README.md), [`ci/`](ci/README.md); and the [POC report](poc-report.md) |
 | ADR | Anyone asking why a decision was taken | [`adr/`](adr/0001-stack.md) |
 | Extensions | Developers of an extension | [`extensions/`](extensions/README.md) |
 
