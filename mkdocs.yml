@@ -74,6 +74,7 @@ nav:
           - ci/README.md
           - ci/pipeline.md
           - ci/pre-commit.md
+          - ci/dependabot.md
       - POC report: poc-report.md
   - ADR:
       - adr/0001-stack.md

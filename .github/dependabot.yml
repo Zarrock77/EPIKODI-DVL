@@ -1,0 +1,75 @@
+# Dependabot opens pull requests to dev when a dependency has a newer version.
+# Documented in docs/ci/dependabot.md. GitHub reads this file on the default branch (main) only.
+version: 2
+
+updates:
+  # Daemon: pyproject.toml and uv.lock.
+  - package-ecosystem: uv
+    directory: /daemon
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    commit-message:
+      prefix: build(daemon)
+    labels: [area:daemon]
+    ignore:
+      # Pinned twice, in uv.lock and in .pre-commit-config.yaml: update both by hand, together.
+      - dependency-name: ruff
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Desktop app: pubspec.yaml and pubspec.lock. packages/api_client is generated, so it is left out.
+  - package-ecosystem: pub
+    directory: /apps/desktop
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    commit-message:
+      prefix: build(desktop)
+    labels: [area:desktop]
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Mobile app: pubspec.yaml and pubspec.lock.
+  - package-ecosystem: pub
+    directory: /apps/mobile
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    commit-message:
+      prefix: build(mobile)
+    labels: [area:mobile]
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The actions used by .github/workflows/.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Europe/Paris
+    commit-message:
+      prefix: ci
+    labels: [area:ci]
+    groups:
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
