@@ -5,8 +5,8 @@ Group of 3, from 2026-10-19 to the end of January 2027. The repository is at the
 
 ## Non-negotiable rules (from the project brief)
 
-- **Product name**: chosen by the group (TBD). Never write "Kodi" or "Epitech" in the product, its
-  interface, its logo or its packages. "EpiKodi" only names the brief.
+- **Product name**: **DVL** (see `docs/design/naming.md`). Never write "Kodi" or "Epitech" in the
+  product, its interface, its logo or its packages. "EpiKodi" only names the brief.
 - **Playback**: always through libmpv (`media_kit`). Never `<video>`, never the player of a browser
   or of a WebView.
 - **Mobile**: native Flutter. No PWA, Ionic, Capacitor, Cordova or plain WebView.
@@ -116,6 +116,10 @@ check that it exists before quoting it.
   `nav` of `mkdocs.yml`, instead of growing one long file. Link between pages rather than repeating;
   a file outside `docs/` is linked by its GitHub URL on `dev` (see `docs/README.md`). In English, no
   copy of the code.
+- **Interface design**: any UI work follows `docs/design/ui-spec.md` (tokens in
+  `docs/design/design-tokens.json`, default theme Veillée): colour roles instead of hex codes, the
+  5 px focus ring 6 px away, the component measures and the accessibility rules listed there. Never
+  invent a colour or a size.
 - **No dead code** or orphan files. Linter and formatter run automatically (pre-commit or CI).
 
 ## Scope: reduction choices (capacity ~100 person-days for ~165 requested)

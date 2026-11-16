@@ -1,0 +1,164 @@
+{
+  "$description": "DVL design tokens, taken from the Penpot file « Design » (pages « Système de design » and « Prototype · Veillée · nouveau »). Sizes are logical pixels of a 1920 x 1080 TV screen unless the key says mobile (dp of a 390 x 844 phone). See docs/design/ui-spec.md for how each value is used.",
+  "version": "1.0.0",
+  "brand": {
+    "name": "DVL",
+    "logoOnDark": "#FF5A36",
+    "logoOnLight": "#E8431F",
+    "wordmarkOnDark": "#F2F3F5",
+    "wordmarkOnLight": "#0B0C10",
+    "appIconTileDark": "#0B0C10",
+    "appIconTileBright": "#E8431F",
+    "$note": "Brand colours are for the logo and the app icon only, never for interface elements."
+  },
+  "defaultTheme": "veillee",
+  "themes": {
+    "veillee": {
+      "name": "Veillée",
+      "color": {
+        "background": "#12141C",
+        "menuBackground": "#0C0E14",
+        "surface": "#1C2030",
+        "surface2": "#2A3045",
+        "text": "#F4F1EA",
+        "textSecondary": "#B8B4AA",
+        "accent": "#F2B544",
+        "onAccent": "#12141C",
+        "focus": "#F4F1EA",
+        "border": "#666B80",
+        "success": "#7BD88F",
+        "warning": "#FFB38A",
+        "error": "#FF9A93",
+        "scrim": "#000000C7",
+        "playerText": "#FFFFFF",
+        "playerControl": "#FFFFFF2E",
+        "playerTrack": "#FFFFFF4D"
+      },
+      "gradient": {
+        "heroVeilLeft": { "direction": "toRight", "stops": [["#12141CEB", 0], ["#12141C00", 1]], "width": 1300 },
+        "heroVeilBottom": { "direction": "toBottom", "stops": [["#12141C00", 0], ["#12141CF5", 1]], "top": 560 },
+        "posterVeil": { "direction": "toBottom", "stops": [["#00000000", 0], ["#000000D1", 1]], "heightRatio": 0.55 },
+        "playerVeilTop": { "direction": "toBottom", "stops": [["#000000CC", 0], ["#00000000", 1]], "height": 220 },
+        "playerVeilBottom": { "direction": "toBottom", "stops": [["#00000000", 0], ["#000000EB", 1]], "height": 460 },
+        "placeholderBackdrop": { "direction": "toBottomRight", "stops": [["#B9693A", 0], ["#3A2216", 1]] }
+      },
+      "font": {
+        "title": { "family": "Fraunces", "weight": 600 },
+        "posterTitle": { "family": "Fraunces", "weight": 700 },
+        "text": { "family": "Atkinson Hyperlegible Next", "weights": [400, 700] }
+      },
+      "focus": { "width": 5, "offset": 6, "color": "#F4F1EA", "scale": 1.05 }
+    },
+    "repere": {
+      "name": "Contraste élevé (Repère)",
+      "color": {
+        "background": "#000000",
+        "menuBackground": "#0E0E0E",
+        "surface": "#161616",
+        "surface2": "#2B2B2B",
+        "text": "#FFFFFF",
+        "textSecondary": "#D6D6D6",
+        "accent": "#FFD60A",
+        "onAccent": "#000000",
+        "focus": "#FFFFFF",
+        "border": "#8A8A8A",
+        "success": "#7CF29A",
+        "warning": "#FFB38A",
+        "error": "#FF9A93",
+        "scrim": "#000000E6",
+        "playerText": "#FFFFFF",
+        "playerControl": "#FFFFFF40",
+        "playerTrack": "#FFFFFF66"
+      },
+      "font": {
+        "title": { "family": "Atkinson Hyperlegible Next", "weight": 800 },
+        "posterTitle": { "family": "Atkinson Hyperlegible Next", "weight": 700 },
+        "text": { "family": "Atkinson Hyperlegible Next", "weights": [400, 700] }
+      },
+      "focus": { "width": 6, "offset": 6, "color": "#FFFFFF", "scale": 1.05 }
+    }
+  },
+  "typography": {
+    "tv": {
+      "displayTitle": { "font": "title", "size": 96, "lineHeight": 1.2 },
+      "screenTitle": { "font": "title", "size": 64, "lineHeight": 1.2 },
+      "playerTitle": { "font": "title", "size": 44, "lineHeight": 1.2 },
+      "sectionTitle": { "font": "title", "size": 36, "lineHeight": 1.2 },
+      "posterTitle": { "font": "posterTitle", "size": 24, "lineHeight": 1.2 },
+      "eyebrow": { "font": "text", "weight": 700, "size": 24, "letterSpacing": 3, "case": "upper", "color": "accent" },
+      "lead": { "font": "text", "weight": 400, "size": 28, "lineHeight": 1.35 },
+      "body": { "font": "text", "weight": 400, "size": 26, "lineHeight": 1.35 },
+      "bodySmall": { "font": "text", "weight": 400, "size": 24, "lineHeight": 1.4 },
+      "label": { "font": "text", "weight": 700, "size": 26, "lineHeight": 1.2 },
+      "labelSmall": { "font": "text", "weight": 700, "size": 24, "lineHeight": 1.2 },
+      "clock": { "font": "text", "weight": 700, "size": 30, "lineHeight": 1.2 },
+      "subtitle": { "font": "text", "weight": 700, "size": 40, "lineHeight": 1.3 }
+    },
+    "mobile": {
+      "screenTitle": { "font": "title", "size": 26, "lineHeight": 1.2 },
+      "largeTitle": { "font": "title", "size": 32, "lineHeight": 1.2 },
+      "cardTitle": { "font": "text", "weight": 700, "size": 18, "lineHeight": 1.25 },
+      "body": { "font": "text", "weight": 400, "size": 16, "lineHeight": 1.4 },
+      "bodySmall": { "font": "text", "weight": 400, "size": 15, "lineHeight": 1.4 },
+      "label": { "font": "text", "weight": 700, "size": 15, "lineHeight": 1.2 },
+      "buttonLarge": { "font": "text", "weight": 700, "size": 24, "lineHeight": 1.2 }
+    },
+    "userTextScale": { "min": 1.0, "max": 1.5, "steps": [1.0, 1.25, 1.5] }
+  },
+  "space": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64, 72, 96],
+  "radius": {
+    "keyCap": 8,
+    "badge": 20,
+    "menuItem": 14,
+    "mobileButton": 14,
+    "row": 16,
+    "poster": 18,
+    "pill": "height / 2"
+  },
+  "size": {
+    "tv": {
+      "screen": [1920, 1080],
+      "menuWidth": 300,
+      "contentLeft": 372,
+      "contentRight": 96,
+      "menuItem": [252, 64],
+      "menuItemPitch": 76,
+      "menuIcon": 32,
+      "headerTop": 48,
+      "headerHeight": 56,
+      "buttonHeroHeight": 76,
+      "buttonHeight": 68,
+      "buttonPaddingX": 24,
+      "buttonIcon": 28,
+      "chipHeight": 52,
+      "settingRowHeight": [78, 108],
+      "posterRow": [180, 246],
+      "posterGrid": [176, 264],
+      "posterSquare": [220, 220],
+      "posterGap": 24,
+      "keyHintTop": 1000,
+      "keyHintHeight": 37,
+      "progressHeight": 10,
+      "switch": [84, 44],
+      "playerRoundButton": 76,
+      "playerMainButton": 100,
+      "textMin": 24
+    },
+    "mobile": {
+      "screen": [390, 844],
+      "sideMargin": 20,
+      "touchTargetMin": 48,
+      "tabBarHeight": 104,
+      "dpad": 250,
+      "dpadOk": 92,
+      "textMin": 15
+    }
+  },
+  "motion": {
+    "focusMove": 150,
+    "focusScale": 150,
+    "pageFade": 200,
+    "easing": "easeOutCubic",
+    "reduceMotion": "every duration becomes 0, no scale, no parallax, no auto-scroll"
+  }
+}
