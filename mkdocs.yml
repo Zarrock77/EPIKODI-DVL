@@ -75,6 +75,7 @@ nav:
           - ci/README.md
           - ci/pipeline.md
           - ci/pre-commit.md
+          - ci/dependabot.md
       - POC report: poc-report.md
   - Design:
       - design/README.md
