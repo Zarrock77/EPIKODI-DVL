@@ -86,5 +86,6 @@ jobs of the parts you changed (daemon, desktop, mobile): a pull request is merge
 
 ## Issues
 
-Use the templates (user story or bug). Every issue gets an `area:` label and a milestone. Tasks of a
-user story are its sub-issues.
+Use the templates (user story, task or bug). Every issue gets an `area:` label and a milestone. Tasks of a
+user story are its sub-issues: create them with "Create sub-issue" on the story, with the `area:` labels,
+sprint and milestone of the story, and add the tasks that block them in the Relationships box ("Blocked by").
