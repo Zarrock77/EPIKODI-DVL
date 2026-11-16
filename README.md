@@ -1,4 +1,4 @@
-# Living-room media center (product name TBD)
+# DVL, a living-room media center
 
 [![CI](https://github.com/comelemasnedechermont/EPIKODI-DVL/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/comelemasnedechermont/EPIKODI-DVL/actions/workflows/ci.yml?query=branch%3Adev)
 
@@ -78,6 +78,7 @@ see [`docs/README.md`](docs/README.md) to build or preview it.
 - [Getting started](docs/getting-started.md)
 - [Contributing](CONTRIBUTING.md): branches, commits, pull requests
 - [Project context and conventions](CLAUDE.md)
+- [Design: identity, style guide, interface specification](docs/design/README.md)
 - [Architecture decision records (ADR)](docs/adr/)
 - [Daemon](docs/daemon/README.md), [desktop app](docs/desktop/README.md), [mobile app](docs/mobile/README.md)
 
@@ -95,7 +96,7 @@ and tested the result ourselves (playback on Windows, discovery and pairing on a
 
 | Tool | Usage |
 |---|---|
-| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; code reviews and audits. Some independent parts were handed to sub-agents. |
+| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; writing the design documents and the interface specification (`docs/design/`) from our Penpot mockup and our decisions; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
 

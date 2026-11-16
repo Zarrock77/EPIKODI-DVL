@@ -55,6 +55,7 @@ nav:
           - desktop/accessibility.md
           - desktop/configuration.md
           - desktop/daemon-connection.md
+          - desktop/keyboard-navigation.md
           - desktop/library-and-player.md
           - desktop/pairing.md
           - desktop/playback-measurements.md
@@ -75,6 +76,14 @@ nav:
           - ci/pipeline.md
           - ci/pre-commit.md
       - POC report: poc-report.md
+  - Design:
+      - design/README.md
+      - design/art-direction.md
+      - design/moodboard.md
+      - design/naming.md
+      - design/logo.md
+      - design/style-guide.md
+      - design/ui-spec.md
   - ADR:
       - adr/0001-stack.md
       - adr/0002-daemon-clients-architecture.md
