@@ -1,0 +1,321 @@
+# Demo library manifest (#176): free media with their licences, checksums and installed names.
+# Read by the install script (#312) and by the recognition tests (#272). No media file is committed.
+# Format and rules: docs/demo-library/manifest.md. Each licence was checked at its `licence_source`.
+
+schema = 1
+
+[[video]]
+id = "big-buck-bunny"
+title = "Big Buck Bunny"
+year = 2008
+author = "Blender Foundation"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://peach.blender.org/about/"
+source = "https://archive.org/details/BigBuckBunny_124"
+url = "https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4"
+size = 61878609
+sha256 = "46f62396c755e1ed0ab856a1521378d54196e125ef1a1643a199af087a15046b"
+container = "mp4"
+video = "h264 640x360"
+audio = ["aac stereo"]
+subtitles = []
+duration = 596
+reduced = false
+
+[[video]]
+id = "elephants-dream"
+title = "Elephants Dream"
+year = 2006
+author = "Orange Open Movie Project (Blender Foundation)"
+licence = "CC BY 2.5"
+licence_url = "https://creativecommons.org/licenses/by/2.5/"
+licence_source = "https://orange.blender.org/"
+source = "https://download.blender.org/ED/"
+url = "https://download.blender.org/ED/elephantsdream-720-h264-st-aac.mov"
+size = 152496338
+sha256 = "6fc295e0e92835316ec95929ccfc664b05ed2434f673e6f5e684f98f7558a547"
+container = "mov"
+video = "h264 720x405"
+audio = ["aac stereo"]
+subtitles = []
+duration = 658
+reduced = false
+
+[[video]]
+id = "elephants-dream-sample"
+title = "Elephants Dream (Matroska test file 5)"
+year = 2006
+author = "Orange Open Movie Project (Blender Foundation); packaged by the Matroska test suite"
+licence = "CC BY 2.5"
+licence_url = "https://creativecommons.org/licenses/by/2.5/"
+licence_source = "https://orange.blender.org/"
+source = "https://github.com/ietf-wg-cellar/matroska-test-files"
+url = "https://raw.githubusercontent.com/ietf-wg-cellar/matroska-test-files/cf0792be144ac470c4b8052cfe19bb691993e3a2/test_files/test5.mkv"
+size = 31762747
+sha256 = "92acdc33bb0b5d7a4d9b0d6ca792230a78c786a30179dc9999cee41c28642842"
+container = "mkv"
+video = "h264 1024x576"
+audio = ["aac stereo", "aac mono"]
+subtitles = ["eng", "hun", "ger", "fre", "spa", "ita", "jpn", "und"]
+duration = 47
+reduced = true
+
+[[video]]
+id = "sintel"
+title = "Sintel"
+year = 2010
+author = "Durian Open Movie Project (Blender Foundation)"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://durian.blender.org/sharing/"
+source = "https://download.blender.org/durian/movies/"
+url = "https://download.blender.org/durian/movies/Sintel.2010.1080p.mkv"
+size = 1180090590
+sha256 = "97f1dbc66231df42ad49bd8c29aa174b8f48933058e47e7157d4ba63d93a8efa"
+container = "mkv"
+video = "h264 1920x818"
+audio = ["ac3 5.1"]
+subtitles = ["ger", "eng", "spa", "fre", "ita", "dut", "pol", "por", "rus", "vie"]
+duration = 888
+reduced = false
+
+[[video]]
+id = "tears-of-steel"
+title = "Tears of Steel"
+year = 2012
+author = "Mango Open Movie Project (Blender Foundation)"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://mango.blender.org/sharing/"
+source = "https://download.blender.org/demo/movies/ToS/"
+url = "https://download.blender.org/demo/movies/ToS/tears_of_steel_720p.mov"
+size = 372178639
+sha256 = "efa9062d9cdb7a338e40ad530dfdf234806743f29ae6a1a136b97ece4e588e8f"
+container = "mov"
+video = "h264 1280x534"
+audio = ["mp3 stereo"]
+subtitles = []
+duration = 734
+reduced = false
+
+[[video.extra]]
+what = "English subtitles"
+url = "https://download.blender.org/demo/movies/ToS/subtitles/TOS-en.srt"
+size = 4764
+sha256 = "ce9578f6fe098a5821045a38884b229160f9e7ba27890448a92f5be330c6e6fe"
+
+[[video.extra]]
+what = "French subtitles"
+url = "https://download.blender.org/demo/movies/ToS/subtitles/TOS-fr-orig.srt"
+size = 4908
+sha256 = "94cc887d34c83ee909dfe141edaccc2afc1ae8c23c7929b60e2f73905968c708"
+
+[[video]]
+id = "cosmos-laundromat"
+title = "Cosmos Laundromat: First Cycle"
+year = 2015
+author = "Gooseberry Open Movie Project (Blender Foundation)"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://gooseberry.blender.org/sharing/"
+source = "https://archive.org/details/CosmosLaundromatFirstCycle"
+url = "https://archive.org/download/CosmosLaundromatFirstCycle/Cosmos%20Laundromat%20-%20First%20Cycle%20%281080p%29.mp4"
+size = 220087570
+sha256 = "ed4f43b895920072f8e995520d85f8470708a2909258ab5b6d102e7a3f5fca0f"
+container = "mp4"
+video = "h264 1920x804"
+audio = ["aac stereo"]
+subtitles = []
+duration = 731
+reduced = false
+
+[[video]]
+id = "glass-half"
+title = "Glass Half"
+year = 2015
+author = "Blender Foundation"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://studio.blender.org/projects/glass-half/pages/licensing/"
+source = "https://archive.org/details/Glass_201703"
+url = "https://archive.org/download/Glass_201703/Glass.webm"
+size = 44997875
+sha256 = "402aff5db037502fae4b64c43b21404aff2e0f3a3d60cbe4fa40219432a54f57"
+container = "webm"
+video = "vp8 1920x1080"
+audio = ["opus stereo"]
+subtitles = []
+duration = 193
+reduced = false
+
+[[video]]
+id = "hero"
+title = "Hero"
+year = 2018
+author = "Blender Foundation"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+licence_source = "https://studio.blender.org/terms-and-conditions/"
+source = "https://archive.org/details/hero_20260106"
+url = "https://archive.org/download/hero_20260106/hero.mp4"
+size = 53008532
+sha256 = "1a2d85e9a0303c1c0eb320b2b755705551a5344b3c60dc3ced8166d93d329800"
+container = "mp4"
+video = "h264 2048x858"
+audio = ["aac stereo"]
+subtitles = []
+duration = 237
+reduced = false
+
+[[video]]
+id = "spring"
+title = "Spring"
+year = 2019
+author = "Blender Foundation"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+licence_source = "https://studio.blender.org/projects/spring/pages/about/"
+source = "https://archive.org/details/spring_blenderopenmovie"
+url = "https://archive.org/download/spring_blenderopenmovie/Spring%20-%20Blender%20Open%20Movie%20-%20YouTube.mkv"
+size = 81782463
+sha256 = "916523651f3d6a38ec98a9f35e48daf7591e21baba473e1d1cf9a7c5dac42031"
+container = "mkv"
+video = "vp9 2048x858"
+audio = ["opus stereo"]
+subtitles = []
+duration = 464
+reduced = false
+
+[[video]]
+id = "coffee-run"
+title = "Coffee Run"
+year = 2020
+author = "Blender Foundation"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+licence_source = "https://studio.blender.org/projects/coffee-run/pages/licensing/"
+source = "https://archive.org/details/coffee-run"
+url = "https://archive.org/download/coffee-run/Coffee%20Run.mp4"
+size = 17475695
+sha256 = "314243812998fb5b8c237273f08539c86589e91dff71ab319df88cbdb2798b9e"
+container = "mp4"
+video = "h264 1280x536"
+audio = ["aac stereo"]
+subtitles = []
+duration = 185
+reduced = true
+
+[[video]]
+id = "charge"
+title = "Charge"
+year = 2022
+author = "Blender Foundation"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+licence_source = "https://studio.blender.org/terms-and-conditions/"
+source = "https://archive.org/details/charge-blender-open-movie-1608p"
+url = "https://archive.org/download/charge-blender-open-movie-1608p/Charge%20-%20Blender%20Open%20Movie%201608p.mp4"
+size = 191560304
+sha256 = "4288be5a6737379b1c16b95b56708bd288c72097665797b2beff1c40ec5ba3e2"
+container = "mp4"
+video = "h264 3840x1608"
+audio = ["aac stereo"]
+subtitles = []
+duration = 263
+reduced = false
+
+[[video]]
+id = "charge-720p"
+title = "Charge"
+year = 2022
+author = "Blender Foundation"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+licence_source = "https://studio.blender.org/terms-and-conditions/"
+source = "https://archive.org/details/charge_202601"
+url = "https://archive.org/download/charge_202601/Charge.mp4"
+size = 18811777
+sha256 = "c8bc75b6e1e0266ee8f565866895678c154e2c23ffa2867c738297521fe25384"
+container = "mp4"
+video = "h264 1280x536"
+audio = ["aac stereo"]
+subtitles = []
+duration = 263
+reduced = false
+
+[[video]]
+id = "wing-it"
+title = "Wing It!"
+year = 2023
+author = "Blender Foundation"
+licence = "CC BY 4.0"
+licence_url = "https://creativecommons.org/licenses/by/4.0/"
+licence_source = "https://studio.blender.org/projects/wing-it/pages/licensing/"
+source = "https://archive.org/details/wing-it"
+url = "https://archive.org/download/wing-it/Wing%20It.mp4"
+size = 16348270
+sha256 = "400c9b735ef03ab61641a23a4322ce2dbc5bbe28753cadefc9be243cdff1baae"
+container = "mp4"
+video = "h264 1280x720"
+audio = ["aac stereo"]
+subtitles = []
+duration = 238
+reduced = true
+
+[[video]]
+id = "caminandes-1"
+title = "Caminandes: Llama Drama"
+year = 2013
+author = "Pablo Vazquez, Beorn Leonard, Francesco Siddi (Blender Institute)"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://www.youtube.com/watch?v=JOhiWY7XmoY"
+source = "https://archive.org/details/Caminandes1LlamaDrama"
+url = "https://archive.org/download/Caminandes1LlamaDrama/01_llama_drama_1080p.mp4"
+size = 35103580
+sha256 = "90cbebdd3ce684a7f8716d45dee1f52d2b1608fd22966637b4d26af1a6db0ebf"
+container = "mp4"
+video = "h264 1920x1080"
+audio = ["aac stereo"]
+subtitles = []
+duration = 90
+reduced = true
+
+[[video]]
+id = "caminandes-2"
+title = "Caminandes: Gran Dillama"
+year = 2013
+author = "Pablo Vazquez, Beorn Leonard, Francesco Siddi (Blender Institute)"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://web.archive.org/web/2017/http://www.caminandes.com/sharing/"
+source = "https://archive.org/details/Caminandes2GranDillama"
+url = "https://archive.org/download/Caminandes2GranDillama/02_gran_dillama_1080p.mp4"
+size = 125974946
+sha256 = "468e6743c674689a728726bbe4bb4b2a65bd8702a89f021af26a8bb4d450eebd"
+container = "mp4"
+video = "h264 1920x1080"
+audio = ["aac stereo"]
+subtitles = []
+duration = 146
+reduced = true
+
+[[video]]
+id = "caminandes-3"
+title = "Caminandes: Llamigos"
+year = 2016
+author = "Pablo Vazquez (Blender Institute)"
+licence = "CC BY 3.0"
+licence_url = "https://creativecommons.org/licenses/by/3.0/"
+licence_source = "https://www.youtube.com/watch?v=SkVqJ1SGeL0"
+source = "https://archive.org/details/CaminandesLlamigos"
+url = "https://archive.org/download/CaminandesLlamigos/Caminandes_%20Llamigos-1080p.webm"
+size = 38041423
+sha256 = "16e757a80ffec51a8423f0c7a267adbaf78b533656ddd488eccc2caaf947d99c"
+container = "webm"
+video = "vp8 1920x1080"
+audio = ["opus stereo"]
+subtitles = []
+duration = 150
+reduced = true
