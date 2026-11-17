@@ -16,18 +16,36 @@ backend, as described in ADR 0002. In its current state it does seven things:
 
 It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP only.
 
+## Files
+
+| Path (under `daemon/mediad/`) | What it holds |
+|---|---|
+| `__main__.py` | Entry point (`python -m mediad`): settings, log, app, uvicorn |
+| `config.py` | Settings read from the environment ([configuration.md](configuration.md)) |
+| `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
+| `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
+| `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
+| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)) |
+| `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)) |
+| `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
+| `extensions/` | Empty: extension system (#134, #135, #137) |
+
+`api` is the only package that knows HTTP routes: it uses `library`, `playback`, `config` and `db`,
+and none of them imports `api`.
+
 ## How it works
 
-- `mediad/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
-  registered in memory, then scanned on demand. Paired devices are kept in a SQLite file
-  (`MEDIAD_DB`, see [authentication.md](authentication.md)).
-- A scan walks the share (`mediad/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
-  keeps the video files (`mediad/recognize.py`, by extension), recognizes each file name, and
-  asks TMDB (`mediad/tmdb.py`) for metadata. TMDB is queried once per distinct
+- `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
+  registered in memory, then scanned on demand. Paired devices are kept in the
+  [database](database.md) (`MEDIAD_DB`, see [authentication.md](authentication.md)).
+- A scan walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
+  keeps the video files (`library/recognize.py`, by extension), recognizes each file name, and
+  asks TMDB (`library/tmdb.py`) for metadata. TMDB is queried once per distinct
   (kind, title, year) in a scan, not once per file.
 - If TMDB fails once during a scan, the scan stops calling it and still returns every file, with
   no metadata.
-- At startup, the app registers the service over mDNS (`mediad/mdns.py`) and unregisters it at
+- At startup, the daemon reads its settings, opens the database and applies the missing migrations,
+  then registers the service over mDNS (`api/mdns.py`) and unregisters it at
   shutdown, even when the lifespan ends with an error.
 - A failing sub folder on the share does not fail the scan: it is skipped and reported in the
   `errors` list. Only an unreachable or refused root gives an error. The walk stops at 20 folders
@@ -56,10 +74,12 @@ Recognition rules, in short:
 | Page | What is in it |
 |---|---|
 | [api.md](api.md) | The routes, who may call them, and the error format |
+| [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code, lockout |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
+| [database.md](database.md) | SQLite file, connection settings, migrations and how to add one |
 | [configuration.md](configuration.md) | Environment variables and the event log |
 | [run-and-test.md](run-and-test.md) | Commands to run, test, package and containerize the daemon |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

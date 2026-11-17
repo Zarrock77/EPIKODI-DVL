@@ -35,4 +35,3 @@ curl -s -o /dev/null -D - -H "Authorization: Bearer $TOKEN" -H "Range: bytes=0-9
 ```
 
 Expect `206`, `Content-Range: bytes 0-99/<size>` and `Content-Length: 100`.
-

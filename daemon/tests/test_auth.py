@@ -6,8 +6,9 @@ from authed import LOCAL, LOCAL_HEADERS, authed, bearer
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from mediad.app import create_app, create_app_from_env
-from mediad.auth import Auth, PairingBlocked
+from mediad import config
+from mediad.api.app import create_app, create_app_from_settings
+from mediad.api.auth import Auth, PairingBlocked
 
 IP = "192.168.0.7"
 PLAY = {"url": "http://nas/a.mp4", "title": "A"}
@@ -45,10 +46,20 @@ def local(anon):
 
 
 # (method, path, body) of the routes a device may call, and of the local-only ones
-DEVICE_OK = [("GET", "/sources", None), ("POST", "/sources/x/scan", None), ("GET", "/player", None),
-             ("POST", "/player/play", PLAY)]
-LOCAL_ONLY = [("POST", "/sources", {"url": "http://nas/m"}), ("POST", "/pairing", None),
-              ("GET", "/devices", None), ("DELETE", "/devices/x", None)]
+DEVICE_OK = [
+    ("GET", "/sources", None),
+    ("POST", "/sources/x/scan", None),
+    ("POST", "/sources/x/index", None),
+    ("GET", "/sources/x/index", None),
+    ("GET", "/player", None),
+    ("POST", "/player/play", PLAY),
+]
+LOCAL_ONLY = [
+    ("POST", "/sources", {"url": "http://nas/m"}),
+    ("POST", "/pairing", None),
+    ("GET", "/devices", None),
+    ("DELETE", "/devices/x", None),
+]
 
 
 def test_health_and_pair_are_open(anon):
@@ -80,6 +91,27 @@ def test_a_device_token_passes_where_a_device_is_allowed(anon, local, method, pa
 @pytest.mark.parametrize(("method", "path", "body"), DEVICE_OK + LOCAL_ONLY)
 def test_the_local_token_is_allowed_everywhere(local, method, path, body):
     assert local.request(method, path, json=body).status_code not in (401, 403)
+
+
+def test_every_route_is_listed_here_or_open(anon):
+    """A new route must be added to the tables above (or be /health, /pair): no route is forgotten."""
+    open_routes = {"/health", "/pair"}
+    known = {path for _, path, _ in DEVICE_OK + LOCAL_ONLY}
+    for route in anon.app.routes:
+        path = re.sub(r"\{[^}]+\}", "x", route.path)
+        assert path in open_routes | known | {
+            "/ws/player",
+            "/sources/x/stream",
+            "/player/pause",
+            "/player/resume",
+            "/openapi.json",
+        }, route.path
+
+
+def test_the_schema_needs_a_token_and_no_docs_page_is_served(anon, local):
+    assert anon.get("/openapi.json").status_code == 401
+    assert "/health" in local.get("/openapi.json").json()["paths"]
+    assert anon.get("/docs").status_code == 404 and anon.get("/redoc").status_code == 404
 
 
 def test_the_player_websocket_is_local_only(anon, local):
@@ -132,7 +164,7 @@ def test_revoking_a_device_stops_its_token(anon, local):
 def test_the_local_token_comes_from_the_environment(monkeypatch):
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "from-env")
     monkeypatch.setenv("MEDIAD_MDNS", "off")
-    client = TestClient(create_app_from_env())
+    client = TestClient(create_app_from_settings(config.load()))
     assert client.get("/player", headers=bearer("from-env")).status_code == 200
     assert client.get("/player", headers=bearer(LOCAL)).status_code == 401
 
@@ -140,14 +172,14 @@ def test_the_local_token_comes_from_the_environment(monkeypatch):
 def test_a_token_is_generated_and_printed_once_when_unset(monkeypatch, capsys):
     monkeypatch.delenv("MEDIAD_LOCAL_TOKEN", raising=False)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
-    client = TestClient(create_app_from_env())
+    client = TestClient(create_app_from_settings(config.load()))
     printed = re.findall(r"MEDIAD_LOCAL_TOKEN=([0-9a-f]{64})", capsys.readouterr().out)
     assert len(printed) == 1
     assert client.get("/player", headers=bearer(printed[0])).status_code == 200
 
 
 def test_paired_devices_survive_a_restart_and_revocation_too(tmp_path):
-    db = str(tmp_path / "devices.db")
+    db = tmp_path / "devices.db"
     first = authed(create_app(LOCAL, db_path=db))
     kept, kept_headers = _paired_device(first)
     revoked, revoked_headers = _paired_device(first)
@@ -163,7 +195,7 @@ def test_the_env_factory_creates_the_database_at_mediad_db(tmp_path, monkeypatch
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
     monkeypatch.setenv("MEDIAD_MDNS", "off")
     monkeypatch.setenv("MEDIAD_DB", str(tmp_path / "sub" / "mediad.db"))
-    create_app_from_env()
+    create_app_from_settings(config.load())
     assert (tmp_path / "sub" / "mediad.db").is_file()
 
 
@@ -215,6 +247,18 @@ def test_five_wrong_codes_block_that_address_for_five_minutes():
     assert blocked.value.retry_after == 1
     clock.now += 1
     assert auth.pair(auth.new_code(), "Phone", IP) is not None  # the block is over (the first code expired)
+
+
+def test_retry_after_is_not_rounded_up_by_float_error():
+    clock = Clock()
+    clock.now = 8161.962517661547  # (now + 300) - now == 300.0000000000009 at this value
+    auth = Auth(LOCAL, clock)
+    code = auth.new_code()
+    for _ in range(5):
+        auth.pair(_wrong(code), "Phone", IP)
+    with pytest.raises(PairingBlocked) as blocked:
+        auth.pair(code, "Phone", IP)
+    assert blocked.value.retry_after == 300
 
 
 def test_a_blocked_address_does_not_block_the_others():

@@ -5,8 +5,8 @@ Group of 3, from 2026-10-19 to the end of January 2027. The repository is at the
 
 ## Non-negotiable rules (from the project brief)
 
-- **Product name**: chosen by the group (TBD). Never write "Kodi" or "Epitech" in the product, its
-  interface, its logo or its packages. "EpiKodi" only names the brief.
+- **Product name**: **DVL** (see `docs/design/naming.md`). Never write "Kodi" or "Epitech" in the
+  product, its interface, its logo or its packages. "EpiKodi" only names the brief.
 - **Playback**: always through libmpv (`media_kit`). Never `<video>`, never the player of a browser
   or of a WebView.
 - **Mobile**: native Flutter. No PWA, Ionic, Capacitor, Cordova or plain WebView.
@@ -46,9 +46,9 @@ Daemon (Python, FastAPI, SQLite)  <-- HTTP + WebSocket -->  Desktop app (Flutter
 daemon/               FastAPI: library, auth, streaming, API, mDNS (extensions: to do)
 apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
-packages/api_client/  Dart client generated from the OpenAPI schema (to do: the clients are hand-written for now)
+packages/api_client/  Dart client generated from the OpenAPI schema (used by both apps)
 extensions/           the 3 delivered extensions + examples (to do)
-docs/                 ADRs, user docs, technical docs, extension guide
+docs/                 MkDocs site (mkdocs.yml at the root): user guide, technical, ADRs, extension guide
 ```
 
 ## Commands
@@ -62,6 +62,7 @@ uv run pytest                          # tests, offline
 uv run python scripts/demo_webdav.py   # fake WebDAV library on http://127.0.0.1:8080/media
 uv run python -m mediad                # starts the API; prints MEDIAD_LOCAL_TOKEN if it is not set
 uv run python scripts/build_exe.py     # single executable (PyInstaller)
+uv run python scripts/generate_api_client.py   # schema export + packages/api_client (needs dart)
 docker build -t mediad daemon          # container (see daemon/README.md)
 
 # desktop app (from apps/desktop/), it starts the daemon itself
@@ -72,10 +73,21 @@ flutter analyze && flutter test
 flutter run
 flutter analyze && flutter test
 flutter build apk --debug
+
+# documentation site (from the root), strict: fails on a broken link or a page missing from nav
+uvx --with mkdocs-material==9.7.7 mkdocs@1.6.1 build
+uvx --with mkdocs-material==9.7.7 mkdocs@1.6.1 serve   # preview on http://127.0.0.1:8000
+
+# hooks (from the root): ruff, dart format, flutter analyze, gitleaks, commit messages
+uv tool install pre-commit && pre-commit install
+pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
-Still to provide: one-command install, one-command tests for the whole repository, CI, API client
-generation. Do not invent a command: check that it exists before quoting it.
+CI: `.github/workflows/ci.yml` runs these on every pull request, only for the parts it changes
+(daemon, desktop, mobile, documentation site; see `docs/ci/`).
+
+Still to provide: one-command install, one-command tests for the whole repository. Do not invent a command:
+check that it exists before quoting it.
 
 ## Conventions
 
@@ -100,8 +112,14 @@ generation. Do not invent a command: check that it exists before quoting it.
   (`docs/daemon/`, `docs/desktop/`, `docs/mobile/`...), each with a `README.md` (purpose, files,
   index of the pages) and one short page per subject: how it works, API or entry points,
   configuration, how to run and test it, accessibility, known limits (the `shortcut:` notes).
-  Update the existing page, or add a page to the folder and list it in its `README.md`, instead of
-  growing one long file. Link between pages rather than repeating. In English, no copy of the code.
+  Update the existing page, or add a page to the folder and list it in its `README.md` and in the
+  `nav` of `mkdocs.yml`, instead of growing one long file. Link between pages rather than repeating;
+  a file outside `docs/` is linked by its GitHub URL on `dev` (see `docs/README.md`). In English, no
+  copy of the code.
+- **Interface design**: any UI work follows `docs/design/ui-spec.md` (tokens in
+  `docs/design/design-tokens.json`, default theme Veillée): colour roles instead of hex codes, the
+  5 px focus ring 6 px away, the component measures and the accessibility rules listed there. Never
+  invent a colour or a size.
 - **No dead code** or orphan files. Linter and formatter run automatically (pre-commit or CI).
 
 ## Scope: reduction choices (capacity ~100 person-days for ~165 requested)

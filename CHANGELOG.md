@@ -6,6 +6,51 @@ All notable changes are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-17
+
+Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboard navigation.
+
+### Added
+
+- Daemon foundations: `api`, `library`, `playback`, `profiles` and `extensions` packages, SQLite opened
+  through numbered migrations (backup before migrating, a database newer than the code is refused),
+  settings read once and checked, one readable log line per event.
+- Library indexing: initial and incremental scan of a WebDAV source run in the background, with its
+  progress at `GET /sources/{id}/index`; added, changed and missing files are tracked, and a renamed
+  file is followed by a fingerprint so it keeps its playback progress.
+- Dart client of the daemon API generated from the OpenAPI schema (`packages/api_client`), used by
+  both apps, with one command to regenerate it and a CI check that it is up to date.
+- Desktop keyboard navigation: one focus manager for the arrows, Enter and every Back key, focusable
+  cards with a thick outline that does not rely on color, full-screen start, and their tests.
+- Pre-commit hooks: ruff for the daemon, dart format and flutter analyze for the apps, gitleaks, and
+  commit message checks (Conventional Commits, no AI co-author line).
+- CI on every pull request (GitHub Actions): lint, daemon tests and executable on Linux and Windows,
+  desktop analysis, tests and builds on Linux and Windows, mobile analysis, tests and debug APK,
+  gitleaks over the whole history, and a status badge in the README.
+- Documentation site (MkDocs, Material theme) built from `docs/`, with the user guide, technical, ADR
+  and extensions sections, and a strict build that fails on a broken link or a page missing from the
+  navigation, run by CI on every pull request that changes the documentation.
+- Architecture overview (`docs/architecture.md`): the components, the six data flows (start and
+  discovery, pairing, library, playback, remote control, extensions) and where each state lives.
+- Dependabot: weekly update pull requests to `dev` for the daemon, both Flutter apps and the workflow
+  actions.
+- Design documentation: the DVL name and logo, moodboard, art direction, style guide, design tokens
+  and the interface specification (`docs/design/`).
+- Task issue template.
+
+### Changed
+
+- CI runs only the jobs of the parts a pull request changes.
+- The README "Use of AI" section covers backlog drafting and all the ADRs, and every pull request now
+  checks that it is up to date.
+
+### Fixed
+
+- The OpenAPI schema now requires a token, and the open `/docs` and `/redoc` pages are removed, so
+  every route except `GET /health` and pairing is authenticated.
+- The `Retry-After` of a blocked pairing address could say 301 seconds instead of 300 (float rounding,
+  seen on Windows).
+
 ## [0.1.0] - 2026-10-28
 
 First milestone (S0 prototype): the proof-of-concept checks of the brief.
@@ -40,5 +85,6 @@ First milestone (S0 prototype): the proof-of-concept checks of the brief.
 - Release year guess ignores video resolutions such as `2160p`.
 - Player token and orphan daemon issues found by the audit.
 
-[Unreleased]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/comelemasnedechermont/EPIKODI-DVL/releases/tag/v0.1.0

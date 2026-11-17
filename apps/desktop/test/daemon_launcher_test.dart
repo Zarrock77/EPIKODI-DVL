@@ -42,21 +42,20 @@ class Harness {
     Duration timeout = const Duration(seconds: 5),
     bool comesUp = true,
     Object? startError,
-  }) =>
-      DaemonLauncher(
-        url,
-        command: command,
-        environment: environment,
-        startupTimeout: timeout,
-        client: client,
-        start: (exe, args, env) async {
-          started.add([exe, args, env]);
-          if (startError != null) throw startError;
-          if (comesUp) Timer(const Duration(milliseconds: 300), () => up = true);
-          return process;
-        },
-        kill: (p) async => killed.add(p),
-      );
+  }) => DaemonLauncher(
+    url,
+    command: command,
+    environment: environment,
+    startupTimeout: timeout,
+    client: client,
+    start: (exe, args, env) async {
+      started.add([exe, args, env]);
+      if (startError != null) throw startError;
+      if (comesUp) Timer(const Duration(milliseconds: 300), () => up = true);
+      return process;
+    },
+    kill: (p) async => killed.add(p),
+  );
 }
 
 void main() {
@@ -73,17 +72,29 @@ void main() {
 
   test('starts the daemon on the port of the URL, waits for it, and stops what it started', () async {
     final h = Harness();
-    final launcher = h.launcher(url: 'http://localhost:8123', command: 'mediad --fast');
+    final launcher = h.launcher(
+      url: 'http://localhost:8123',
+      command: 'mediad --fast',
+    );
 
     await launcher.ensureRunning();
 
     expect(h.up, isTrue);
     final env = h.started.single[2] as Map<String, String>;
-    expect(h.started.single.take(2), ['mediad', ['--fast']]);
+    expect(h.started.single.take(2), [
+      'mediad',
+      ['--fast'],
+    ]);
     expect(env['MEDIAD_PORT'], '8123');
-    expect(env['MEDIAD_LOCAL_TOKEN'], matches(RegExp(r'^[0-9a-f]{64}$'))); // 32 bytes, hex
+    expect(
+      env['MEDIAD_LOCAL_TOKEN'],
+      matches(RegExp(r'^[0-9a-f]{64}$')),
+    ); // 32 bytes, hex
     expect(env['MEDIAD_EXIT_WITH_PARENT'], '1');
-    expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']); // the app sends the token it gave the daemon
+    expect(
+      launcher.token,
+      env['MEDIAD_LOCAL_TOKEN'],
+    ); // the app sends the token it gave the daemon
     expect(h.killed, isEmpty);
 
     await launcher.stop();
@@ -95,7 +106,9 @@ void main() {
   test('a daemon already running is authenticated with the token of our environment, if any', () async {
     final h = Harness()..up = true;
 
-    final withToken = h.launcher(environment: {'MEDIAD_LOCAL_TOKEN': 'from-env'});
+    final withToken = h.launcher(
+      environment: {'MEDIAD_LOCAL_TOKEN': 'from-env'},
+    );
     await withToken.ensureRunning();
     final without = h.launcher();
     await without.ensureRunning();
@@ -105,7 +118,10 @@ void main() {
   });
 
   test('each start gets a new token', () {
-    expect(DaemonLauncher.generateToken(), isNot(DaemonLauncher.generateToken()));
+    expect(
+      DaemonLauncher.generateToken(),
+      isNot(DaemonLauncher.generateToken()),
+    );
   });
 
   test('does not start a daemon that lives on another machine', () async {
@@ -121,7 +137,10 @@ void main() {
     final launcher = h.launcher(comesUp: false);
     h.process.exit.complete(1);
 
-    await expectLater(launcher.ensureRunning(), throwsA(isA<DaemonException>()));
+    await expectLater(
+      launcher.ensureRunning(),
+      throwsA(isA<DaemonException>()),
+    );
     await launcher.stop();
 
     expect(h.killed, isEmpty); // nothing left to stop
@@ -129,11 +148,20 @@ void main() {
 
   test('fails and stops the process when the daemon never answers', () async {
     final h = Harness();
-    final launcher = h.launcher(comesUp: false, timeout: const Duration(milliseconds: 500));
+    final launcher = h.launcher(
+      comesUp: false,
+      timeout: const Duration(milliseconds: 500),
+    );
 
     await expectLater(
       launcher.ensureRunning(),
-      throwsA(isA<DaemonException>().having((e) => e.message, 'message', contains('did not answer'))),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          contains('did not answer'),
+        ),
+      ),
     );
 
     expect(h.killed, [h.process]);
@@ -141,24 +169,36 @@ void main() {
 
   test('fails with a message when the executable does not exist', () async {
     final h = Harness();
-    final launcher = h.launcher(startError: const ProcessException('uv', [], 'not found'));
+    final launcher = h.launcher(
+      startError: const ProcessException('uv', [], 'not found'),
+    );
 
     await expectLater(
       launcher.ensureRunning(),
-      throwsA(isA<DaemonException>().having((e) => e.message, 'message', contains('Cannot start the daemon'))),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          contains('Cannot start the daemon'),
+        ),
+      ),
     );
   });
 
   group('resolveCommand', () {
     test('uses the configured command line as is', () {
-      expect(DaemonLauncher.resolveCommand('  C:\\apps\\mediad.exe  --x '), ['C:\\apps\\mediad.exe', '--x']);
+      expect(DaemonLauncher.resolveCommand('  C:\\apps\\mediad.exe  --x '), [
+        'C:\\apps\\mediad.exe',
+        '--x',
+      ]);
     });
 
     test('prefers the mediad executable next to the app', () {
       final dir = Directory.systemTemp.createTempSync('app');
       addTearDown(() => dir.deleteSync(recursive: true));
-      final exe = File('${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}')
-        ..writeAsStringSync('');
+      final exe = File(
+        '${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
+      )..writeAsStringSync('');
 
       expect(DaemonLauncher.resolveCommand(null, appDir: dir.path), [exe.path]);
       expect(DaemonLauncher.resolveCommand('', appDir: dir.path), [exe.path]);
@@ -168,7 +208,10 @@ void main() {
       final dir = Directory.systemTemp.createTempSync('app');
       addTearDown(() => dir.deleteSync(recursive: true));
 
-      expect(DaemonLauncher.resolveCommand(null, appDir: dir.path).take(2), ['uv', 'run']);
+      expect(DaemonLauncher.resolveCommand(null, appDir: dir.path).take(2), [
+        'uv',
+        'run',
+      ]);
     });
   });
 }

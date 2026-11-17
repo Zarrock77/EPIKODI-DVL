@@ -70,9 +70,15 @@ address only leads to an unreachable message, never to a pairing with someone el
 read on the desktop app of the daemon the user means to reach.
 
 `NsdDaemonDiscovery` browses `_mediad._tcp`, the type registered by the daemon in
-`daemon/mediad/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
+`daemon/mediad/api/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
 OS has resolved its address and port.
 
 `DaemonDiscovery`, `PairingClient` and `TokenStore` are injected in `RemoteApp`, so tests use fakes
 and need neither a network, a daemon nor the Android keystore. The token is never logged, shown or
 put in a URL.
+
+`HttpPairingClient` is the only implementation of `PairingClient`. It calls the generated
+`packages/api_client` (see [generated client](../daemon/api-client.md)) through a `Dio` built per
+call, with the daemon base URL, 5 s timeouts and, once paired, the `Authorization: Bearer` header.
+`PairingClient` keeps the screens independent of it: they use the generated `SourceOut` model, and
+the client tests give `HttpPairingClient` a fake Dio `HttpClientAdapter`.

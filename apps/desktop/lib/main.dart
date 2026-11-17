@@ -4,16 +4,22 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart'
+    show defaultEnterNativeFullscreen;
 
 import 'daemon_client.dart';
 import 'daemon_launcher.dart';
+import 'focus_navigation.dart';
 import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'speech.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
-const daemonUrl = String.fromEnvironment('DAEMON_URL', defaultValue: 'http://127.0.0.1:8000');
+const daemonUrl = String.fromEnvironment(
+  'DAEMON_URL',
+  defaultValue: 'http://127.0.0.1:8000',
+);
 
 // Command line that starts the daemon when it is not running: --dart-define=MEDIAD_COMMAND=... or the
 // environment variable of the same name. Default: see DaemonLauncher.resolveCommand.
@@ -22,12 +28,17 @@ const _daemonCommand = String.fromEnvironment('MEDIAD_COMMAND');
 // Built-in speech synthesis (Linux only), for use without a screen reader: --dart-define=SPEECH=true
 const _speech = bool.fromEnvironment('SPEECH');
 
+// The app starts full screen, as on a TV. To keep a window while developing: --dart-define=WINDOWED=true
+const _windowed = bool.fromEnvironment('WINDOWED');
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized(); // before runApp: the exit listener below needs the binding
   MediaKit.ensureInitialized();
   final launcher = DaemonLauncher(
     daemonUrl,
-    command: _daemonCommand.isNotEmpty ? _daemonCommand : Platform.environment['MEDIAD_COMMAND'],
+    command: _daemonCommand.isNotEmpty
+        ? _daemonCommand
+        : Platform.environment['MEDIAD_COMMAND'],
   );
   try {
     await launcher.ensureRunning();
@@ -50,13 +61,20 @@ Future<void> main() async {
       speak: _speech && Platform.isLinux ? speakWithSpeechDispatcher : null,
     ),
   );
+  // After the first frame: the window is only shown then (Windows and Linux runners).
+  if (!_windowed) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => defaultEnterNativeFullscreen(),
+    );
+  }
 }
 
 /// The token only goes to the daemon: a play command may carry any URL.
 Map<String, String>? headersFor(DaemonClient client, String url) {
   final target = Uri.tryParse(url);
   final daemon = Uri.parse(client.baseUrl);
-  final sameOrigin = target != null &&
+  final sameOrigin =
+      target != null &&
       target.scheme == daemon.scheme &&
       target.host == daemon.host &&
       target.port == daemon.port;
@@ -64,7 +82,13 @@ Map<String, String>? headersFor(DaemonClient client, String url) {
 }
 
 class SalonApp extends StatefulWidget {
-  const SalonApp({super.key, required this.client, this.link, this.playerBuilder, this.speak});
+  const SalonApp({
+    super.key,
+    required this.client,
+    this.link,
+    this.playerBuilder,
+    this.speak,
+  });
 
   final DaemonClient client;
 
@@ -102,17 +126,19 @@ class _SalonAppState extends State<SalonApp> {
     if (navigator == null) return;
     // Back to the library first, so a new command replaces the video that is playing.
     navigator.popUntil((route) => route.isFirst);
-    navigator.push(MaterialPageRoute<void>(
-      builder: (_) =>
-          widget.playerBuilder?.call(command) ??
-          PlayerPage(
-            title: command.title,
-            url: command.url,
-            headers: headersFor(widget.client, command.url),
-            onReport: widget.link?.report,
-            pauses: widget.link?.pauses,
-          ),
-    ));
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            widget.playerBuilder?.call(command) ??
+            PlayerPage(
+              title: command.title,
+              url: command.url,
+              headers: headersFor(widget.client, command.url),
+              onReport: widget.link?.report,
+              pauses: widget.link?.pauses,
+            ),
+      ),
+    );
   }
 
   @override
@@ -123,16 +149,28 @@ class _SalonAppState extends State<SalonApp> {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo, brightness: Brightness.dark),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.indigo,
+          brightness: Brightness.dark,
+        ),
       ),
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1.0) * 1.15),
+      // FocusNavigation wraps the navigator, so its keys work on every page and dialog.
+      builder: (context, child) => FocusNavigation(
+        child: MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(
+              MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+            ),
+          ),
+          child: child!,
         ),
-        child: child!,
       ),
-      home: HomePage(client: widget.client, link: widget.link, speak: widget.speak),
+      home: HomePage(
+        client: widget.client,
+        link: widget.link,
+        speak: widget.speak,
+      ),
     );
   }
 }

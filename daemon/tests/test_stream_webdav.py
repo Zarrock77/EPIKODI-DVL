@@ -2,7 +2,7 @@ import os
 
 from authed import authed
 
-from mediad.app import create_app
+from mediad.api.app import create_app
 
 SIZE = 3 * 1024 * 1024 + 17  # a few MB, not a round number
 BLOB = os.urandom(SIZE)

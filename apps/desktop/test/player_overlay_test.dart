@@ -9,25 +9,26 @@ Future<void> show(
   VoidCallback? onPlayPause,
   ValueChanged<Duration>? onSeek,
   VoidCallback? onBack,
-}) =>
-    tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: PlayerOverlay(
-            title: 'Big Buck Bunny',
-            playing: playing,
-            position: const Duration(seconds: 65),
-            duration: duration,
-            onPlayPause: onPlayPause ?? () {},
-            onSeek: onSeek ?? (_) {},
-            onBack: onBack ?? () {},
-          ),
-        ),
+}) => tester.pumpWidget(
+  MaterialApp(
+    home: Scaffold(
+      body: PlayerOverlay(
+        title: 'Big Buck Bunny',
+        playing: playing,
+        position: const Duration(seconds: 65),
+        duration: duration,
+        onPlayPause: onPlayPause ?? () {},
+        onSeek: onSeek ?? (_) {},
+        onBack: onBack ?? () {},
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
-  testWidgets('shows the title, the times and the action matching the state', (tester) async {
+  testWidgets('shows the title, the times and the action matching the state', (
+    tester,
+  ) async {
     await show(tester);
 
     expect(find.text('Big Buck Bunny'), findsOneWidget);
@@ -39,7 +40,9 @@ void main() {
     expect(find.byTooltip('Pause'), findsOneWidget);
   });
 
-  testWidgets('buttons call back, and are named for screen readers', (tester) async {
+  testWidgets('buttons call back, and are named for screen readers', (
+    tester,
+  ) async {
     final semantics = tester.ensureSemantics();
     var toggled = 0;
     var left = 0;
@@ -58,11 +61,15 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('the back button has the focus at start and a visible ring', (tester) async {
+  testWidgets('the back button has the focus at start and a visible ring', (
+    tester,
+  ) async {
     await show(tester);
     await tester.pump();
 
-    final back = tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.arrow_back));
+    final back = tester.widget<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.arrow_back),
+    );
     expect(back.autofocus, isTrue);
     final side = back.style!.side!.resolve({WidgetState.focused})!;
     expect(side.width, 4);
@@ -78,7 +85,9 @@ void main() {
     expect(sought, isNot(Duration.zero));
   });
 
-  testWidgets('the seek bar is disabled while the duration is unknown', (tester) async {
+  testWidgets('the seek bar is disabled while the duration is unknown', (
+    tester,
+  ) async {
     await show(tester, duration: Duration.zero);
 
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);

@@ -1,6 +1,6 @@
 """Local token, pairing code and device tokens (ADR 0004).
 
-Paired devices (id, name, token hash) are kept in SQLite and survive a restart; codes and
+Paired devices (id, name, token hash) are kept in the database and survive a restart; codes and
 failure counters live in memory. The checks are plain coroutines (no await), so the event loop
 runs each one atomically and no lock is needed.
 """
@@ -17,6 +17,8 @@ from typing import Literal
 
 from fastapi import HTTPException, WebSocketException
 from starlette.requests import HTTPConnection
+
+from ..db import open_database
 
 log = logging.getLogger("mediad.auth")  # events only: never a token or a code
 
@@ -49,15 +51,16 @@ class Device:
 
 class Auth:
     def __init__(
-        self, local_token: str, clock: Callable[[], float] = time.monotonic, db_path: str = ":memory:"
+        self,
+        local_token: str,
+        clock: Callable[[], float] = time.monotonic,
+        db: sqlite3.Connection | None = None,
     ) -> None:
         if not local_token:
             raise ValueError("the local token must not be empty")
         self._local = _digest(local_token)
         self._clock = clock
-        # Only used from the event loop thread (see above); the check would refuse uvicorn's thread.
-        self._db = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
-        self._db.execute("CREATE TABLE IF NOT EXISTS devices (id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash BLOB NOT NULL)")
+        self._db = db or open_database(None)  # the devices table comes from the migrations
         self.devices: dict[str, Device] = {
             row[0]: Device(*row) for row in self._db.execute("SELECT id, name, token_hash FROM devices")
         }
@@ -94,7 +97,8 @@ class Auth:
         now = self._clock()
         count, blocked_until = self._ip_failures.get(ip, (0, 0.0))
         if blocked_until > now:
-            raise PairingBlocked(math.ceil(blocked_until - now))
+            # round first: (t + 300) - t can be 300.0000000000009 and ceil would give 301
+            raise PairingBlocked(math.ceil(round(blocked_until - now, 3)))
         if blocked_until:  # the block is over: start again
             count = 0
             del self._ip_failures[ip]

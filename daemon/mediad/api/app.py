@@ -2,36 +2,39 @@
 
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
 
-shortcut: sources live in memory, passwords included (paired devices are in SQLite, see auth.py);
-the encrypted storage and persistence issues replace this. The player channel (/ws/player) holds a single player: a
-newer registration replaces the previous one.
+shortcut: sources live in memory, passwords included (paired devices are in the database, see auth.py);
+the encrypted storage and persistence issues replace this.
 """
 
+import asyncio
 import logging
-import os
 import re
 import secrets
 import time
 import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, unquote, urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
 from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import StreamingResponse
 
-from . import tmdb
+from ..config import Settings
+from ..db import open_database
+from ..library import tmdb
+from ..library.index import apply_scan
+from ..library.recognize import is_video, recognize
+from ..library.webdav import WebDavError, fingerprint, walk
+from ..playback.player import PlayerChannel, PositionState
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .mdns import Registrar, ZeroconfRegistrar
-from .recognize import is_video, recognize
-from .webdav import WebDavError, walk
 
 TIMEOUT = httpx.Timeout(10.0)
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
@@ -82,13 +85,76 @@ class PairRequest(BaseModel):
     device_name: str = Field(min_length=1, max_length=64)
 
 
-class PositionReport(BaseModel):
-    """What the player sends back over /ws/player (protocol in docs/daemon/player-channel.md)."""
+# Response models: they put the answers in the OpenAPI schema, so the generated Dart client is typed.
+class Health(BaseModel):
+    status: str
 
-    type: Literal["position"]
-    position_ms: int = Field(ge=0)
-    duration_ms: int = Field(ge=0)
-    playing: bool
+
+class PairingCode(BaseModel):
+    code: str
+    expires_in: int
+
+
+class Paired(BaseModel):
+    device_id: str
+    token: str
+
+
+class DeviceOut(BaseModel):
+    id: str
+    name: str
+
+
+class SourceOut(BaseModel):
+    id: str
+    url: str
+
+
+class Metadata(BaseModel):
+    tmdb_id: int
+    title: str | None
+    year: int | None
+    overview: str
+    rating: float | None
+    poster_url: str | None
+
+
+class MediaItem(BaseModel):
+    path: str
+    size: int
+    kind: str  # "movie" or "episode"
+    title: str
+    year: int | None = None
+    season: int | None = None
+    episode: int | None = None
+    metadata: Metadata | None
+
+
+class ScanResult(BaseModel):
+    source: str
+    items: list[MediaItem]
+    errors: list[str]
+    tmdb: Literal["ok", "no_token", "unavailable"]
+    attribution: str
+
+
+class IndexProgress(BaseModel):
+    state: Literal["idle", "running", "done", "failed"] = "idle"
+    found: int = 0  # video files seen so far by the walk
+    added: int = 0
+    modified: int = 0
+    deleted: int = 0
+    renamed: int = 0
+    error: str | None = None
+
+
+class Sent(BaseModel):
+    status: str
+
+
+class PlayerStatus(BaseModel):
+    connected: bool
+    state: PositionState | None
 
 
 def create_app(
@@ -98,9 +164,11 @@ def create_app(
     tmdb_transport: httpx.BaseTransport | None = None,
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
-    db_path: str = ":memory:",
+    db_path: Path | None = None,
 ) -> FastAPI:
-    auth = Auth(local_token, clock, db_path)
+    """The API; the database at `db_path` is created or migrated here (in memory when None)."""
+    db = open_database(db_path)
+    auth = Auth(local_token, clock, db)
 
     async def any_token(conn: HTTPConnection) -> None:
         if auth.role(conn) is None:
@@ -120,23 +188,74 @@ def create_app(
         finally:
             if registrar:
                 await registrar.unregister()
+            db.close()
 
-    app = FastAPI(title="mediad (POC)", lifespan=lifespan)
+    # operationId = function name, so the generated Dart methods are called health(), scan()...
+    # No built-in docs pages: they would be open. The schema is served below, behind a token.
+    app = FastAPI(
+        title="mediad (POC)",
+        lifespan=lifespan,
+        generate_unique_id_function=lambda route: route.name,
+        openapi_url=None,
+        docs_url=None,
+        redoc_url=None,
+    )
     sources: dict[str, SourceIn] = {}
-    player: WebSocket | None = None  # the desktop app, once it registered on /ws/player
-    player_state: PositionReport | None = None  # its last report
+    player = PlayerChannel()
+    indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
 
-    @app.get("/health")
-    def health() -> dict:
+    async def run_index(source_id: str, source: SourceIn) -> None:
+        progress = indexing[source_id]
+        entries, errors = [], []
+        known = {
+            path: (size, mtime, status, print_)
+            for path, size, mtime, status, print_ in db.execute(
+                "SELECT path, size, mtime, status, fingerprint FROM media WHERE source_id = ?", (source_id,)
+            )
+        }
+
+        def walk_source() -> None:
+            with httpx.Client(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport) as dav:
+                for e in walk(dav, source.url, errors=errors):
+                    if is_video(e.path):
+                        row = known.get(e.path)
+                        # Only new, changed or not yet fingerprinted files cost two reads of the share.
+                        if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
+                            e = replace(e, fingerprint=fingerprint(dav, source.url, e))
+                        entries.append(e)
+                        progress.found += 1
+
+        try:
+            await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
+            changes = apply_scan(db, source_id, entries, complete=not errors)
+        except WebDavError as exc:
+            progress.state, progress.error = "failed", str(exc)
+            return
+        except Exception:
+            log.exception("index %s failed", source_id)
+            progress.state, progress.error = "failed", "internal error"
+            return
+        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+        progress.renamed = changes.renamed
+        progress.error = f"{len(errors)} folders skipped" if errors else None
+        progress.state = "done"
+        log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
+
+    @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(any_token)])
+    def openapi_schema() -> dict:
+        return app.openapi()
+
+    @app.get("/health", tags=["health"])
+    def health() -> Health:
         return {"status": "ok"}
 
-    @app.post("/pairing", dependencies=[Depends(local_only)])
-    async def start_pairing() -> dict:
+    @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
+    async def start_pairing() -> PairingCode:
         log.info("pairing code issued, valid %d s", CODE_TTL)
         return {"code": auth.new_code(), "expires_in": CODE_TTL}
 
-    @app.post("/pair")
-    async def pair(request: PairRequest, conn: HTTPConnection) -> dict:
+    @app.post("/pair", tags=["pairing"])
+    async def pair(request: PairRequest, conn: HTTPConnection) -> Paired:
         ip = conn.client.host if conn.client else "?"
         try:
             paired = auth.pair(request.code, request.device_name, ip)
@@ -150,11 +269,11 @@ def create_app(
         log.info("device paired: %s %r from %s", device.id, device.name, ip)
         return {"device_id": device.id, "token": token}
 
-    @app.get("/devices", dependencies=[Depends(local_only)])
-    async def list_devices() -> list[dict]:
+    @app.get("/devices", dependencies=[Depends(local_only)], tags=["devices"])
+    async def list_devices() -> list[DeviceOut]:
         return [{"id": d.id, "name": d.name} for d in auth.devices.values()]
 
-    @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)])
+    @app.delete("/devices/{device_id}", status_code=204, dependencies=[Depends(local_only)], tags=["devices"])
     async def revoke_device(device_id: str) -> Response:
         device = auth.revoke(device_id)
         if device is None:
@@ -162,18 +281,18 @@ def create_app(
         log.info("device revoked: %s %r", device.id, device.name)
         return Response(status_code=204)
 
-    @app.post("/sources", status_code=201, dependencies=[Depends(local_only)])
-    def add_source(source: SourceIn) -> dict:
+    @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
+    def add_source(source: SourceIn) -> SourceOut:
         source_id = uuid.uuid4().hex[:8]
         sources[source_id] = source
         return {"id": source_id, "url": source.url}
 
-    @app.get("/sources", dependencies=[Depends(any_token)])
-    def list_sources() -> list[dict]:
+    @app.get("/sources", dependencies=[Depends(any_token)], tags=["sources"])
+    def list_sources() -> list[SourceOut]:
         return [{"id": i, "url": s.url} for i, s in sources.items()]  # never the password
 
-    @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)])
-    def scan(source_id: str) -> dict:
+    @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)], tags=["sources"])
+    def scan(source_id: str) -> ScanResult:
         source = sources.get(source_id)
         if source is None:
             raise HTTPException(404, "unknown source")
@@ -207,7 +326,24 @@ def create_app(
             "attribution": tmdb.ATTRIBUTION,
         }
 
-    @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)])
+    @app.post("/sources/{source_id}/index", status_code=202, dependencies=[Depends(any_token)], tags=["sources"])
+    def start_index(source_id: str, background: BackgroundTasks) -> IndexProgress:
+        source = sources.get(source_id)
+        if source is None:
+            raise HTTPException(404, "unknown source")
+        if indexing.get(source_id, IndexProgress()).state == "running":
+            raise HTTPException(409, "this source is already being indexed")
+        indexing[source_id] = IndexProgress(state="running")
+        background.add_task(run_index, source_id, source)
+        return indexing[source_id]
+
+    @app.get("/sources/{source_id}/index", dependencies=[Depends(any_token)], tags=["sources"])
+    def index_progress(source_id: str) -> IndexProgress:
+        if source_id not in sources:
+            raise HTTPException(404, "unknown source")
+        return indexing.get(source_id, IndexProgress())
+
+    @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:
         source = sources.get(source_id)
         if source is None:
@@ -258,79 +394,36 @@ def create_app(
 
     @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:
-        nonlocal player, player_state
-        await ws.accept()
-        previous, player, player_state = player, ws, None
-        if previous is not None:  # a newer registration wins: tell the old one instead of leaving it open
-            try:
-                await previous.close(1000)
-            except RuntimeError:  # it was already closed
-                pass
-        log.info("player connected")
-        try:
-            while True:
-                try:
-                    report = PositionReport.model_validate(await ws.receive_json())
-                except ValueError:  # not JSON, or not a report (pydantic's error is a ValueError too)
-                    continue
-                if player is ws:  # a replaced player no longer drives the state
-                    player_state = report
-        except WebSocketDisconnect:
-            pass
-        finally:
-            if player is ws:
-                player, player_state = None, None
-                log.info("player disconnected")
+        await player.serve(ws)
 
-    async def send_to_player(command: dict) -> dict:
-        if player is None:
-            raise HTTPException(409, "no player is connected")
-        try:
-            await player.send_json(command)
-        except (WebSocketDisconnect, RuntimeError) as exc:  # the player left and we did not notice yet
-            raise HTTPException(409, "no player is connected") from exc
-        return {"status": "sent"}
+    @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
+    async def play(request: PlayRequest) -> Sent:
+        return await player.send({"type": "play", "url": request.url, "title": request.title})
 
-    @app.post("/player/play", dependencies=[Depends(any_token)])
-    async def play(request: PlayRequest) -> dict:
-        return await send_to_player({"type": "play", "url": request.url, "title": request.title})
+    @app.post("/player/pause", dependencies=[Depends(any_token)], tags=["player"])
+    async def pause() -> Sent:
+        return await player.send({"type": "pause"})
 
-    @app.post("/player/pause", dependencies=[Depends(any_token)])
-    async def pause() -> dict:
-        return await send_to_player({"type": "pause"})
+    @app.post("/player/resume", dependencies=[Depends(any_token)], tags=["player"])
+    async def resume() -> Sent:
+        return await player.send({"type": "resume"})
 
-    @app.post("/player/resume", dependencies=[Depends(any_token)])
-    async def resume() -> dict:
-        return await send_to_player({"type": "resume"})
-
-    @app.get("/player", dependencies=[Depends(any_token)])
-    def player_status() -> dict:
-        state = player_state.model_dump(exclude={"type"}) if player_state else None
-        return {"connected": player is not None, "state": state}
+    @app.get("/player", dependencies=[Depends(any_token)], tags=["player"])
+    def player_status() -> PlayerStatus:
+        return player.status()
 
     return app
 
 
-def create_app_from_env() -> FastAPI:
-    host, port = listen_address()
-    # Off in a container: it cannot see the host network, so it would advertise a wrong address.
-    advertise = os.environ.get("MEDIAD_MDNS", "on") != "off"
-    local_token = os.environ.get("MEDIAD_LOCAL_TOKEN")
+def create_app_from_settings(settings: Settings) -> FastAPI:
+    local_token = settings.local_token
     if not local_token:  # started by hand: show the token once, for development
         local_token = secrets.token_hex(32)
         print(f"MEDIAD_LOCAL_TOKEN={local_token}", flush=True)
-    db_path = Path(os.environ.get("MEDIAD_DB") or Path.home() / ".mediad" / "mediad.db").expanduser()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    log.info("database %s", db_path)
     return create_app(
         local_token,
-        tmdb_token=os.environ.get("TMDB_READ_TOKEN") or None,
-        registrar=ZeroconfRegistrar(os.environ.get("MEDIAD_MDNS_NAME", "Media daemon"), host, port)
-        if advertise
-        else None,
-        db_path=str(db_path),
+        tmdb_token=settings.tmdb_token,
+        # Off in a container: it cannot see the host network, so it would advertise a wrong address.
+        registrar=ZeroconfRegistrar(settings.mdns_name, settings.host, settings.port) if settings.mdns else None,
+        db_path=settings.db_path,
     )
-
-
-def listen_address() -> tuple[str, int]:
-    return os.environ.get("MEDIAD_HOST", "127.0.0.1"), int(os.environ.get("MEDIAD_PORT", "8000"))

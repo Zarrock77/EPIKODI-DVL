@@ -1,5 +1,6 @@
 """Minimal WebDAV client: list a directory and walk a tree with PROPFIND."""
 
+import hashlib
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from urllib.parse import quote, unquote, urlparse
 import httpx
 
 _DAV = "{DAV:}"
+FINGERPRINT_BYTES = 64 * 1024  # read from the start and the end of a file
 MAX_DEPTH = 20  # a symlink loop on the share would otherwise recurse until Python gives up
 
 
@@ -20,6 +22,8 @@ class Entry:
     path: str  # relative to the source root, always starts with "/"
     is_dir: bool
     size: int
+    mtime: str | None = None  # getlastmodified as the server wrote it, only compared for equality
+    fingerprint: str | None = None  # set by fingerprint(), only for the files that need it
 
 
 def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry]:
@@ -45,7 +49,8 @@ def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry
             continue  # the directory itself
         is_dir = node.find(f".//{_DAV}resourcetype/{_DAV}collection") is not None
         size = int(node.findtext(f".//{_DAV}getcontentlength", "0") or 0)
-        entries.append(Entry(path=rel, is_dir=is_dir, size=size))
+        mtime = node.findtext(f".//{_DAV}getlastmodified")
+        entries.append(Entry(path=rel, is_dir=is_dir, size=size, mtime=mtime))
     return entries
 
 
@@ -72,3 +77,27 @@ def walk(
             yield from walk(client, base_url, entry.path, errors, depth + 1)
         else:
             yield entry
+
+
+def fingerprint(client: httpx.Client, base_url: str, entry: Entry) -> str | None:
+    """Hash of the size and of the first and last 64 KB of the file, read with `Range` requests.
+
+    None when the file is empty or the server does not answer 206 (no ranges, error): the file
+    is then just not followed through a rename. Never reads more than 128 KB.
+    """
+    if entry.size <= 0:
+        return None
+    url = base_url.rstrip("/") + quote(entry.path)
+    ranges = [(0, min(entry.size, FINGERPRINT_BYTES) - 1)]
+    if entry.size > FINGERPRINT_BYTES:
+        ranges.append((max(FINGERPRINT_BYTES, entry.size - FINGERPRINT_BYTES), entry.size - 1))
+    digest = hashlib.sha256(str(entry.size).encode())
+    for start, end in ranges:
+        try:
+            response = client.get(url, headers={"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity"})
+        except httpx.HTTPError:
+            return None
+        if response.status_code != 206 or len(response.content) != end - start + 1:
+            return None
+        digest.update(response.content)
+    return digest.hexdigest()

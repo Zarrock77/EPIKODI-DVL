@@ -4,8 +4,6 @@ Part of the [desktop app documentation](README.md).
 
 Notes written in the code (`shortcut:`):
 
-- `lib/daemon_client.dart`: the client is hand-written. It must be replaced by the client generated
-  from the OpenAPI schema (`packages/api_client`, issue S0-11).
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
@@ -42,10 +40,12 @@ Limits found by reading the code (not marked in the code yet):
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
   `d3d11va-copy` (about 42 % of one core): the zero-copy `d3d11va` falls back to software decoding with
   media_kit's ANGLE output, for a reason not investigated.
-- The app does not switch the window to native full screen: `PlayerPage` fills the window, which the
-  user (or the window manager) has to make full screen. Only the 4K bench calls
-  `defaultEnterNativeFullscreen()`.
-- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/recognize.py`), although libmpv
+- Full screen was checked on Windows only; there is no key to leave it (Alt+F4 closes the app).
+- Only the cards grow on focus: the buttons get the thick outline without growing.
+- The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
+  covered by widget tests, not by a hand check on a TV.
+- Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
+- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
   plays them; the 4K test file had to be renamed `.mkv` to appear in the library.
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).

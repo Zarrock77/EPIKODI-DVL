@@ -1,8 +1,8 @@
 import pytest
-from starlette.websockets import WebSocketDisconnect
 from authed import LOCAL, LOCAL_HEADERS, authed
+from starlette.websockets import WebSocketDisconnect
 
-from mediad.app import create_app
+from mediad.api.app import create_app
 
 PLAY = {"url": "http://nas/Films/Spring.mp4", "title": "Spring"}
 REPORT = {"type": "position", "position_ms": 12000, "duration_ms": 90000, "playing": True}

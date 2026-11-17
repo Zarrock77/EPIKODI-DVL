@@ -1,0 +1,95 @@
+# Documentation site, built from docs/: see docs/README.md for the commands.
+site_name: Media center documentation
+docs_dir: docs
+strict: true
+
+# With strict, these stop the build: a page left out of nav, a link to a missing page.
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    not_found: warn
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - tables
+  - toc:
+      permalink: true
+
+nav:
+  - Home: README.md
+  - User guide:
+      - user/README.md
+      - Getting started: getting-started.md
+  - Technical:
+      - Architecture overview: architecture.md
+      - Daemon:
+          - daemon/README.md
+          - daemon/api.md
+          - daemon/api-client.md
+          - daemon/authentication.md
+          - daemon/configuration.md
+          - daemon/data-model.md
+          - daemon/database.md
+          - daemon/indexing.md
+          - daemon/player-channel.md
+          - daemon/streaming.md
+          - daemon/run-and-test.md
+          - daemon/known-limits.md
+      - Desktop app:
+          - desktop/README.md
+          - desktop/accessibility.md
+          - desktop/configuration.md
+          - desktop/daemon-connection.md
+          - desktop/keyboard-navigation.md
+          - desktop/library-and-player.md
+          - desktop/pairing.md
+          - desktop/playback-measurements.md
+          - desktop/seek-measurements.md
+          - desktop/screen-reader-check.md
+          - desktop/run-and-test.md
+          - desktop/known-limits.md
+      - Mobile app:
+          - mobile/README.md
+          - mobile/accessibility.md
+          - mobile/discovery-and-pairing.md
+          - mobile/latency-benchmark.md
+          - mobile/technical-choices.md
+          - mobile/run-and-test.md
+          - mobile/known-limits.md
+      - CI:
+          - ci/README.md
+          - ci/pipeline.md
+          - ci/pre-commit.md
+          - ci/dependabot.md
+      - POC report: poc-report.md
+  - Design:
+      - design/README.md
+      - design/art-direction.md
+      - design/moodboard.md
+      - design/naming.md
+      - design/logo.md
+      - design/style-guide.md
+      - design/ui-spec.md
+  - ADR:
+      - adr/0001-stack.md
+      - adr/0002-daemon-clients-architecture.md
+      - adr/0003-control-api-protocol.md
+      - adr/0004-pairing-and-authentication.md
+      - adr/0005-data-storage-and-image-cache.md
+  - Extensions:
+      - extensions/README.md

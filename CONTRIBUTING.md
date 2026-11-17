@@ -35,7 +35,13 @@ someone else may have pulled. Never force-push `dev` or `main`.
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`, `build`, `perf`.
 - Scopes: `daemon`, `desktop`, `mobile`, `extensions`, or none when the change spans several parts.
 - The body says why, when the title is not enough.
-- No `Co-Authored-By` line naming an AI tool. AI usage is declared in the README instead.
+- No `Co-Authored-By` line naming an AI tool. AI usage is declared in the
+  [Use of AI](README.md#use-of-ai) section of the README instead, updated in the pull request that
+  brings a new tool or a new kind of task.
+
+Install the hooks once per clone (`uv tool install pre-commit`, then `pre-commit install`): they
+format and lint the files of each commit and check its message. See
+[`docs/ci/pre-commit.md`](docs/ci/pre-commit.md).
 
 ## Pull requests
 
@@ -60,6 +66,11 @@ cd apps/mobile; flutter analyze; flutter test
 
 Tests run offline: calls to external APIs are always mocked.
 
+The CI runs the same checks, plus the builds and a secret scan, on every pull request, but only the
+jobs of the parts you changed (daemon, desktop, mobile): a pull request is merged only when its
+**`CI result`** check is green, and a skipped job counts as passed. See
+[`docs/ci/pipeline.md`](docs/ci/pipeline.md).
+
 ## What every change carries
 
 - **Documentation** of the code it adds or changes, in the same pull request, under the folder of its
@@ -75,5 +86,6 @@ Tests run offline: calls to external APIs are always mocked.
 
 ## Issues
 
-Use the templates (user story or bug). Every issue gets an `area:` label and a milestone. Tasks of a
-user story are its sub-issues.
+Use the templates (user story, task or bug). Every issue gets an `area:` label and a milestone. Tasks of a
+user story are its sub-issues: create them with "Create sub-issue" on the story, with the `area:` labels,
+sprint and milestone of the story, and add the tasks that block them in the Relationships box ("Blocked by").

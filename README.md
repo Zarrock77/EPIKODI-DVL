@@ -1,4 +1,6 @@
-# Living-room media center (product name TBD)
+# DVL, a living-room media center
+
+[![CI](https://github.com/comelemasnedechermont/EPIKODI-DVL/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/comelemasnedechermont/EPIKODI-DVL/actions/workflows/ci.yml?query=branch%3Adev)
 
 A living-room media center (library, playback, extensions, themes) that can be controlled from a
 mobile app acting as a remote control.
@@ -19,7 +21,8 @@ Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + 
   the daemon if it is not running.
 - **`apps/mobile/`**: Android app that discovers the daemon over mDNS (or takes its address typed by hand when multicast is blocked, or on an emulator) and pairs with it.
 
-Decisions are in [`docs/adr/`](docs/adr/).
+The data flows between them are in the [architecture overview](docs/architecture.md); decisions are
+in [`docs/adr/`](docs/adr/).
 
 ## Run it (Windows, from the repository root)
 
@@ -69,24 +72,31 @@ straight to the WebDAV share, no generated API client. Each is noted as a `short
 
 ## Documentation
 
+The [`docs/`](docs/README.md) folder is also a MkDocs site (user guide, technical, ADR, extensions):
+see [`docs/README.md`](docs/README.md) to build or preview it.
+
 - [Getting started](docs/getting-started.md)
 - [Contributing](CONTRIBUTING.md): branches, commits, pull requests
 - [Project context and conventions](CLAUDE.md)
+- [Design: identity, style guide, interface specification](docs/design/README.md)
 - [Architecture decision records (ADR)](docs/adr/)
 - [Daemon](docs/daemon/README.md), [desktop app](docs/desktop/README.md), [mobile app](docs/mobile/README.md)
 
-## AI usage
+## Use of AI
 
-Declaration required by the project brief, to be kept up to date throughout the project.
+Declaration required by the project brief, kept up to date throughout the project: a pull request that
+uses a new AI tool, or an existing one for a new kind of task, updates this table (see the
+[pull request template](.github/pull_request_template.md)). Commits carry no AI co-author line; the
+declaration lives here instead.
 
-The decisions are the group's: the stack, the architecture (ADR 0001, 0002, 0004), the scope and the
-rules in `CLAUDE.md` were decided by all of us. The tool below was used for precisely defined tasks that
-we specified and could have done ourselves, to save time. We ran and tested the result ourselves
-(playback on Windows, discovery and pairing on a real Android phone).
+The decisions are the group's: the stack, the architecture (the ADRs in [`docs/adr/`](docs/adr/)), the
+scope, the backlog priorities and the rules in `CLAUDE.md` were decided by all of us. The tool below was
+used for precisely defined tasks that we specified and could have done ourselves, to save time. We ran
+and tested the result ourselves (playback on Windows, discovery and pairing on a real Android phone).
 
 | Tool | Usage |
 |---|---|
-| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; code reviews and audits. Some independent parts were handed to sub-agents. |
+| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; writing the design documents and the interface specification (`docs/design/`) from our Penpot mockup and our decisions; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
 

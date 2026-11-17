@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
-import 'pairing_dialog.dart' show focusRing;
+import 'focus_style.dart';
 
 /// Lists the phones paired with the daemon and revokes them one by one (ADR 0004).
 class DevicesDialog extends StatefulWidget {
@@ -64,32 +64,42 @@ class _DevicesDialogState extends State<DevicesDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (_error != null)
-                Row(children: [
-                  const Icon(Icons.error_outline),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_error!)),
-                ])
+                Row(
+                  children: [
+                    const Icon(Icons.error_outline),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_error!)),
+                  ],
+                )
               else if (devices == null)
-                Semantics(label: 'Loading the paired phones', child: const CircularProgressIndicator())
+                Semantics(
+                  label: 'Loading the paired phones',
+                  child: const CircularProgressIndicator(),
+                )
               else if (devices.isEmpty)
                 const Text('No phone is paired.')
               else
                 for (final device in devices)
-                  Row(children: [
-                    Expanded(child: Text(device.name)),
-                    const SizedBox(width: 12),
-                    Text(device.id, style: Theme.of(context).textTheme.bodySmall),
-                    const SizedBox(width: 12),
-                    Tooltip(
-                      message: 'Revoke ${device.name}',
-                      child: OutlinedButton.icon(
-                        style: focusRing,
-                        onPressed: () => _revoke(device),
-                        icon: const Icon(Icons.phonelink_erase),
-                        label: const Text('Revoke'),
+                  Row(
+                    children: [
+                      Expanded(child: Text(device.name)),
+                      const SizedBox(width: 12),
+                      Text(
+                        device.id,
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                    ),
-                  ]),
+                      const SizedBox(width: 12),
+                      Tooltip(
+                        message: 'Revoke ${device.name}',
+                        child: OutlinedButton.icon(
+                          style: focusRing,
+                          onPressed: () => _revoke(device),
+                          icon: const Icon(Icons.phonelink_erase),
+                          label: const Text('Revoke'),
+                        ),
+                      ),
+                    ],
+                  ),
               if (_notice != null && _error == null) ...[
                 const SizedBox(height: 16),
                 Semantics(liveRegion: true, child: Text(_notice!)),
@@ -99,7 +109,12 @@ class _DevicesDialogState extends State<DevicesDialog> {
         ),
       ),
       actions: [
-        if (_error != null) FilledButton(style: focusRing, onPressed: _load, child: const Text('Retry')),
+        if (_error != null)
+          FilledButton(
+            style: focusRing,
+            onPressed: _load,
+            child: const Text('Retry'),
+          ),
         TextButton(
           autofocus: true,
           style: focusRing,
@@ -121,7 +136,9 @@ class _ConfirmRevoke extends StatelessWidget {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Semantics(header: true, child: Text('Revoke $name?')),
-      content: const Text('This phone will lose access and will have to pair again.'),
+      content: const Text(
+        'This phone will lose access and will have to pair again.',
+      ),
       actions: [
         TextButton(
           autofocus: true,
@@ -129,7 +146,11 @@ class _ConfirmRevoke extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
-        FilledButton(style: focusRing, onPressed: () => Navigator.of(context).pop(true), child: const Text('Revoke')),
+        FilledButton(
+          style: focusRing,
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Revoke'),
+        ),
       ],
     );
   }
