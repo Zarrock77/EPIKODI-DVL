@@ -23,7 +23,8 @@ video, what the file name recognition must find in that name.
 
 ## Status
 
-- Movies and series selected (#309): 11 movies and a 3-episode series, 2.64 GB.
-- To come in #176: the music and the podcasts (#310), the installed names (#311).
+- Movies, series, music and podcasts selected (#309, #310): 11 movies, a 3-episode series, 51
+  tracks by 6 artists, 3 podcast feeds. Full library 2.92 GB, reduced version 286 MB.
+- To come in #176: the installed names of the videos (#311).
 - To do: the install script and the licence file (#312), the reduced version and its documented
   command (#313), the recognition tests that read the expected names (#272).

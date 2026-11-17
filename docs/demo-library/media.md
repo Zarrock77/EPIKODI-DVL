@@ -29,6 +29,37 @@ The three Caminandes shorts form the series (season 1, episodes 1 to 3). Togethe
 the containers mp4, mov, mkv and webm, the codecs h264, vp8 and vp9, one 4K file (#120), embedded
 and external subtitles and a second audio track (#122), and the same film twice (Charge).
 
+## Music
+
+| Artist | Album | Year | Genre | Tracks | Licence (checked at) | Tags in the files | Size |
+|---|---|---|---|---|---|---|---|
+| Jan Morgenstern | Elephants Dream (soundtrack) | 2006 | Soundtrack | 7 | [CC BY 2.5](https://orange.blender.org/) | complete | 13 MB |
+| Joram Letwory | Tears of Steel (soundtrack) | 2012 | Soundtrack | 4 | [CC BY-ND 3.0](https://download.blender.org/demo/movies/ToS/Tears-Of-Steel-OST/copyright.txt) | none | 23 MB |
+| Jahzzar | Servants | 2014 | Pop | 7 | [CC BY-SA 4.0](https://freemusicarchive.org/music/Jahzzar/Servants) | artist misspelled on 3 tracks | 55 MB |
+| Josh Woodward | The Simple Life | 2008 | Folk rock | 13 | [CC BY 4.0](https://www.joshwoodward.com/album/TheSimpleLife) | split into "Part 1" and "Part 2" | 58 MB |
+| Kevin MacLeod | Teh Jazzes | 2017 | Jazz | 10 | [CC BY 4.0](https://incompetech.com/music/royalty-free/faq.html) | no track number | 79 MB |
+| Chopin, recorded by Musopen | The Complete Chopin Collection (10 pieces) | | Classical | 10 | [CC0 1.0](https://archive.org/details/musopen-chopin) | none | 53 MB |
+
+The badly tagged and untagged files are kept as they are on purpose, for the tag fallback of #98.
+The reduced version takes one track from five of these albums.
+
+## Podcasts
+
+| Feed | Author | Language | Licence (checked at) |
+|---|---|---|---|
+| [Hacker Public Radio](https://hackerpublicradio.org/hpr_mp3_rss.php) | The HPR community | en | [CC BY-SA 4.0](https://hackerpublicradio.org/about.html), unless a show says otherwise |
+| [Software Freedom Podcast](https://fsfe.org/news/podcast.en.rss) | Free Software Foundation Europe | en | CC BY-SA 4.0, stated in the feed |
+| [Libre à vous !](https://www.libreavous.org/rss) | April and Radio Cause Commune | fr | [Art Libre 1.3+, CC BY-SA 2.0+ or GNU FDL 1.3+](https://www.libreavous.org/a-propos); the music played in a show keeps its own licence |
+
+All three have run for years, from organisations that publish them as free culture. Podcasts are
+feeds, not files: the install script lists them in the licence file, and subscribing is #127.
+
+## Sizes
+
+- Full library: 2.92 GB (videos 2.62 GB, music 0.28 GB).
+- Reduced version (#313): 286 MB: Coffee Run, Wing It!, the Matroska sample (the file "to review"),
+  the three Caminandes episodes and five tracks.
+
 ## How the licences were checked
 
 - At the rights holder first: the "sharing" or "licensing" page of each Blender open movie project,
@@ -56,3 +87,5 @@ and external subtitles and a second audio track (#122), and the same film twice 
   official release to a tenth of a second, but a link can disappear: the checksum makes the
   install script report it, and the item is then replaced by another copy.
 - The Caminandes licence page (episode 2) is only online through the Web Archive.
+- Tears of Steel's soundtrack is CC BY-ND: play it as it is, never re-encode or cut it.
+- The Libre à vous ! feed is large (about 5 MB, every show since 2018).
