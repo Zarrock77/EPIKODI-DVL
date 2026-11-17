@@ -28,7 +28,7 @@ A `schema` number (1), then three lists of tables: `[[video]]`, `[[track]]` and 
 |---|---|
 | `video`, `audio`, `subtitles` | Codec and size of the picture, one entry per audio track (codec and channels), language of each embedded subtitle track (`und` when unset) |
 | `expect` | What the recognition must find in `install`: `kind` (`movie`, `episode` or `review`), then `title` and `year`, or `series`, `season`, `episode` and `title` |
-| `hard` | Present on a name made hard on purpose: what makes it hard |
+| `hard` | Present on a name made hard on purpose: what makes it hard ([hard-names.md](hard-names.md)) |
 | `[[video.extra]]` | Files installed next to the video (external subtitles): `what`, `url`, `size`, `sha256`, `install` |
 
 ### Track only
@@ -60,4 +60,4 @@ A `schema` number (1), then three lists of tables: `[[video]]`, `[[track]]` and 
 2. Download the file once, compute its size and SHA-256, read its codecs (and its tags for a track).
 3. Add the table to the manifest. For a video, write `install` and `expect`, and `hard` if the name
    is made hard on purpose.
-4. Update the tables of [media.md](media.md).
+4. Update the tables of [media.md](media.md) and, for a video, [hard-names.md](hard-names.md).

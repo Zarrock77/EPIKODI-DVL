@@ -80,6 +80,7 @@ nav:
           - demo-library/README.md
           - demo-library/media.md
           - demo-library/manifest.md
+          - demo-library/hard-names.md
       - POC report: poc-report.md
   - Design:
       - design/README.md

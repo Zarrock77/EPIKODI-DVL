@@ -22,6 +22,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 596
 reduced = false
+install = "Films/Big.Buck.Bunny.2008.360p.x264.AAC-DEMO.mp4"
+expect = { kind = "movie", title = "Big Buck Bunny", year = 2008 }
+hard = "release tags after the year: resolution, codecs and a group name"
 
 [[video]]
 id = "elephants-dream"
@@ -41,6 +44,8 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 658
 reduced = false
+install = "Films/Elephants Dream (2006).mov"
+expect = { kind = "movie", title = "Elephants Dream", year = 2006 }
 
 [[video]]
 id = "elephants-dream-sample"
@@ -60,6 +65,9 @@ audio = ["aac stereo", "aac mono"]
 subtitles = ["eng", "hun", "ger", "fre", "spa", "ita", "jpn", "und"]
 duration = 47
 reduced = true
+install = "Films/test5.mkv"
+expect = { kind = "review" }
+hard = "nothing to recognise: no title and no year in the name, so the file must end \"to review\""
 
 [[video]]
 id = "sintel"
@@ -79,6 +87,8 @@ audio = ["ac3 5.1"]
 subtitles = ["ger", "eng", "spa", "fre", "ita", "dut", "pol", "por", "rus", "vie"]
 duration = 888
 reduced = false
+install = "Films/Sintel (2010)/Sintel.2010.1080p.mkv"
+expect = { kind = "movie", title = "Sintel", year = 2010 }
 
 [[video]]
 id = "tears-of-steel"
@@ -98,18 +108,22 @@ audio = ["mp3 stereo"]
 subtitles = []
 duration = 734
 reduced = false
+install = "Films/Tears of Steel (2012)/Tears of Steel (2012).mov"
+expect = { kind = "movie", title = "Tears of Steel", year = 2012 }
 
 [[video.extra]]
 what = "English subtitles"
 url = "https://download.blender.org/demo/movies/ToS/subtitles/TOS-en.srt"
 size = 4764
 sha256 = "ce9578f6fe098a5821045a38884b229160f9e7ba27890448a92f5be330c6e6fe"
+install = "Films/Tears of Steel (2012)/Tears of Steel (2012).en.srt"
 
 [[video.extra]]
 what = "French subtitles"
 url = "https://download.blender.org/demo/movies/ToS/subtitles/TOS-fr-orig.srt"
 size = 4908
 sha256 = "94cc887d34c83ee909dfe141edaccc2afc1ae8c23c7929b60e2f73905968c708"
+install = "Films/Tears of Steel (2012)/Tears of Steel (2012).fr.srt"
 
 [[video]]
 id = "cosmos-laundromat"
@@ -129,6 +143,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 731
 reduced = false
+install = "Films/Cosmos Laundromat - First Cycle (2015).mp4"
+expect = { kind = "movie", title = "Cosmos Laundromat: First Cycle", year = 2015 }
+hard = "the title has a subtitle, and its ':' is written ' - ' because Windows forbids ':' in file names"
 
 [[video]]
 id = "glass-half"
@@ -148,6 +165,9 @@ audio = ["opus stereo"]
 subtitles = []
 duration = 193
 reduced = false
+install = "Films/glass.half.webm"
+expect = { kind = "movie", title = "Glass Half" }
+hard = "no year, lower case, dots instead of spaces"
 
 [[video]]
 id = "hero"
@@ -167,6 +187,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 237
 reduced = false
+install = "Films/HERO_2018_2K.mp4"
+expect = { kind = "movie", title = "Hero", year = 2018 }
+hard = "upper case, underscores, a resolution tag, and a title shared by many films (the year matters)"
 
 [[video]]
 id = "spring"
@@ -186,6 +209,9 @@ audio = ["opus stereo"]
 subtitles = []
 duration = 464
 reduced = false
+install = "Films/[Blender] Spring (2019) [2048x858].mkv"
+expect = { kind = "movie", title = "Spring", year = 2019 }
+hard = "a bracketed tag before the title, the resolution in brackets, a one-word title"
 
 [[video]]
 id = "coffee-run"
@@ -205,6 +231,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 185
 reduced = true
+install = "Films/Coffee Run.mp4"
+expect = { kind = "movie", title = "Coffee Run" }
+hard = "no year"
 
 [[video]]
 id = "charge"
@@ -224,6 +253,8 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 263
 reduced = false
+install = "Films/Charge (2022) 4K.mp4"
+expect = { kind = "movie", title = "Charge", year = 2022 }
 
 [[video]]
 id = "charge-720p"
@@ -243,6 +274,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 263
 reduced = false
+install = "Films/charge.2022.720p.mp4"
+expect = { kind = "movie", title = "Charge", year = 2022 }
+hard = "the same film as \"Charge (2022) 4K.mp4\" under another spelling: one film with two versions"
 
 [[video]]
 id = "wing-it"
@@ -262,6 +296,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 238
 reduced = true
+install = "Films/Wing It! (2023).mp4"
+expect = { kind = "movie", title = "Wing It!", year = 2023 }
+hard = "punctuation inside the title"
 
 [[video]]
 id = "caminandes-1"
@@ -281,6 +318,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 90
 reduced = true
+install = "Series/Caminandes/Saison 1/Caminandes - Épisode 1 - Llama Drama.mp4"
+expect = { kind = "episode", series = "Caminandes", season = 1, episode = 1, title = "Llama Drama" }
+hard = "French words and an accent (\"Saison\", \"Épisode\"), no SxxEyy pattern"
 
 [[video]]
 id = "caminandes-2"
@@ -300,6 +340,9 @@ audio = ["aac stereo"]
 subtitles = []
 duration = 146
 reduced = true
+install = "Series/Caminandes/Saison 1/Caminandes 1x02 Gran Dillama.mp4"
+expect = { kind = "episode", series = "Caminandes", season = 1, episode = 2, title = "Gran Dillama" }
+hard = "the 1x02 form"
 
 [[video]]
 id = "caminandes-3"
@@ -319,6 +362,9 @@ audio = ["opus stereo"]
 subtitles = []
 duration = 150
 reduced = true
+install = "Series/Caminandes/Saison 1/03 - Llamigos.webm"
+expect = { kind = "episode", series = "Caminandes", season = 1, episode = 3, title = "Llamigos" }
+hard = "only the episode number in the name: the series and the season come from the folders"
 
 [[track]]
 id = "ed-ost-1"

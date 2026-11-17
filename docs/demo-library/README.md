@@ -20,11 +20,11 @@ video, what the file name recognition must find in that name.
 |---|---|
 | [media.md](media.md) | What was chosen and why, sizes, how each licence was checked, what was left out |
 | [manifest.md](manifest.md) | Format of the manifest, how to add or change an item |
+| [hard-names.md](hard-names.md) | Installed names of the videos and the recognition expected from each |
 
 ## Status
 
-- Movies, series, music and podcasts selected (#309, #310): 11 movies, a 3-episode series, 51
-  tracks by 6 artists, 3 podcast feeds. Full library 2.92 GB, reduced version 286 MB.
-- To come in #176: the installed names of the videos (#311).
+- Selection done (#176): 11 movies, a 3-episode series, 51 tracks by 6 artists, 3 podcast feeds.
+  Full library 2.92 GB, reduced version 286 MB.
 - To do: the install script and the licence file (#312), the reduced version and its documented
   command (#313), the recognition tests that read the expected names (#272).
