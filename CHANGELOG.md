@@ -48,6 +48,8 @@ Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboa
 
 - The OpenAPI schema now requires a token, and the open `/docs` and `/redoc` pages are removed, so
   every route except `GET /health` and pairing is authenticated.
+- The `Retry-After` of a blocked pairing address could say 301 seconds instead of 300 (float rounding,
+  seen on Windows).
 
 ## [0.1.0] - 2026-10-28
 

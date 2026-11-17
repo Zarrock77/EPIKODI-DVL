@@ -249,6 +249,18 @@ def test_five_wrong_codes_block_that_address_for_five_minutes():
     assert auth.pair(auth.new_code(), "Phone", IP) is not None  # the block is over (the first code expired)
 
 
+def test_retry_after_is_not_rounded_up_by_float_error():
+    clock = Clock()
+    clock.now = 8161.962517661547  # (now + 300) - now == 300.0000000000009 at this value
+    auth = Auth(LOCAL, clock)
+    code = auth.new_code()
+    for _ in range(5):
+        auth.pair(_wrong(code), "Phone", IP)
+    with pytest.raises(PairingBlocked) as blocked:
+        auth.pair(code, "Phone", IP)
+    assert blocked.value.retry_after == 300
+
+
 def test_a_blocked_address_does_not_block_the_others():
     auth = Auth(LOCAL)
     code = auth.new_code()
