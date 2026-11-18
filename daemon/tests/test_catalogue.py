@@ -112,3 +112,34 @@ def test_index_route_counts_the_files_to_review():
     source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
     client.post(f"/sources/{source}/index")
     assert client.get(f"/sources/{source}/index").json()["to_review"] == 1
+
+
+def test_specials_are_season_0_and_a_double_episode_keeps_its_last_number():
+    db = open_database(None)
+    _index(db, _file("/Show/Season 1/Show.S01E01E02.mkv"), _file("/Show/Specials/Show.S00E01.mkv"))
+    assert db.execute("SELECT number FROM season ORDER BY number").fetchall() == [(0,), (1,)]
+    assert db.execute("SELECT number, last_number FROM episode ORDER BY last_number").fetchall() == [(1, None), (1, 2)]
+
+
+def test_series_of_different_years_stay_apart_whatever_the_scan_order():
+    db = open_database(None)
+    _index(db, _file("/Doctor.Who.S01E01.mkv"))
+    _index(
+        db,
+        _file("/Doctor.Who.S01E01.mkv"),
+        _file("/Doctor.Who.1963.S01E01.mkv"),
+        _file("/Doctor.Who.2005.S01E01.mkv"),
+    )
+    assert db.execute("SELECT title, year FROM series ORDER BY id").fetchall() == [
+        ("Doctor Who", 1963),  # the series without a year took the first year seen
+        ("Doctor Who", 2005),
+    ]
+
+
+def test_a_locked_file_is_no_longer_to_review():
+    db = open_database(None)
+    _index(db, _file("/Films/test5.mkv", fingerprint="f1"))
+    media_id = db.execute("SELECT id FROM media").fetchone()[0]
+    db.execute("INSERT INTO movie (media_id, title, sort_title, locked) VALUES (?, 'Real', 'real', 1)", (media_id,))
+    _index(db, _file("/Films/test6.mkv", fingerprint="f1"))
+    assert db.execute("SELECT to_review FROM media").fetchone() == (0,)

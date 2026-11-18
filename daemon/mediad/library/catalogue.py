@@ -32,7 +32,7 @@ def update_catalogue(db: sqlite3.Connection, source_id: str) -> CatalogueChanges
     """Recognise the files of `source_id` not recognised under their current path, in one transaction."""
     pending = db.execute(
         "SELECT id, path FROM media WHERE source_id = ? AND status = 'ok' "
-        "AND (recognized_path IS NULL OR recognized_path != path)",
+        "AND (recognized_path IS NULL OR recognized_path != path) ORDER BY id",
         (source_id,),
     ).fetchall()
     changes = CatalogueChanges()
@@ -41,7 +41,9 @@ def update_catalogue(db: sqlite3.Connection, source_id: str) -> CatalogueChanges
     db.execute("BEGIN")
     try:
         for media_id, path in pending:
-            if not _is_locked(db, media_id):
+            if _is_locked(db, media_id):  # a user correction: the file is what the user said
+                db.execute("UPDATE media SET to_review = 0 WHERE id = ?", (media_id,))
+            else:
                 _write(db, media_id, path, changes)
             db.execute("UPDATE media SET recognized_path = ? WHERE id = ?", (path, media_id))
         _drop_empty(db)
@@ -76,12 +78,13 @@ def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueC
         changes.movies += 1
     elif found.kind == "episode":
         db.execute("DELETE FROM movie WHERE media_id = ?", (media_id,))
-        season_id = _season(db, _series(db, found.title, found.year), found.season or 1)
+        season = 1 if found.season is None else found.season  # 0 is the specials
+        season_id = _season(db, _series(db, found.title, found.year), season)
         db.execute(
-            "INSERT INTO episode (season_id, media_id, number, title) VALUES (?, ?, ?, ?) "
+            "INSERT INTO episode (season_id, media_id, number, last_number, title) VALUES (?, ?, ?, ?, ?) "
             "ON CONFLICT (media_id) DO UPDATE SET season_id = excluded.season_id, number = excluded.number, "
-            "title = excluded.title",
-            (season_id, media_id, found.episode, found.episode_title),
+            "last_number = excluded.last_number, title = excluded.title",
+            (season_id, media_id, found.episode, found.last_episode, found.episode_title),
         )
         changes.episodes += 1
     else:
@@ -92,13 +95,25 @@ def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueC
 
 
 def _series(db: sqlite3.Connection, title: str, year: int | None) -> int:
-    """The series with this sort title (and this year when both know one), created when missing."""
+    """The series with this sort title, created when missing.
+
+    With a year: the series of that year, else a series without a year, which then takes this year
+    (so that a second year cannot join it: Doctor Who 1963 and 2005 stay two series). Without a
+    year: the series without a year, else the oldest series of that title.
+    """
     key = sort_title(title)
-    row = db.execute(
-        "SELECT id FROM series WHERE sort_title = ? AND (? IS NULL OR year IS NULL OR year = ?) "
-        "ORDER BY year IS NULL, id LIMIT 1",
-        (key, year, year),
-    ).fetchone()
+    if year is None:
+        row = db.execute(
+            "SELECT id FROM series WHERE sort_title = ? ORDER BY year IS NOT NULL, id LIMIT 1", (key,)
+        ).fetchone()
+    else:
+        row = db.execute(
+            "SELECT id FROM series WHERE sort_title = ? AND (year = ? OR year IS NULL) "
+            "ORDER BY year IS NULL, id LIMIT 1",
+            (key, year),
+        ).fetchone()
+        if row:
+            db.execute("UPDATE series SET year = ? WHERE id = ? AND year IS NULL AND locked = 0", (year, row[0]))
     if row:
         return row[0]
     return db.execute("INSERT INTO series (title, sort_title, year) VALUES (?, ?, ?)", (title, key, year)).lastrowid
