@@ -7,6 +7,7 @@ itself is in the database); the encrypted storage issue (#91) replaces this with
 """
 
 import asyncio
+import ipaddress
 import logging
 import mimetypes
 import os
@@ -20,7 +21,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
@@ -41,6 +42,7 @@ from ..library.recognize import is_video, recognize
 from ..library.webdav import Entry, WebDavError, fingerprint, walk
 from ..playback.events import EventHub
 from ..playback.player import Playback, PlayerChannel, Queue, Volume
+from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
 from .errors import install_error_codes
@@ -106,6 +108,7 @@ class Health(BaseModel):
 class PairingCode(BaseModel):
     code: str
     expires_in: int
+    pairing_uri: str | None  # content of the QR code (ADR 0004); None when no phone can reach the daemon
 
 
 class Paired(BaseModel):
@@ -207,6 +210,8 @@ def create_app(
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
     db_path: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 8000,
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None)."""
     db = open_database(db_path)
@@ -372,8 +377,12 @@ def create_app(
 
     @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
     async def start_pairing() -> PairingCode:
-        log.info("pairing code issued, valid %d s", CODE_TTL)
-        return {"code": auth.new_code(), "expires_in": CODE_TTL}
+        code = auth.new_code()
+        address = mdns.advertised_address(host)  # per request: the network may change while the daemon runs
+        reachable = not ipaddress.ip_address(address).is_loopback
+        uri = f"mediad://pair?{urlencode({'v': 1, 'host': address, 'port': port, 'code': code})}" if reachable else None
+        log.info("pairing code issued, valid %d s, %s", CODE_TTL, "with a QR code" if reachable else "loopback only")
+        return {"code": code, "expires_in": CODE_TTL, "pairing_uri": uri}
 
     @app.post("/pair", tags=["pairing"])
     async def pair(request: PairRequest, conn: HTTPConnection) -> Paired:
@@ -600,4 +609,6 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # Off in a container: it cannot see the host network, so it would advertise a wrong address.
         registrar=ZeroconfRegistrar(settings.mdns_name, settings.host, settings.port) if settings.mdns else None,
         db_path=settings.db_path,
+        host=settings.host,
+        port=settings.port,
     )
