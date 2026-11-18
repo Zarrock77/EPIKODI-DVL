@@ -201,6 +201,17 @@ def _number_in_season_folder(name: Name) -> Recognized | None:
     return None
 
 
+# "[Group] Title - 05 (1080p)": an absolute episode number, after " - ", with nothing but tags after it.
+_ABSOLUTE = re.compile(r"^(?P<title>.*?[^\W\d_].*?) - (?P<episode>\d{2,4})(?P<rest>(?:[ ._(\[].*)?)$")
+
+
+def _absolute_number(name: Name) -> Recognized | None:
+    m = _ABSOLUTE.match(name.stem)
+    if m is None or _clean(_before_tags(m["rest"])) or _YEAR.fullmatch(" " + m["episode"]):
+        return None  # a title after the number, or a year ("Show - 2019"), is not an episode
+    return _episode(name, m["title"], None, m["episode"], None, "")
+
+
 def _placeholder(name: Name) -> Recognized | None:
     if _PLACEHOLDER.match(name.stem):
         return Recognized(kind="unknown", title=_clean(name.stem))
@@ -214,7 +225,13 @@ def _year(name: Name) -> Recognized | None:
         title = _clean(name.stem[: m.start()])
         if title and int(m["year"]) <= date.today().year + 1:
             return Recognized(kind="movie", title=title, year=int(m["year"]))
+    # No separator: "Inception2010" is Inception of 2010.
+    if (m := _GLUED_YEAR.search(name.stem)) and int(m["year"]) <= date.today().year + 1:
+        return Recognized(kind="movie", title=_clean(name.stem[: m.start()]), year=int(m["year"]))
     return None
+
+
+_GLUED_YEAR = re.compile(r"(?<=[^\W\d_])(?P<year>(?:19|20)\d{2})$")
 
 
 def _title_only(name: Name) -> Recognized | None:
@@ -229,6 +246,7 @@ RULES = [
     Rule("NxNN marker", "Show Name 1x02 Title.mkv", _nxnn),
     Rule("Episode word", "Show/Saison 1/Show - Épisode 1 - Title.mp4", _episode_word),
     Rule("Number in a season folder", "Show/Season 1/03 - Title.mkv", _number_in_season_folder),
+    Rule("Absolute number", "[Group] Show - 05 (1080p).mkv", _absolute_number),
     Rule("Placeholder name", "Films/test5.mkv", _placeholder),
     Rule("Year", "Big.Buck.Bunny.2008.1080p.mkv", _year),
     Rule("Title only", "Coffee Run.mp4", _title_only),
