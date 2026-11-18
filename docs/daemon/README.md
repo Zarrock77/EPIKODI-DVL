@@ -25,7 +25,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
+| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)) |
 | `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
@@ -58,31 +58,9 @@ and none of them imports `api`.
   the WebDAV source with the source credentials and relays the body chunk by chunk, so the clients
   never hold the share password and nothing is loaded in memory. See [streaming.md](streaming.md).
 
-Recognition rules, in short (`library/recognize.py`, one ordered table `RULES`, one example per rule;
-the first rule that answers wins):
-
-1. **SxxEyy marker** (`Show.S01E02.mkv`, also `S01E01E02` and `S01E01-E02-E03` for several episodes).
-2. **NxNN marker** (`Show 1x02.mkv`, also `1x01x02`).
-3. **Episode word** (`Show - Épisode 1 - Title.mp4`, also `Episode` and `Ep`); the season comes from
-   the folder. Outside a season folder, a year after the number makes a movie
-   (`Star.Wars.Episode.5.1980.mkv`).
-4. **Number in a season folder** (`Show/Season 1/03 - Title.mkv`, also `01-02`, `E05`, `Show.E05`;
-   season folders are `Season`, `Saison`, `Staffel`, `Temporada` or `S01`).
-5. **Placeholder name** (`test5.mkv`, `VID_20230101_120000.mp4`, `WhatsApp Video 2023-05-06 at
-   12.00.00.mp4`): not recognised. A lone year after the word makes a title (`Film.2008.mkv`).
-6. **Year**: a 4-digit year (19xx or 20xx) after a separator makes a movie. The last year in the name
-   wins (`2012.2009.mkv` is the film `2012` of 2009), a year later than next year is part of the title
-   (`Blade Runner 2049.mkv`), and a resolution such as `1920x804` is never a year.
-7. **Title only**: the name cleaned of dots, underscores and release tags, if it has a letter.
-
-Release tags: a strong tag (`720p`, `x264`, `WEB-DL`, `1920x1080`...) ends the title; a weak tag
-that is also a word (`WEB`, `FRENCH`, `4K`, `PROPER`...) only counts in capitals at the end of the
-title, so `Charlotte's Web.mkv` keeps its title. For an episode, the text before the marker is the
-series (a year at its end goes to `year`: `Doctor.Who.2005.S01E01`); when it is empty, the nearest folder that is
-neither a season folder nor a generic one (`Series`, `Films`...) is used. The text after the marker,
-up to the release tags, is the episode title. A leading `[Group]`
-tag is dropped. A name that no rule recognises, or an episode with no series name anywhere, comes back
-with the kind `unknown`, and the scan does not look it up on TMDB.
+Recognition, in short: an ordered table of rules, one example each, tries the file name and its
+folders (`SxxEyy`, `1x02`, season folders, years, release tags...); a name no rule knows is flagged
+to review. The rules and how to add one: [recognition.md](recognition.md).
 
 ## Pages
 
@@ -94,6 +72,7 @@ with the kind `unknown`, and the scan does not look it up on TMDB.
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
+| [recognition.md](recognition.md) | File name recognition: the rules in order, how to add one, the hard cases |
 | [catalogue.md](catalogue.md) | What each indexed file is: movie, series, season, episode, files to review |
 | [database.md](database.md) | SQLite file, connection settings, migrations and how to add one |
 | [configuration.md](configuration.md) | Environment variables and the event log |

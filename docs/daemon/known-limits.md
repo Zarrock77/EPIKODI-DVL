@@ -10,11 +10,8 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   memory, and phones behind one NAT share an IP budget. `POST /pair` has no other rate limit.
 - **Credentials are kept in memory, in clear text.** Sources, passwords included, are lost on restart.
   Encrypted storage is needed before any persistence.
-- **File name recognition is a rule table without context.** The content type of a source (#82) is
-  not used yet. Absolute episode numbers (`Show - 05.mkv` outside a season folder) are read as a
-  movie title; a name with no letter (`1917.mkv`, `300.mkv`) and a placeholder word followed by
-  digits (`Movie 43.mkv`) come back `unknown` (to review); the compact form `101.mkv` in a season
-  folder is episode 101, not season 1 episode 1.
+- **File name recognition is a rule table without context.** See the limits of
+  [recognition.md](recognition.md#known-limits).
 - **Episodes resolve to their series only.** The TMDB lookup does not fetch the episode itself
   (season and episode endpoint), see issue S2-01.
 - **mDNS advertises one IPv4 address.** The bind address, or for `0.0.0.0` the address of the interface

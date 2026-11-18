@@ -46,6 +46,7 @@ nav:
           - daemon/data-model.md
           - daemon/database.md
           - daemon/indexing.md
+          - daemon/recognition.md
           - daemon/catalogue.md
           - daemon/player-channel.md
           - daemon/streaming.md

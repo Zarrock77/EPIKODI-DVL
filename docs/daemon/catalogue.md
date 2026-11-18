@@ -1,7 +1,7 @@
 # Daemon: catalogue
 
 Part of the [daemon documentation](README.md). Code: `daemon/mediad/library/catalogue.py`; tables:
-[data-model.md](data-model.md); recognition rules: [README.md](README.md#how-it-works).
+[data-model.md](data-model.md); recognition rules: [recognition.md](recognition.md).
 
 The catalogue says what each indexed file is: a movie, or an episode of a season of a series. A file
 (`media`) and what it is are stored apart (ADR 0005), so a wrong recognition is fixed without
