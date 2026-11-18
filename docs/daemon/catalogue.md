@@ -19,7 +19,7 @@ recognised again, so a second scan writes nothing. A `missing` file keeps its ro
 | Recognition | Rows |
 |---|---|
 | movie | one `movie` row for the file (title, `sort_title`, year) |
-| episode | the `series` with the same `sort_title` (and the same year when both have one), created when missing; its `season` (season 1 when the name gives none); one `episode` row for the file (number, episode title) |
+| episode | the `series` with the same `sort_title` and year (a series without a year takes the first year it meets, so `Doctor Who` 1963 and 2005 stay apart), created when missing; its `season` (season 1 when the name gives none); one `episode` row for the file (number, episode title) |
 | unknown | no catalogue row; `media.to_review = 1` |
 
 - `sort_title` is the title in lower case without a leading article (`The`, `A`, `An`, `Le`, `La`,
@@ -29,14 +29,19 @@ recognised again, so a second scan writes nothing. A `missing` file keeps its ro
 - A `movie` or `episode` row with `locked = 1` is a user correction (#104): the file is never
   recognised again over it.
 - `GET /sources/{id}/index` returns `to_review`, the number of files of the source to review.
+- The rows are read through `/movies`, `/series`, `/seasons/{id}/episodes` and `/media` ([api.md](api.md)).
+- A double episode keeps its last number in `episode.last_number`.
 
 ## Tests
 
 `uv run pytest tests/test_catalogue.py`: movies, episodes grouped under one series and season, a file
 to review, a second scan that changes nothing, a renamed file, a file that changes kind, a locked row,
-a missing file, the sort title and the `to_review` count of the index route.
+a missing file, specials and double episodes, series of different years, the sort title and the
+`to_review` count of the index route. `tests/test_catalogue_api.py`: the routes (pagination bounds,
+sort and order, empty library, `404`, tokens, one page of 1000 movies).
 
 ## Known limits
 
-- A double episode (`S01E01E02`) is stored as its first episode only.
+- A series corrected by the user (title changed and locked) is not found again by its recognised
+  title: a new episode of it creates a second series until #104 keeps an alias.
 - Two series with the same title and no year are one series.

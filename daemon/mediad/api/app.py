@@ -35,6 +35,8 @@ from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, fingerprint, walk
 from ..playback.player import PlayerChannel, PositionState
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
+from .catalogue import add_catalogue_routes
+from .errors import install_error_codes
 from .mdns import Registrar, ZeroconfRegistrar
 
 TIMEOUT = httpx.Timeout(10.0)
@@ -202,6 +204,8 @@ def create_app(
         docs_url=None,
         redoc_url=None,
     )
+    install_error_codes(app)
+    add_catalogue_routes(app, db, any_token)
     sources: dict[str, SourceIn] = {}
     player = PlayerChannel()
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
@@ -230,7 +234,6 @@ def create_app(
         try:
             await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
             changes = apply_scan(db, source_id, entries, complete=not errors)
-            update_catalogue(db, source_id)
         except WebDavError as exc:
             progress.state, progress.error = "failed", str(exc)
             return
@@ -240,6 +243,12 @@ def create_app(
             return
         progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
         progress.renamed = changes.renamed
+        try:  # the files are indexed even when their recognition fails; the next run retries it
+            update_catalogue(db, source_id)
+        except Exception:
+            log.exception("catalogue %s failed", source_id)
+            progress.state, progress.error = "failed", "recognition failed"
+            return
         progress.to_review = db.execute(
             "SELECT count(*) FROM media WHERE source_id = ? AND status = 'ok' AND to_review = 1", (source_id,)
         ).fetchone()[0]
