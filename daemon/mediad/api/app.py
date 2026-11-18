@@ -29,6 +29,7 @@ from starlette.responses import StreamingResponse
 from ..config import Settings
 from ..db import open_database
 from ..library import tmdb
+from ..library.catalogue import update_catalogue
 from ..library.index import apply_scan
 from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, fingerprint, walk
@@ -145,6 +146,7 @@ class IndexProgress(BaseModel):
     modified: int = 0
     deleted: int = 0
     renamed: int = 0
+    to_review: int = 0  # files of the source that no rule recognised (flag media.to_review)
     error: str | None = None
 
 
@@ -228,6 +230,7 @@ def create_app(
         try:
             await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
             changes = apply_scan(db, source_id, entries, complete=not errors)
+            update_catalogue(db, source_id)
         except WebDavError as exc:
             progress.state, progress.error = "failed", str(exc)
             return
@@ -237,6 +240,9 @@ def create_app(
             return
         progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
         progress.renamed = changes.renamed
+        progress.to_review = db.execute(
+            "SELECT count(*) FROM media WHERE source_id = ? AND status = 'ok' AND to_review = 1", (source_id,)
+        ).fetchone()[0]
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
         log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))

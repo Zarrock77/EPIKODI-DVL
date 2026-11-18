@@ -35,7 +35,8 @@ the playback progress follows. With an incomplete walk an `ok` row is never take
 ## Progress
 
 `GET /sources/{id}/index` returns `state`, `found` (videos seen so far, grows during the walk),
-and `added`, `modified`, `deleted`, `renamed` once `state` is `done`. A second `POST` while `running` answers `409`.
+and `added`, `modified`, `deleted`, `renamed`, `to_review` once `state` is `done`. After the diff the
+new and renamed files are recognised into the catalogue ([catalogue.md](catalogue.md)). A second `POST` while `running` answers `409`.
 
 ## Tests
 

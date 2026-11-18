@@ -1,0 +1,115 @@
+"""The catalogue: what each indexed file is (movie, or episode of a season of a series), ADR 0005.
+
+After an index run, `update_catalogue` recognises the files whose path changed since their last
+recognition (new and renamed files) and writes their catalogue rows. A file keeps its rows through
+a rename (same `media.id`). A file that no rule recognises is flagged `to_review`. A `locked` row is
+a user correction (#104): it is never overwritten.
+"""
+
+import re
+import sqlite3
+from dataclasses import dataclass
+
+from .recognize import recognize
+
+# Leading articles left out of a sort title (English and French): "The Office" sorts as "office".
+_ARTICLE = re.compile(r"^(?:(?:the|an|a|les|le|la|une|un)\s+|l')", re.IGNORECASE)
+
+
+@dataclass
+class CatalogueChanges:
+    movies: int = 0  # files recognised as a movie in this run
+    episodes: int = 0
+    to_review: int = 0
+
+
+def sort_title(title: str) -> str:
+    """Lower case without a leading article; a title that is only an article stays as it is."""
+    return _ARTICLE.sub("", title.lower(), count=1) or title.lower()
+
+
+def update_catalogue(db: sqlite3.Connection, source_id: str) -> CatalogueChanges:
+    """Recognise the files of `source_id` not recognised under their current path, in one transaction."""
+    pending = db.execute(
+        "SELECT id, path FROM media WHERE source_id = ? AND status = 'ok' "
+        "AND (recognized_path IS NULL OR recognized_path != path)",
+        (source_id,),
+    ).fetchall()
+    changes = CatalogueChanges()
+    if not pending:
+        return changes
+    db.execute("BEGIN")
+    try:
+        for media_id, path in pending:
+            if not _is_locked(db, media_id):
+                _write(db, media_id, path, changes)
+            db.execute("UPDATE media SET recognized_path = ? WHERE id = ?", (path, media_id))
+        _drop_empty(db)
+        db.execute("COMMIT")
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    return changes
+
+
+def _is_locked(db: sqlite3.Connection, media_id: int) -> bool:
+    return (
+        db.execute(
+            "SELECT 1 FROM movie WHERE media_id = ? AND locked = 1 "
+            "UNION ALL SELECT 1 FROM episode WHERE media_id = ? AND locked = 1",
+            (media_id, media_id),
+        ).fetchone()
+        is not None
+    )
+
+
+def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueChanges) -> None:
+    found = recognize(path)
+    if found.kind == "movie":
+        db.execute("DELETE FROM episode WHERE media_id = ?", (media_id,))
+        db.execute(
+            "INSERT INTO movie (media_id, title, sort_title, year) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (media_id) DO UPDATE SET title = excluded.title, sort_title = excluded.sort_title, "
+            "year = excluded.year",
+            (media_id, found.title, sort_title(found.title), found.year),
+        )
+        changes.movies += 1
+    elif found.kind == "episode":
+        db.execute("DELETE FROM movie WHERE media_id = ?", (media_id,))
+        season_id = _season(db, _series(db, found.title, found.year), found.season or 1)
+        db.execute(
+            "INSERT INTO episode (season_id, media_id, number, title) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (media_id) DO UPDATE SET season_id = excluded.season_id, number = excluded.number, "
+            "title = excluded.title",
+            (season_id, media_id, found.episode, found.episode_title),
+        )
+        changes.episodes += 1
+    else:
+        db.execute("DELETE FROM movie WHERE media_id = ?", (media_id,))
+        db.execute("DELETE FROM episode WHERE media_id = ?", (media_id,))
+        changes.to_review += 1
+    db.execute("UPDATE media SET to_review = ? WHERE id = ?", (int(found.kind == "unknown"), media_id))
+
+
+def _series(db: sqlite3.Connection, title: str, year: int | None) -> int:
+    """The series with this sort title (and this year when both know one), created when missing."""
+    key = sort_title(title)
+    row = db.execute(
+        "SELECT id FROM series WHERE sort_title = ? AND (? IS NULL OR year IS NULL OR year = ?) "
+        "ORDER BY year IS NULL, id LIMIT 1",
+        (key, year, year),
+    ).fetchone()
+    if row:
+        return row[0]
+    return db.execute("INSERT INTO series (title, sort_title, year) VALUES (?, ?, ?)", (title, key, year)).lastrowid
+
+
+def _season(db: sqlite3.Connection, series_id: int, number: int) -> int:
+    db.execute("INSERT OR IGNORE INTO season (series_id, number) VALUES (?, ?)", (series_id, number))
+    return db.execute("SELECT id FROM season WHERE series_id = ? AND number = ?", (series_id, number)).fetchone()[0]
+
+
+def _drop_empty(db: sqlite3.Connection) -> None:
+    """A season left without episodes goes, then a series left without seasons, unless it is locked."""
+    db.execute("DELETE FROM season WHERE id NOT IN (SELECT season_id FROM episode)")
+    db.execute("DELETE FROM series WHERE locked = 0 AND id NOT IN (SELECT series_id FROM season)")

@@ -17,6 +17,7 @@ IndexProgress _$IndexProgressFromJson(Map<String, dynamic> json) =>
       modified: (json['modified'] as num?)?.toInt() ?? 0,
       deleted: (json['deleted'] as num?)?.toInt() ?? 0,
       renamed: (json['renamed'] as num?)?.toInt() ?? 0,
+      toReview: (json['to_review'] as num?)?.toInt() ?? 0,
     );
 
 Map<String, dynamic> _$IndexProgressToJson(IndexProgress instance) =>
@@ -27,6 +28,7 @@ Map<String, dynamic> _$IndexProgressToJson(IndexProgress instance) =>
       'modified': instance.modified,
       'deleted': instance.deleted,
       'renamed': instance.renamed,
+      'to_review': instance.toReview,
       'error': instance.error,
     };
 

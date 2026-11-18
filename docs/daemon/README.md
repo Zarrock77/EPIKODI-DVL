@@ -25,7 +25,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)) |
+| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)) |
 | `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
@@ -94,6 +94,7 @@ with the kind `unknown`, and the scan does not look it up on TMDB.
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
+| [catalogue.md](catalogue.md) | What each indexed file is: movie, series, season, episode, files to review |
 | [database.md](database.md) | SQLite file, connection settings, migrations and how to add one |
 | [configuration.md](configuration.md) | Environment variables and the event log |
 | [run-and-test.md](run-and-test.md) | Commands to run, test, package and containerize the daemon |

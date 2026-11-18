@@ -574,6 +574,11 @@
             "title": "Renamed",
             "default": 0
           },
+          "to_review": {
+            "type": "integer",
+            "title": "To Review",
+            "default": 0
+          },
           "error": {
             "anyOf": [
               {

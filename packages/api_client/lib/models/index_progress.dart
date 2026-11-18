@@ -18,6 +18,7 @@ class IndexProgress {
     this.modified = 0,
     this.deleted = 0,
     this.renamed = 0,
+    this.toReview = 0,
   });
 
   factory IndexProgress.fromJson(Map<String, Object?> json) =>
@@ -29,6 +30,8 @@ class IndexProgress {
   final int modified;
   final int deleted;
   final int renamed;
+  @JsonKey(name: 'to_review')
+  final int toReview;
   final String? error;
 
   Map<String, Object?> toJson() => _$IndexProgressToJson(this);
