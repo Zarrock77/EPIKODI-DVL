@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
 
-/// Asks the daemon for a pairing code and shows it with the time left (ADR 0004). The phone types it.
+/// Asks the daemon for a pairing code and shows it with the time left (ADR 0004). The phone scans the
+/// QR code or types the code.
 class PairingDialog extends StatefulWidget {
   const PairingDialog({super.key, required this.client});
 
@@ -72,69 +74,98 @@ class _PairingDialogState extends State<PairingDialog> {
     final code = _code;
     final expired = code != null && _left <= 0;
     final theme = Theme.of(context);
+    // Read from a sofa: as large as the screen allows, leaving room for the code beside it.
+    final qrSize = (MediaQuery.sizeOf(context).shortestSide * 0.45).clamp(
+      200.0,
+      480.0,
+    );
     return AlertDialog(
+      scrollable: true,
       title: Semantics(header: true, child: const Text('Pair a phone')),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_error != null)
-              Row(
+        constraints: const BoxConstraints(maxWidth: 880),
+        child: _error != null
+            ? Row(
                 children: [
                   const Icon(Icons.error_outline),
                   const SizedBox(width: 8),
                   Expanded(child: Text(_error!)),
                 ],
               )
-            else if (code == null)
-              Semantics(
+            : code == null
+            ? Semantics(
                 label: 'Requesting a pairing code',
                 child: const CircularProgressIndicator(),
               )
-            else ...[
-              const Text('Enter this code in the phone app:'),
-              const SizedBox(height: 16),
-              // The phone shows the address it found: the person compares the two before typing.
-              Text('Daemon address: $_address'),
-              const SizedBox(height: 16),
-              // Spoken digit by digit; the visible spaces keep the digits apart for a person.
-              Semantics(
-                label: 'Pairing code: ${code.code.split('').join(' ')}',
-                child: ExcludeSemantics(
-                  child: Text(
-                    code.code.split('').join(' '),
-                    style: theme.textTheme.displayMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (code.pairingUri == null)
+                    SizedBox(
+                      width: qrSize,
+                      child: const Text(
+                        'Phones cannot reach the media center: it only listens on this computer. '
+                        'Quit this app and start it again with the environment variable '
+                        'MEDIAD_HOST=0.0.0.0 (or restart the daemon with it, if you started it '
+                        'yourself). See docs/daemon/configuration.md.',
+                      ),
+                    )
+                  else if (!expired)
+                    PairingQr(data: code.pairingUri!, size: qrSize),
+                  const SizedBox(width: 32),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Enter this code in the phone app:'),
+                        const SizedBox(height: 16),
+                        // The phone shows the address it found: the person compares the two before typing.
+                        Text('Daemon address: $_address'),
+                        const SizedBox(height: 16),
+                        // Spoken digit by digit; the visible spaces keep the digits apart for a person.
+                        Semantics(
+                          label:
+                              'Pairing code: ${code.code.split('').join(' ')}',
+                          child: ExcludeSemantics(
+                            child: Text(
+                              code.code.split('').join(' '),
+                              style: theme.textTheme.displayMedium?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        // A ticking value would be read out every second: the readout is silent, the label is static.
+                        Semantics(
+                          liveRegion: expired,
+                          label: expired
+                              ? 'The code has expired'
+                              : 'The code is valid for ${code.expiresIn.inSeconds} seconds',
+                          child: ExcludeSemantics(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  expired
+                                      ? Icons.timer_off_outlined
+                                      : Icons.timer_outlined,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  expired ? 'Expired' : 'Valid for $_left s',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 16),
-              // A ticking value would be read out every second: the readout is silent, the label is static.
-              Semantics(
-                liveRegion: expired,
-                label: expired
-                    ? 'The code has expired'
-                    : 'The code is valid for ${code.expiresIn.inSeconds} seconds',
-                child: ExcludeSemantics(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        expired
-                            ? Icons.timer_off_outlined
-                            : Icons.timer_outlined,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(expired ? 'Expired' : 'Valid for $_left s'),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
       actions: [
         if (_error != null || expired)
@@ -151,6 +182,39 @@ class _PairingDialogState extends State<PairingDialog> {
           child: const Text('Close'),
         ),
       ],
+    );
+  }
+}
+
+/// The QR code of [data] (`mediad://pair?...`, ADR 0004): dark modules on a white square with its
+/// 4-module quiet zone, whatever the theme, so a phone camera reads it from a sofa.
+class PairingQr extends StatelessWidget {
+  const PairingQr({super.key, required this.data, required this.size});
+
+  final String data;
+
+  /// Side of the white square, quiet zone included.
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final qr = QrCode.fromData(
+      data: data,
+      errorCorrectLevel: QrErrorCorrectLevel.L,
+    );
+    // A plain painter, not QrImageView: AlertDialog measures intrinsic sizes, which its LayoutBuilder refuses.
+    return Semantics(
+      image: true,
+      label: 'QR code for the phone app. The pairing code that follows does the same job.',
+      child: Container(
+        width: size,
+        height: size,
+        color: Colors.white,
+        // size = modules + 2 × 4 quiet modules, all of the same width.
+        padding: EdgeInsets.all(4 * size / (qr.moduleCount + 8)),
+        // The package draws the modules black by default.
+        child: CustomPaint(painter: QrPainter.withQr(qr: qr, gapless: true)),
+      ),
     );
   }
 }

@@ -10,7 +10,57 @@ Future<void> openDialog(WidgetTester tester, FakeClient client) async {
   await tester.pump();
 }
 
+String? qrData(WidgetTester tester) {
+  final qr = find.byType(PairingQr);
+  return qr.evaluate().isEmpty ? null : tester.widget<PairingQr>(qr).data;
+}
+
 void main() {
+  testWidgets(
+    'shows the QR code of the daemon answer, renews it with the code and hides it at expiry',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openDialog(tester, FakeClient());
+
+      expect(
+        qrData(tester),
+        'mediad://pair?v=1&host=192.168.1.10&port=8000&code=123451',
+      );
+      expect(
+        find.bySemanticsLabel(RegExp('^QR code for the phone app')),
+        findsOneWidget,
+      );
+      expect(find.text('1 2 3 4 5 1'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 120));
+      expect(qrData(tester), isNull);
+      expect(find.text('Expired'), findsOneWidget);
+
+      await tester.tap(find.text('New code'));
+      await tester.pump();
+      expect(
+        qrData(tester),
+        'mediad://pair?v=1&host=192.168.1.10&port=8000&code=123452',
+      );
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'a daemon on loopback only gets a sentence instead of the QR code, and the code stays',
+    (tester) async {
+      await openDialog(tester, FakeClient()..loopbackOnly = true);
+
+      expect(qrData(tester), isNull);
+      expect(
+        find.textContaining('it only listens on this computer'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('MEDIAD_HOST=0.0.0.0'), findsOneWidget);
+      expect(find.text('1 2 3 4 5 1'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'shows the code, counts down, and offers a new code once it expired',
     (tester) async {
