@@ -186,8 +186,9 @@ def _episode_word(name: Name) -> Recognized | None:
     return _episode(name, m["title"], None, m["episode"], None, m["rest"])
 
 
-# "03 - Title" or "01-02" (a double episode), and "E05" or "Show.E05"
+# "03 - Title" or "01-02" (a double episode), "Show - 05 - Title", and "E05" or "Show.E05"
 _LEADING_NUMBER = re.compile(r"^(?P<episode>\d{1,3})(?P<more>(?:-\d{1,3})?)(?!\d)(?P<rest>(?:[ ._-].*)?)$")
+_DASHED_NUMBER = re.compile(r"^(?P<title>.*?[^\W\d_].*?) - (?P<episode>\d{1,3}) - (?P<rest>.+)$")
 _E_MARKER = re.compile(r"^(?P<title>.*?)\b[eE][pP]?(?P<episode>\d{1,3})(?!\d)(?P<rest>.*)$")
 
 
@@ -196,19 +197,28 @@ def _number_in_season_folder(name: Name) -> Recognized | None:
         return None
     if m := _LEADING_NUMBER.match(name.stem):
         return _episode(name, "", None, m["episode"], _last_number(m["more"]), m["rest"])
+    if m := _DASHED_NUMBER.match(name.stem):
+        return _episode(name, m["title"], None, m["episode"], None, m["rest"])
     if m := _E_MARKER.match(name.stem):
         return _episode(name, m["title"], None, m["episode"], None, m["rest"])
     return None
 
 
 # "[Group] Title - 05 (1080p)": an absolute episode number, after " - ", with nothing but tags after it.
-_ABSOLUTE = re.compile(r"^(?P<title>.*?[^\W\d_].*?) - (?P<episode>\d{2,4})(?P<rest>(?:[ ._(\[].*)?)$")
+# Only with a hint that the file is an episode: a leading "[Group]" tag (fansub names) or a series
+# folder. Elsewhere "Rocky - 02.mkv" or "Fahrenheit - 451.mkv" stay movie titles.
+_ABSOLUTE = re.compile(r"^(?P<title>.*?[^\W\d_].*?) - (?P<episode>\d{2,3})(?P<rest>(?:[ ._(\[].*)?)$")
+_SERIES_FOLDERS = {"series", "séries", "tv", "tv shows", "shows", "anime"}
+_RESOLUTIONS = {"480", "576", "720"}
 
 
 def _absolute_number(name: Name) -> Recognized | None:
     m = _ABSOLUTE.match(name.stem)
-    if m is None or _clean(_before_tags(m["rest"])) or _YEAR.fullmatch(" " + m["episode"]):
-        return None  # a title after the number, or a year ("Show - 2019"), is not an episode
+    if m is None or _clean(_before_tags(m["rest"])) or m["episode"] in _RESOLUTIONS:
+        return None  # a title after the number is not this rule
+    in_series = any(folder.strip().lower() in _SERIES_FOLDERS for folder in name.folders)
+    if not (name.stem.startswith("[") or in_series):
+        return None
     return _episode(name, m["title"], None, m["episode"], None, "")
 
 
@@ -231,7 +241,8 @@ def _year(name: Name) -> Recognized | None:
     return None
 
 
-_GLUED_YEAR = re.compile(r"(?<=[^\W\d_])(?P<year>(?:19|20)\d{2})$")
+# At least three letters, the last one in lower case: "X2000" or "WINDOWS2000" are not split.
+_GLUED_YEAR = re.compile(r"(?<=[^\W\d_]{2}[a-zà-ÿ])(?P<year>(?:19|20)\d{2})$")
 
 
 def _title_only(name: Name) -> Recognized | None:

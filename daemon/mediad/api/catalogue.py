@@ -175,7 +175,11 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
 
     @app.get("/seasons/{season_id}/episodes", **read)
     def list_episodes(season_id: int, limit: int = Limit, offset: int = Offset, order: Order = "asc") -> EpisodePage:
-        if db.execute("SELECT 1 FROM season WHERE id = ?", (season_id,)).fetchone() is None:
+        present = db.execute(
+            "SELECT 1 FROM episode e JOIN media m ON m.id = e.media_id AND m.status = 'ok' WHERE e.season_id = ?",
+            (season_id,),
+        ).fetchone()
+        if present is None:  # like /series/{id}: a season whose files are all gone is not listed
             raise HTTPException(404, "no such season")
         rows, total = page(
             "SELECT * FROM (SELECT e.id, e.number, e.title, m.id AS media_id, m.source_id, m.path FROM episode e "

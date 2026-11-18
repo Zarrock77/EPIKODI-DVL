@@ -143,3 +143,9 @@ def test_a_locked_file_is_no_longer_to_review():
     db.execute("INSERT INTO movie (media_id, title, sort_title, locked) VALUES (?, 'Real', 'real', 1)", (media_id,))
     _index(db, _file("/Films/test6.mkv", fingerprint="f1"))
     assert db.execute("SELECT to_review FROM media").fetchone() == (0,)
+
+
+def test_a_path_the_stream_route_refuses_is_to_review():
+    db = open_database(None)
+    assert _index(db, _file(r"/Films/AC\DC (1990).mkv")) == CatalogueChanges(to_review=1)
+    assert _movies(db) == []

@@ -10,7 +10,8 @@ import re
 import sqlite3
 from dataclasses import dataclass
 
-from .recognize import recognize
+from .paths import clean_relative_path
+from .recognize import Recognized, recognize
 
 # Leading articles left out of a sort title (English and French): "The Office" sorts as "office".
 _ARTICLE = re.compile(r"^(?:(?:the|an|a|les|le|la|une|un)\s+|l')", re.IGNORECASE)
@@ -66,7 +67,8 @@ def _is_locked(db: sqlite3.Connection, media_id: int) -> bool:
 
 
 def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueChanges) -> None:
-    found = recognize(path)
+    # A path the stream route refuses ("AC\DC.mkv") could not be played: to review, not catalogued.
+    found = recognize(path) if clean_relative_path(path) else Recognized(kind="unknown", title=path)
     if found.kind == "movie":
         db.execute("DELETE FROM episode WHERE media_id = ?", (media_id,))
         db.execute(

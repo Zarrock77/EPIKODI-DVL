@@ -44,8 +44,9 @@ answer), `errors` (skipped folders), `tmdb` (`ok`, `no_token`, or `unavailable`)
 ## Errors
 
 Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code` is `unauthorized`
-(401), `forbidden` (403), `not_found` (404), `conflict` (409), `too_many_attempts` (429),
-`source_unreachable` (502), or `invalid_body` (422, with FastAPI's list of errors in `detail`).
+(401), `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409),
+`range_not_satisfiable` (416), `too_many_attempts` (429), `source_unreachable` (502), `invalid_body`
+(422, with FastAPI's list of errors in `detail`), `internal` (500), and `error` for any other status.
 
 `401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a URL that is not plain `http(s)`, or a login

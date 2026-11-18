@@ -20,7 +20,7 @@ recognised again, so a second scan writes nothing. A `missing` file keeps its ro
 |---|---|
 | movie | one `movie` row for the file (title, `sort_title`, year) |
 | episode | the `series` with the same `sort_title` and year (a series without a year takes the first year it meets, so `Doctor Who` 1963 and 2005 stay apart), created when missing; its `season` (season 1 when the name gives none); one `episode` row for the file (number, episode title) |
-| unknown | no catalogue row; `media.to_review = 1` |
+| unknown | no catalogue row; `media.to_review = 1`. A path the stream route refuses (a backslash, a control character) is `unknown` too: it could not be played |
 
 - `sort_title` is the title in lower case without a leading article (`The`, `A`, `An`, `Le`, `La`,
   `Les`, `Un`, `Une`, `L'`): `The Office` and `the.office` are one series.

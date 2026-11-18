@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
@@ -31,6 +31,7 @@ from ..db import open_database
 from ..library import tmdb
 from ..library.catalogue import update_catalogue
 from ..library.index import apply_scan
+from ..library.paths import clean_relative_path
 from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, fingerprint, walk
 from ..playback.player import PlayerChannel, PositionState
@@ -42,19 +43,6 @@ from .mdns import Registrar, ZeroconfRegistrar
 TIMEOUT = httpx.Timeout(10.0)
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
-_FORBIDDEN_IN_PATH = re.compile(r"[\\\x00-\x1f\x7f]|://")  # backslash, control characters, a scheme
-
-
-def clean_relative_path(path: str) -> bool:
-    """True for a path as returned by a scan: starts with "/", stays inside the source."""
-    if not path.startswith("/") or _FORBIDDEN_IN_PATH.search(path):
-        return False
-    try:
-        path.encode()  # a lone surrogate cannot be sent upstream
-    except UnicodeEncodeError:
-        return False
-    decoded = unquote(path)  # "%2e%2e" must not slip through
-    return not _FORBIDDEN_IN_PATH.search(decoded) and not {"..", "."} & set(decoded.split("/"))
 
 
 class SourceIn(BaseModel):

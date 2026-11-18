@@ -1,5 +1,6 @@
 import time
 
+import httpx
 import pytest
 from authed import LOCAL, authed
 from dav_mock import flat_share
@@ -112,3 +113,23 @@ def test_one_page_of_1000_movies_is_fast():
     elapsed = time.perf_counter() - start
     assert body["total"] == 1000 and len(body["items"]) == 50
     assert elapsed < 0.5, elapsed
+
+
+def test_every_error_has_a_code(client):
+    response = client.delete("/movies")
+    assert response.status_code == 405
+    assert response.json()["code"] == "method_not_allowed"
+
+
+def test_a_season_whose_files_are_gone_is_not_found():
+    names = ["Series/Show/Season 1/Show.S01E01.mkv"]
+    share = httpx.MockTransport(lambda request: flat_share(*names).handler(request))
+    client = authed(create_app(LOCAL, webdav_transport=share))
+    source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
+    client.post(f"/sources/{source}/index")
+    show = client.get("/series").json()["items"][0]["id"]
+    season = client.get(f"/series/{show}").json()["seasons"][0]["id"]
+    names.clear()  # the file disappears: the next index marks it missing
+    client.post(f"/sources/{source}/index")
+    assert client.get(f"/series/{show}").status_code == 404
+    assert client.get(f"/seasons/{season}/episodes").json()["code"] == "not_found"

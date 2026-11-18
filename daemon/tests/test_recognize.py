@@ -43,6 +43,7 @@ CASES = [
         "a number in the title, bracketed year, tags and a resolution",
     ),
     ("Inception2010.mkv", movie("Inception", 2010), "no separator before the year"),
+    ("Films/X2000.mkv", movie("X2000"), "a short title that ends in a year-like number"),
     ("Film.2008.mkv", movie("Film", 2008), "a placeholder word with a year is a title"),
     ("Movies/Star.Wars.Episode.5.1980.mkv", movie("Star Wars Episode 5", 1980), "'Episode' in a movie title"),
     # Release tags
@@ -89,7 +90,11 @@ CASES = [
         episode("Frieren", None, 5),
         "an absolute number between a group tag and release tags",
     ),
-    ("Bluey - 05.mkv", episode("Bluey", None, 5), "an absolute number, no season"),
+    ("Series/Bluey/Bluey - 05.mkv", episode("Bluey", None, 5), "an absolute number in a series folder"),
+    ("Films/Rocky - 02.mkv", movie("Rocky - 02"), "a number after ' - ' outside a series: a title"),
+    ("Films/Fahrenheit - 451.mkv", movie("Fahrenheit - 451"), "a three-digit number in a movie title"),
+    ("[Group] Movie - 720.mkv", movie("Movie - 720"), "a resolution is not an episode number"),
+    ("Show/Saison 1/Show - 05 - Title.mkv", episode("Show", 1, 5, "Title"), "series - number - title"),
     # No hint at all: to review
     ("01.mkv", unknown("01"), "a number outside a season folder"),
     ("VID_20230101_120000.mp4", unknown("VID 20230101 120000"), "a camera name"),

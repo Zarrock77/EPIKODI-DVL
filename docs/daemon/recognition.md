@@ -15,10 +15,10 @@ looked up on TMDB and is flagged "to review" in the catalogue (#104 lets the use
 | SxxEyy marker | `Show.Name.S01E02.720p.mkv` | also `S01E01E02` and `S01E01-E02-E03` for several episodes, `S00` for the specials |
 | NxNN marker | `Show Name 1x02 Title.mkv` | also `1x01x02` |
 | Episode word | `Show/Saison 1/Show - Épisode 1 - Title.mp4` | `Episode`, `Épisode`, `Ep`; outside a season folder a year after the number makes a movie (`Star.Wars.Episode.5.1980.mkv`) |
-| Number in a season folder | `Show/Season 1/03 - Title.mkv` | also `01-02`, `E05`, `Show.E05`; season folders are `Season`, `Saison`, `Staffel`, `Temporada` or `S01` |
-| Absolute number | `[Group] Show - 05 (1080p).mkv` | a number after ` - ` with only tags after it; no season |
+| Number in a season folder | `Show/Season 1/03 - Title.mkv` | also `01-02`, `Show - 05 - Title`, `E05`, `Show.E05`; season folders are `Season`, `Saison`, `Staffel`, `Temporada` or `S01` |
+| Absolute number | `[Group] Show - 05 (1080p).mkv` | a 2- or 3-digit number after ` - ` with only tags after it, when the name starts with a `[Group]` tag or sits under a series folder (`Series`, `TV`, `Shows`, `Anime`); no season. `Films/Rocky - 02.mkv` stays a movie |
 | Placeholder name | `Films/test5.mkv` | camera, phone and test names (`VID_...`, `WhatsApp Video ...`, `Clip-2023-05-06`): `unknown`. A lone year after the word makes a title (`Film.2008.mkv`) |
-| Year | `Big.Buck.Bunny.2008.1080p.mkv` | a 4-digit year (19xx, 20xx) after a separator, or glued at the end (`Inception2010`) |
+| Year | `Big.Buck.Bunny.2008.1080p.mkv` | a 4-digit year (19xx, 20xx) after a separator, or glued at the end after three letters, the last in lower case (`Inception2010`, not `X2000`) |
 | Title only | `Coffee Run.mp4` | the name without its tags, when it has a letter; otherwise `unknown` |
 
 Common to all rules:

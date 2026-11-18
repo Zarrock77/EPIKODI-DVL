@@ -14,9 +14,12 @@ CODES = {
     401: "unauthorized",
     403: "forbidden",
     404: "not_found",
+    405: "method_not_allowed",
     409: "conflict",
     413: "too_large",
     415: "unsupported_format",
+    416: "range_not_satisfiable",
+    422: "invalid_body",
     429: "too_many_attempts",
     502: "source_unreachable",
 }
@@ -26,13 +29,17 @@ def install_error_codes(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def with_code(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         response = await http_exception_handler(request, exc)
-        if exc.status_code in CODES and isinstance(response, JSONResponse):
+        if isinstance(response, JSONResponse):
             return JSONResponse(
-                {"detail": exc.detail, "code": CODES[exc.status_code]},
+                {"detail": exc.detail, "code": CODES.get(exc.status_code, "error")},
                 status_code=exc.status_code,
                 headers=exc.headers,
             )
         return response
+
+    @app.exception_handler(Exception)
+    async def internal(request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse({"detail": "internal error", "code": "internal"}, status_code=500)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
