@@ -58,16 +58,31 @@ and none of them imports `api`.
   the WebDAV source with the source credentials and relays the body chunk by chunk, so the clients
   never hold the share password and nothing is loaded in memory. See [streaming.md](streaming.md).
 
-Recognition rules, in short:
+Recognition rules, in short (`library/recognize.py`, one ordered table `RULES`, one example per rule;
+the first rule that answers wins):
 
-- An episode is recognized from an `SxxEyy` or `NxNN` marker; the text before it is the title.
-- A movie is recognized from a 4-digit year (19xx or 20xx) after a separator. The title is greedy,
-  so the last year in the name wins (a year that is part of the title is kept in the title).
-  A year later than next year is not a year: `Blade Runner 2049.mkv` is the title
-  `Blade Runner 2049` with no year.
-- A year is never taken from a resolution such as `1920x804`: a year followed by a digit or by
-  `x` and a digit is ignored.
-- Without a year, the whole stem (cleaned of dots and underscores) is the title.
+1. **SxxEyy marker** (`Show.S01E02.mkv`, also `S01E01E02` and `S01E01-E02-E03` for several episodes).
+2. **NxNN marker** (`Show 1x02.mkv`, also `1x01x02`).
+3. **Episode word** (`Show - Épisode 1 - Title.mp4`, also `Episode` and `Ep`); the season comes from
+   the folder. Outside a season folder, a year after the number makes a movie
+   (`Star.Wars.Episode.5.1980.mkv`).
+4. **Number in a season folder** (`Show/Season 1/03 - Title.mkv`, also `01-02`, `E05`, `Show.E05`;
+   season folders are `Season`, `Saison`, `Staffel`, `Temporada` or `S01`).
+5. **Placeholder name** (`test5.mkv`, `VID_20230101_120000.mp4`, `WhatsApp Video 2023-05-06 at
+   12.00.00.mp4`): not recognised. A lone year after the word makes a title (`Film.2008.mkv`).
+6. **Year**: a 4-digit year (19xx or 20xx) after a separator makes a movie. The last year in the name
+   wins (`2012.2009.mkv` is the film `2012` of 2009), a year later than next year is part of the title
+   (`Blade Runner 2049.mkv`), and a resolution such as `1920x804` is never a year.
+7. **Title only**: the name cleaned of dots, underscores and release tags, if it has a letter.
+
+Release tags: a strong tag (`720p`, `x264`, `WEB-DL`, `1920x1080`...) ends the title; a weak tag
+that is also a word (`WEB`, `FRENCH`, `4K`, `PROPER`...) only counts in capitals at the end of the
+title, so `Charlotte's Web.mkv` keeps its title. For an episode, the text before the marker is the
+series (a year at its end goes to `year`: `Doctor.Who.2005.S01E01`); when it is empty, the nearest folder that is
+neither a season folder nor a generic one (`Series`, `Films`...) is used. The text after the marker,
+up to the release tags, is the episode title. A leading `[Group]`
+tag is dropped. A name that no rule recognises, or an episode with no series name anywhere, comes back
+with the kind `unknown`, and the scan does not look it up on TMDB.
 
 ## Pages
 

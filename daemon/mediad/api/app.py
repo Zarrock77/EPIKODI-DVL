@@ -122,7 +122,7 @@ class Metadata(BaseModel):
 class MediaItem(BaseModel):
     path: str
     size: int
-    kind: str  # "movie" or "episode"
+    kind: str  # "movie", "episode" or "unknown" (no rule recognised the name)
     title: str
     year: int | None = None
     season: int | None = None
@@ -310,7 +310,7 @@ def create_app(
             for entry in files:
                 found = recognize(entry.path)
                 key = (found.kind, found.title, found.year)
-                if status == "ok" and key not in cache:
+                if status == "ok" and found.kind != "unknown" and key not in cache:
                     try:
                         cache[key] = tmdb.lookup(api, tmdb_token, found)
                     except tmdb.TmdbUnavailable:
