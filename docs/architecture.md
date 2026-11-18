@@ -69,7 +69,9 @@ Desktop app --POST /pairing--> Daemon --code--> shown on the TV
 Mobile app  --POST /pair {code}--> Daemon --device token--> Mobile app (secure storage)
 ```
 
-1. The desktop app asks `POST /pairing` (local token) and shows the 6-digit code, valid 120 s.
+1. The desktop app asks `POST /pairing` (local token) and shows the 6-digit code, valid 120 s. The
+   answer also carries `pairing_uri`, the content of a QR code with the daemon address and the code
+   (`null` when the daemon only listens on loopback).
 2. The user types the code on the phone, which sends `POST /pair`. The daemon answers with a device
    token and keeps only its SHA-256 hash, in SQLite.
 3. From then on the phone sends `Authorization: Bearer <device token>`. The desktop app lists and
