@@ -28,7 +28,9 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   to the mobile app beyond `GET /player`.
 - **Streaming goes through the daemon.** Every byte of a played file crosses it, with one
   upstream connection per request and no cache; the share must answer `Range` requests for seeking.
-  A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
+  A multi-range request is served whole from a share, as `multipart/byteranges` from a local folder.
+  A local file deleted between the daemon's check and its answer fails inside Starlette, and the server error
+  log then holds the path ([streaming.md](streaming.md#local-sources)). The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
 - **No SMB.** Only WebDAV shares and local folders are implemented.
 - **Only paired devices, sources and indexed files are in the database.** Share logins, the index

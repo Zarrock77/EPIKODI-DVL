@@ -56,7 +56,8 @@ and none of them imports `api`.
   See [player-channel.md](player-channel.md).
 - A media file is streamed through the daemon (`GET /sources/{id}/stream`): it fetches the file from
   the WebDAV source with the source credentials and relays the body chunk by chunk, so the clients
-  never hold the share password and nothing is loaded in memory. See [streaming.md](streaming.md).
+  never hold the share password and nothing is loaded in memory. A file of a local source goes
+  through the same route, read from the disk. See [streaming.md](streaming.md).
 
 Recognition, in short: an ordered table of rules, one example each, tries the file name and its
 folders (`SxxEyy`, `1x02`, season folders, years, release tags...); a name no rule knows is flagged

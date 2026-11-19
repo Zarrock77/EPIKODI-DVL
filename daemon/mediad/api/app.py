@@ -8,6 +8,7 @@ itself is in the database); the encrypted storage issue (#91) replaces this with
 
 import asyncio
 import logging
+import mimetypes
 import os
 import re
 import secrets
@@ -26,7 +27,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, R
 from pydantic import BaseModel, Field, model_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
-from starlette.responses import StreamingResponse
+from starlette.responses import FileResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
@@ -441,10 +442,12 @@ def create_app(
         }
 
     @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
-    async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:
+    async def stream(source_id: str, path: str, request: Request) -> Response:
         source = get_source(source_id)
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
+        if source.kind == "local":
+            return serve_file(source, path)
         # The URL is the registered one plus the quoted path: the host can never change (SSRF).
         url = source.url.rstrip("/") + quote(path)
         headers = {"Accept-Encoding": "identity"}  # raw bytes: sizes and ranges must match the file
@@ -486,6 +489,23 @@ def create_app(
             headers={**kept, "Accept-Ranges": upstream.headers.get("accept-ranges", "none")},
             background=BackgroundTask(close),
         )
+
+    def serve_file(source: SourceOut, path: str) -> FileResponse:
+        """A file of a local source; Starlette answers the `Range` header (200, 206 or 416)."""
+        try:
+            file = local.resolve(source.url, path)
+            if file is None:
+                raise HTTPException(404, "the source has no such file")
+            with file.open("rb"):  # an unreadable file is refused here, not half way through the answer
+                pass
+            stat = file.stat()
+        # shortcut: a file deleted after this check fails inside FileResponse and the server error log holds the
+        # path; open the file here and stream the handle if that log ever matters.
+        except OSError as exc:  # never the path: only the source id and the error class
+            log.warning("stream %s: file cannot be read (%s)", source.id, type(exc).__name__)
+            raise HTTPException(502, "the file cannot be read") from exc
+        media_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        return FileResponse(file, stat_result=stat, media_type=media_type)
 
     @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:

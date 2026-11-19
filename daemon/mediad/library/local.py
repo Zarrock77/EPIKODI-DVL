@@ -62,6 +62,20 @@ def walk(root: str, errors: list[str] | None = None) -> Iterator[Entry]:
     yield from visit(base, "/")
 
 
+def resolve(root: str, path: str) -> Path | None:
+    """The file at `path` (as a walk yields it) with its links resolved; None if missing or outside `root`.
+
+    Raises OSError when the disk answers something else than "not found" (a permission, for example).
+    """
+    try:
+        base = Path(root).resolve(strict=True)
+        real = (base / path.lstrip("/")).resolve(strict=True)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    # The same check as the walk: a link inside the source that points outside it is not part of it.
+    return real if real.is_relative_to(base) and real.is_file() else None
+
+
 def fingerprint(root: str, entry: Entry) -> str | None:
     """The fingerprint of webdav.fingerprint, read from the disk; None for an empty or unreadable file."""
     if entry.size <= 0:
