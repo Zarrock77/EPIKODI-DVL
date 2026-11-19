@@ -138,7 +138,16 @@ abstract class DaemonClient {
   String streamUrl(String sourceId, String path);
 
   Future<List<Source>> sources();
-  Future<Source> addSource(String url, {String? username, String? password});
+
+  /// Saves a source: [kind] is `webdav` or `local`, [content] is `movies`, `series` or `mixed`.
+  Future<Source> addSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  });
   Future<ScanResult> scan(String sourceId);
   Future<PairingCode> createPairingCode();
   Future<List<PairedDevice>> devices();
@@ -189,13 +198,19 @@ class HttpDaemonClient implements DaemonClient {
   @override
   Future<Source> addSource(
     String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
     String? username,
     String? password,
   }) async {
     final s = await _send(
       () => _api.sources.addSource(
         body: api.SourceIn(
+          kind: api.SourceInKind.fromJson(kind),
           url: url,
+          name: name,
+          content: api.SourceInContent.fromJson(content),
           username: username != null && username.isNotEmpty ? username : null,
           password: password != null && password.isNotEmpty ? password : null,
         ),

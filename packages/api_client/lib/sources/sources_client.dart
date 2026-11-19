@@ -24,6 +24,10 @@ abstract class SourcesClient {
   @POST('/sources')
   Future<SourceOut> addSource({@Body() required SourceIn body});
 
+  /// Delete Source
+  @DELETE('/sources/{source_id}')
+  Future<void> deleteSource({@Path('source_id') required String sourceId});
+
   /// Scan
   @POST('/sources/{source_id}/scan')
   Future<ScanResult> scan({@Path('source_id') required String sourceId});

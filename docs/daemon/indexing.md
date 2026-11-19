@@ -22,6 +22,7 @@ thread; the database is only touched from the event loop thread.
 
 If a sub folder could not be read, nothing is marked `missing` (its files were not seen, not
 deleted) and `error` reads `N folders skipped`. If the root cannot be read the state is `failed`.
+A complete index (no folder skipped) sets `source.last_scan_at`.
 
 ## Fingerprint
 
@@ -41,12 +42,16 @@ new and renamed files are recognised into the catalogue ([catalogue.md](catalogu
 ## Tests
 
 `uv run pytest tests/test_index.py`: first scan, unchanged, modification, deletion and return,
-rename with and without fingerprint, incomplete walk, progress route; `tests/test_webdav.py` for the fingerprint itself.
+rename with and without fingerprint, incomplete walk, progress route; `tests/test_webdav.py` for the fingerprint itself;
+`tests/test_sources.py` for sources kept across a restart and removed with their rows.
 
 ## Known limits
 
-- shortcut: sources are still in memory (#91), so `media.source_id` is the in-memory id and the
-  rows are orphaned after a restart; progress is also lost at restart.
+- shortcut: the index progress is in memory and lost at restart (the next index starts again). The
+  sources and their `media` rows are in the database (`media.source_id` points to `source`, and a
+  deleted source takes its rows with it); `0005_source.sql` dropped the rows written before it, and the
+  catalogue rows recognised from them: adding the sources again rebuilds both.
+- A source cannot be removed while it is being indexed (`409`): its rows are being written.
 - shortcut: a file is followed through a rename only when its fingerprint is known (empty file, or a
   server without `Range`: it is not). Two identical files deleted and added together are taken for a rename.
 - A server without `Range` support costs one failed read per file at every scan.

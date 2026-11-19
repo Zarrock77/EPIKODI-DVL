@@ -2,8 +2,8 @@
 
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
 
-shortcut: sources live in memory, passwords included (paired devices are in the database, see auth.py);
-the encrypted storage and persistence issues replace this.
+shortcut: the login of a WebDAV source stays in memory, in clear text, and is lost at restart (the source
+itself is in the database); the encrypted storage issue (#91) replaces this with `source.credential_ref`.
 """
 
 import asyncio
@@ -11,17 +11,17 @@ import logging
 import re
 import secrets
 import time
-import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, model_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import StreamingResponse
@@ -45,25 +45,31 @@ log = logging.getLogger("mediad")  # events only: never a token, a code, a sourc
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
 
 
+SourceKind = Literal["local", "webdav"]
+# What the user says the source holds; recognition still reads each file name (movie or episode).
+SourceContent = Literal["movies", "series", "mixed"]
+
+
 class SourceIn(BaseModel):
-    url: str
+    kind: SourceKind
+    url: str  # a folder of this machine (local) or a share URL (webdav)
+    name: str = Field(min_length=1, max_length=64)
+    content: SourceContent
     username: str | None = None
     password: str | None = None
 
-    @field_validator("url")
-    @classmethod
-    def plain_http_url(cls, url: str) -> str:
-        parsed = urlparse(url)
-        if parsed.scheme not in ("http", "https") or not parsed.hostname:
-            raise ValueError("url must start with http:// or https://")
-        if parsed.username or parsed.password:
-            # The URL is echoed in lists and error messages, so it must never carry a secret.
-            raise ValueError("put the login in username and password, not in the url")
-        return url
-
-
-def _credentials(source: SourceIn) -> tuple[str, str] | None:
-    return (source.username, source.password or "") if source.username else None
+    @model_validator(mode="after")
+    def valid_location(self) -> "SourceIn":
+        if self.kind == "webdav":
+            parsed = urlparse(self.url)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname:
+                raise ValueError("url must start with http:// or https://")
+            if parsed.username or parsed.password:
+                # The URL is echoed in lists and error messages, so it must never carry a secret.
+                raise ValueError("put the login in username and password, not in the url")
+        elif self.username or self.password:
+            raise ValueError("a local folder takes no login")
+        return self
 
 
 class PlayRequest(BaseModel):
@@ -98,7 +104,11 @@ class DeviceOut(BaseModel):
 
 class SourceOut(BaseModel):
     id: str
+    kind: SourceKind
     url: str
+    name: str
+    content: SourceContent
+    last_scan_at: str | None  # end of the last complete index, ISO 8601 UTC
 
 
 class Metadata(BaseModel):
@@ -194,11 +204,22 @@ def create_app(
     )
     install_error_codes(app)
     add_catalogue_routes(app, db, any_token)
-    sources: dict[str, SourceIn] = {}
+    logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     player = PlayerChannel()
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
+    # The routes that touch `db` are async: the database stays on the event loop thread.
 
-    async def run_index(source_id: str, source: SourceIn) -> None:
+    def get_source(source_id: str) -> SourceOut:
+        row = db.execute(
+            "SELECT CAST(id AS TEXT), kind, url, name, content, last_scan_at FROM source WHERE id = ?", (source_id,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(404, "unknown source")
+        # The id comes back from the database, so "1" and "01" are the same key in `indexing`.
+        return SourceOut(**dict(zip(SourceOut.model_fields, row, strict=True)))
+
+    async def run_index(source: SourceOut) -> None:
+        source_id = source.id
         progress = indexing[source_id]
         entries, errors = [], []
         known = {
@@ -209,7 +230,7 @@ def create_app(
         }
 
         def walk_source() -> None:
-            with httpx.Client(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport) as dav:
+            with httpx.Client(auth=logins.get(source_id), timeout=TIMEOUT, transport=webdav_transport) as dav:
                 for e in walk(dav, source.url, errors=errors):
                     if is_video(e.path):
                         row = known.get(e.path)
@@ -222,6 +243,9 @@ def create_app(
         try:
             await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
             changes = apply_scan(db, source_id, entries, complete=not errors)
+            if not errors:
+                now = datetime.now(UTC).isoformat()
+                db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
         except WebDavError as exc:
             progress.state, progress.error = "failed", str(exc)
             return
@@ -285,23 +309,39 @@ def create_app(
         return Response(status_code=204)
 
     @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
-    def add_source(source: SourceIn) -> SourceOut:
-        source_id = uuid.uuid4().hex[:8]
-        sources[source_id] = source
-        return {"id": source_id, "url": source.url}
+    async def add_source(source: SourceIn) -> SourceOut:
+        (source_id,) = db.execute(
+            "INSERT INTO source (kind, url, name, content) VALUES (?, ?, ?, ?) RETURNING CAST(id AS TEXT)",
+            (source.kind, source.url, source.name, source.content),
+        ).fetchone()
+        if source.username:
+            logins[source_id] = (source.username, source.password or "")
+        log.info("source added: %s (%s)", source_id, source.kind)
+        return get_source(source_id)
 
     @app.get("/sources", dependencies=[Depends(any_token)], tags=["sources"])
-    def list_sources() -> list[SourceOut]:
-        return [{"id": i, "url": s.url} for i, s in sources.items()]  # never the password
+    async def list_sources() -> list[SourceOut]:
+        return [get_source(i) for (i,) in db.execute("SELECT id FROM source ORDER BY id").fetchall()]
+
+    @app.delete("/sources/{source_id}", status_code=204, dependencies=[Depends(local_only)], tags=["sources"])
+    async def delete_source(source_id: str) -> Response:
+        source = get_source(source_id)
+        if indexing.get(source.id, IndexProgress()).state == "running":
+            raise HTTPException(409, "this source is being indexed: remove it once the index is done")
+        db.execute("DELETE FROM source WHERE id = ?", (source.id,))  # its media go too (ON DELETE CASCADE)
+        logins.pop(source.id, None)
+        indexing.pop(source.id, None)
+        log.info("source removed: %s", source.id)
+        return Response(status_code=204)
 
     @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)], tags=["sources"])
-    def scan(source_id: str) -> ScanResult:
-        source = sources.get(source_id)
-        if source is None:
-            raise HTTPException(404, "unknown source")
+    async def scan(source_id: str) -> ScanResult:
+        return await asyncio.to_thread(scan_source, get_source(source_id))
+
+    def scan_source(source: SourceOut) -> ScanResult:
         errors: list[str] = []
         try:
-            with httpx.Client(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport) as dav:
+            with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
                 files = [e for e in walk(dav, source.url, errors=errors) if is_video(e.path)]
         except WebDavError as exc:
             raise HTTPException(502, str(exc)) from exc
@@ -320,9 +360,9 @@ def create_app(
                         status = "unavailable"  # stop asking: every call would wait for the timeout
                 info = cache.get(key)
                 items.append({"path": entry.path, "size": entry.size, **asdict(found), "metadata": info})
-        log.info("scan %s: %d videos, %d skipped folders, tmdb %s", source_id, len(items), len(errors), status)
+        log.info("scan %s: %d videos, %d skipped folders, tmdb %s", source.id, len(items), len(errors), status)
         return {
-            "source": source_id,
+            "source": source.id,
             "items": items,
             "errors": errors,
             "tmdb": status,
@@ -330,27 +370,21 @@ def create_app(
         }
 
     @app.post("/sources/{source_id}/index", status_code=202, dependencies=[Depends(any_token)], tags=["sources"])
-    def start_index(source_id: str, background: BackgroundTasks) -> IndexProgress:
-        source = sources.get(source_id)
-        if source is None:
-            raise HTTPException(404, "unknown source")
-        if indexing.get(source_id, IndexProgress()).state == "running":
+    async def start_index(source_id: str, background: BackgroundTasks) -> IndexProgress:
+        source = get_source(source_id)
+        if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is already being indexed")
-        indexing[source_id] = IndexProgress(state="running")
-        background.add_task(run_index, source_id, source)
-        return indexing[source_id]
+        indexing[source.id] = IndexProgress(state="running")
+        background.add_task(run_index, source)
+        return indexing[source.id]
 
     @app.get("/sources/{source_id}/index", dependencies=[Depends(any_token)], tags=["sources"])
-    def index_progress(source_id: str) -> IndexProgress:
-        if source_id not in sources:
-            raise HTTPException(404, "unknown source")
-        return indexing.get(source_id, IndexProgress())
+    async def index_progress(source_id: str) -> IndexProgress:
+        return indexing.get(get_source(source_id).id, IndexProgress())
 
     @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:
-        source = sources.get(source_id)
-        if source is None:
-            raise HTTPException(404, "unknown source")
+        source = get_source(source_id)
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
         # The URL is the registered one plus the quoted path: the host can never change (SSRF).
@@ -359,7 +393,7 @@ def create_app(
         wanted = request.headers.get("range", "")
         if _RANGE.fullmatch(wanted):
             headers["Range"] = wanted
-        client = httpx.AsyncClient(auth=_credentials(source), timeout=TIMEOUT, transport=webdav_transport)
+        client = httpx.AsyncClient(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport)
 
         async def close() -> None:  # idempotent: runs when the body ends, fails or the client leaves
             await upstream.aclose()

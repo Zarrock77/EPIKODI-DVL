@@ -82,8 +82,10 @@ class _HomePageState extends State<HomePage> {
   Future<void> _connect(String url, String username, String password) async {
     setState(() => _formError = null);
     try {
+      final host = Uri.tryParse(url)?.host ?? '';
       final source = await widget.client.addSource(
         url,
+        name: host.isEmpty ? 'WebDAV share' : host, // no name field yet (#270)
         username: username,
         password: password,
       );

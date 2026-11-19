@@ -63,6 +63,9 @@ class FakeClient implements DaemonClient {
   @override
   Future<Source> addSource(
     String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
     String? username,
     String? password,
   }) async {

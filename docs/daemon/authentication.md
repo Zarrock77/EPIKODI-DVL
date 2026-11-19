@@ -7,7 +7,7 @@ Every route except `GET /health` and `POST /pair` needs `Authorization: Bearer <
 | Route | Device token | Local token |
 |---|---|---|
 | `GET /sources`, `POST /sources/{id}/scan`, `GET /sources/{id}/stream`, `GET /player`, `POST /player/play`, `/pause`, `/resume` | yes | yes |
-| `POST /sources`, `POST /pairing`, `GET /devices`, `DELETE /devices/{id}`, `WS /ws/player` | no | yes |
+| `POST /sources`, `DELETE /sources/{id}`, `POST /pairing`, `GET /devices`, `DELETE /devices/{id}`, `WS /ws/player` | no | yes |
 
 `GET /openapi.json` (the schema) takes any valid token. The built-in `/docs` and `/redoc` pages are
 disabled, since they would be open.

@@ -13,8 +13,9 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | POST | `/pair` | Body `code`, `device_name`. Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code. |
 | GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
 | DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |
-| POST | `/sources` | Register a source. Body: `url`, optional `username` and `password`. Answers `201` with `id` and `url`. |
-| GET | `/sources` | List the registered sources (`id`, `url`). Never returns the password. |
+| POST | `/sources` | Save a source (local token only). Body below. Answers `201` with the source. |
+| GET | `/sources` | The saved sources, oldest first. Never returns the login. |
+| DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
 | POST | `/sources/{source_id}/index` | Start indexing the source in the background: `202` with the progress, `409` if already running. See [indexing.md](indexing.md). |
 | GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`. |
@@ -29,6 +30,13 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `media_id`, `stream_url`. |
 | GET | `/media` | The present files by path, paginated: `media_id`, `path`, `stream_url`, `to_review`. `to_review=true` keeps the files no rule recognised (#104). |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
+
+Source body (`POST /sources`): `kind` (`local` or `webdav`), `url` (the share URL, or the folder of
+a local source), `name` (1 to 64 characters, shown to the user), `content` (`movies`, `series` or
+`mixed`, see [data-model.md](data-model.md)), and for a share only, optional `username` and
+`password`. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
+`last_scan_at` (end of the last complete index, ISO 8601 UTC, `null` before). Sources are kept in the
+database across restarts; a share login is not (see [known-limits.md](known-limits.md)).
 
 Lists (ADR 0003, section 4) answer `{"items", "total", "limit", "offset"}`: `limit` 1 to 200
 (default 50), `offset` from 0, `order` `asc` (default) or `desc`. They only hold files that are
@@ -49,5 +57,6 @@ Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code`
 (422, with FastAPI's list of errors in `detail`), `internal` (500), and `error` for any other status.
 
 `401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
-other than a WebDAV listing, `422` for an invalid body (a URL that is not plain `http(s)`, or a login
-written inside the URL, or a play body with an empty `url` or no `title`).
+other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
+empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
+local source, or a play body with an empty `url` or no `title`).

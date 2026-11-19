@@ -43,14 +43,21 @@ void main() {
           return reply({'code': '123456', 'expires_in': 120}, 200);
         }
         if (request.path == '/sources' && request.method == 'POST') {
-          return reply({'id': 's1', 'url': 'http://nas'}, 201);
+          return reply({
+            'id': '1',
+            'kind': 'webdav',
+            'url': 'http://nas',
+            'name': 'nas',
+            'content': 'mixed',
+            'last_scan_at': null,
+          }, 201);
         }
         return reply('[]', 200);
       }),
     );
 
     await client.sources();
-    await client.addSource('http://nas');
+    await client.addSource('http://nas', name: 'nas');
     final code = await client.createPairingCode();
 
     expect(seen.values, everyElement('Bearer abc'));

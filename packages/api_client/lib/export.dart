@@ -41,5 +41,9 @@ export 'models/sort.dart';
 export 'models/order.dart';
 export 'models/index_progress_state.dart';
 export 'models/scan_result_tmdb.dart';
+export 'models/source_in_kind.dart';
+export 'models/source_in_content.dart';
+export 'models/source_out_kind.dart';
+export 'models/source_out_content.dart';
 // Root client
 export 'rest_client.dart';

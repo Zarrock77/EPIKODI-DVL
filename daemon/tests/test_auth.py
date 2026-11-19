@@ -2,7 +2,7 @@ import hashlib
 import re
 
 import pytest
-from authed import LOCAL, LOCAL_HEADERS, authed, bearer
+from authed import LOCAL, LOCAL_HEADERS, authed, bearer, webdav
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -61,7 +61,8 @@ DEVICE_OK = [
     ("GET", "/media", None),
 ]
 LOCAL_ONLY = [
-    ("POST", "/sources", {"url": "http://nas/m"}),
+    ("POST", "/sources", webdav("http://nas/m")),
+    ("DELETE", "/sources/x", None),
     ("POST", "/pairing", None),
     ("GET", "/devices", None),
     ("DELETE", "/devices/x", None),

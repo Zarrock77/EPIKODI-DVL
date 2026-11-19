@@ -35,8 +35,8 @@ and none of them imports `api`.
 
 ## How it works
 
-- `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
-  registered in memory, then scanned on demand. Paired devices are kept in the
+- `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL or a local folder, a name and a
+  content type) is saved in the database (its WebDAV login only in memory), then scanned on demand. Paired devices are kept in the
   [database](database.md) (`MEDIAD_DB`, see [authentication.md](authentication.md)).
 - A scan walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
   keeps the video files (`library/recognize.py`, by extension), recognizes each file name, and
