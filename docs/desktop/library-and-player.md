@@ -40,7 +40,9 @@ A play command from the daemon (see below) may carry any URL, so `headersFor(cli
   connects with `dart:io` `WebSocket` (no extra dependency) and reconnects every `retryDelay`
   (2 s) when the connection is refused or lost, until `close()`. The daemon may therefore start
   after the app or restart. The handshake carries `Authorization: Bearer <token>`; a refused handshake
-  (no or wrong token) is retried like any other failure and nothing is shown to the user.
+  (no or wrong token) is retried like any other failure and nothing is shown to the user. `token`
+  is read at each connection: `main()` sets it once the daemon answers and after each restart
+  ([daemon-connection.md](daemon-connection.md#after-a-crash)).
 - `commands` is a broadcast stream of `PlayCommand(url, title)`; `pauses` is a broadcast stream of
   `true` (`pause`) and `false` (`resume`), applied by the open `PlayerPage`. Anything else the daemon sends (not
   JSON, unknown `type`, wrong field types) is ignored.

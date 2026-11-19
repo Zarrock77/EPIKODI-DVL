@@ -67,9 +67,39 @@ charset.
    `taskkill /T /F`, because the daemon is a tree (`uv` or the PyInstaller bootloader spawn the real
    Python process) and killing the root alone leaves the daemon running; elsewhere `kill()`.
 
+## After a crash
+
+Once `ensureRunning()` returned, `DaemonLauncher.events` (a broadcast stream) says what happens to
+the daemon:
+
+- **A daemon this launcher started** is watched through its `exitCode`. `stop()` forgets the process
+  before killing it, so only an exit we did not ask for counts as a crash. The launcher then waits
+  `restartDelay` (1 s) and starts it again with a **new token**, at most `maxRestarts` (3) times in
+  a row; a daemon that ran for more than a minute before it crashed starts a new series. A
+  successful restart sends `null`. When the restarts fail (each attempt is the same start as above,
+  with the same error messages) or the daemon keeps crashing, it gives up and sends a
+  `DaemonException`.
+- **A reused daemon** (not started by us, or on another machine) is not restarted: `GET /health`
+  is checked every `watchInterval` (5 s), and the first failure sends a `DaemonException` that says
+  it stopped and that this app does not restart it. Retry then starts our own daemon when the URL
+  is on this machine.
+
+`main()` sets `launcher.token` on `HttpDaemonClient` (read on every call) and `PlayerLink` (read at
+each connection) on every event, before `DaemonGate` sees it. The player channel loses its socket
+when the daemon dies and reconnects by itself, with the new token, within `retryDelay` (2 s).
+
+`DaemonGate` (below) reacts to the events:
+
+- `null`: it goes back to the first route (a player or a dialog on top used the old daemon), builds
+  the library again (it reloads its sources and scans), and shows a notice: an icon (`restart_alt`)
+  and the sentence « The daemon stopped and was started again. The screen was reloaded. » in a
+  `SnackBar` (10 s, `inverseSurface` colours, the icon in `onInverseSurface`), also announced with
+  `SemanticsService.sendAnnouncement`;
+- an error: back to the first route too, then the error screen with Retry and Quit.
+
 ## Startup and error screens (`lib/daemon_gate.dart`)
 
-`DaemonGate({start, builder, onQuit})` sits at the home of `SalonApp` when `SalonApp.start` is set
+`DaemonGate({start, builder, events, onQuit})` sits at the home of `SalonApp` when `SalonApp.start` is set
 (`main()` passes `ensureRunning` plus the token update; tests leave it null and get the library at
 once). `runApp` happens before the daemon answers, so the window is never empty:
 

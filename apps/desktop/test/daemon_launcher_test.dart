@@ -14,6 +14,7 @@ class FakeProcess implements Process {
 
   /// Writes [line] on the error output, closes it and exits with [code].
   void die(int code, [String? line]) {
+    if (exit.isCompleted) return;
     if (line != null) errors.add(utf8.encode('$line\n'));
     errors.close();
     exit.complete(code);
@@ -39,11 +40,23 @@ class FakeProcess implements Process {
 class Harness {
   bool up = false;
 
+  /// The processes started from now on stop at once.
+  bool diesAtOnce = false;
+
   /// Status of the authenticated route `GET /sources`.
   int sourcesStatus = 200;
   final started = <List<Object>>[];
   final killed = <Process>[];
+
+  /// The first process started; [processes] holds all of them.
   final process = FakeProcess();
+  final processes = <FakeProcess>[];
+
+  /// The daemon stops by itself, as after a crash.
+  void crash() {
+    up = false;
+    processes.last.die(1);
+  }
 
   late final http.Client client = MockClient((request) async {
     if (!up) throw http.ClientException('connection refused');
@@ -60,19 +73,33 @@ class Harness {
     Duration timeout = const Duration(seconds: 5),
     bool comesUp = true,
     Object? startError,
+    int maxRestarts = 3,
+    Duration watchInterval = const Duration(seconds: 5),
   }) => DaemonLauncher(
     url,
     command: command,
     environment: environment,
     startupTimeout: timeout,
+    maxRestarts: maxRestarts,
+    restartDelay: const Duration(milliseconds: 10),
+    watchInterval: watchInterval,
     client: client,
     start: (exe, args, env) async {
       started.add([exe, args, env]);
       if (startError != null) throw startError;
-      if (comesUp) Timer(const Duration(milliseconds: 300), () => up = true);
-      return process;
+      final p = processes.isEmpty ? process : FakeProcess();
+      processes.add(p);
+      if (diesAtOnce) {
+        p.die(1, 'boom');
+      } else if (comesUp) {
+        Timer(const Duration(milliseconds: 300), () => up = true);
+      }
+      return p;
     },
-    kill: (p) async => killed.add(p),
+    kill: (p) async {
+      killed.add(p);
+      (p as FakeProcess).die(-1);
+    },
   );
 }
 
@@ -276,6 +303,84 @@ void main() {
       ),
     );
   });
+
+  test(
+    'restarts the daemon it started after a crash, with a new token',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher();
+      await launcher.ensureRunning();
+      final first = launcher.token;
+      final restarted = launcher.events.first;
+
+      h.crash();
+
+      expect(await restarted.timeout(const Duration(seconds: 5)), isNull);
+      expect(h.started, hasLength(2));
+      final env = h.started.last[2] as Map<String, String>;
+      expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']);
+      expect(launcher.token, isNot(first));
+
+      await launcher.stop(); // an exit we asked for is not a crash
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(h.killed, [h.processes.last]);
+      expect(h.started, hasLength(2));
+    },
+  );
+
+  test('gives up when the restarts fail, with the reason', () async {
+    final h = Harness();
+    final launcher = h.launcher(maxRestarts: 2);
+    await launcher.ensureRunning();
+    final stopped = launcher.events.first;
+
+    h.diesAtOnce = true;
+    h.crash();
+
+    final error = await stopped.timeout(const Duration(seconds: 5));
+    expect(
+      error?.message,
+      allOf(contains('could not be started again'), contains('boom')),
+    );
+    expect(h.started, hasLength(3)); // the first start and 2 restarts
+  });
+
+  test('gives up when the daemon keeps crashing after its restarts', () async {
+    final h = Harness();
+    final launcher = h.launcher(maxRestarts: 2);
+    await launcher.ensureRunning();
+    final events = <DaemonException?>[];
+    final done = Completer<void>();
+    launcher.events.listen((e) {
+      events.add(e);
+      e == null ? h.crash() : done.complete();
+    });
+
+    h.crash();
+    await done.future.timeout(const Duration(seconds: 5));
+
+    expect(events.take(2), [null, null]);
+    expect(events.last?.message, contains('2 times in a row'));
+  });
+
+  test(
+    'a daemon it did not start is not restarted: its stop is reported',
+    () async {
+      final h = Harness()..up = true;
+      final launcher = h.launcher(
+        watchInterval: const Duration(milliseconds: 20),
+      );
+      await launcher.ensureRunning();
+      final stopped = launcher.events.first;
+
+      h.up = false;
+
+      final error = await stopped.timeout(const Duration(seconds: 5));
+      expect(error?.message, contains('did not start it'));
+      expect(h.started, isEmpty);
+      await launcher.stop();
+    },
+  );
 
   group('resolveCommand', () {
     test('uses the configured command line as is', () {

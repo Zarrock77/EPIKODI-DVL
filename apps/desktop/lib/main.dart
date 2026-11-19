@@ -42,8 +42,9 @@ Future<void> main() async {
         : Platform.environment['MEDIAD_COMMAND'],
   );
   final client = HttpDaemonClient(daemonUrl);
-  // It retries until the daemon answers and the token below is set.
+  // It retries until the daemon answers and the token below is set, and reconnects after a restart.
   final link = PlayerLink(daemonUrl)..start();
+  void useToken() => client.token = link.token = launcher.token;
   AppLifecycleListener(
     onExitRequested: () async {
       // Bounded: a daemon that cannot be stopped must not keep the app open. It quits by itself
@@ -60,8 +61,13 @@ Future<void> main() async {
       link: link,
       start: () async {
         await launcher.ensureRunning();
-        client.token = link.token = launcher.token;
+        useToken();
       },
+      // A restart brings a new token: set it before the screen reloads.
+      events: launcher.events.map((stopped) {
+        useToken();
+        return stopped;
+      }),
       speak: _speech && Platform.isLinux ? speakWithSpeechDispatcher : null,
     ),
   );
@@ -93,6 +99,7 @@ class SalonApp extends StatefulWidget {
     this.playerBuilder,
     this.speak,
     this.start,
+    this.events,
   });
 
   final DaemonClient client;
@@ -100,6 +107,9 @@ class SalonApp extends StatefulWidget {
   /// Makes sure the daemon answers, behind a startup screen and an error screen ([DaemonGate]).
   /// Null: the library is shown at once.
   final Future<void> Function()? start;
+
+  /// [DaemonLauncher.events], for the notice after a restart and the error when the daemon stopped.
+  final Stream<DaemonException?>? events;
 
   /// Built-in speech synthesis, passed to the library. Null: silent (a screen reader does the job).
   final Speak? speak;
@@ -154,7 +164,11 @@ class _SalonAppState extends State<SalonApp> {
     final start = widget.start;
     return start == null
         ? library
-        : DaemonGate(start: start, builder: (_) => library);
+        : DaemonGate(
+            start: start,
+            events: widget.events,
+            builder: (_) => library,
+          );
   }
 
   @override

@@ -23,6 +23,27 @@ class FakeLauncher {
   }
 }
 
+/// Counts how many times it is built from scratch: once per load of the screen.
+class Screen extends StatefulWidget {
+  const Screen({super.key, required this.onLoad});
+
+  final VoidCallback onLoad;
+
+  @override
+  State<Screen> createState() => _ScreenState();
+}
+
+class _ScreenState extends State<Screen> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onLoad();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(body: Text('Library'));
+}
+
 double contrast(Color a, Color b) {
   final la = a.computeLuminance(), lb = b.computeLuminance();
   return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
@@ -158,5 +179,68 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
 
     expect(quit, isTrue);
+  });
+
+  group('once the daemon answered', () {
+    late StreamController<DaemonException?> events;
+    late int loads;
+
+    Future<void> pumpRunning(WidgetTester tester) async {
+      events = StreamController<DaemonException?>();
+      addTearDown(events.close);
+      loads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DaemonGate(
+            start: () async {},
+            events: events.stream,
+            builder: (_) => Screen(onLoad: () => loads++),
+          ),
+        ),
+      );
+      await tester.pump();
+      // A page on top, as the player: it used the old daemon.
+      Navigator.of(tester.element(find.text('Library')))
+          .push(MaterialPageRoute<void>(builder: (_) => const Text('Player')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'a restart shows a notice with an icon, announced, and reloads the screen',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        await pumpRunning(tester);
+
+        events.add(null);
+        await tester.pumpAndSettle();
+
+        const notice =
+            'The daemon stopped and was started again. The screen was reloaded.';
+        expect(find.text('Player'), findsNothing);
+        expect(loads, 2);
+        expect(find.text(notice), findsOneWidget);
+        expect(find.byIcon(Icons.restart_alt), findsOneWidget);
+        expect(announced, [notice]);
+
+        await tester.pump(const Duration(seconds: 11)); // the notice goes away
+        await tester.pumpAndSettle();
+        expect(find.text(notice), findsNothing);
+      },
+    );
+
+    testWidgets('a daemon that stopped for good shows the error screen', (
+      tester,
+    ) async {
+      final announced = recordAnnouncements(tester);
+      await pumpRunning(tester);
+
+      events.add(DaemonException('It stopped.'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Player'), findsNothing);
+      expect(find.text('It stopped.'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(announced, ['It stopped.']);
+    });
   });
 }

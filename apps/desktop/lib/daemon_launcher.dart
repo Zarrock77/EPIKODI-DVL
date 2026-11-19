@@ -15,6 +15,7 @@ typedef ProcessStarter = Future<Process> Function(
 
 /// Starts the daemon as a child process when nothing answers at [baseUrl], and stops it only if
 /// this launcher started it (ADR 0002, rule 5). A daemon that is already running is reused.
+/// The daemon it started is started again after a crash; what happens then is on [events].
 ///
 /// shortcut: only a daemon on this machine is started (a loopback [baseUrl]); [command] is split on
 /// spaces, so a path with spaces needs a wrapper script. Replace by a real installer layout later.
@@ -23,6 +24,9 @@ class DaemonLauncher {
     this.baseUrl, {
     this.command,
     this.startupTimeout = const Duration(seconds: 30),
+    this.maxRestarts = 3,
+    this.restartDelay = const Duration(seconds: 1),
+    this.watchInterval = const Duration(seconds: 5),
     Map<String, String>? environment,
     http.Client? client,
     ProcessStarter? start,
@@ -37,12 +41,27 @@ class DaemonLauncher {
   /// Whole command line that runs the daemon (`MEDIAD_COMMAND`); null for the default one.
   final String? command;
   final Duration startupTimeout;
+
+  /// Restarts in a row after a crash before giving up; a daemon that ran a minute starts a new series.
+  final int maxRestarts;
+  final Duration restartDelay;
+
+  /// How often a reused daemon (not ours, so not watched as a process) is checked.
+  final Duration watchInterval;
   final Map<String, String> _environment;
   final http.Client _http;
   final ProcessStarter _start;
   final Future<void> Function(Process) _kill;
   Process? _process;
   String? _token;
+  final _events = StreamController<DaemonException?>.broadcast();
+  int _restarts = 0;
+  DateTime _startedAt = DateTime.now();
+  Timer? _watch;
+
+  /// After [ensureRunning]: null when the daemon crashed and was started again (with a new [token]),
+  /// a [DaemonException] when it stopped for good (restarts failed, or a reused daemon stopped).
+  Stream<DaemonException?> get events => _events.stream;
 
   /// The local token to send to the daemon (ADR 0004), valid after [ensureRunning]: the one this
   /// launcher generated for the daemon it started, else `MEDIAD_LOCAL_TOKEN` from our environment
@@ -117,17 +136,67 @@ class DaemonLauncher {
   /// Returns once the daemon answers. Throws [DaemonException], with a message for the user, if it
   /// cannot be started or refuses our token.
   Future<void> ensureRunning() async {
+    _watch?.cancel();
+    _restarts = 0;
     _token = _environment['MEDIAD_LOCAL_TOKEN'];
     if (await _healthy()) {
       await _checkToken();
+      _watchReused();
       return;
     }
-    final uri = Uri.parse(baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
-    if (!loopback.contains(uri.host)) {
+    if (!loopback.contains(Uri.parse(baseUrl).host)) {
       return; // a remote daemon is not ours to start
     }
+    await _startOwn();
+  }
 
+  /// Not ours: it is not restarted, the user is told that it stopped.
+  void _watchReused() {
+    _watch = Timer.periodic(watchInterval, (timer) async {
+      if (await _healthy() || !timer.isActive) return;
+      timer.cancel();
+      _events.add(
+        DaemonException(
+          'The daemon that was already running at $baseUrl stopped. This app did not start it, '
+          'so it does not restart it: start it again, then choose Retry.',
+        ),
+      );
+    });
+  }
+
+  /// Starts the daemon at most [maxRestarts] times in a row after a crash, then gives up.
+  Future<void> _restart() async {
+    _process = null;
+    if (DateTime.now().difference(_startedAt) > const Duration(minutes: 1)) {
+      _restarts = 0;
+    }
+    DaemonException? last;
+    while (_restarts < maxRestarts) {
+      _restarts++;
+      await Future<void>.delayed(restartDelay);
+      try {
+        await _startOwn();
+        _events.add(null);
+        return;
+      } on DaemonException catch (e) {
+        last = e;
+      }
+    }
+    _events.add(
+      last == null
+          ? DaemonException(
+              'The daemon stopped $_restarts times in a row, so this app no longer restarts it. '
+              'Choose Retry to start it again.',
+            )
+          : DaemonException(
+              'The daemon stopped and could not be started again. ${last.message}',
+            ),
+    );
+  }
+
+  Future<void> _startOwn() async {
+    final uri = Uri.parse(baseUrl);
     final cmd = resolveCommand(command);
     final token = generateToken();
     final Process process;
@@ -167,7 +236,16 @@ class DaemonLauncher {
         await stderrDone.timeout(const Duration(seconds: 1), onTimeout: () {});
         throw _exitError(code, lastLine?.replaceAll(token, '<token>'));
       }
-      if (await _healthy()) return;
+      if (await _healthy()) {
+        _startedAt = DateTime.now();
+        unawaited(
+          process.exitCode.then((_) {
+            // stop() forgets the process before killing it: only an exit we did not ask for gets here.
+            if (identical(_process, process)) unawaited(_restart());
+          }),
+        );
+        return;
+      }
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     await stop();
@@ -196,6 +274,7 @@ class DaemonLauncher {
 
   /// Stops the daemon if this launcher started it.
   Future<void> stop() async {
+    _watch?.cancel();
     final process = _process;
     _process = null;
     if (process != null) await _kill(process);

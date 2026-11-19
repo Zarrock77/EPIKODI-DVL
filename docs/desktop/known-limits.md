@@ -28,6 +28,13 @@ Limits found by reading the code (not marked in the code yet):
 - Closing the window is the only exit path checked. The exit hook gives up after 5 s (closing the
   link and stopping the daemon): a daemon that could not be killed then quits by itself once our
   stdin pipe closes, which was not checked by hand.
+- Restart after a crash: checked by hand once on Windows with the default `uv run` command (the
+  Python process killed with `taskkill /F`: a new daemon process answered, `GET /sources` was
+  accepted with the new token and the player channel reconnected 2 s after), not on Linux, not with
+  `mediad.exe`, and the notice was not checked with NVDA. Killing only `uv.exe` may leave its Python
+  child holding the port, and the restarts then fail.
+- A reused daemon is checked every 5 s only, and a daemon of ours that hangs without exiting is not
+  detected (only its exit is watched). A video that was playing is closed by a restart, not resumed.
 - The startup error tells the exit codes `2` and `1` apart, but `1` is also the code of any
   uncaught Python error (and `uv` uses `2` for its own errors): the quoted last line is then the
   real reason.

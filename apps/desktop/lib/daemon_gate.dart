@@ -9,12 +9,14 @@ import 'daemon_client.dart';
 import 'focus_style.dart';
 
 /// Shows a startup screen while [start] runs, then [builder]. When [start] fails, a full-screen
-/// error says why, with Retry (focused) and Quit.
+/// error says why, with Retry (focused) and Quit. After a restart on [events], a notice is shown and
+/// [builder] is built again (the screen reloads).
 class DaemonGate extends StatefulWidget {
   const DaemonGate({
     super.key,
     required this.start,
     required this.builder,
+    this.events,
     this.onQuit = _quit,
   });
 
@@ -23,6 +25,10 @@ class DaemonGate extends StatefulWidget {
 
   /// The app, once the daemon answers.
   final WidgetBuilder builder;
+
+  /// What happened to the daemon once it answered (`DaemonLauncher.events`): null for a restart,
+  /// an error when it stopped for good.
+  final Stream<DaemonException?>? events;
   final VoidCallback onQuit;
 
   @override
@@ -36,12 +42,63 @@ void _quit() =>
 class _DaemonGateState extends State<DaemonGate> {
   bool _running = false;
   String? _error;
+  int _reloads = 0;
+  StreamSubscription<DaemonException?>? _events;
+
+  static const restartNotice =
+      'The daemon stopped and was started again. The screen was reloaded.';
 
   @override
   void initState() {
     super.initState();
+    _events = widget.events?.listen(_onEvent);
     _start();
   }
+
+  @override
+  void dispose() {
+    _events?.cancel();
+    super.dispose();
+  }
+
+  void _onEvent(DaemonException? stopped) {
+    if (!mounted || !_running) return;
+    // Back to this screen: a player or a dialog on top used the old daemon, and would hide the error.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (stopped != null) return _fail(stopped.message);
+    setState(() => _reloads++);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Row(
+          children: [
+            Icon(
+              Icons.restart_alt,
+              color: Theme.of(context).colorScheme.onInverseSurface,
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: Text(restartNotice)),
+          ],
+        ),
+      ),
+    );
+    _announce(restartNotice);
+  }
+
+  void _fail(String message) {
+    setState(() {
+      _running = false;
+      _error = message;
+    });
+    // The focus goes to Retry, so the message itself is announced.
+    _announce(message);
+  }
+
+  void _announce(String text) => SemanticsService.sendAnnouncement(
+    View.of(context),
+    text,
+    TextDirection.ltr,
+  );
 
   Future<void> _start() async {
     setState(() {
@@ -52,20 +109,18 @@ class _DaemonGateState extends State<DaemonGate> {
       await widget.start();
       if (mounted) setState(() => _running = true);
     } on DaemonException catch (e) {
-      if (!mounted) return;
-      setState(() => _error = e.message);
-      // The focus goes to Retry, so the message itself is announced.
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        e.message,
-        TextDirection.ltr,
-      );
+      if (mounted) _fail(e.message);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_running) return widget.builder(context);
+    if (_running) {
+      return KeyedSubtree(
+        key: ValueKey(_reloads),
+        child: widget.builder(context),
+      );
+    }
     final theme = Theme.of(context);
     final error = _error;
     return Scaffold(
