@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,17 @@ import 'package:salon_desktop/daemon_launcher.dart';
 
 class FakeProcess implements Process {
   final exit = Completer<int>();
+  final errors = StreamController<List<int>>();
+
+  /// Writes [line] on the error output, closes it and exits with [code].
+  void die(int code, [String? line]) {
+    if (line != null) errors.add(utf8.encode('$line\n'));
+    errors.close();
+    exit.complete(code);
+  }
+
+  @override
+  Stream<List<int>> get stderr => errors.stream;
 
   @override
   int get pid => 4242;
@@ -26,12 +38,18 @@ class FakeProcess implements Process {
 /// A daemon that answers /health once [up], and a starter that brings it up after a short delay.
 class Harness {
   bool up = false;
+
+  /// Status of the authenticated route `GET /sources`.
+  int sourcesStatus = 200;
   final started = <List<Object>>[];
   final killed = <Process>[];
   final process = FakeProcess();
 
   late final http.Client client = MockClient((request) async {
     if (!up) throw http.ClientException('connection refused');
+    if (request.url.path == '/sources') {
+      return http.Response('[]', sourcesStatus);
+    }
     return http.Response('{"status":"ok"}', 200);
   });
 
@@ -132,18 +150,92 @@ void main() {
     expect(h.started, isEmpty);
   });
 
-  test('fails with a message when the daemon exits right away', () async {
-    final h = Harness();
-    final launcher = h.launcher(comesUp: false);
-    h.process.exit.complete(1);
+  test('a daemon already running that refuses our token is an error, without the token', () async {
+    final h = Harness()
+      ..up = true
+      ..sourcesStatus = 401;
+    final launcher = h.launcher(environment: {'MEDIAD_LOCAL_TOKEN': 'secret'});
 
     await expectLater(
       launcher.ensureRunning(),
-      throwsA(isA<DaemonException>()),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('refuses the local token'), isNot(contains('secret'))),
+        ),
+      ),
+    );
+    expect(h.started, isEmpty);
+  });
+
+  test('fails with a message when the daemon exits right away', () async {
+    final h = Harness();
+    final launcher = h.launcher(comesUp: false);
+    h.process.die(3);
+
+    await expectLater(
+      launcher.ensureRunning(),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          contains('exit code 3'),
+        ),
+      ),
     );
     await launcher.stop();
 
     expect(h.killed, isEmpty); // nothing left to stop
+  });
+
+  test(
+    'a wrong setting (exit code 2) is told apart, with the last error line',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher(comesUp: false);
+      h.process.die(2, 'mediad: MEDIAD_PORT must be a port number, not "x"');
+
+      await expectLater(
+        launcher.ensureRunning(),
+        throwsA(
+          isA<DaemonException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('refused one of its settings'),
+              contains('MEDIAD_PORT must be a port number'),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('a database it cannot open (exit code 1) is told apart, and the token is hidden', () async {
+    final h = Harness();
+    late String token;
+    final launcher = DaemonLauncher(
+      'http://127.0.0.1:8000',
+      environment: const {},
+      client: h.client,
+      start: (exe, args, env) async {
+        token = env['MEDIAD_LOCAL_TOKEN']!;
+        h.process.die(1, 'cannot start: database is locked ($token)');
+        return h.process;
+      },
+    );
+
+    final error = await launcher.ensureRunning().then<Object?>(
+      (_) => null,
+      onError: (Object e) => e,
+    );
+
+    expect(error, isA<DaemonException>());
+    final message = (error! as DaemonException).message;
+    expect(message, contains('database'));
+    expect(message, contains('database is locked'));
+    expect(message, isNot(contains(token)));
   });
 
   test('fails and stops the process when the daemon never answers', () async {
@@ -179,7 +271,7 @@ void main() {
         isA<DaemonException>().having(
           (e) => e.message,
           'message',
-          contains('Cannot start the daemon'),
+          contains('cannot be found or run'),
         ),
       ),
     );

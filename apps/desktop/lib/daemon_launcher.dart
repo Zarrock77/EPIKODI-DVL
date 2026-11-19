@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -91,10 +92,36 @@ class DaemonLauncher {
     }
   }
 
-  /// Returns once the daemon answers. Throws [DaemonException] if it cannot be started.
+  /// A daemon that answers but refuses [token] on an authenticated route cannot be used.
+  Future<void> _checkToken() async {
+    final http.Response response;
+    try {
+      response = await _http
+          .get(
+            Uri.parse('$baseUrl/sources'),
+            headers: {if (_token != null) 'Authorization': 'Bearer $_token'},
+          )
+          .timeout(const Duration(seconds: 5));
+    } on Exception {
+      return; // the screens will say that it cannot be reached
+    }
+    if (response.statusCode == 401) {
+      throw DaemonException(
+        'A daemon is already running at $baseUrl and refuses the local token of this app. '
+        'Stop that daemon so that this app starts its own, or set MEDIAD_LOCAL_TOKEN to its token, '
+        'then choose Retry.',
+      );
+    }
+  }
+
+  /// Returns once the daemon answers. Throws [DaemonException], with a message for the user, if it
+  /// cannot be started or refuses our token.
   Future<void> ensureRunning() async {
     _token = _environment['MEDIAD_LOCAL_TOKEN'];
-    if (await _healthy()) return;
+    if (await _healthy()) {
+      await _checkToken();
+      return;
+    }
     final uri = Uri.parse(baseUrl);
     const loopback = ['127.0.0.1', 'localhost', '::1', '[::1]'];
     if (!loopback.contains(uri.host)) {
@@ -113,29 +140,58 @@ class DaemonLauncher {
       });
     } on ProcessException catch (e) {
       throw DaemonException(
-        'Cannot start the daemon (${cmd.join(' ')}): ${e.message}',
+        'The daemon program cannot be found or run (${cmd.first}): ${e.message}. '
+        'Put mediad next to this app or set MEDIAD_COMMAND, then choose Retry.',
       );
     }
     _process = process;
     _token = token;
-    var exited = false;
-    unawaited(process.exitCode.then((_) => exited = true));
+    int? exitCode;
+    unawaited(process.exitCode.then((code) => exitCode = code));
+    // Forwarded to our console; the last line explains an early exit.
+    String? lastLine;
+    final stderrDone = process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .map((line) {
+          stderr.writeln(line);
+          if (line.trim().isNotEmpty) lastLine = line.trim();
+        })
+        .drain<void>();
 
     final deadline = DateTime.now().add(startupTimeout);
     while (DateTime.now().isBefore(deadline)) {
-      if (exited) {
+      final code = exitCode;
+      if (code != null) {
         _process = null;
-        throw DaemonException(
-          'The daemon stopped right after it was started (${cmd.join(' ')}).',
-        );
+        await stderrDone.timeout(const Duration(seconds: 1), onTimeout: () {});
+        throw _exitError(code, lastLine?.replaceAll(token, '<token>'));
       }
       if (await _healthy()) return;
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     await stop();
     throw DaemonException(
-      'The daemon did not answer within ${startupTimeout.inSeconds} s.',
+      'The daemon did not answer within ${startupTimeout.inSeconds} s. '
+      'It may still be busy (a large database, a slow disk): choose Retry.',
     );
+  }
+
+  /// The message for a daemon that exited before answering, from its exit code
+  /// (`daemon/mediad/__main__.py`) and the last line it wrote on its error output.
+  static DaemonException _exitError(int code, String? lastLine) {
+    final detail = lastLine == null ? '' : ' It said: "$lastLine".';
+    return DaemonException(switch (code) {
+      2 =>
+        'The daemon refused one of its settings and stopped.$detail '
+            'Fix that MEDIAD_ setting in the environment of this app, then choose Retry.',
+      1 =>
+        'The daemon stopped at once (exit code 1, most often a database it cannot open).$detail '
+            'Check the database file (MEDIAD_DB) or free it, then choose Retry.',
+      _ =>
+        'The daemon stopped right after it was started (exit code $code).$detail '
+            'Choose Retry to start it again.',
+    });
   }
 
   /// Stops the daemon if this launcher started it.
@@ -147,7 +203,7 @@ class DaemonLauncher {
 }
 
 /// stdin stays an open pipe (never written): its end of file tells the daemon that we are gone.
-/// stdout and stderr are forwarded to our console, as `inheritStdio` did.
+/// stdout is forwarded to our console, as `inheritStdio` did; stderr is read by [DaemonLauncher].
 // shortcut: a hot restart keeps this process and the pipe, so the restarted app loses the token of a
 // daemon that keeps running (401); stop the app instead, until the token survives a restart.
 Future<Process> _startProcess(
@@ -161,7 +217,6 @@ Future<Process> _startProcess(
     environment: environment,
   );
   process.stdout.listen(stdout.add);
-  process.stderr.listen(stderr.add);
   return process;
 }
 

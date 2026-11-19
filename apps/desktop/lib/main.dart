@@ -8,6 +8,7 @@ import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 
 import 'daemon_client.dart';
+import 'daemon_gate.dart';
 import 'daemon_launcher.dart';
 import 'focus_navigation.dart';
 import 'home_page.dart';
@@ -40,24 +41,27 @@ Future<void> main() async {
         ? _daemonCommand
         : Platform.environment['MEDIAD_COMMAND'],
   );
-  try {
-    await launcher.ensureRunning();
-  } on DaemonException catch (e) {
-    // The library screen then says the daemon cannot be reached, and offers Retry.
-    debugPrint(e.message);
-  }
-  final link = PlayerLink(daemonUrl, token: launcher.token)..start();
+  final client = HttpDaemonClient(daemonUrl);
+  // It retries until the daemon answers and the token below is set.
+  final link = PlayerLink(daemonUrl)..start();
   AppLifecycleListener(
     onExitRequested: () async {
-      await link.close();
-      await launcher.stop();
+      // Bounded: a daemon that cannot be stopped must not keep the app open. It quits by itself
+      // once our stdin pipe closes (MEDIAD_EXIT_WITH_PARENT).
+      await Future.wait([link.close(), launcher.stop()])
+          .timeout(const Duration(seconds: 5), onTimeout: () => const []);
       return AppExitResponse.exit;
     },
   );
+  // runApp first: the startup screen shows while the daemon starts.
   runApp(
     SalonApp(
-      client: HttpDaemonClient(daemonUrl, token: launcher.token),
+      client: client,
       link: link,
+      start: () async {
+        await launcher.ensureRunning();
+        client.token = link.token = launcher.token;
+      },
       speak: _speech && Platform.isLinux ? speakWithSpeechDispatcher : null,
     ),
   );
@@ -88,9 +92,14 @@ class SalonApp extends StatefulWidget {
     this.link,
     this.playerBuilder,
     this.speak,
+    this.start,
   });
 
   final DaemonClient client;
+
+  /// Makes sure the daemon answers, behind a startup screen and an error screen ([DaemonGate]).
+  /// Null: the library is shown at once.
+  final Future<void> Function()? start;
 
   /// Built-in speech synthesis, passed to the library. Null: silent (a screen reader does the job).
   final Speak? speak;
@@ -141,6 +150,13 @@ class _SalonAppState extends State<SalonApp> {
     );
   }
 
+  Widget _gate(Widget library) {
+    final start = widget.start;
+    return start == null
+        ? library
+        : DaemonGate(start: start, builder: (_) => library);
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
@@ -166,10 +182,8 @@ class _SalonAppState extends State<SalonApp> {
           child: child!,
         ),
       ),
-      home: HomePage(
-        client: widget.client,
-        link: widget.link,
-        speak: widget.speak,
+      home: _gate(
+        HomePage(client: widget.client, link: widget.link, speak: widget.speak),
       ),
     );
   }

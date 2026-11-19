@@ -22,7 +22,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 
 | File | Role |
 |---|---|
-| `lib/main.dart` | Entry point: starts the daemon if needed, opens the player channel, builds `SalonApp` (which opens the player on a play command) |
+| `lib/main.dart` | Entry point: opens the player channel, builds `SalonApp` (which starts the daemon behind `DaemonGate` and opens the player on a play command) |
+| `lib/daemon_gate.dart` | `DaemonGate`: the startup screen while the daemon starts, and the error screen (Retry, Quit) when it cannot |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/home_page.dart` | Library screen, connect form |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
@@ -42,17 +43,18 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/devices_dialog_test.dart` | The paired phones dialog with a fake client |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
+| `test/daemon_gate_test.dart` | The startup and error screens with a fake launcher: one message per case, Retry, Quit, contrast |
 
 Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are not described here.
 
 ## How it works
 
-1. `main()` initializes the Flutter binding and `media_kit`, then asks `DaemonLauncher` to make sure
-   a daemon answers (see [daemon-connection.md](daemon-connection.md)). A failure is only printed: the library screen then
-   shows that the daemon cannot be reached, with Retry. `main()` then starts `PlayerLink`, registers
-   an exit hook (`AppLifecycleListener.onExitRequested`: close the link, stop the daemon if the
-   launcher started it) and starts `SalonApp` with an `HttpDaemonClient` and the link. The window
-   stays empty while the daemon starts (a few seconds with `uv run`), then turns full screen
+1. `main()` initializes the Flutter binding and `media_kit`, starts `PlayerLink`, registers an exit
+   hook (`AppLifecycleListener.onExitRequested`: close the link and stop the daemon if the launcher
+   started it, 5 s at most) and starts `SalonApp` at once with an `HttpDaemonClient` and the link.
+   `DaemonGate` shows a startup screen while `DaemonLauncher` makes sure a daemon answers, then the
+   library; when the daemon cannot start, a full-screen error says why, with Retry and Quit (see
+   [daemon-connection.md](daemon-connection.md)). The window turns full screen after the first frame
    ([keyboard-navigation.md](keyboard-navigation.md)).
 2. `HomePage` asks the daemon for its sources. Four phases are possible: `loading`,
    `needsSource`, `ready`, `failed`.
