@@ -6,6 +6,7 @@ import 'focus_style.dart';
 import 'pairing_dialog.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'sources_page.dart';
 import 'speech.dart';
 
 enum _Phase { loading, needsSource, ready, failed }
@@ -37,10 +38,14 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   _Phase _phase = _Phase.loading;
   String? _error;
-  String? _formError;
   ScanResult? _result;
   MediaItem? _selected;
-  String _sourceId = '';
+
+  /// The source each listed item comes from, to build its stream URL.
+  final _sourceOf = <MediaItem, String>{};
+
+  /// Sources whose scan failed, written out above the rest of the library.
+  List<String> _skipped = [];
 
   @override
   void initState() {
@@ -48,6 +53,7 @@ class _HomePageState extends State<HomePage> {
     _load();
   }
 
+  /// Scans every source and lists their media together.
   Future<void> _load() async {
     setState(() {
       _phase = _Phase.loading;
@@ -59,7 +65,37 @@ class _HomePageState extends State<HomePage> {
         setState(() => _phase = _Phase.needsSource);
         return;
       }
-      await _scan(sources.first);
+      final items = <MediaItem>[], errors = <String>[], skipped = <String>[];
+      var tmdb = 'ok';
+      var attribution = '';
+      _sourceOf.clear();
+      for (final source in sources) {
+        try {
+          final r = await widget.client.scan(source.id);
+          items.addAll(r.items);
+          for (final item in r.items) {
+            _sourceOf[item] = source.id;
+          }
+          errors.addAll(r.errors);
+          if (r.tmdb != 'ok') tmdb = r.tmdb;
+          attribution = r.attribution;
+        } on DaemonException catch (e) {
+          skipped.add(
+            '${source.name.isEmpty ? source.url : source.name}: ${e.message}',
+          );
+        }
+      }
+      setState(() {
+        _result = ScanResult(
+          items: items,
+          errors: errors,
+          tmdb: tmdb,
+          attribution: attribution,
+        );
+        _skipped = skipped;
+        _selected = items.isEmpty ? null : items.first;
+        _phase = _Phase.ready;
+      });
     } on DaemonException catch (e) {
       setState(() {
         _phase = _Phase.failed;
@@ -68,34 +104,13 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _scan(Source source) async {
-    setState(() => _phase = _Phase.loading);
-    final result = await widget.client.scan(source.id);
-    setState(() {
-      _sourceId = source.id;
-      _result = result;
-      _selected = result.items.isEmpty ? null : result.items.first;
-      _phase = _Phase.ready;
-    });
-  }
-
-  Future<void> _connect(String url, String username, String password) async {
-    setState(() => _formError = null);
-    try {
-      final host = Uri.tryParse(url)?.host ?? '';
-      final source = await widget.client.addSource(
-        url,
-        name: host.isEmpty ? 'WebDAV share' : host, // no name field yet (#270)
-        username: username,
-        password: password,
-      );
-      await _scan(source);
-    } on DaemonException catch (e) {
-      setState(() {
-        _phase = _Phase.needsSource;
-        _formError = e.message;
-      });
-    }
+  Future<void> _addSource() async {
+    final added = await showAddSource(
+      context,
+      widget.client,
+      defaultShareUrl: widget.defaultSourceUrl,
+    );
+    if (added) await _load();
   }
 
   @override
@@ -113,13 +128,10 @@ class _HomePageState extends State<HomePage> {
             text: _error ?? 'Something went wrong.',
             onRetry: _load,
           ),
-          _Phase.needsSource => _ConnectForm(
-            initialUrl: widget.defaultSourceUrl,
-            error: _formError,
-            onSubmit: _connect,
-          ),
+          _Phase.needsSource => _EmptyLibrary(onAdd: _addSource),
           _Phase.ready => _Library(
             result: _result!,
+            skipped: _skipped,
             selected: _selected,
             onSelect: (item) {
               setState(() => _selected = item);
@@ -133,7 +145,7 @@ class _HomePageState extends State<HomePage> {
               MaterialPageRoute<void>(
                 builder: (_) => PlayerPage(
                   title: item.label,
-                  url: widget.client.streamUrl(_sourceId, item.path),
+                  url: widget.client.streamUrl(_sourceOf[item]!, item.path),
                   headers: widget.client.authHeaders,
                   onReport: widget.link?.report,
                   pauses: widget.link?.pauses,
@@ -144,8 +156,53 @@ class _HomePageState extends State<HomePage> {
               context: context,
               builder: (_) => DevicesDialog(client: widget.client),
             ),
+            onSources: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SourcesPage(
+                    client: widget.client,
+                    defaultShareUrl: widget.defaultSourceUrl,
+                  ),
+                ),
+              );
+              await _load(); // a removed source takes its media away
+            },
           ),
         },
+      ),
+    );
+  }
+}
+
+/// No source yet: adding one is the main action, and has the focus.
+class _EmptyLibrary extends StatelessWidget {
+  const _EmptyLibrary({required this.onAdd});
+
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.video_library_outlined, size: 48),
+          const SizedBox(height: 16),
+          Text(
+            'The library is empty.',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          const Text('Add a folder of this computer or a network share.'),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            autofocus: true,
+            style: focusRing,
+            onPressed: onAdd,
+            icon: const Icon(Icons.add),
+            label: const Text('Add a source'),
+          ),
+        ],
       ),
     );
   }
@@ -182,121 +239,30 @@ class _Message extends StatelessWidget {
   }
 }
 
-class _ConnectForm extends StatefulWidget {
-  const _ConnectForm({
-    required this.initialUrl,
-    required this.onSubmit,
-    this.error,
-  });
-
-  final String initialUrl;
-  final String? error;
-  final Future<void> Function(String url, String username, String password)
-  onSubmit;
-
-  @override
-  State<_ConnectForm> createState() => _ConnectFormState();
-}
-
-class _ConnectFormState extends State<_ConnectForm> {
-  late final _url = TextEditingController(text: widget.initialUrl);
-  final _user = TextEditingController();
-  final _password = TextEditingController();
-
-  @override
-  void dispose() {
-    _url.dispose();
-    _user.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
-        child: FocusTraversalGroup(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Add a WebDAV source',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _url,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Address',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _user,
-                decoration: const InputDecoration(
-                  labelText: 'User name (optional)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _password,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Password (optional)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              if (widget.error != null) ...[
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    const Icon(Icons.error_outline),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(widget.error!)),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () => widget.onSubmit(
-                  _url.text.trim(),
-                  _user.text,
-                  _password.text,
-                ),
-                child: const Text('Connect'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Library extends StatelessWidget {
   const _Library({
     required this.result,
+    required this.skipped,
     required this.selected,
     required this.onSelect,
     required this.onPlay,
     required this.onPair,
     required this.onDevices,
+    required this.onSources,
   });
 
   final ScanResult result;
+  final List<String> skipped;
   final MediaItem? selected;
   final ValueChanged<MediaItem> onSelect;
   final ValueChanged<MediaItem> onPlay;
   final VoidCallback onPair;
   final VoidCallback onDevices;
+  final VoidCallback onSources;
 
   /// Warnings are written out (with an icon), never conveyed by color alone.
   List<String> get _notices => [
+    for (final source in skipped) 'This source could not be scanned: $source',
     if (result.errors.isNotEmpty)
       '${result.errors.length} folder(s) could not be read; the rest of the library is shown.',
     if (result.tmdb == 'unavailable')
@@ -315,6 +281,12 @@ class _Library extends StatelessWidget {
             child: Wrap(
               spacing: 12,
               children: [
+                OutlinedButton.icon(
+                  style: focusRing,
+                  onPressed: onSources,
+                  icon: const Icon(Icons.folder_open),
+                  label: const Text('Sources'),
+                ),
                 OutlinedButton.icon(
                   style: focusRing,
                   onPressed: onDevices,
@@ -344,7 +316,7 @@ class _Library extends StatelessWidget {
           ),
         Expanded(
           child: result.items.isEmpty
-              ? const Center(child: Text('No video found in this source.'))
+              ? const Center(child: Text('No video found in the sources.'))
               : Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

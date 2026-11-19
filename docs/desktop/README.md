@@ -2,10 +2,12 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does seven things:
+The desktop app is the living-room screen of the media center. In this POC it does eight things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it lists the media found by the daemon, with the details of the focused item;
+- it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
+  ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and the position is reported back (protocol in [the daemon's player channel](../daemon/player-channel.md));
@@ -24,7 +26,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 |---|---|
 | `lib/main.dart` | Entry point: starts the daemon if needed, opens the player channel, builds `SalonApp` (which opens the player on a play command) |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
-| `lib/home_page.dart` | Library screen, connect form |
+| `lib/home_page.dart` | Library screen (every source scanned), empty library |
+| `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
 | `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
 | `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
@@ -35,6 +38,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
+| `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, stream URL, devices |
@@ -56,8 +60,9 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
    ([keyboard-navigation.md](keyboard-navigation.md)).
 2. `HomePage` asks the daemon for its sources. Four phases are possible: `loading`,
    `needsSource`, `ready`, `failed`.
-   - No source: the connect form is shown.
-   - At least one source: the first source is scanned and the library is shown.
+   - No source: the empty library offers "Add a source" (see [sources.md](sources.md)).
+   - At least one source: every source is scanned and their media are listed together; a source
+     that cannot be scanned is written out above the list.
    - Daemon unreachable or refused: a message and a Retry button are shown.
 3. The library shows a list (left, flex 5) and the details of the focused item (right, flex 6),
    with the TMDB attribution at the bottom.
@@ -77,6 +82,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 |---|---|
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
+| [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |

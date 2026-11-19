@@ -122,6 +122,87 @@ void main() {
     );
   });
 
+  test('sources, folders and index progress are read, a source is removed with DELETE', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.uri}');
+        if (request.method == 'DELETE') return reply('', 204);
+        if (request.path == '/folders') {
+          return reply({
+            'path': r'C:\',
+            'parent': null,
+            'folders': [
+              {'name': 'Films', 'path': r'C:\Films'},
+            ],
+          }, 200);
+        }
+        if (request.path.endsWith('/index')) {
+          return reply({'state': 'running', 'found': 4}, 200);
+        }
+        return reply([
+          {
+            'id': '1',
+            'kind': 'local',
+            'url': r'C:\Films',
+            'name': 'Films',
+            'content': 'movies',
+            'last_scan_at': '2026-11-19T10:00:00Z',
+          },
+        ], 200);
+      }),
+    );
+
+    final source = (await client.sources()).single;
+    final list = await client.folders(r'C:\');
+    final progress = await client.indexProgress('1');
+    await client.removeSource('1');
+
+    expect(
+      (source.name, source.kind, source.content, source.lastScanAt),
+      ('Films', 'local', 'movies', DateTime.utc(2026, 11, 19, 10)),
+    );
+    expect(
+      (list.path, list.parent, list.folders.single.path),
+      (r'C:\', null, r'C:\Films'),
+    );
+    expect((progress.state, progress.found), ('running', 4));
+    expect(calls.last, 'DELETE http://d/sources/1');
+    expect(calls[1], contains('path=C%3A%5C'));
+  });
+
+  test(
+    'a body refused with 422 reports the first reason of the list',
+    () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter(
+          (_) => reply({
+            'detail': [
+              {
+                'type': 'value_error',
+                'msg':
+                    'Value error, this folder does not exist or cannot be read',
+              },
+            ],
+          }, 422),
+        ),
+      );
+
+      await expectLater(
+        client.addSource(r'C:\Nope', name: 'Nope', kind: 'local'),
+        throwsA(
+          isA<DaemonException>().having(
+            (e) => e.message,
+            'message',
+            'this folder does not exist or cannot be read',
+          ),
+        ),
+      );
+    },
+  );
+
   test('without a token no Authorization header is sent, and a 401 says what to do', () async {
     String? header = 'unset';
     final client = HttpDaemonClient(
