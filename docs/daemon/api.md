@@ -13,7 +13,8 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | POST | `/pair` | Body `code`, `device_name`. Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code. |
 | GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
 | DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |
-| POST | `/sources` | Save a source (local token only). Body below. Answers `201` with the source. |
+| POST | `/sources` | Save a source (local token only). Body below. Answers `201` with the source and starts its index in the background (follow it with `GET /sources/{id}/index`). |
+| GET | `/folders?path=...` | Folder picker for a local source (local token only): the sub folders of `path`, an absolute folder of the machine, or the roots (drives on Windows, `/` elsewhere) without `path`. Never lists or reads a file. Answer below. |
 | GET | `/sources` | The saved sources, oldest first. Never returns the login. |
 | DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
@@ -38,6 +39,11 @@ a local source), `name` (1 to 64 characters, shown to the user), `content` (`mov
 `last_scan_at` (end of the last complete index, ISO 8601 UTC, `null` before). Sources are kept in the
 database across restarts; a share login is not (see [known-limits.md](known-limits.md)).
 
+Folder listing: `path` (the folder listed, `null` for the roots), `parent` (the folder above, `null`
+at a root: list the roots instead) and `folders`, each with `name` and an absolute `path` that can
+be listed again or saved as the `url` of a local source. `400` for a relative `path`, `404` for a
+missing folder or a file, `403` for a folder the daemon cannot list.
+
 Lists (ADR 0003, section 4) answer `{"items", "total", "limit", "offset"}`: `limit` 1 to 200
 (default 50), `offset` from 0, `order` `asc` (default) or `desc`. They only hold files that are
 present (`media.status = 'ok'`). `stream_url` is the daemon route that streams the file: a client
@@ -59,4 +65,5 @@ Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code`
 `401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
 empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
-local source, or a play body with an empty `url` or no `title`).
+local source, a local folder that is relative, missing or unreadable, or a play body with an empty
+`url` or no `title`).

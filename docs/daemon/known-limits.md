@@ -30,7 +30,7 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   upstream connection per request and no cache; the share must answer `Range` requests for seeking.
   A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
-- **No SMB.** Only WebDAV is implemented.
+- **No SMB.** Only WebDAV shares and local folders are implemented.
 - **Only paired devices, sources and indexed files are in the database.** Share logins, the index
   progress and the player state are still in memory; each story adds its tables as a migration ([database.md](database.md)). The `profiles`
   and `extensions` packages are empty until their stories start (`shortcut:` in their `__init__.py`).

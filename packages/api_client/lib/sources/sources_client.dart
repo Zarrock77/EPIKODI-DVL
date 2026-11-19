@@ -5,6 +5,7 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/folder_list.dart';
 import '../models/index_progress.dart';
 import '../models/scan_result.dart';
 import '../models/source_in.dart';
@@ -43,6 +44,12 @@ abstract class SourcesClient {
   Future<IndexProgress> indexProgress({
     @Path('source_id') required String sourceId,
   });
+
+  /// List Folders.
+  ///
+  /// The sub folders of `path` (an absolute folder of this machine), or the roots without `path`.
+  @GET('/folders')
+  Future<FolderList> listFolders({@Query('path') String? path});
 
   /// Stream
   @GET('/sources/{source_id}/stream')

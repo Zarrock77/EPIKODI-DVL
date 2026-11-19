@@ -121,10 +121,7 @@ def _source(client, url):
 
 def test_index_route_reports_progress_and_result():
     client = authed(create_app(LOCAL, webdav_transport=flat_share("a.2008.mkv", "b.2009.mkv", "notes.txt")))
-    source = _source(client, "http://nas/m")
-    assert client.get(f"/sources/{source}/index").json()["state"] == "idle"
-    started = client.post(f"/sources/{source}/index")
-    assert started.status_code == 202 and started.json()["state"] == "running"
+    source = _source(client, "http://nas/m")  # adding the source starts its index
     # The background task has finished when the test client returns.
     assert client.get(f"/sources/{source}/index").json() == {
         "state": "done",
@@ -136,7 +133,8 @@ def test_index_route_reports_progress_and_result():
         "to_review": 0,
         "error": None,
     }
-    client.post(f"/sources/{source}/index")
+    started = client.post(f"/sources/{source}/index")
+    assert started.status_code == 202 and started.json()["state"] == "running"
     assert client.get(f"/sources/{source}/index").json()["added"] == 0
 
 
@@ -164,7 +162,6 @@ def test_index_of_an_unknown_source_is_404():
 def test_index_follows_a_rename_on_a_real_server(webdav_url, tmp_path):
     client = authed(create_app(LOCAL))
     source = _source(client, webdav_url)
-    client.post(f"/sources/{source}/index")
     first = client.get(f"/sources/{source}/index").json()
     assert first["added"] == 3 and first["renamed"] == 0
     (tmp_path / "My Media" / "Café 1x03.mkv").rename(tmp_path / "My Media" / "Café renamed 1x03.mkv")

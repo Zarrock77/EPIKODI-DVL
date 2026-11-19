@@ -49,7 +49,14 @@ def share(seen, status=200):
 
 
 def client_for(transport):
-    client = authed(create_app("local-token-for-tests", webdav_transport=transport))
+    """A client and a source on `transport`; the index started by POST /sources sees an empty share."""
+
+    def streams_only(request):
+        if request.method == "PROPFIND":
+            return httpx.Response(207, content=b'<d:multistatus xmlns:d="DAV:"/>')
+        return transport.handler(request)
+
+    client = authed(create_app("local-token-for-tests", webdav_transport=httpx.MockTransport(streams_only)))
     return client, client.post("/sources", json=webdav(**SOURCE)).json()["id"]
 
 

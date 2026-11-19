@@ -13,6 +13,8 @@ export 'player/player_client.dart';
 export 'models/device_out.dart';
 export 'models/episode.dart';
 export 'models/episode_page.dart';
+export 'models/folder.dart';
+export 'models/folder_list.dart';
 export 'models/http_validation_error.dart';
 export 'models/health.dart';
 export 'models/index_progress.dart';

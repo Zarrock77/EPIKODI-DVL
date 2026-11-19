@@ -37,9 +37,7 @@ def test_deleting_a_source_deletes_its_media(tmp_path):
     client = authed(create_app(LOCAL, db_path=db, webdav_transport=flat_share("a.2008.mkv", "b.2009.mkv")))
     kept = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
     gone = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
-    for source in (kept, gone):
-        client.post(f"/sources/{source}/index")
-    assert _media_count(db) == 4
+    assert _media_count(db) == 4  # adding a source indexed it
 
     assert client.delete(f"/sources/{gone}").status_code == 204
 
@@ -51,8 +49,7 @@ def test_deleting_a_source_deletes_its_media(tmp_path):
 
 def test_a_complete_index_sets_last_scan_at():
     client = authed(create_app(LOCAL, webdav_transport=flat_share("a.2008.mkv")))
-    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
-    client.post(f"/sources/{source}/index")
+    client.post("/sources", json=webdav("http://nas/m"))
     assert client.get("/sources").json()[0]["last_scan_at"].endswith("+00:00")
 
 
@@ -66,10 +63,12 @@ def test_a_source_being_indexed_cannot_be_deleted():
 
     app = create_app(LOCAL, webdav_transport=httpx.MockTransport(slow_share))
     with TestClient(app, headers=LOCAL_HEADERS) as client:  # one event loop for both threads
-        source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
-        indexing = threading.Thread(target=client.post, args=(f"/sources/{source}/index",))
+        # Adding starts the index; the test client only returns once it is over, hence the thread.
+        indexing = threading.Thread(target=client.post, args=("/sources",), kwargs={"json": webdav("http://nas/m")})
         indexing.start()
         assert walking.wait(5)
+        source = client.get("/sources").json()[0]["id"]
+        assert client.get(f"/sources/{source}/index").json()["state"] == "running"
         assert client.delete(f"/sources/{source}").status_code == 409
         release.set()
         indexing.join(5)

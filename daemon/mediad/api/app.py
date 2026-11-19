@@ -8,13 +8,15 @@ itself is in the database); the encrypted storage issue (#91) replaces this with
 
 import asyncio
 import logging
+import os
 import re
 import secrets
 import time
-from collections.abc import Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote, urlparse
@@ -28,12 +30,13 @@ from starlette.responses import StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..library import tmdb
+from ..library import local, tmdb
 from ..library.catalogue import update_catalogue
 from ..library.index import apply_scan
+from ..library.local import LocalError
 from ..library.paths import clean_relative_path
 from ..library.recognize import is_video, recognize
-from ..library.webdav import WebDavError, fingerprint, walk
+from ..library.webdav import Entry, WebDavError, fingerprint, walk
 from ..playback.player import PlayerChannel, PositionState
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
@@ -69,6 +72,15 @@ class SourceIn(BaseModel):
                 raise ValueError("put the login in username and password, not in the url")
         elif self.username or self.password:
             raise ValueError("a local folder takes no login")
+        else:
+            folder = Path(self.url)
+            if not folder.is_absolute():  # "C:Films" and "\\Films" are relative on Windows too
+                raise ValueError("url must be the absolute path of a folder")
+            try:
+                os.scandir(folder).close()
+            except OSError:
+                raise ValueError("this folder does not exist or cannot be read") from None
+            self.url = str(folder)  # one spelling per folder: "C:/Films/" is saved as "C:\Films"
         return self
 
 
@@ -150,6 +162,17 @@ class IndexProgress(BaseModel):
     error: str | None = None
 
 
+class Folder(BaseModel):
+    name: str
+    path: str  # absolute, ready to be listed again or saved as a local source
+
+
+class FolderList(BaseModel):
+    path: str | None  # None for the list of roots
+    parent: str | None  # None at a root: list the roots instead
+    folders: list[Folder]
+
+
 class Sent(BaseModel):
     status: str
 
@@ -218,6 +241,24 @@ def create_app(
         # The id comes back from the database, so "1" and "01" are the same key in `indexing`.
         return SourceOut(**dict(zip(SourceOut.model_fields, row, strict=True)))
 
+    @contextmanager
+    def read_source(
+        source: SourceOut, errors: list[str]
+    ) -> Iterator[tuple[Iterable[Entry], Callable[[Entry], str | None]]]:
+        """The files of `source` (skipped folders go to `errors`) and the function that fingerprints one."""
+        if source.kind == "local":
+            yield local.walk(source.url, errors), partial(local.fingerprint, source.url)
+            return
+        with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
+            yield walk(dav, source.url, errors=errors), partial(fingerprint, dav, source.url)
+
+    def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
+        if indexing.get(source.id, IndexProgress()).state == "running":
+            raise HTTPException(409, "this source is already being indexed")
+        indexing[source.id] = IndexProgress(state="running")
+        background.add_task(run_index, source)
+        return indexing[source.id]
+
     async def run_index(source: SourceOut) -> None:
         source_id = source.id
         progress = indexing[source_id]
@@ -230,13 +271,13 @@ def create_app(
         }
 
         def walk_source() -> None:
-            with httpx.Client(auth=logins.get(source_id), timeout=TIMEOUT, transport=webdav_transport) as dav:
-                for e in walk(dav, source.url, errors=errors):
+            with read_source(source, errors) as (files, fingerprint_of):
+                for e in files:
                     if is_video(e.path):
                         row = known.get(e.path)
-                        # Only new, changed or not yet fingerprinted files cost two reads of the share.
+                        # Only new, changed or not yet fingerprinted files cost two reads of the file.
                         if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
-                            e = replace(e, fingerprint=fingerprint(dav, source.url, e))
+                            e = replace(e, fingerprint=fingerprint_of(e))
                         entries.append(e)
                         progress.found += 1
 
@@ -246,7 +287,7 @@ def create_app(
             if not errors:
                 now = datetime.now(UTC).isoformat()
                 db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
-        except WebDavError as exc:
+        except (WebDavError, LocalError) as exc:
             progress.state, progress.error = "failed", str(exc)
             return
         except Exception:
@@ -309,7 +350,7 @@ def create_app(
         return Response(status_code=204)
 
     @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
-    async def add_source(source: SourceIn) -> SourceOut:
+    async def add_source(source: SourceIn, background: BackgroundTasks) -> SourceOut:
         (source_id,) = db.execute(
             "INSERT INTO source (kind, url, name, content) VALUES (?, ?, ?, ?) RETURNING CAST(id AS TEXT)",
             (source.kind, source.url, source.name, source.content),
@@ -317,7 +358,9 @@ def create_app(
         if source.username:
             logins[source_id] = (source.username, source.password or "")
         log.info("source added: %s (%s)", source_id, source.kind)
-        return get_source(source_id)
+        saved = get_source(source_id)
+        begin_index(saved, background)  # follow it with GET /sources/{id}/index
+        return saved
 
     @app.get("/sources", dependencies=[Depends(any_token)], tags=["sources"])
     async def list_sources() -> list[SourceOut]:
@@ -341,9 +384,9 @@ def create_app(
     def scan_source(source: SourceOut) -> ScanResult:
         errors: list[str] = []
         try:
-            with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
-                files = [e for e in walk(dav, source.url, errors=errors) if is_video(e.path)]
-        except WebDavError as exc:
+            with read_source(source, errors) as (found, _):
+                files = [e for e in found if is_video(e.path)]
+        except (WebDavError, LocalError) as exc:
             raise HTTPException(502, str(exc)) from exc
 
         status = "ok" if tmdb_token else "no_token"
@@ -371,16 +414,31 @@ def create_app(
 
     @app.post("/sources/{source_id}/index", status_code=202, dependencies=[Depends(any_token)], tags=["sources"])
     async def start_index(source_id: str, background: BackgroundTasks) -> IndexProgress:
-        source = get_source(source_id)
-        if indexing.get(source.id, IndexProgress()).state == "running":
-            raise HTTPException(409, "this source is already being indexed")
-        indexing[source.id] = IndexProgress(state="running")
-        background.add_task(run_index, source)
-        return indexing[source.id]
+        return begin_index(get_source(source_id), background)
 
     @app.get("/sources/{source_id}/index", dependencies=[Depends(any_token)], tags=["sources"])
     async def index_progress(source_id: str) -> IndexProgress:
         return indexing.get(get_source(source_id).id, IndexProgress())
+
+    @app.get("/folders", dependencies=[Depends(local_only)], tags=["sources"])
+    def list_folders(path: str | None = None) -> FolderList:
+        """The sub folders of `path` (an absolute folder of this machine), or the roots without `path`."""
+        if path is None:
+            return {"path": None, "parent": None, "folders": [{"name": r, "path": r} for r in local.roots()]}
+        folder = Path(path)
+        if not folder.is_absolute():
+            raise HTTPException(400, "path must be absolute")
+        try:
+            found = local.subfolders(folder)
+        except (FileNotFoundError, NotADirectoryError) as exc:
+            raise HTTPException(404, "no such folder") from exc
+        except OSError as exc:
+            raise HTTPException(403, "this folder cannot be read") from exc
+        return {
+            "path": str(folder),
+            "parent": None if folder.parent == folder else str(folder.parent),  # None at a root
+            "folders": [{"name": f.name, "path": str(f)} for f in found],
+        }
 
     @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> StreamingResponse:
