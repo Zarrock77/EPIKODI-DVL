@@ -10,7 +10,9 @@ export 'devices/devices_client.dart';
 export 'sources/sources_client.dart';
 export 'player/player_client.dart';
 // Data classes
+export 'models/cast_member.dart';
 export 'models/device_out.dart';
+export 'models/enrichment_progress.dart';
 export 'models/episode.dart';
 export 'models/episode_page.dart';
 export 'models/http_validation_error.dart';
@@ -21,6 +23,7 @@ export 'models/media_item.dart';
 export 'models/media_page.dart';
 export 'models/metadata.dart';
 export 'models/movie.dart';
+export 'models/movie_detail.dart';
 export 'models/movie_page.dart';
 export 'models/pair_request.dart';
 export 'models/paired.dart';
@@ -39,7 +42,10 @@ export 'models/source_out.dart';
 export 'models/validation_error.dart';
 export 'models/sort.dart';
 export 'models/order.dart';
+export 'models/enrichment_progress_state.dart';
 export 'models/index_progress_state.dart';
+export 'models/movie_detail_match.dart';
 export 'models/scan_result_tmdb.dart';
+export 'models/series_detail_match.dart';
 // Root client
 export 'rest_client.dart';

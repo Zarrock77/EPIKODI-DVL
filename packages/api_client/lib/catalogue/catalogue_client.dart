@@ -7,7 +7,7 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/episode_page.dart';
 import '../models/media_page.dart';
-import '../models/movie.dart';
+import '../models/movie_detail.dart';
 import '../models/movie_page.dart';
 import '../models/order.dart';
 import '../models/series_detail.dart';
@@ -31,7 +31,7 @@ abstract class CatalogueClient {
 
   /// Get Movie
   @GET('/movies/{movie_id}')
-  Future<Movie> getMovie({@Path('movie_id') required int movieId});
+  Future<MovieDetail> getMovie({@Path('movie_id') required int movieId});
 
   /// List Series
   @GET('/series')

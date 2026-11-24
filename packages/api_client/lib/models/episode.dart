@@ -12,6 +12,8 @@ class Episode {
     required this.id,
     required this.number,
     required this.title,
+    required this.overview,
+    required this.airDate,
     required this.mediaId,
     required this.streamUrl,
   });
@@ -22,6 +24,9 @@ class Episode {
   final int id;
   final int number;
   final String? title;
+  final String? overview;
+  @JsonKey(name: 'air_date')
+  final String? airDate;
   @JsonKey(name: 'media_id')
   final int mediaId;
   @JsonKey(name: 'stream_url')

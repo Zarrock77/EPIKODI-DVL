@@ -74,7 +74,9 @@ def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueC
         db.execute(
             "INSERT INTO movie (media_id, title, sort_title, year) VALUES (?, ?, ?, ?) "
             "ON CONFLICT (media_id) DO UPDATE SET title = excluded.title, sort_title = excluded.sort_title, "
-            "year = excluded.year",
+            "year = excluded.year, "
+            # another title is another movie: ask TMDB again (#99)
+            "match = CASE WHEN title = excluded.title AND year IS excluded.year THEN match END",
             (media_id, found.title, sort_title(found.title), found.year),
         )
         changes.movies += 1
@@ -88,6 +90,7 @@ def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueC
             "last_number = excluded.last_number, title = excluded.title",
             (season_id, media_id, found.episode, found.last_episode, found.episode_title),
         )
+        db.execute("UPDATE season SET match = NULL WHERE id = ?", (season_id,))  # its new episode is asked (#99)
         changes.episodes += 1
     else:
         db.execute("DELETE FROM movie WHERE media_id = ?", (media_id,))

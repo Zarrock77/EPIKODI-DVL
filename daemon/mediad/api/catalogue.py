@@ -13,6 +13,8 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
+from ..library.tmdb import ATTRIBUTION
+
 Limit = Query(50, ge=1, le=200)
 Offset = Query(0, ge=0)
 Order = Literal["asc", "desc"]
@@ -26,6 +28,27 @@ class Movie(BaseModel):
     media_id: int
     stream_url: str
     added_at: str
+
+
+class CastMember(BaseModel):
+    name: str
+    character: str | None
+
+
+class Metadata(BaseModel):
+    """What TMDB gave (#99); every field is null until the item is enriched, or when TMDB has nothing."""
+
+    overview: str | None
+    age_rating: int | None  # 0, 10, 12, 16 or 18
+    rating: float | None  # TMDB vote average, 0 to 10
+    genres: list[str]
+    cast: list[CastMember]  # main cast, in billing order
+    match: Literal["auto", "none", "manual"] | None  # null: not asked yet
+    attribution: str | None  # the TMDB notice to show next to this data; null when there is none
+
+
+class MovieDetail(Movie, Metadata):
+    runtime_ms: int | None
 
 
 class MoviePage(BaseModel):
@@ -53,10 +76,12 @@ class SeriesPage(BaseModel):
 class Season(BaseModel):
     id: int
     number: int  # 0 holds the specials
+    title: str | None  # from TMDB
+    overview: str | None
     episode_count: int
 
 
-class SeriesDetail(BaseModel):
+class SeriesDetail(Metadata):
     id: int
     title: str
     year: int | None
@@ -67,6 +92,8 @@ class Episode(BaseModel):
     id: int
     number: int
     title: str | None
+    overview: str | None  # from TMDB
+    air_date: str | None  # YYYY-MM-DD, from TMDB
     media_id: int
     stream_url: str
 
@@ -76,6 +103,7 @@ class EpisodePage(BaseModel):
     total: int
     limit: int
     offset: int
+    attribution: str | None  # set when an episode of this page carries TMDB data
 
 
 class MediaFile(BaseModel):
@@ -124,15 +152,16 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": [_movie(r) for r in rows], "total": total, "limit": limit, "offset": offset}
 
     @app.get("/movies/{movie_id}", **read)
-    def get_movie(movie_id: int) -> Movie:
+    def get_movie(movie_id: int) -> MovieDetail:
         row = db.execute(
-            "SELECT v.id, v.title, v.year, m.id, m.source_id, m.path, m.added_at FROM movie v "
+            "SELECT v.id, v.title, v.year, m.id, m.source_id, m.path, m.added_at, v.runtime_ms, v.overview, "
+            "v.age_rating, v.rating, v.match FROM movie v "
             "JOIN media m ON m.id = v.media_id WHERE v.id = ? AND m.status = 'ok'",
             (movie_id,),
         ).fetchone()
         if row is None:
             raise HTTPException(404, "no such movie")
-        return _movie(row)
+        return {**_movie(row), "runtime_ms": row[7], **_metadata(db, "movie", movie_id, *row[8:])}
 
     # A series is listed while one of its episode files is present.
     series_select = (
@@ -157,11 +186,16 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
 
     @app.get("/series/{series_id}", **read)
     def get_series(series_id: int) -> SeriesDetail:
-        row = db.execute(f"SELECT id, title, year FROM ({series_select}) WHERE id = ?", (series_id,)).fetchone()
+        row = db.execute(
+            f"SELECT s.id, s.title, s.year, s.overview, s.age_rating, s.rating, s.match FROM ({series_select}) "
+            "JOIN series s USING (id) WHERE id = ?",
+            (series_id,),
+        ).fetchone()
         if row is None:
             raise HTTPException(404, "no such series")
         seasons = db.execute(
-            "SELECT n.id, n.number, count(e.id) FROM season n JOIN episode e ON e.season_id = n.id "
+            "SELECT n.id, n.number, n.title, n.overview, count(e.id) FROM season n "
+            "JOIN episode e ON e.season_id = n.id "
             "JOIN media m ON m.id = e.media_id AND m.status = 'ok' WHERE n.series_id = ? "
             "GROUP BY n.id ORDER BY n.number",
             (series_id,),
@@ -170,7 +204,10 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             "id": row[0],
             "title": row[1],
             "year": row[2],
-            "seasons": [{"id": i, "number": n, "episode_count": c} for i, n, c in seasons],
+            "seasons": [
+                {"id": i, "number": n, "title": t, "overview": o, "episode_count": c} for i, n, t, o, c in seasons
+            ],
+            **_metadata(db, "series", series_id, *row[3:]),
         }
 
     @app.get("/seasons/{season_id}/episodes", **read)
@@ -182,7 +219,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         if present is None:  # like /series/{id}: a season whose files are all gone is not listed
             raise HTTPException(404, "no such season")
         rows, total = page(
-            "SELECT * FROM (SELECT e.id, e.number, e.title, m.id AS media_id, m.source_id, m.path FROM episode e "
+            "SELECT * FROM (SELECT e.id, e.number, e.title, e.overview, e.air_date, e.tmdb_id, m.id AS media_id, "
+            "m.source_id, m.path FROM episode e "
             "JOIN media m ON m.id = e.media_id WHERE e.season_id = ? AND m.status = 'ok')",
             "SELECT count(*) FROM episode e JOIN media m ON m.id = e.media_id "
             "WHERE e.season_id = ? AND m.status = 'ok'",
@@ -192,10 +230,20 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             offset,
         )
         items = [
-            {"id": i, "number": n, "title": t, "media_id": mid, "stream_url": stream_url(src, p)}
-            for i, n, t, mid, src, p in rows
+            {
+                "id": i,
+                "number": n,
+                "title": t,
+                "overview": o,
+                "air_date": a,
+                "media_id": mid,
+                "stream_url": stream_url(src, p),
+            }
+            for i, n, t, o, a, _, mid, src, p in rows
         ]
-        return {"items": items, "total": total, "limit": limit, "offset": offset}
+        from_tmdb = any(tmdb_id is not None for *_, tmdb_id, _, _, _ in rows)
+        attribution = ATTRIBUTION if from_tmdb else None
+        return {"items": items, "total": total, "limit": limit, "offset": offset, "attribution": attribution}
 
     @app.get("/media", **read)
     def list_media(
@@ -227,4 +275,26 @@ def _movie(row: tuple) -> dict:
         "media_id": media_id,
         "stream_url": stream_url(source_id, path),
         "added_at": added_at,
+    }
+
+
+def _metadata(db: sqlite3.Connection, kind: Literal["movie", "series"], item_id: int, *row) -> dict:
+    """The Metadata fields of a movie or a series; `row` is (overview, age_rating, rating, match)."""
+    overview, age_rating, rating, match = row
+    # `kind` is a Literal, so only "movie_genre", "series_cast"... reach the SQL.
+    genres = db.execute(
+        f"SELECT g.name FROM {kind}_genre j JOIN genre g ON g.id = j.genre_id WHERE j.{kind}_id = ? ORDER BY g.name",
+        (item_id,),
+    ).fetchall()
+    cast = db.execute(
+        f"SELECT name, character FROM {kind}_cast WHERE {kind}_id = ? ORDER BY position", (item_id,)
+    ).fetchall()
+    return {
+        "overview": overview,
+        "age_rating": age_rating,
+        "rating": rating,
+        "genres": [name for (name,) in genres],
+        "cast": [{"name": name, "character": character} for name, character in cast],
+        "match": match,
+        "attribution": ATTRIBUTION if match == "auto" else None,
     }
