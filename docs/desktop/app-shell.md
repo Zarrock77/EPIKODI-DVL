@@ -1,0 +1,84 @@
+# Desktop app: app shell (menu, header, sections)
+
+Part of the [desktop app documentation](README.md).
+
+The app shell (`lib/app_shell.dart`, `AppShell`) is the frame around every screen, as drawn in the
+[interface specification](../design/ui-spec.md) (sections 3.2 and 6.3 to 6.5): the menu on the left,
+the header at the top, the content of the open section, and the key hint bar at the bottom.
+`SalonApp` opens it as its first page. Pages that cover the whole screen (the player, dialogs) are
+pushed over it.
+
+## Sections
+
+The menu lists the sections of `ShellSection`, in this order: Home, Movies, Series, Music, Podcasts,
+Favourites, Extensions, then Search and Settings at the bottom. The app opens on Home.
+
+A section that is not built yet shows its title and an empty state that says so. Movies shows the POC
+library ([library-and-player.md](library-and-player.md)) until the movie and series grids replace it
+(#115). Home becomes the home screen of user story #114.
+
+## Keys
+
+| Where the focus is | Key | Effect |
+|---|---|---|
+| Menu | Up, Down | Previous or next entry. At the first and last entry, the focus stays. |
+| Menu | Right | Goes into the open section: to the element focused there last, or its first one. |
+| Menu | Enter (or a click) | Opens the section of the entry and puts the focus in it. A section with nothing to focus keeps the focus on its entry. |
+| Menu | Back | Opens Home. On Home it does nothing (the « Quit DVL? » dialog is not built). |
+| Content | Arrows | Move in the content. Left at its left edge goes to the menu. |
+| Content | Back | Goes to the menu, on the entry of the open section. |
+| Anywhere | Tab | Reading order: the content, then the menu entries, then the content again. |
+
+Each section keeps its last focused element: coming back to it (Right, Enter on its entry, or after
+the player) restores that element. Dialogs and the player keep the default Back of
+[keyboard-navigation.md](keyboard-navigation.md): they close.
+
+## How it works
+
+- Every section opened once stays built, hidden (`Offstage`, `ExcludeFocus`, tickers off) while
+  another one is shown. Its content sits in its own `FocusScope`, which remembers the focused element.
+  When a section opens for the first time, the element marked `autofocus` (the first tile of the
+  library) takes the focus once it is loaded.
+- The menu and the content put their own actions in an `Actions` widget: the arrows of the menu
+  (`DirectionalFocusIntent`) move between entries only, and Back (`BackAction(onBack)` from
+  `focus_navigation.dart`) goes to the menu or to Home instead of closing the page.
+- At the end of a section, Tab goes on to the menu (`TraversalEdgeBehavior.parentScope`), so the
+  content is not a keyboard trap.
+- The header shows the clock (24 hours, no seconds), updated at each new minute. The entry of the
+  active profile goes next to it with user story #130.
+- The key hint bar shows only the keys that do something where the focus is: in the menu « ↑ ↓ →
+  Move », « Enter Open » and, outside Home, « Back Home »; in the content « ← ↑ → ↓ Move »,
+  « Enter Choose », « Back Menu ». It wraps on a narrow window instead of overlapping.
+
+## Look
+
+- Measures are the canvas pixels of the specification (menu 300 wide, entries 252 × 64 every 76 px
+  from y 150, Search at y 858 and Settings at y 934, content from x 372 to x 1824, key hint bar at
+  y 1000). They are named constants at the top of `app_shell.dart`.
+- Colours come from the colour roles of the current theme (`Theme.of(context).colorScheme`) until the
+  default theme (#174) adds the DVL roles: menu `surfaceContainerLowest`, active entry
+  `surfaceContainerHighest`, marker `primary`, text `onSurface`, inactive labels `onSurfaceVariant`.
+- The active entry has a fill, a 6 × 36 marker bar and a bold label, so it is not shown by colour
+  alone. The focused entry has the focus ring of the specification (`FocusRing` in
+  `focus_style.dart`: 5 px, 6 px outside the element).
+- The menu scrolls when the window is too short for it.
+
+## Screen reader
+
+- The menu is a `navigation` region named « Main menu ». Each entry is a link with its name, its
+  focused state and its selected state (the open section).
+- The content of the open section is the `main` region, named after the section. The title of a
+  section that is not built yet is a heading of level 1.
+- The product name at the top of the menu is read « DVL, home ». The key hint bar is not read: the
+  specification keeps it out of the reading order.
+- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the entry that gets the
+  focus is read out.
+
+## Tests
+
+`test/app_shell_test.dart`, listed in [run-and-test.md](run-and-test.md). The tests run on the
+1920 × 1080 canvas (`useTvScreen` in `home_page_test.dart`).
+
+## Limits
+
+Listed in [known-limits.md](known-limits.md#app-shell).

@@ -4,10 +4,16 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  first item, the back button, the Retry button and the first text field receive the focus at start;
-  closing a page or a dialog gives the focus back to the control that opened it.
+  app opens with the focus on the Home entry of the menu; in a section, the first item, the back
+  button, the Retry button and the first text field receive the focus when it opens; closing a page
+  or a dialog gives the focus back to the control that opened it, and each section of the app shell
+  keeps its last focused element ([app-shell.md](app-shell.md)).
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
-  white otherwise) which also grows by 5 %, and a 4 px white side on the focused buttons.
+  white otherwise) which also grows by 5 %, a 4 px white side on the focused buttons, and the 5 px
+  ring of the specification around the focused menu entry.
+- Menu: a `navigation` region named « Main menu », each entry a link with its focused and selected
+  states; the open entry also has a fill, a marker bar and a bold label (not colour alone). The open
+  section is the `main` region, named after it.
 - Animations: the only one (the growth of the focused tile) is instant when the system turns
   animations off.
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node

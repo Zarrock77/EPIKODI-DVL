@@ -1,0 +1,277 @@
+import 'dart:ui' show SemanticsRole;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/focus_style.dart';
+import 'package:salon_desktop/main.dart';
+
+import 'home_page_test.dart' show FakeClient, scan, useTvScreen, windows;
+
+/// The debug label of the focused node: `Menu: <section>` for a menu entry.
+String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
+
+/// The menu entry of [label]: the widget under its semantics node, the one the screen reader reads.
+Finder entry(String label) => find.descendant(
+  of: find.widgetWithText(FocusableActionDetector, label),
+  matching: find.byType(GestureDetector),
+);
+
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+Future<void> openShell(WidgetTester tester, {List<String>? spoken}) async {
+  useTvScreen(tester);
+  await tester.pumpWidget(
+    SalonApp(
+      client: FakeClient(
+        known: [const Source('s1', 'http://nas/m')],
+        result: scan(),
+      ),
+      speak: spoken == null ? null : (text) async => spoken.add(text),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// From the Home entry, moves down to [section] and opens it.
+Future<void> openSection(WidgetTester tester, ShellSection section) async {
+  for (var i = 0; i < section.index; i++) {
+    await press(tester, LogicalKeyboardKey.arrowDown);
+  }
+  await press(tester, LogicalKeyboardKey.enter);
+}
+
+bool focusedTile(WidgetTester tester, String title) {
+  final focus = FocusManager.instance.primaryFocus?.context;
+  final tile = find.widgetWithText(InkWell, title);
+  if (focus == null || tile.evaluate().isEmpty) return false;
+  final target = tester.element(tile);
+  var inside = focus == target;
+  focus.visitAncestorElements((element) {
+    inside = inside || element == target;
+    return !inside;
+  });
+  return inside;
+}
+
+void main() {
+  testWidgets('opens on Home, with the focus on its menu entry', (
+    tester,
+  ) async {
+    await openShell(tester);
+
+    for (final section in ShellSection.values) {
+      expect(entry(section.label), findsOneWidget, reason: section.label);
+    }
+    expect(focusedLabel(), 'Menu: Home');
+    expect(find.text('Not available yet'), findsOneWidget);
+  });
+
+  testWidgets('Up and Down move in the menu and stop at its ends', (
+    tester,
+  ) async {
+    await openShell(tester);
+
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedLabel(), 'Menu: Home');
+    for (var i = 1; i < ShellSection.values.length; i++) {
+      await press(tester, LogicalKeyboardKey.arrowDown);
+    }
+    expect(focusedLabel(), 'Menu: Settings');
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focusedLabel(), 'Menu: Settings');
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focusedLabel(), 'Menu: Settings');
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedLabel(), 'Menu: Search');
+  });
+
+  testWidgets(
+    'every section opens from Home with the arrows and Enter, and Back returns Home',
+    (tester) async {
+      await openShell(tester);
+
+      for (final section in ShellSection.values.skip(1)) {
+        await openSection(tester, section);
+        if (section == ShellSection.movies) {
+          expect(focusedTile(tester, 'Big Buck Bunny (2008)'), isTrue);
+          await press(tester, LogicalKeyboardKey.escape); // to the menu
+        } else {
+          // The title of the empty section, next to its menu entry.
+          expect(find.text(section.label), findsNWidgets(2));
+          expect(find.text('Not available yet'), findsOneWidget);
+          // Nothing to focus in it: the focus stays on its entry.
+          expect(focusedLabel(), 'Menu: ${section.label}');
+        }
+        await press(tester, LogicalKeyboardKey.escape); // from the menu to Home
+        expect(focusedLabel(), 'Menu: Home', reason: section.label);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Back goes from the content to the menu, Right and Left go between them',
+    (tester) async {
+      await openShell(tester);
+      await openSection(tester, ShellSection.movies);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedTile(tester, 'Spring'), isTrue);
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focusedLabel(), 'Menu: Movies');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedTile(tester, 'Spring'), isTrue);
+
+      // Spring is at the left edge of the library: Left goes to the menu.
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(focusedLabel(), 'Menu: Movies');
+    },
+    variant: windows,
+  );
+
+  testWidgets('a section keeps its focused element while another one is open', (
+    tester,
+  ) async {
+    await openShell(tester);
+    await openSection(tester, ShellSection.movies);
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.escape);
+
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Not available yet'), findsOneWidget); // Series
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    await press(tester, LogicalKeyboardKey.enter);
+
+    expect(focusedTile(tester, 'Spring'), isTrue);
+  }, variant: windows);
+
+  testWidgets('Back on the Home menu entry does nothing', (tester) async {
+    await openShell(tester);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(focusedLabel(), 'Menu: Home');
+    expect(find.text('Not available yet'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the screen reader gets a named menu of links with the open section selected',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openShell(tester);
+
+      final menu = tester.getSemantics(find.bySemanticsLabel('Main menu'));
+      expect(menu.getSemanticsData().role, SemanticsRole.navigation);
+      expect(
+        tester.getSemantics(entry('Home')),
+        isSemantics(
+          label: 'Home',
+          isLink: true,
+          isSelected: true,
+          isFocusable: true,
+          isFocused: true,
+        ),
+      );
+      expect(
+        tester.getSemantics(entry('Movies')),
+        isSemantics(label: 'Movies', isLink: true, isSelected: false),
+      );
+
+      await openSection(tester, ShellSection.music);
+      expect(
+        tester.getSemantics(entry('Music')),
+        isSemantics(isSelected: true, isFocused: true),
+      );
+      expect(
+        tester.getSemantics(entry('Home')),
+        isSemantics(isSelected: false),
+      );
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'the focused entry has the ring, the open one a bold label besides its colour',
+    (tester) async {
+      await openShell(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+
+      Finder ring(String label) => find.descendant(
+        of: find.widgetWithText(FocusRing, label),
+        matching: find.byType(Positioned),
+      );
+      FontWeight? weight(String label) => tester
+          .widget<Text>(
+            find.descendant(of: entry(label), matching: find.text(label)),
+          )
+          .style
+          ?.fontWeight;
+
+      expect(ring('Movies'), findsOneWidget);
+      expect(ring('Home'), findsNothing);
+      expect(weight('Home'), FontWeight.w700);
+      expect(weight('Movies'), FontWeight.w400);
+    },
+  );
+
+  testWidgets('a click on a menu entry opens its section', (tester) async {
+    await openShell(tester);
+
+    await tester.tap(entry('Music'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Music'), findsNWidgets(2));
+    expect(focusedLabel(), 'Menu: Music');
+  });
+
+  testWidgets('the key hint bar shows the keys that work where the focus is', (
+    tester,
+  ) async {
+    await openShell(tester);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Back'), findsNothing); // Back does nothing on Home
+
+    await openSection(tester, ShellSection.music);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Back'), findsOneWidget);
+
+    await press(tester, LogicalKeyboardKey.escape);
+    await openSection(tester, ShellSection.movies);
+    expect(find.text('Choose'), findsOneWidget);
+    expect(find.text('Menu'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('the built-in speech reads the menu entry that gets the focus', (
+    tester,
+  ) async {
+    final spoken = <String>[];
+    await openShell(tester, spoken: spoken);
+    expect(spoken, ['Home']);
+
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(spoken, ['Home', 'Movies']);
+  });
+
+  testWidgets('the clock shows the time on 24 hours and follows the minutes', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 11, 24, 20, 45, 30);
+    useTvScreen(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AppShell(client: FakeClient(), now: () => now),
+      ),
+    );
+    expect(find.text('20:45'), findsOneWidget);
+
+    now = DateTime(2026, 11, 24, 20, 46);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.text('20:46'), findsOneWidget);
+  });
+}

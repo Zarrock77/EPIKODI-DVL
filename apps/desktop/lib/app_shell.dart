@@ -1,0 +1,706 @@
+import 'dart:async';
+import 'dart:ui' show SemanticsRole;
+
+import 'package:flutter/material.dart';
+
+import 'daemon_client.dart';
+import 'focus_navigation.dart';
+import 'focus_style.dart';
+import 'home_page.dart';
+import 'player_link.dart';
+import 'speech.dart';
+
+/// The sections of the app, in the order of the menu.
+enum ShellSection {
+  home('Home', Icons.home_outlined),
+  movies('Movies', Icons.movie_outlined),
+  series('Series', Icons.tv_outlined),
+  music('Music', Icons.music_note_outlined),
+  podcasts('Podcasts', Icons.podcasts_outlined),
+  favourites('Favourites', Icons.star_outline),
+  extensions('Extensions', Icons.extension_outlined),
+  search('Search', Icons.search),
+  settings('Settings', Icons.settings_outlined);
+
+  const ShellSection(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+
+  /// Search and Settings sit at the bottom of the menu.
+  static const bottom = [search, settings];
+}
+
+/// Measures of the frame, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`, 3.2
+/// and 6.3 to 6.5).
+// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet; both come
+// with the default theme (#174).
+abstract final class _Frame {
+  static const menuWidth = 300.0;
+  static const logoLeft = 48.0;
+  static const logoTop = 52.0;
+  static const logoHeight = 48.0;
+  static const entriesTop = 150.0;
+  static const entryLeft = 24.0;
+  static const entryWidth = 252.0;
+  static const entryHeight = 64.0;
+  static const entryGap = 12.0;
+  static const entryRadius = 14.0;
+  static const entryIconLeft = 28.0; // the icon is at x 52 of the screen
+  static const entryLabelLeft = 76.0; // the label is at x 100 of the screen
+  static const entryIconSize = 32.0;
+  static const markerWidth = 6.0;
+  static const markerHeight = 36.0;
+  static const markerRadius = 3.0;
+  static const menuBottom = 82.0; // the last entry ends at y 998
+  static const contentLeft = 72.0;
+  static const contentRight = 96.0;
+  static const headerTop = 48.0;
+  static const headerHeight = 56.0;
+  static const titleTop = 150.0;
+  static const hintBarBottom = 43.0; // the bar starts at y 1000 and is 37 high
+  static const hintGap = 40.0;
+  static const hintKeyGap = 12.0;
+  static const keyCapMinHeight = 37.0;
+  static const keyCapBorder = 2.0;
+  static const keyCapRadius = 8.0;
+  static const keyCapPadding = EdgeInsets.symmetric(
+    horizontal: 12,
+    vertical: 4,
+  );
+  static const emptyIconSize = 96.0;
+}
+
+/// The frame of every screen (`docs/design/ui-spec.md`, 3.2): the menu on the left, the header, the
+/// content of the open section and the key hint bar.
+///
+/// Up and Down move in the menu, Right (or Enter) goes into the content, Back goes from the content
+/// to the menu, then to Home. Each section keeps its last focused element.
+class AppShell extends StatefulWidget {
+  const AppShell({
+    super.key,
+    required this.client,
+    this.link,
+    this.speak,
+    this.now = DateTime.now,
+  });
+
+  final DaemonClient client;
+
+  /// The player channel, passed to the library.
+  final PlayerLink? link;
+
+  /// Built-in speech synthesis: reads the menu entry that gets the focus, and is passed to the library.
+  final Speak? speak;
+
+  /// The time shown in the header. Tests replace it.
+  final DateTime Function() now;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  var _active = ShellSection.home;
+
+  /// The sections opened once. They stay built out of sight, so each one keeps its focused element.
+  final _opened = <ShellSection>{ShellSection.home};
+
+  final _entries = {
+    for (final section in ShellSection.values)
+      section: FocusNode(debugLabel: 'Menu: ${section.label}'),
+  };
+
+  /// One scope per section: it remembers the last focused element. At its end, Tab goes on to the menu.
+  final _contents = {
+    for (final section in ShellSection.values)
+      section: FocusScopeNode(
+        debugLabel: 'Content: ${section.label}',
+        traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+      ),
+  };
+
+  var _inMenu = true;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_followFocus);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _enter(_active));
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_followFocus);
+    for (final node in [..._entries.values, ..._contents.values]) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _followFocus() {
+    final inMenu = _entries.values.any((node) => node.hasPrimaryFocus);
+    if (inMenu != _inMenu) setState(() => _inMenu = inMenu);
+  }
+
+  void _open(ShellSection section) {
+    setState(() {
+      _active = section;
+      _opened.add(section);
+    });
+    // After the frame: the content of a section opened for the first time does not exist before.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _enter(section);
+    });
+  }
+
+  /// Focuses the content of [section], or its menu entry when the content has nothing to focus.
+  void _enter(ShellSection section) {
+    if (!_focusContent()) _entries[section]!.requestFocus();
+  }
+
+  /// Focuses the element focused last in the open section, or its first one. False when it has none.
+  bool _focusContent() {
+    final scope = _contents[_active]!;
+    if (scope.focusedChild?.canRequestFocus ?? false) {
+      scope.requestFocus(); // goes down to the element focused last
+      return true;
+    }
+    final first = FocusTraversalGroup.of(context)
+        .findFirstFocus(scope, ignoreCurrentFocus: true);
+    if (first == null || first == scope) return false;
+    first.requestFocus();
+    return true;
+  }
+
+  void _focusMenu() => _entries[_active]!.requestFocus();
+
+  void _moveInMenu(TraversalDirection direction) {
+    const sections = ShellSection.values;
+    final current = sections.indexWhere(
+      (section) => _entries[section]!.hasPrimaryFocus,
+    );
+    if (current < 0) return;
+    switch (direction) {
+      case TraversalDirection.up when current > 0:
+        _entries[sections[current - 1]]!.requestFocus();
+      case TraversalDirection.down when current < sections.length - 1:
+        _entries[sections[current + 1]]!.requestFocus();
+      case TraversalDirection.right:
+        _focusContent();
+      default:
+        break; // Left, or an end of the menu: the focus stays
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _menu(context),
+          Expanded(child: _content()),
+        ],
+      ),
+    );
+  }
+
+  Widget _menu(BuildContext context) {
+    List<Widget> entries(Iterable<ShellSection> sections) => [
+      for (final section in sections) ...[
+        if (section != sections.first) const SizedBox(height: _Frame.entryGap),
+        Padding(
+          padding: const EdgeInsets.only(left: _Frame.entryLeft),
+          child: _MenuEntry(
+            section: section,
+            node: _entries[section]!,
+            active: section == _active,
+            onOpen: () => _open(section),
+            speak: widget.speak,
+          ),
+        ),
+      ],
+    ];
+
+    return Semantics(
+      role: SemanticsRole.navigation,
+      label: 'Main menu',
+      container: true,
+      explicitChildNodes: true,
+      child: Actions(
+        actions: {
+          DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+            onInvoke: (intent) {
+              _moveInMenu(intent.direction);
+              return null;
+            },
+          ),
+          BackIntent: BackAction(() {
+            if (_active != ShellSection.home) _open(ShellSection.home);
+          }),
+        },
+        child: Container(
+          width: _Frame.menuWidth,
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          // Scrolls only when the window is too short for the menu.
+          child: CustomScrollView(
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: _Frame.logoTop),
+                    const Padding(
+                      padding: EdgeInsets.only(left: _Frame.logoLeft),
+                      child: _Wordmark(),
+                    ),
+                    const SizedBox(
+                      height:
+                          _Frame.entriesTop -
+                          _Frame.logoTop -
+                          _Frame.logoHeight,
+                    ),
+                    ...entries(
+                      ShellSection.values.where(
+                        (section) => !ShellSection.bottom.contains(section),
+                      ),
+                    ),
+                    const Spacer(),
+                    ...entries(ShellSection.bottom),
+                    const SizedBox(height: _Frame.menuBottom),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _content() {
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: _Frame.contentLeft,
+        right: _Frame.contentRight,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: _Frame.headerTop),
+          SizedBox(
+            height: _Frame.headerHeight,
+            child: _Header(now: widget.now),
+          ),
+          Expanded(
+            child: Actions(
+              actions: {
+                DirectionalFocusIntent: _ContentDirectionalAction(_focusMenu),
+                BackIntent: BackAction(_focusMenu),
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [for (final section in _opened) _section(section)],
+              ),
+            ),
+          ),
+          _KeyHints(
+            inMenu: _inMenu,
+            backOpensHome: _active != ShellSection.home,
+          ),
+          const SizedBox(height: _Frame.hintBarBottom),
+        ],
+      ),
+    );
+  }
+
+  Widget _section(ShellSection section) {
+    final shown = section == _active;
+    return KeyedSubtree(
+      key: ValueKey(section),
+      child: Offstage(
+        offstage: !shown,
+        child: TickerMode(
+          enabled: shown,
+          child: ExcludeFocus(
+            excluding: !shown,
+            child: FocusScope(
+              node: _contents[section]!,
+              child: Semantics(
+                role: SemanticsRole.main,
+                label: section.label,
+                container: true,
+                explicitChildNodes: true,
+                child: switch (section) {
+                  // shortcut: the POC library stands for Movies until the movie and series grids (#115).
+                  ShellSection.movies => HomePage(
+                    client: widget.client,
+                    link: widget.link,
+                    speak: widget.speak,
+                  ),
+                  _ => _NotBuilt(section),
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Arrows in the content: the default move, and Left at the left edge goes to the menu.
+class _ContentDirectionalAction extends Action<DirectionalFocusIntent> {
+  _ContentDirectionalAction(this.onLeftEdge);
+
+  final VoidCallback onLeftEdge;
+
+  @override
+  void invoke(DirectionalFocusIntent intent) {
+    final moved = primaryFocus?.focusInDirection(intent.direction) ?? false;
+    if (!moved && intent.direction == TraversalDirection.left) onLeftEdge();
+  }
+}
+
+/// The name of the product at the top of the menu (ui-spec 6.3).
+// shortcut: written in the theme font; the DVL symbol and wordmark (SVG in docs/design/logo/) come with
+// the default theme (#174).
+class _Wordmark extends StatelessWidget {
+  const _Wordmark();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'DVL, home',
+      excludeSemantics: true,
+      child: SizedBox(
+        height: _Frame.logoHeight,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'DVL',
+            style: theme.textTheme.headlineLarge?.copyWith(
+              color: theme.colorScheme.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A menu entry (ui-spec 6.3). The active one has a fill, a marker bar and a bold label, so it is not
+/// shown by colour alone; the focus is the ring around it.
+class _MenuEntry extends StatefulWidget {
+  const _MenuEntry({
+    required this.section,
+    required this.node,
+    required this.active,
+    required this.onOpen,
+    this.speak,
+  });
+
+  final ShellSection section;
+  final FocusNode node;
+  final bool active;
+  final VoidCallback onOpen;
+  final Speak? speak;
+
+  @override
+  State<_MenuEntry> createState() => _MenuEntryState();
+}
+
+class _MenuEntryState extends State<_MenuEntry> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final active = widget.active;
+    final color = active ? colors.onSurface : colors.onSurfaceVariant;
+    return FocusableActionDetector(
+      focusNode: widget.node,
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onOpen();
+            return null;
+          },
+        ),
+      },
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) {
+          widget.speak?.call(widget.section.label);
+          Scrollable.ensureVisible(context);
+        }
+      },
+      // The Focus of the detector adds the focusable and focused states to this node.
+      child: Semantics(
+        link: true,
+        selected: active,
+        label: widget.section.label,
+        onTap: widget.onOpen,
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: widget.onOpen,
+          child: FocusRing(
+            focused: _focused,
+            radius: _Frame.entryRadius,
+            child: Container(
+              width: _Frame.entryWidth,
+              constraints: const BoxConstraints(minHeight: _Frame.entryHeight),
+              decoration: BoxDecoration(
+                color: active ? colors.surfaceContainerHighest : null,
+                borderRadius: BorderRadius.circular(_Frame.entryRadius),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: _Frame.markerWidth,
+                    height: _Frame.markerHeight,
+                    decoration: active
+                        ? BoxDecoration(
+                            color: colors.primary,
+                            borderRadius: BorderRadius.circular(
+                              _Frame.markerRadius,
+                            ),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(
+                    width: _Frame.entryIconLeft - _Frame.markerWidth,
+                  ),
+                  Icon(
+                    widget.section.icon,
+                    size: _Frame.entryIconSize,
+                    color: color,
+                  ),
+                  const SizedBox(
+                    width:
+                        _Frame.entryLabelLeft -
+                        _Frame.entryIconLeft -
+                        _Frame.entryIconSize,
+                  ),
+                  Expanded(
+                    child: Text(
+                      widget.section.label,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: color,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The header (ui-spec 6.4): the clock. The entry of the active profile goes after it (#130).
+class _Header extends StatelessWidget {
+  const _Header({required this.now});
+
+  final DateTime Function() now;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [_Clock(now: now)],
+    );
+  }
+}
+
+/// The time on 24 hours, without seconds, updated at each new minute.
+class _Clock extends StatefulWidget {
+  const _Clock({required this.now});
+
+  final DateTime Function() now;
+
+  @override
+  State<_Clock> createState() => _ClockState();
+}
+
+class _ClockState extends State<_Clock> {
+  late DateTime _time = widget.now();
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleNextMinute();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleNextMinute() {
+    final elapsed = Duration(
+      seconds: _time.second,
+      milliseconds: _time.millisecond,
+    );
+    _timer = Timer(const Duration(minutes: 1) - elapsed, () {
+      setState(() => _time = widget.now());
+      _scheduleNextMinute();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    final theme = Theme.of(context);
+    return Text(
+      '${two(_time.hour)}:${two(_time.minute)}',
+      style: theme.textTheme.headlineMedium?.copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w700,
+      ),
+    );
+  }
+}
+
+/// The key hint bar (ui-spec 6.5): only the keys that do something where the focus is. It is not
+/// focusable and not read out, as the spec asks: the spoken help (« Aide » key) is not built yet.
+class _KeyHints extends StatelessWidget {
+  const _KeyHints({required this.inMenu, required this.backOpensHome});
+
+  final bool inMenu;
+  final bool backOpensHome;
+
+  @override
+  Widget build(BuildContext context) {
+    final hints = [
+      if (inMenu) ('↑ ↓ →', 'Move') else ('← ↑ → ↓', 'Move'),
+      ('Enter', inMenu ? 'Open' : 'Choose'),
+      if (!inMenu) ('Back', 'Menu') else if (backOpensHome) ('Back', 'Home'),
+    ];
+    return ExcludeSemantics(
+      child: Wrap(
+        spacing: _Frame.hintGap,
+        runSpacing: _Frame.hintKeyGap,
+        children: [
+          for (final (key, action) in hints)
+            _KeyHint(keyName: key, action: action),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeyHint extends StatelessWidget {
+  const _KeyHint({required this.keyName, required this.action});
+
+  final String keyName;
+  final String action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          constraints: const BoxConstraints(minHeight: _Frame.keyCapMinHeight),
+          padding: _Frame.keyCapPadding,
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: colors.onSurfaceVariant,
+              width: _Frame.keyCapBorder,
+            ),
+            borderRadius: BorderRadius.circular(_Frame.keyCapRadius),
+          ),
+          child: Text(
+            keyName,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: _Frame.hintKeyGap),
+        Text(
+          action,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A section that is not built yet (ui-spec 6.13, empty state): its title and a sentence saying so.
+class _NotBuilt extends StatelessWidget {
+  const _NotBuilt(this.section);
+
+  final ShellSection section;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(
+          height: _Frame.titleTop - _Frame.headerTop - _Frame.headerHeight,
+        ),
+        Semantics(
+          header: true,
+          headingLevel: 1,
+          child: Text(
+            section.label,
+            style: theme.textTheme.displayLarge?.copyWith(
+              color: colors.onSurface,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  section.icon,
+                  size: _Frame.emptyIconSize,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Not available yet',
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'This section comes in a later version. Use the menu to open another one.',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

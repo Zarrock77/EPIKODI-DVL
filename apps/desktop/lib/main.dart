@@ -7,10 +7,10 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 
+import 'app_shell.dart';
 import 'daemon_client.dart';
 import 'daemon_launcher.dart';
 import 'focus_navigation.dart';
-import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'speech.dart';
@@ -124,7 +124,7 @@ class _SalonAppState extends State<SalonApp> {
   void _play(PlayCommand command) {
     final navigator = _navigator.currentState;
     if (navigator == null) return;
-    // Back to the library first, so a new command replaces the video that is playing.
+    // Back to the app shell first, so a new command replaces the video that is playing.
     navigator.popUntil((route) => route.isFirst);
     navigator.push(
       MaterialPageRoute<void>(
@@ -166,7 +166,7 @@ class _SalonAppState extends State<SalonApp> {
           child: child!,
         ),
       ),
-      home: HomePage(
+      home: AppShell(
         client: widget.client,
         link: widget.link,
         speak: widget.speak,

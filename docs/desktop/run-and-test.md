@@ -49,7 +49,16 @@ posters are not loaded in them.
 - `home_page_test.dart` (7 widget tests): the list and the first details; arrow keys; spoken labels
   with rating; notices; the connect form and its success; a refused source keeps the form; an
   unreachable daemon shows a message and Retry works. The library tests run under the Windows
-  platform variant.
+  platform variant, on the 1920 × 1080 canvas (`useTvScreen`), and open the library through the
+  Movies entry of the menu (`openMovies`).
+- `app_shell_test.dart` (12 tests): the app opens on Home with the focus on its entry; Up and Down
+  stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
+  returns to Home; Back goes from the content to the menu, Right goes back to the focused item and
+  Left at the edge to the menu; a section keeps its focused element while another one is open; Back
+  does nothing on Home; the menu is a named `navigation` region of links with the open one selected;
+  the ring is on the focused entry and the open one is bold; a click opens a section; the key hint
+  bar follows the focus; the built-in speech reads the entries; the clock shows 24 hours and follows
+  the minutes.
 - `home_page_test.dart` also covers the screen reader list (2 more tests): the arrow keys reach the
   last of 20 movies, which scrolls into view; the focused tile is flagged focused and selected in
   the semantics tree, and the flags move with the focus.
@@ -73,9 +82,10 @@ posters are not loaded in them.
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
 - `focus_navigation_test.dart` (8 tests): Up goes from the list to the buttons, Right between them,
-  Down back to the list, and the focus stays where there is nothing; Tab follows the reading order;
-  Escape, Browser Back and Backspace close a dialog and give the focus back to its button; Back leaves
-  a player opened by a play command for the item that had the focus, and does nothing on the library;
+  Down back to the list, and the focus stays where there is nothing; Tab follows the reading order
+  and goes on to the menu at the end of the library; Escape, Browser Back and Backspace close a
+  dialog and give the focus back to its button; Back leaves a player opened by a play command for
+  the item that had the focus, then goes from the library to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; on the seek bar Left and
   Right seek, Up leaves; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see

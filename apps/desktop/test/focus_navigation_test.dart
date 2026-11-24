@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/focus_style.dart';
@@ -8,7 +9,8 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
-import 'home_page_test.dart' show FakeClient, FakeLink, scan, windows;
+import 'home_page_test.dart'
+    show FakeClient, FakeLink, openMovies, scan, useTvScreen, windows;
 
 /// The library tile showing [title] (the details pane may show the same text).
 Finder tile(String title) => find.widgetWithText(InkWell, title);
@@ -35,6 +37,7 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 
 Future<FakeLink> openLibrary(WidgetTester tester) async {
   final link = FakeLink();
+  useTvScreen(tester);
   await tester.pumpWidget(
     SalonApp(
       client: FakeClient(
@@ -50,6 +53,7 @@ Future<FakeLink> openLibrary(WidgetTester tester) async {
     ),
   );
   await tester.pumpAndSettle();
+  await openMovies(tester);
   return link;
 }
 
@@ -97,7 +101,7 @@ void main() {
     expect(focused(tester, tile('Demo Show, season 01 episode 02')), isTrue);
   }, variant: windows);
 
-  testWidgets('Tab follows the reading order: buttons, then the list', (
+  testWidgets('Tab follows the reading order: menu, buttons, then the list', (
     tester,
   ) async {
     await openLibrary(tester);
@@ -105,6 +109,11 @@ void main() {
     final order = <bool Function()>[
       () => focused(tester, tile('Spring')),
       () => focused(tester, tile('Demo Show, season 01 episode 02')),
+      // At the end of the library Tab goes on to the menu, so it is no trap.
+      for (final section in ShellSection.values)
+        () =>
+            FocusManager.instance.primaryFocus?.debugLabel ==
+            'Menu: ${section.label}',
       () => focused(tester, button('Paired phones')),
       () => focused(tester, button('Pair a phone')),
       () => focused(tester, tile('Big Buck Bunny (2008)')),
@@ -152,9 +161,9 @@ void main() {
       expect(find.text('playing A'), findsNothing);
       expect(focused(tester, tile('Spring')), isTrue);
 
-      // The library is the first screen: Back stays there.
+      // From the library, Back goes to the menu, on the entry of its section.
       await press(tester, LogicalKeyboardKey.escape);
-      expect(focused(tester, tile('Spring')), isTrue);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Menu: Movies');
     },
     variant: windows,
   );
