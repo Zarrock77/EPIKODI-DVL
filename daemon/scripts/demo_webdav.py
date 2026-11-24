@@ -5,7 +5,8 @@
 The files are EMPTY (names only), so they can be listed and recognized but not played. A real
 video dropped in the root (e.g. media-demo/Films/big.mkv) is served as-is: starting the server
 only creates the missing names and never truncates an existing file. Issue #22 uses this to
-stream a file of 1 GB or more. The real demo library with free media and licenses is a separate issue (S1-13).
+stream a file of 1 GB or more. Once scripts/install_demo_library.py has installed the real demo
+library in the root (it writes LICENCES.md there), no empty name is created: the real media is served.
 Anonymous and local only: never expose this server.
 """
 
@@ -45,16 +46,23 @@ FILES = [
 ]
 
 
+def create_empty_files(root: Path) -> None:
+    """Create the missing empty names, unless root holds the library of install_demo_library.py."""
+    if (root / "LICENCES.md").exists():
+        return
+    for name in FILES:
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent / "media-demo")
     args = parser.parse_args()
 
-    for name in FILES:
-        path = args.root / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.touch()
+    create_empty_files(args.root)
 
     app = WsgiDAVApp(
         {

@@ -1,6 +1,7 @@
 """Download the demo library (free media listed in demo_library.toml) and install it ready to scan.
 
     uv run python scripts/install_demo_library.py                 # into daemon/media-demo
+    uv run python scripts/install_demo_library.py --reduced       # small subset (CI, quick tests)
     uv run python scripts/install_demo_library.py --target D:/demo
 
 Each file is checked against its size and SHA-256 before it gets its installed name, so a run can
@@ -28,7 +29,7 @@ def files(manifest: dict) -> list[dict]:
     for video in manifest.get("video", []):
         result.append(video)
         for extra in video.get("extra", []):
-            result.append({**extra, "id": f"{video['id']} ({extra['what']})"})
+            result.append({**extra, "id": f"{video['id']} ({extra['what']})", "reduced": video["reduced"]})
     return result + manifest.get("track", [])
 
 
@@ -91,14 +92,15 @@ def megabytes(items: list[dict]) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--target", type=Path, default=DEFAULT_TARGET, help="library folder (default: %(default)s)")
+    parser.add_argument("--reduced", action="store_true", help="only the items marked reduced (CI, quick tests)")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # a name the console cannot show must not fail its item
         stream.reconfigure(errors="replace")
 
     manifest = tomllib.loads(MANIFEST.read_text(encoding="utf-8"))
     every = files(manifest)
-    selected = every
-    print(f"{len(selected)} files, {megabytes(selected)} into {args.target}")
+    selected = [item for item in every if item["reduced"]] if args.reduced else every
+    print(f"{len(selected)} files, {megabytes(selected)} (full library {megabytes(every)}) into {args.target}")
 
     downloaded, failed = 0, []
     for item in selected:
