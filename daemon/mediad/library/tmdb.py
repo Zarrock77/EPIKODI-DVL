@@ -171,12 +171,14 @@ class Tmdb:
         before or after (a release date that differs by country); never a result of another year, since
         a wrong match is stored as found and not asked again (a remake, a wrong year in the file name).
         """
-        found = (self._get(f"/search/{kind}", query=title) or {}).get("results")
+        found = (self._get(f"/search/{kind}", query=title) or {}).get("results") or []
         results = (
             [r for r in found if isinstance(r, dict) and isinstance(r.get("id"), int)]
             if isinstance(found, list)
             else []
         )
+        if found and not results:  # an answer we cannot read is not "not found", which is never asked again
+            raise TmdbUnavailable("TMDB answered a search without any usable result")
         if year is None:
             return results[0]["id"] if results else None
         date = "release_date" if kind == "movie" else "first_air_date"

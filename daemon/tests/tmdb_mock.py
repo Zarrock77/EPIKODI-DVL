@@ -38,7 +38,15 @@ MOVIE_DETAILS = {
     2001: {"id": 2001, "overview": "Another Alien.", "genres": []},
     949: {"id": 949, "overview": "A heist.", "genres": []},
     666: {"overview": "A details answer without its id."},
-    10378: {"id": 10378, "overview": "A rabbit.", "runtime": 10, "vote_average": 0, "vote_count": 0, "genres": []},
+    10378: {
+        "id": 10378,
+        "overview": "A rabbit.",
+        "runtime": 10,
+        "vote_average": 0,
+        "vote_count": 0,
+        "poster_path": "/bunny.jpg",
+        "genres": [],
+    },
 }
 SERIES = {"Show": [{"id": 77, "name": "Show", "first_air_date": "2020-01-10"}]}
 SERIES_DETAILS = {

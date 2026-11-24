@@ -20,7 +20,7 @@ from contextlib import contextmanager
 from typing import Protocol
 
 from .images import link
-from .tmdb import Details, SeasonInfo, Tmdb, image_url
+from .tmdb import Details, SeasonInfo, Tmdb, TmdbUnavailable, image_url
 
 log = logging.getLogger("mediad.enrich")
 
@@ -78,25 +78,33 @@ def count_pending(db: sqlite3.Connection, source_id: str) -> int:
     return len(pending_movies(db, source_id)) + len(pending_series(db, source_id)) + len(pending_seasons(db, source_id))
 
 
+async def _ask(call, *args):
+    """`call` in a worker thread; an answer that misses an expected field counts as TMDB being unavailable."""
+    try:
+        return await asyncio.to_thread(call, *args)
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        raise TmdbUnavailable(f"TMDB answered something unexpected ({type(exc).__name__})") from None
+
+
 async def enrich_source(db: sqlite3.Connection, source_id: str, api: Tmdb, progress: Progress) -> None:
     """Ask TMDB for what is pending in `source_id`. TmdbUnavailable stops the run (the rest waits)."""
     movies = pending_movies(db, source_id)
     series = pending_series(db, source_id)
     progress.left = len(movies) + len(series) + len(pending_seasons(db, source_id))
     for (title, year), ids in movies.items():
-        details = await asyncio.to_thread(api.movie, title, year)
+        details = await _ask(api.movie, title, year)
         with _transaction(db):
             _save_movies(db, ids, title, year, details)
         _count(progress, details)
     for series_id, title, year in series:
-        details = await asyncio.to_thread(api.series, title, year)
+        details = await _ask(api.series, title, year)
         with _transaction(db):
             _save_series(db, series_id, details)
         _count(progress, details)
     seasons = pending_seasons(db, source_id)  # the series matched above have seasons to ask now
     progress.left = len(seasons)
     for season_id, tmdb_id, number in seasons:
-        info = await asyncio.to_thread(api.season, tmdb_id, number)
+        info = await _ask(api.season, tmdb_id, number)
         with _transaction(db):
             _save_season(db, season_id, info)
         _count(progress, info)

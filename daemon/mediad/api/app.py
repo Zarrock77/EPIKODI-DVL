@@ -295,8 +295,12 @@ def create_app(
                 except Exception:
                     log.exception("enrichment %s failed", source_id)
                     progress.state = "failed"
-                if image_folder:  # also after a stopped run: the images linked before may still miss a file
-                    await images.download(db, http, image_folder, image_cache_bytes)
+                if image_folder:
+                    # Images are asked only from a provider that answered; a failed download fails nothing.
+                    if progress.state == "done" and not await images.download(
+                        db, http, image_folder, image_cache_bytes
+                    ):
+                        progress.state = "unavailable"
                     images.evict(db, image_folder, image_cache_bytes)
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",

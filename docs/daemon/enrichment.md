@@ -65,6 +65,10 @@ TMDB cannot be reached, times out (10 seconds) or answers another error, the job
 this run: the items asked so far are kept, the others stay `NULL` and are asked at the next index
 run. The index result is never lost, and nothing crashes. The state then says `unavailable`.
 
+An answer that cannot be read counts as such a failure, not as "not found" (which is never asked
+again): a search whose results all miss their `id`, or a details answer missing a field the job
+reads. A search that mixes unreadable and good results keeps the good ones.
+
 ## Progress
 
 `GET /sources/{id}/index` (and the answer of `POST`) holds an `enrichment` object next to the index
