@@ -29,9 +29,10 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
 - **No SMB.** Only WebDAV is implemented.
-- **Only paired devices are in the database.** Sources, scan results and the player state are still
-  in memory; each story adds its tables as a migration ([database.md](database.md)). The `profiles`
-  and `extensions` packages are empty until their stories start (`shortcut:` in their `__init__.py`).
+- **Not everything is in the database yet.** Paired devices, the catalogue and the profiles are;
+  sources, scan results and the player state are still in memory. Each story adds its tables as a
+  migration ([database.md](database.md)). The `extensions` package is empty until its story starts
+  (`shortcut:` in its `__init__.py`).
 - **Migrations go forward only.** A newer database stops an older daemon; the way back is the
   `.bak` copy made before the last migration, which loses what was written since.
 - **The log goes to the standard error only.** No file and no rotation: redirect it or read

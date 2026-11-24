@@ -4,12 +4,15 @@
 
 // Clients
 export 'catalogue/catalogue_client.dart';
+export 'profiles/profiles_client.dart';
 export 'health/health_client.dart';
 export 'pairing/pairing_client.dart';
 export 'devices/devices_client.dart';
 export 'sources/sources_client.dart';
 export 'player/player_client.dart';
 // Data classes
+export 'models/avatar.dart';
+export 'models/avatar_list.dart';
 export 'models/device_out.dart';
 export 'models/episode.dart';
 export 'models/episode_page.dart';
@@ -28,6 +31,9 @@ export 'models/pairing_code.dart';
 export 'models/play_request.dart';
 export 'models/player_status.dart';
 export 'models/position_state.dart';
+export 'models/profile.dart';
+export 'models/profile_in.dart';
+export 'models/profile_list.dart';
 export 'models/scan_result.dart';
 export 'models/season.dart';
 export 'models/sent.dart';

@@ -3,7 +3,7 @@
 ## Purpose
 
 The daemon (package `mediad`, proof of concept) is the single authority of the media center
-backend, as described in ADR 0002. In its current state it does seven things:
+backend, as described in ADR 0002. In its current state it does eight things:
 
 1. connects to a WebDAV share and lists its tree,
 2. recognizes movie and episode file names,
@@ -12,7 +12,8 @@ backend, as described in ADR 0002. In its current state it does seven things:
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, and
    keeps the last position it reports,
 6. authenticates every call with a local token or a device token obtained by pairing (ADR 0004),
-7. streams a source file to the player, with `Range` support, so the player never reaches the share.
+7. streams a source file to the player, with `Range` support, so the player never reaches the share,
+8. keeps the profiles of the household and the avatars they can choose ([profiles.md](profiles.md)).
 
 It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP only.
 
@@ -24,10 +25,10 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `config.py` | Settings read from the environment ([configuration.md](configuration.md)) |
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
-| `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
+| `api/` | HTTP and WebSocket routes (`app.py`, `catalogue.py`, `profiles.py`), error codes (`errors.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
 | `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)) |
-| `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
+| `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)); resume and parental control come with #123 and #131 |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
 
 `api` is the only package that knows HTTP routes: it uses `library`, `playback`, `config` and `db`,
@@ -74,6 +75,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
 | [recognition.md](recognition.md) | File name recognition: the rules in order, how to add one, the hard cases |
 | [catalogue.md](catalogue.md) | What each indexed file is: movie, series, season, episode, files to review |
+| [profiles.md](profiles.md) | Profiles of the household: rules, routes, avatars and their licences |
 | [database.md](database.md) | SQLite file, connection settings, migrations and how to add one |
 | [configuration.md](configuration.md) | Environment variables and the event log |
 | [run-and-test.md](run-and-test.md) | Commands to run, test, package and containerize the daemon |

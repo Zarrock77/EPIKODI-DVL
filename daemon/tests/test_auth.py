@@ -59,12 +59,18 @@ DEVICE_OK = [
     ("GET", "/series/1", None),
     ("GET", "/seasons/1/episodes", None),
     ("GET", "/media", None),
+    ("GET", "/profiles", None),
+    ("GET", "/avatars", None),
+    ("GET", "/avatars/x", None),
 ]
 LOCAL_ONLY = [
     ("POST", "/sources", {"url": "http://nas/m"}),
     ("POST", "/pairing", None),
     ("GET", "/devices", None),
     ("DELETE", "/devices/x", None),
+    ("POST", "/profiles", {"name": "Guest"}),
+    ("PATCH", "/profiles/1", {"name": "Renamed"}),
+    ("DELETE", "/profiles/1", None),
 ]
 
 

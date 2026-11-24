@@ -25,6 +25,9 @@ PyInstaller.__main__.run(
         # The SQL migrations are read from the package folder at startup (mediad/db.py).
         "--add-data",
         f"{root / 'mediad' / 'migrations'}{os.pathsep}mediad/migrations",
+        # The avatar images are served from the package folder (mediad/profiles/__init__.py).
+        "--add-data",
+        f"{root / 'mediad' / 'profiles' / 'avatars'}{os.pathsep}mediad/profiles/avatars",
         "--distpath",
         str(root / "dist"),
         "--workpath",

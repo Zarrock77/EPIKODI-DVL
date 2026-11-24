@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
+story that uses it. Today `devices` (`0001_init.sql`), a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile` and `profile_setting` (`0005_profiles.sql`, see [profiles.md](profiles.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
 
 ## Entity diagrams
 
@@ -104,7 +104,7 @@ erDiagram
 </details>
 
 The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
-many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
+many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album` and `podcast` point to `image`
 through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
 
 ### Profiles
@@ -253,7 +253,8 @@ erDiagram
 
 | Table | Field | Meaning |
 |---|---|---|
-| `profile` | `name`, `avatar_image_id` | Shown on the profile screen |
+| `profile` | `name` | Shown on the profile screen; unique whatever the case (`COLLATE NOCASE`) |
+| | `avatar` | Name of an avatar shipped with the daemon, `NULL` for the initial of the name ([profiles.md](profiles.md)); not an `image` row |
 | | `is_child`, `max_age_rating` | Parental control (#131) |
 | | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
 | | `created_at` | |
