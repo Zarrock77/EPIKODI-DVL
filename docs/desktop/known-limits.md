@@ -45,7 +45,5 @@ Limits found by reading the code (not marked in the code yet):
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
 - Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
-- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
-  plays them; the 4K test file had to be renamed `.mkv` to appear in the library.
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).

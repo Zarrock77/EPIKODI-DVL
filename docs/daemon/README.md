@@ -25,7 +25,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)) |
+| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
@@ -58,16 +58,9 @@ and none of them imports `api`.
   the WebDAV source with the source credentials and relays the body chunk by chunk, so the clients
   never hold the share password and nothing is loaded in memory. See [streaming.md](streaming.md).
 
-Recognition rules, in short:
-
-- An episode is recognized from an `SxxEyy` or `NxNN` marker; the text before it is the title.
-- A movie is recognized from a 4-digit year (19xx or 20xx) after a separator. The title is greedy,
-  so the last year in the name wins (a year that is part of the title is kept in the title).
-  A year later than next year is not a year: `Blade Runner 2049.mkv` is the title
-  `Blade Runner 2049` with no year.
-- A year is never taken from a resolution such as `1920x804`: a year followed by a digit or by
-  `x` and a digit is ignored.
-- Without a year, the whole stem (cleaned of dots and underscores) is the title.
+Recognition, in short: an ordered table of rules, one example each, tries the file name and its
+folders (`SxxEyy`, `1x02`, season folders, years, release tags...); a name no rule knows is flagged
+to review. The rules and how to add one: [recognition.md](recognition.md).
 
 ## Pages
 
@@ -80,6 +73,8 @@ Recognition rules, in short:
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [events.md](events.md) | `/ws/events`: the snapshot and the real-time events every client receives |
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
+| [recognition.md](recognition.md) | File name recognition: the rules in order, how to add one, the hard cases |
+| [catalogue.md](catalogue.md) | What each indexed file is: movie, series, season, episode, files to review |
 | [database.md](database.md) | SQLite file, connection settings, migrations and how to add one |
 | [configuration.md](configuration.md) | Environment variables and the event log |
 | [run-and-test.md](run-and-test.md) | Commands to run, test, package and containerize the daemon |

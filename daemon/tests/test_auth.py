@@ -53,6 +53,12 @@ DEVICE_OK = [
     ("GET", "/sources/x/index", None),
     ("GET", "/player", None),
     ("POST", "/player/play", PLAY),
+    ("GET", "/movies", None),
+    ("GET", "/movies/1", None),  # numeric ids: "x" would be a 422
+    ("GET", "/series", None),
+    ("GET", "/series/1", None),
+    ("GET", "/seasons/1/episodes", None),
+    ("GET", "/media", None),
 ]
 LOCAL_ONLY = [
     ("POST", "/sources", {"url": "http://nas/m"}),
@@ -96,7 +102,7 @@ def test_the_local_token_is_allowed_everywhere(local, method, path, body):
 def test_every_route_is_listed_here_or_open(anon):
     """A new route must be added to the tables above (or be /health, /pair): no route is forgotten."""
     open_routes = {"/health", "/pair"}
-    known = {path for _, path, _ in DEVICE_OK + LOCAL_ONLY}
+    known = {re.sub(r"/\d+(?=/|$)", "/x", path) for _, path, _ in DEVICE_OK + LOCAL_ONLY}
     for route in anon.app.routes:
         path = re.sub(r"\{[^}]+\}", "x", route.path)
         assert path in open_routes | known | {

@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
@@ -29,30 +29,21 @@ from starlette.responses import StreamingResponse
 from ..config import Settings
 from ..db import open_database
 from ..library import tmdb
+from ..library.catalogue import update_catalogue
 from ..library.index import apply_scan
+from ..library.paths import clean_relative_path
 from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, fingerprint, walk
 from ..playback.events import EventHub
 from ..playback.player import Playback, PlayerChannel, Queue, Volume
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
+from .catalogue import add_catalogue_routes
+from .errors import install_error_codes
 from .mdns import Registrar, ZeroconfRegistrar
 
 TIMEOUT = httpx.Timeout(10.0)
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
-_FORBIDDEN_IN_PATH = re.compile(r"[\\\x00-\x1f\x7f]|://")  # backslash, control characters, a scheme
-
-
-def clean_relative_path(path: str) -> bool:
-    """True for a path as returned by a scan: starts with "/", stays inside the source."""
-    if not path.startswith("/") or _FORBIDDEN_IN_PATH.search(path):
-        return False
-    try:
-        path.encode()  # a lone surrogate cannot be sent upstream
-    except UnicodeEncodeError:
-        return False
-    decoded = unquote(path)  # "%2e%2e" must not slip through
-    return not _FORBIDDEN_IN_PATH.search(decoded) and not {"..", "."} & set(decoded.split("/"))
 
 
 class SourceIn(BaseModel):
@@ -123,7 +114,7 @@ class Metadata(BaseModel):
 class MediaItem(BaseModel):
     path: str
     size: int
-    kind: str  # "movie" or "episode"
+    kind: str  # "movie", "episode" or "unknown" (no rule recognised the name)
     title: str
     year: int | None = None
     season: int | None = None
@@ -146,6 +137,7 @@ class IndexProgress(BaseModel):
     modified: int = 0
     deleted: int = 0
     renamed: int = 0
+    to_review: int = 0  # files of the source that no rule recognised (flag media.to_review)
     error: str | None = None
 
 
@@ -203,6 +195,8 @@ def create_app(
         docs_url=None,
         redoc_url=None,
     )
+    install_error_codes(app)
+    add_catalogue_routes(app, db, any_token)
     sources: dict[str, SourceIn] = {}
     events = EventHub(lambda: player.snapshot())
     player = PlayerChannel(events.publish)
@@ -241,6 +235,15 @@ def create_app(
             return
         progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
         progress.renamed = changes.renamed
+        try:  # the files are indexed even when their recognition fails; the next run retries it
+            update_catalogue(db, source_id)
+        except Exception:
+            log.exception("catalogue %s failed", source_id)
+            progress.state, progress.error = "failed", "recognition failed"
+            return
+        progress.to_review = db.execute(
+            "SELECT count(*) FROM media WHERE source_id = ? AND status = 'ok' AND to_review = 1", (source_id,)
+        ).fetchone()[0]
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
         log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
@@ -314,7 +317,7 @@ def create_app(
             for entry in files:
                 found = recognize(entry.path)
                 key = (found.kind, found.title, found.year)
-                if status == "ok" and key not in cache:
+                if status == "ok" and found.kind != "unknown" and key not in cache:
                     try:
                         cache[key] = tmdb.lookup(api, tmdb_token, found)
                     except tmdb.TmdbUnavailable:
