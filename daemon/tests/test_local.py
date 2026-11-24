@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -132,6 +133,31 @@ def test_a_missing_folder_or_a_file_is_refused(library):
     assert client.post("/sources", json=_folder(str(library / "nope"))).status_code == 422
     response = client.post("/sources", json=_folder(str(library / "Films" / "notes.txt")))
     assert response.status_code == 422
+    for spelling in (str(library), json.dumps(str(library))[1:-1]):  # JSON doubles a Windows backslash
+        assert spelling not in response.text
+
+
+def test_a_refused_source_never_echoes_its_password(library):
+    client = authed(create_app(LOCAL))
+    refused = client.post("/sources", json=_folder(str(library)) | {"password": "s3cret-pw"})
+    assert (refused.status_code, refused.json()["detail"]) == (422, "a local folder takes no login")
+    incomplete = client.post("/sources", json={"kind": "webdav", "url": "http://nas/m", "password": "s3cret-pw"})
+    assert incomplete.status_code == 422  # no name or content: the generic validation answer
+    for response in (refused, incomplete):
+        assert "s3cret-pw" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("error", "status"),
+    [(FileNotFoundError(2, "gone"), 404), (OSError(21, "The device is not ready"), 403)],
+)
+def test_an_empty_or_disconnected_drive_is_reported_without_its_path(monkeypatch, library, error, status):
+    def failing(folder):
+        raise error
+
+    monkeypatch.setattr(local, "subfolders", failing)
+    response = authed(create_app(LOCAL)).get("/folders", params={"path": str(library)})
+    assert response.status_code == status
     assert str(library) not in response.text
 
 

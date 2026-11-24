@@ -24,7 +24,7 @@ from urllib.parse import quote, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import FileResponse, StreamingResponse
@@ -62,27 +62,27 @@ class SourceIn(BaseModel):
     username: str | None = None
     password: str | None = None
 
-    @model_validator(mode="after")
-    def valid_location(self) -> "SourceIn":
-        if self.kind == "webdav":
-            parsed = urlparse(self.url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname:
-                raise ValueError("url must start with http:// or https://")
-            if parsed.username or parsed.password:
-                # The URL is echoed in lists and error messages, so it must never carry a secret.
-                raise ValueError("put the login in username and password, not in the url")
-        elif self.username or self.password:
-            raise ValueError("a local folder takes no login")
-        else:
-            folder = Path(self.url)
-            if not folder.is_absolute():  # "C:Films" and "\\Films" are relative on Windows too
-                raise ValueError("url must be the absolute path of a folder")
-            try:
-                os.scandir(folder).close()
-            except OSError:
-                raise ValueError("this folder does not exist or cannot be read") from None
-            self.url = str(folder)  # one spelling per folder: "C:/Films/" is saved as "C:\Films"
-        return self
+
+def checked_location(source: SourceIn) -> str:
+    """The url to save for `source`, or HTTPException 422. Reads the disk for a local folder: not on the event loop."""
+    if source.kind == "webdav":
+        parsed = urlparse(source.url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise HTTPException(422, "url must start with http:// or https://")
+        if parsed.username or parsed.password:
+            # The URL is echoed in lists and error messages, so it must never carry a secret.
+            raise HTTPException(422, "put the login in username and password, not in the url")
+        return source.url
+    if source.username or source.password:
+        raise HTTPException(422, "a local folder takes no login")
+    folder = Path(source.url)
+    if not folder.is_absolute():  # "C:Films" and "\Films" are relative on Windows too
+        raise HTTPException(422, "url must be the absolute path of a folder")
+    try:
+        os.scandir(folder).close()
+    except OSError:
+        raise HTTPException(422, "this folder does not exist or cannot be read") from None
+    return str(folder)  # one spelling per folder: "C:/Films/" is saved as "C:\Films"
 
 
 class PlayRequest(BaseModel):
@@ -352,9 +352,11 @@ def create_app(
 
     @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
     async def add_source(source: SourceIn, background: BackgroundTasks) -> SourceOut:
+        # A sleeping network drive can take the OS timeout to answer: never on the event loop.
+        url = await asyncio.to_thread(checked_location, source)
         (source_id,) = db.execute(
             "INSERT INTO source (kind, url, name, content) VALUES (?, ?, ?, ?) RETURNING CAST(id AS TEXT)",
-            (source.kind, source.url, source.name, source.content),
+            (source.kind, url, source.name, source.content),
         ).fetchone()
         if source.username:
             logins[source_id] = (source.username, source.password or "")
@@ -447,7 +449,7 @@ def create_app(
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
         if source.kind == "local":
-            return serve_file(source, path)
+            return await asyncio.to_thread(serve_file, source, path)  # disk reads off the event loop
         # The URL is the registered one plus the quoted path: the host can never change (SSRF).
         url = source.url.rstrip("/") + quote(path)
         headers = {"Accept-Encoding": "identity"}  # raw bytes: sizes and ranges must match the file

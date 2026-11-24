@@ -4,7 +4,10 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. `0005_source.sql` dropped the `media` rows written before
+it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
+recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
+run: [database.md](database.md).
 
 ## Entity diagrams
 
