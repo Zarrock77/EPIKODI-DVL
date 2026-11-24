@@ -15,7 +15,21 @@ screen.
 | Tab, Shift+Tab | Next or previous control, in reading order (row by row, left to right). |
 
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the
-field. On the seek bar of the player, Left and Right seek; Up and Down leave the bar.
+field.
+
+In the player, the focus starts on Play/Pause. On the seek bar, Left and Right move by 10 seconds;
+Up and Down leave the bar. These keys work wherever the focus is in the player:
+
+| Key | Effect |
+|---|---|
+| `+` (main keyboard or numpad) | Volume up by 5 |
+| `-` | Volume down by 5 |
+| `M` | Mute, or sound on again |
+| Play/Pause media key | Play or pause |
+
+They are matched by the character typed, so they also work on an AZERTY keyboard. The volume keys of a
+keyboard or of a PC remote are not used: Windows already changes the system volume with them, and the
+player volume would change twice.
 
 ## How it works
 

@@ -4,7 +4,7 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  first item, the back button, the Retry button and the first text field receive the focus at start;
+  first item, Play/Pause in the player, the Retry button and the first text field receive the focus at start;
   closing a page or a dialog gives the focus back to the control that opened it.
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
   white otherwise) which also grows by 5 %, and a 4 px white side on the focused buttons.
@@ -15,6 +15,11 @@ Part of the [desktop app documentation](README.md).
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
   player is a header; icon buttons have a tooltip and the same text as the semantic label of their icon,
   which is their spoken name (NVDA on Windows does not read a tooltip).
+- Player: every control has a spoken name (« Back 10 seconds », « Volume up », « Mute »...); the seek
+  bar is a slider whose value is « 6:12 of 14:48 », with the values after Left and Right; a seek, a
+  volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
+  « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
+  level is written on screen, so muting does not rely on the icon alone.
 - Warnings are written out as text next to an icon.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters that fail to load are simply not shown, so the app works offline.

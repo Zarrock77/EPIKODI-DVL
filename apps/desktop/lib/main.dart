@@ -107,6 +107,7 @@ class SalonApp extends StatefulWidget {
 
 class _SalonAppState extends State<SalonApp> {
   final _navigator = GlobalKey<NavigatorState>();
+  final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
 
   @override
@@ -118,6 +119,7 @@ class _SalonAppState extends State<SalonApp> {
   @override
   void dispose() {
     _commands?.cancel();
+    _volume.dispose();
     super.dispose();
   }
 
@@ -155,15 +157,19 @@ class _SalonAppState extends State<SalonApp> {
         ),
       ),
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      // FocusNavigation wraps the navigator, so its keys work on every page and dialog.
+      // FocusNavigation wraps the navigator, so its keys work on every page and dialog; the volume
+      // scope too, so every player page shares one volume.
       builder: (context, child) => FocusNavigation(
-        child: MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(
-              MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+        child: PlayerVolumeScope(
+          volume: _volume,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(
+                MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+              ),
             ),
+            child: child!,
           ),
-          child: child!,
         ),
       ),
       home: HomePage(

@@ -18,9 +18,22 @@ Part of the [desktop app documentation](README.md).
 
 - `PlayerPage` owns the `Player` and its `VideoController`, opens the URL in `initState` and disposes
   the player with the page.
-- `PlayerOverlay` is stateless and holds the layout: back button and title at the top; play/pause,
-  elapsed time, seek bar and total duration at the bottom. The overlay is shown all the time.
-- The seek bar is disabled while the duration is unknown (zero).
+- `PlayerOverlay` is stateless and holds the layout of the [interface specification](../design/ui-spec.md)
+  (6.12, screen T14): the title at the top; at the bottom the seek bar with the elapsed time on the
+  left and the remaining time on the right (`6:12`, `-8:36`), then the volume (mute, down, the level
+  written « 80 % » or « Muted », up), back 10 seconds, play/pause, forward 10 seconds and « Leave
+  playback ». A dark veil sits under the text at the top and at the bottom. The overlay is shown all
+  the time (automatic hiding is #292).
+- It is laid out on the 1920 × 1080 canvas and scaled to the screen height, so it is the same on a
+  720p window and on a 4K screen (`shortcut:` until the whole app gets that scale, #174).
+- The seek bar is our own widget, not a Flutter `Slider` (which moves by a tenth of the video per
+  key): Left and Right move by 10 seconds, within the video, and a click goes to that point. It does
+  nothing while the duration is unknown (zero), but can still be focused and read out.
+- The volume goes from 0 to 100 by steps of 5. `PlayerVolume` keeps it, with the mute state, from one
+  video to the next while the app runs: `SalonApp` holds one and gives it to every page through
+  `PlayerVolumeScope`, and `PlayerPage` applies it to libmpv (`setVolume`, 0 when muted). Changing the
+  level turns the sound back on. The mute button shows the state, as most players do (a speaker, or
+  a crossed-out speaker when muted), while its name says the action (« Mute », « Sound on »).
 
 ## Playing through the daemon
 

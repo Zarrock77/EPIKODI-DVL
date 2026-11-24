@@ -27,7 +27,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/home_page.dart` | Library screen, connect form |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
 | `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
-| `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
+| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, position out), `PlayCommand` |
@@ -35,7 +35,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
-| `test/player_overlay_test.dart` | Widget tests of the overlay |
+| `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |

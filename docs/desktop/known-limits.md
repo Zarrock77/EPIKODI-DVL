@@ -35,6 +35,11 @@ Limits found by reading the code (not marked in the code yet):
 - Only the first source is scanned, and the library is scanned only at start and after a connection.
   There is no refresh button; Retry is the only way to scan again after a failure.
 - Playback errors are not shown: the player error stream is not used.
+- Player overlay (`lib/player_page.dart`): it is always shown (automatic hiding is #292); the clock and
+  end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
+  (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
+  ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app
+  does. The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses

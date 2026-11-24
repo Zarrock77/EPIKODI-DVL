@@ -76,13 +76,16 @@ posters are not loaded in them.
   Down back to the list, and the focus stays where there is nothing; Tab follows the reading order;
   Escape, Browser Back and Backspace close a dialog and give the focus back to its button; Back leaves
   a player opened by a play command for the item that had the focus, and does nothing on the library;
-  in a text field Backspace deletes, Up and Down leave, Escape still goes back; on the seek bar Left and
-  Right seek, Up leaves; the focused card has the 4 px outline and grows; its growth is instant with
+  in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
+  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
-- `player_overlay_test.dart` (5 tests): title, times and the action matching the state; buttons call
-  back and have their names; the back button has the focus and its ring; the seek bar reports the
-  chosen position; the seek bar is disabled without duration.
+- `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
+  times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
+  has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
+  move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
+  0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
+  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
 
 The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
 `PlayerPage` is not (it only forwards the player streams to `PlayerLink.report`). The real
