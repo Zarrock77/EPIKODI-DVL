@@ -38,6 +38,6 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   `docker logs`.
 - **Demo library is empty files.** They can be listed and recognized, not played (a real video dropped in `media-demo/` is served as-is). The real demo
   library is selected, with its licences ([demo library](../demo-library/README.md)); the script
-  that installs it is #177.
+  that installs it is #312.
 - **Platforms.** The executable build, with the WebSocket route, is checked on Windows 11 only. Linux and macOS
   are not checked yet.

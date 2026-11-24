@@ -48,7 +48,7 @@ The reduced version takes one track from five of these albums.
 | Feed | Author | Language | Licence (checked at) |
 |---|---|---|---|
 | [Hacker Public Radio](https://hackerpublicradio.org/hpr_mp3_rss.php) | The HPR community | en | [CC BY-SA 4.0](https://hackerpublicradio.org/about.html), unless a show says otherwise |
-| [Software Freedom Podcast](https://fsfe.org/news/podcast.en.rss) | Free Software Foundation Europe | en | CC BY-SA 4.0, stated in the feed |
+| [Software Freedom Podcast](https://fsfe.org/news/podcast.en.rss) | Free Software Foundation Europe | en | CC BY-SA 4.0, stated in the `<copyright>` element of the feed |
 | [Libre à vous !](https://www.libreavous.org/rss) | April and Radio Cause Commune | fr | [Art Libre 1.3+, CC BY-SA 2.0+ or GNU FDL 1.3+](https://www.libreavous.org/a-propos); the music played in a show keeps its own licence |
 
 All three have run for years, from organisations that publish them as free culture. Podcasts are
@@ -56,7 +56,7 @@ feeds, not files: the install script lists them in the licence file, and subscri
 
 ## Sizes
 
-- Full library: 2.92 GB (videos 2.62 GB, music 0.28 GB).
+- Full library: 2.92 GB (videos 2.64 GB, music 0.28 GB).
 - Reduced version (#313): 286 MB: Coffee Run, Wing It!, the Matroska sample (the file "to review"),
   the three Caminandes episodes and five tracks.
 
@@ -70,6 +70,9 @@ feeds, not files: the install script lists them in the licence file, and subscri
   (YouTube's "Creative Commons Attribution", which is CC BY 3.0).
 - The licence written in an archive's metadata was not trusted: several Internet Archive mirrors
   state a wrong one (CC BY-ND, public domain mark) for Blender films.
+- One exception, Chopin: the Internet Archive item `musopen-chopin` was uploaded by Musopen itself
+  (its founder, Aaron Dunn, from a musopen.org address), so its CC0 statement comes from the rights
+  holder and not from a third-party mirror.
 
 ## Left out
 
