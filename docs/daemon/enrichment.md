@@ -4,8 +4,8 @@ Part of the [daemon documentation](README.md).
 
 After each index run, the daemon asks TheMovieDB (TMDB) for the details of the movies and series it
 recognised, and stores them in the [database](database.md): synopsis, runtime, genres, main cast,
-rating, age rating, and the poster and backdrop. Nobody has to ask for it, and a client never waits
-for TMDB.
+rating, age rating, and the poster and backdrop, whose files go to the [image cache](image-cache.md).
+Nobody has to ask for it, and a client never waits for TMDB.
 
 ## Provider and key
 
@@ -63,7 +63,10 @@ the same call) for a movie or a series, and one call per season.
 A `429` (rate limited) whose `Retry-After` is at most 10 seconds is waited once and retried. When
 TMDB cannot be reached, times out (10 seconds) or answers another error, the job stops asking for
 this run: the items asked so far are kept, the others stay `NULL` and are asked at the next index
-run. The index result is never lost, and nothing crashes. The state then says `unavailable`.
+run. An answer that misses an expected field (malformed JSON, another shape) counts the same. The
+index result is never lost, and nothing crashes: one warning in the log, no traceback, and the state
+says `unavailable`. The library keeps showing what is stored, with the images already cached
+([image-cache.md](image-cache.md#failures)).
 
 An answer that cannot be read counts as such a failure, not as "not found" (which is never asked
 again): a search whose results all miss their `id`, or a details answer missing a field the job
@@ -85,8 +88,8 @@ again while its enrichment runs gets one more run right after it.
 ## Stored data
 
 The columns are in the [data model](data-model.md): `overview`, `runtime_ms`, `age_rating`,
-`rating`, `tmdb_id`, `poster_path`, `backdrop_path` and `match` on `movie` and `series`; `title`,
-`overview`, `poster_path` and `match` on `season`; `overview`, `air_date` and `tmdb_id` on `episode`;
+`rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id` and `match` on `movie` and `series`;
+`title`, `overview`, `poster_image_id` and `match` on `season`; `overview`, `air_date` and `tmdb_id` on `episode`;
 the `genre`, `movie_genre`, `series_genre`, `movie_cast` and `series_cast` tables. Titles read from
 the file names are kept for movies and series (they decide how the library is sorted and grouped);
 episodes take the TMDB title.
@@ -108,9 +111,6 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 
 ## Known limits
 
-- shortcut: the images are stored as TMDB file paths (`poster_path`, `backdrop_path`). The image
-  cache (#279) downloads them and serves them as `GET /images/{id}`; until then the API returns no
-  image.
 - No retry inside a run beyond one short `429` wait, and no rate limiting beyond calls one after the
   other: the next index run asks what is left.
 - shortcut: `none` is never asked again on its own, even if TMDB adds the title later: only a rename

@@ -1,0 +1,93 @@
+# Daemon: image cache
+
+Part of the [daemon documentation](README.md). Why it is built this way:
+[ADR 0005, section 4](../adr/0005-data-storage-and-image-cache.md#4-image-cache).
+
+Posters and backdrops are downloaded once, kept on disk next to the database, and served by the
+daemon. The clients never call TMDB, so the library shows with its images without internet. The
+metadata itself is in the [database](database.md) (see [enrichment.md](enrichment.md)).
+
+## How it works
+
+1. **Link.** When the [enrichment](enrichment.md) stores a movie, a series or a season, each TMDB
+   image it gives becomes a row of the `image` table ([data model](data-model.md)), keyed by its URL
+   at the original size. The item keeps the row id (`poster_image_id`, `backdrop_image_id`). The same
+   URL is one row, whatever the number of items that use it.
+2. **Download.** When the enrichment of a run is `done`, the daemon fetches the two sizes TMDB offers
+   for each row that misses a file: `w185` (thumbnail, for lists) and `w780` (large, for detail
+   screens). Nothing is resized in the daemon. A file is named after the SHA-256 of its URL plus its
+   extension, and is written to a temporary name first, so a half written file is never served. A
+   file already on disk is not downloaded again.
+3. **Serve.** `GET /images/{id}?size=thumb|large` sends the file and marks the image used
+   (`last_used_at`).
+4. **Evict.** Above the cap, the least recently used images lose their files (see below).
+
+Downloads run one after the other in a worker thread; the rows are written on the event loop thread,
+like the rest of the library. A download never runs inside a request.
+
+## Folder
+
+`cache/images/` in the daemon data folder, the folder of `MEDIAD_DB` (default
+`~/.mediad/cache/images/`). It is created at startup, by `python -m mediad` and by the packaged
+executable alike. With an in-memory database (tests only), no image is kept.
+
+## Route
+
+`GET /images/{image_id}?size=thumb|large`, any token (local or device):
+
+- `200` with the file, its type from the extension (`image/jpeg`), and
+  `Cache-Control: private, max-age=31536000, immutable`: the content of an id never changes.
+- `404` `not_found` when the image was never fetched, was evicted, or the id is unknown. The UI then
+  shows a neutral placeholder with the title (desktop: #115), never a broken image.
+- `422` when `size` is missing or is another word.
+
+Clients do not build these URLs: the catalogue answers carry them ([api.md](api.md)), `poster` as a
+thumbnail in lists, `poster_large` and `backdrop` in the details. Only a file name written by the
+cache itself (64 hexadecimal characters and an extension) is ever opened, inside `cache/images/`:
+the id is an integer and the size one of two words, so no request can read another file.
+
+## Cap and eviction
+
+- The cap is `MEDIAD_IMAGE_CACHE_MB` (default `500`, in MB of 1,048,576 bytes;
+  [configuration.md](configuration.md)). The size of the files of each image is in `image.bytes`.
+- After the downloads of a run and at startup (the cap may have been lowered), while the cache is
+  above the cap, the image with the oldest `last_used_at` loses its files. Its row stays, with empty
+  file columns and `bytes = 0`, so the items keep pointing to it and it answers `404`.
+- An evicted image comes back at the next run once it was asked again (a `404` also marks it used).
+  The downloads go from the most recently used image to the oldest, and stop when the cache is full
+  and holds nothing older: an image nobody asked for is not fetched only to be evicted again.
+
+## Failures
+
+- A host that cannot be reached, times out or answers `5xx` stops the downloads of the run: one
+  warning in the log, the enrichment state says `unavailable`, and the rows without a file are
+  tried again at the next run. The metadata of the run is kept.
+- An image the host does not have (`404`, any other `4xx`) is skipped; its row stays without a file.
+- When TMDB itself is unavailable, no image is asked in that run.
+- Browsing never calls a provider: the catalogue routes and `GET /images` answer from the database
+  and the files. `daemon/tests/test_offline.py` checks this for no connection, a timeout, HTTP 500,
+  a rejected token, malformed JSON, an answer of another shape and the image host down.
+
+## Code and tests
+
+- `mediad/library/images.py`: `link`, `download`, `evict`, `file_for`.
+- `mediad/library/tmdb.py`: `image_url` and `image_sizes` (the TMDB URLs of each size).
+- `mediad/migrations/0009_images.sql`: the `image` table; the file paths of `0007` become image rows.
+- `mediad/api/catalogue.py`: the route and the image URLs of the catalogue answers.
+- `daemon/tests/test_images.py`: two sizes stored, bytes served as downloaded, one row and one
+  download per URL, `404` for a missing file, no read outside the folder, the folder next to the
+  database, the migration, the eviction order, the rows that stay, an evicted image that comes back,
+  the eviction at startup.
+
+## Known limits
+
+- shortcut: an image no item points to any more (the poster changed on TMDB, the item was
+  deleted) keeps its row and its files until it is evicted; a cleanup can come with the corrections
+  of #104.
+- Only TMDB images are cached for now. Cover Art Archive covers (#101), podcast art (#127) and avatars
+  come with their stories, through the same table.
+- The cap counts the image files only, not the file system blocks they use; it can be exceeded by
+  the images of the current run until the next eviction, which follows right after the downloads.
+- A file being sent while it is evicted cannot be deleted on Windows: it stays until the next
+  eviction (one warning).
+- Images evicted while offline stay missing until the network is back.

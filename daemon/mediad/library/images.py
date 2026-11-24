@@ -42,6 +42,7 @@ def folder_of(db_path: Path) -> Path:
 
 def link(db: sqlite3.Connection, url: str | None) -> int | None:
     """The id of the image row of `url`, created when new; None without a URL."""
+    # shortcut: a row no item points to any more stays until evicted; clean them up with the corrections (#104).
     if url is None:
         return None
     db.execute(f"INSERT INTO image (url, last_used_at) VALUES (?, {NOW}) ON CONFLICT (url) DO NOTHING", (url,))
