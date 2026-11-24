@@ -12,7 +12,7 @@ unless a block says otherwise. For the details of each component, see the
 
 | Tool | Needed for | Version used by the author | Notes |
 |---|---|---|---|
-| [uv](https://docs.astral.sh/uv/) | the daemon | 0.9.28 | `uv sync` also downloads a Python if you have none; the daemon needs Python 3.12 or later (3.14.6 was used) |
+| [uv](https://docs.astral.sh/uv/) | the daemon | 0.9.28 | `uv sync` also downloads a Python if you have none; the daemon needs Python 3.12 or later; `daemon/.python-version` makes uv use 3.14 (3.15 has no pyyaml wheel yet, and building it needs the C++ build tools) |
 | [Flutter](https://docs.flutter.dev/get-started/install) | desktop and mobile apps | 3.47.7 (stable) | `flutter doctor` must show no error for Windows (and Android for the mobile app) |
 | Android Studio | the mobile app only | version not recorded | with the two extra Android tools below |
 | Docker | optional | 29.9.2 | only to run the daemon in a container |
