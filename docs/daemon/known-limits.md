@@ -8,8 +8,10 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   tokens can be sniffed on the Wi-Fi (ADR 0004: HTTPS is a later issue). The pairing
   attempts are limited per client IP (5 wrong codes, 5 minutes) and globally (30), the counts live in
   memory, and phones behind one NAT share an IP budget. `POST /pair` has no other rate limit.
-- **Credentials are kept in memory, in clear text.** Sources, passwords included, are lost on restart.
-  Encrypted storage is needed before any persistence.
+- **Share logins are kept in memory, in clear text.** Sources are saved in the database, but the
+  `username` and `password` of a WebDAV source are not (`source.credential_ref` stays `NULL`): after a
+  restart the share answers `401` until the source is added again. Encrypted storage (#91) is needed
+  before the login is saved.
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
 - **Episodes resolve to their series only.** The TMDB lookup does not fetch the episode itself
@@ -26,11 +28,13 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   to the mobile app beyond `GET /player`.
 - **Streaming goes through the daemon.** Every byte of a played file crosses it, with one
   upstream connection per request and no cache; the share must answer `Range` requests for seeking.
-  A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
+  A multi-range request is served whole from a share, as `multipart/byteranges` from a local folder.
+  A local file deleted between the daemon's check and its answer fails inside Starlette, and the server error
+  log then holds the path ([streaming.md](streaming.md#local-sources)). The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
-- **No SMB.** Only WebDAV is implemented.
-- **Only paired devices are in the database.** Sources, scan results and the player state are still
-  in memory; each story adds its tables as a migration ([database.md](database.md)). The `profiles`
+- **No SMB.** Only WebDAV shares and local folders are implemented.
+- **Only paired devices, sources and indexed files are in the database.** Share logins, the index
+  progress and the player state are still in memory; each story adds its tables as a migration ([database.md](database.md)). The `profiles`
   and `extensions` packages are empty until their stories start (`shortcut:` in their `__init__.py`).
 - **Migrations go forward only.** A newer database stops an older daemon; the way back is the
   `.bak` copy made before the last migration, which loses what was written since.
