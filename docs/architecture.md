@@ -94,7 +94,7 @@ Desktop app --POST /sources--> Daemon --PROPFIND--> WebDAV share
 3. Indexing (`POST /sources/{id}/index`) runs in the background, writes the files to SQLite and on
    the next run only applies what changed (added, modified, deleted, renamed).
 
-Today: sources are kept in memory (shortcut, #91) and the library screen shows the result of a scan,
+Today: sources are in the database, but a WebDAV login stays in memory (shortcut, #91), and the library screen shows the result of a scan,
 not yet the index. Planned: browsing from the database, with the image cache, so the library shows
 offline (ADR 0005). Details: [indexing](daemon/indexing.md), [data model](daemon/data-model.md).
 
@@ -145,8 +145,8 @@ and #137; the guide will be in [extensions](extensions/README.md).
 
 | State | Where | Survives a restart |
 |---|---|---|
-| Library index, paired devices (token hashes) | Daemon, SQLite (`MEDIAD_DB`) | Yes |
-| Sources and their credentials | Daemon, memory (shortcut, #91) | No |
+| Library index, sources, paired devices (token hashes) | Daemon, SQLite (`MEDIAD_DB`) | Yes |
+| WebDAV logins | Daemon, memory (shortcut, #91) | No |
 | Pairing code, registered player, last position | Daemon, memory | No |
 | Local token | Environment of the daemon and of the desktop app | No, new on each start |
 | Device token | Phone, secure storage | Yes |
@@ -154,7 +154,7 @@ and #137; the guide will be in [extensions](extensions/README.md).
 
 ## Known gaps against the target
 
-Plain HTTP on the local network (HTTPS later, ADR 0004), sources in memory, library shown from a
+Plain HTTP on the local network (HTTPS later, ADR 0004), WebDAV logins in memory, library shown from a
 scan rather than from the database, no profiles, resume or extensions yet. Each one is a
 `shortcut:` in the code, listed in the known limits of the [daemon](daemon/known-limits.md),
 [desktop](desktop/known-limits.md) and [mobile](mobile/known-limits.md) docs.

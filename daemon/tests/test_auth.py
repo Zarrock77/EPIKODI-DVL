@@ -1,5 +1,6 @@
 import hashlib
 import re
+from pathlib import Path
 
 import pytest
 from authed import LOCAL, LOCAL_HEADERS, authed, bearer
@@ -53,9 +54,18 @@ DEVICE_OK = [
     ("GET", "/sources/x/index", None),
     ("GET", "/player", None),
     ("POST", "/player/play", PLAY),
+    ("GET", "/movies", None),
+    ("GET", "/movies/1", None),  # numeric ids: "x" would be a 422
+    ("GET", "/series", None),
+    ("GET", "/series/1", None),
+    ("GET", "/seasons/1/episodes", None),
+    ("GET", "/media", None),
 ]
 LOCAL_ONLY = [
-    ("POST", "/sources", {"url": "http://nas/m"}),
+    # A local folder: the index that adding starts stays offline (a share URL would be resolved).
+    ("POST", "/sources", {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}),
+    ("GET", "/folders", None),
+    ("DELETE", "/sources/x", None),
     ("POST", "/pairing", None),
     ("GET", "/devices", None),
     ("DELETE", "/devices/x", None),
@@ -96,7 +106,7 @@ def test_the_local_token_is_allowed_everywhere(local, method, path, body):
 def test_every_route_is_listed_here_or_open(anon):
     """A new route must be added to the tables above (or be /health, /pair): no route is forgotten."""
     open_routes = {"/health", "/pair"}
-    known = {path for _, path, _ in DEVICE_OK + LOCAL_ONLY}
+    known = {re.sub(r"/\d+(?=/|$)", "/x", path) for _, path, _ in DEVICE_OK + LOCAL_ONLY}
     for route in anon.app.routes:
         path = re.sub(r"\{[^}]+\}", "x", route.path)
         assert path in open_routes | known | {
@@ -247,6 +257,18 @@ def test_five_wrong_codes_block_that_address_for_five_minutes():
     assert blocked.value.retry_after == 1
     clock.now += 1
     assert auth.pair(auth.new_code(), "Phone", IP) is not None  # the block is over (the first code expired)
+
+
+def test_retry_after_is_not_rounded_up_by_float_error():
+    clock = Clock()
+    clock.now = 8161.962517661547  # (now + 300) - now == 300.0000000000009 at this value
+    auth = Auth(LOCAL, clock)
+    code = auth.new_code()
+    for _ in range(5):
+        auth.pair(_wrong(code), "Phone", IP)
+    with pytest.raises(PairingBlocked) as blocked:
+        auth.pair(code, "Phone", IP)
+    assert blocked.value.retry_after == 300
 
 
 def test_a_blocked_address_does_not_block_the_others():

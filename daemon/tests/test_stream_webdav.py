@@ -1,6 +1,6 @@
 import os
 
-from authed import authed
+from authed import authed, webdav
 
 from mediad.api.app import create_app
 
@@ -12,7 +12,7 @@ def stream(webdav_url, tmp_path):
     """A client streaming BLOB through the real route from a real WebDAV server (no mock transport)."""
     (tmp_path / "My Media" / "blob.bin").write_bytes(BLOB)
     client = authed(create_app("local-token-for-tests"))
-    sid = client.post("/sources", json={"url": webdav_url}).json()["id"]
+    sid = client.post("/sources", json=webdav(webdav_url)).json()["id"]
     return lambda **headers: client.get(f"/sources/{sid}/stream", params={"path": "/blob.bin"}, headers=headers)
 
 

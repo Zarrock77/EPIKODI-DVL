@@ -25,8 +25,8 @@ Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
 
 | Method and path | Used by | Notes |
 |---|---|---|
-| `GET /sources` | `sources()` | Returns `id` and `url` of each source |
-| `POST /sources` | `addSource()` | Body: `url`, and `username` / `password` only when not empty. Answers 201 |
+| `GET /sources` | `sources()` | Returns `id` and `url` of each source (the daemon also sends `kind`, `name`, `content`, `last_scan_at`) |
+| `POST /sources` | `addSource()` | Body: `kind` (default `webdav`), `url`, `name`, `content` (default `mixed`), and `username` / `password` only when not empty. Answers 201. The WebDAV form sends the host of the URL as the name |
 | `POST /sources/{id}/scan` | `scan()` | Returns `items`, `errors`, `tmdb` (`ok`, `no_token`, `unavailable`) and `attribution` |
 | `POST /pairing` | `createPairingCode()` | Local token only. Returns `code` (6 digits) and `expires_in` (seconds) |
 | `GET /devices` | `devices()` | Local token only. Returns `id` and `name` of each paired phone |

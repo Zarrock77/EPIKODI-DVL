@@ -20,7 +20,15 @@ Limits found by reading the code (not marked in the code yet):
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
-- The pairing and paired-phones buttons are only on the library screen (not on the connect form).
+- The pairing and paired-phones buttons are only on the library screen (not on the empty library).
+- `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the library,
+  not yet the "Sources" section of the administration settings, which need the app shell (#282).
+- The sources page and the folder picker are in English, like the rest of the app, while
+  `docs/design/ui-spec.md` asks for a French interface; their focus ring is the current 4 px one of
+  `focus_style.dart`, not the 5 px ring 6 px away of the spec. The built-in speech synthesis
+  (`SPEECH=true`) reads only the library items, not the folder rows.
+- A local source is named after its folder; there is no field to rename it, nor to name a share
+  (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
   `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through
@@ -46,10 +54,9 @@ Limits found by reading the code (not marked in the code yet):
   acknowledged: the daemon answers `200` once the message is sent, not once playback started.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
   `DaemonException`: `_load` only catches that type, so the loading indicator can stay on screen.
-  A 422 validation error from the daemon (its `detail` is a list) shows the generic message, not the
-  reason (for example the hint about putting the login in `username` and `password`).
-- Only the first source is scanned, and the library is scanned only at start and after a connection.
-  There is no refresh button; Retry is the only way to scan again after a failure.
+- The library is a live scan of every source (`POST /sources/{id}/scan`), not the index the daemon
+  keeps: it is scanned at start, after a source is added and on return from the sources page, one
+  source after the other, so a slow share delays the whole list. There is no refresh button.
 - Playback errors are not shown: the player error stream is not used.
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
@@ -61,7 +68,5 @@ Limits found by reading the code (not marked in the code yet):
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
 - Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
-- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
-  plays them; the 4K test file had to be renamed `.mkv` to appear in the library.
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
