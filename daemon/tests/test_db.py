@@ -31,6 +31,7 @@ def test_every_migration_applies_on_an_empty_database():
         "episode",
         "profile",
         "profile_setting",
+        "active_profile",
     }
     assert [row[1] for row in conn.execute("PRAGMA table_info(devices)")] == ["id", "name", "token_hash"]
 

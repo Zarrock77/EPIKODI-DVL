@@ -33,6 +33,9 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   sources, scan results and the player state are still in memory. Each story adds its tables as a
   migration ([database.md](database.md)). The `extensions` package is empty until its story starts
   (`shortcut:` in its `__init__.py`).
+- **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the
+  `snapshot` has no `profile_id`, until `/ws/events` exists (#261; `shortcut:` in
+  `mediad/api/profiles.py`). A phone reads `GET /profiles/active` instead ([profiles.md](profiles.md)).
 - **Migrations go forward only.** A newer database stops an older daemon; the way back is the
   `.bak` copy made before the last migration, which loses what was written since.
 - **The log goes to the standard error only.** No file and no rotation: redirect it or read

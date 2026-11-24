@@ -17,3 +17,10 @@ CREATE TABLE profile_setting (
     PRIMARY KEY (profile_id, key)
 );
 INSERT INTO profile (name, created_at) VALUES ('Profile 1', strftime('%Y-%m-%dT%H:%M:%S+00:00', 'now'));
+-- The profile the TV uses now, for every client (#300): one row, kept across restarts. NULL until the
+-- TV chooses a profile for the first time; deleting the active profile makes the oldest one active.
+CREATE TABLE active_profile (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    profile_id INTEGER REFERENCES profile (id) ON DELETE SET NULL
+);
+INSERT INTO active_profile (id, profile_id) VALUES (1, NULL);

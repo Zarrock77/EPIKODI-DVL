@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile` and `profile_setting` (`0005_profiles.sql`, see [profiles.md](profiles.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
+story that uses it. Today `devices` (`0001_init.sql`), a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0005_profiles.sql`, see [profiles.md](profiles.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
 
 ## Entity diagrams
 
@@ -266,6 +266,7 @@ erDiagram
 | `playlist` | `profile_id`, `name`, `created_at` | |
 | `playlist_item` | `playlist_id`, `position`, `media_id` | Order inside the playlist |
 | `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitles language...), value as text |
+| `active_profile` | `profile_id` | The profile active for every client; one row (`id` = 1), `NULL` until the TV chooses one |
 
 ### Extensions and devices
 

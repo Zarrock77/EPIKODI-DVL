@@ -60,6 +60,7 @@ DEVICE_OK = [
     ("GET", "/seasons/1/episodes", None),
     ("GET", "/media", None),
     ("GET", "/profiles", None),
+    ("GET", "/profiles/active", None),
     ("GET", "/avatars", None),
     ("GET", "/avatars/x", None),
 ]
@@ -71,6 +72,7 @@ LOCAL_ONLY = [
     ("POST", "/profiles", {"name": "Guest"}),
     ("PATCH", "/profiles/1", {"name": "Renamed"}),
     ("DELETE", "/profiles/1", None),
+    ("POST", "/profiles/1/activate", None),
 ]
 
 

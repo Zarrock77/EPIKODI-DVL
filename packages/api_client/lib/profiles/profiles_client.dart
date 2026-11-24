@@ -24,6 +24,14 @@ abstract class ProfilesClient {
   @POST('/profiles')
   Future<Profile> createProfile({@Body() required ProfileIn body});
 
+  /// Active Profile
+  @GET('/profiles/active')
+  Future<Profile> activeProfile();
+
+  /// Activate Profile
+  @POST('/profiles/{profile_id}/activate')
+  Future<Profile> activateProfile({@Path('profile_id') required int profileId});
+
   /// Change Profile
   @PATCH('/profiles/{profile_id}')
   Future<Profile> changeProfile({
