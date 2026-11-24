@@ -98,7 +98,7 @@ The app itself (not the bench) was also run on the Linux machine above, on 2026-
   `POST /pair` appeared in "Paired phones" (then revoked);
 - closing the window stopped the app and the daemon (`uv` and its Python child).
 
-Found on the way: the daemon skips `.mov` files (listed in [known-limits.md](known-limits.md)), and the
+Found on the way: the daemon skipped `.mov` files (fixed since by #271), and the
 paired phones dialog showed the name and the id of a phone stuck together (`Test phone (Linux check)fdd10a40`),
 fixed in this branch with a 12 px gap.
 

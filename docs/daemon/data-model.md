@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`) and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) exist. How migrations run: [database.md](database.md).
+story that uses it. Today `devices` (`0001_init.sql`), a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
 
 ## Entity diagrams
 
@@ -228,6 +228,8 @@ erDiagram
 | | `duration_ms` | Length once known (tags or player) |
 | | `status` | `ok` or `missing` (not seen in the last scan; kept so progress is not lost) |
 | | `added_at` | First time the file was seen |
+| | `recognized_path` | Path the catalogue rows were recognised from; `NULL` until the first recognition |
+| | `to_review` | `1` when no recognition rule knew the file: it has no catalogue row and waits for a user correction (#104) |
 | `movie` | `media_id` | The file (unique) |
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |

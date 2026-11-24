@@ -125,6 +125,7 @@ def test_index_route_reports_progress_and_result():
         "modified": 0,
         "deleted": 0,
         "renamed": 0,
+        "to_review": 0,
         "error": None,
     }
     client.post(f"/sources/{source}/index")
