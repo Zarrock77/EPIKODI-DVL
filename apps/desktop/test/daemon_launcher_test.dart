@@ -24,6 +24,9 @@ class FakeProcess implements Process {
   Stream<List<int>> get stderr => errors.stream;
 
   @override
+  Stream<List<int>> get stdout => const Stream.empty();
+
+  @override
   int get pid => 4242;
 
   @override
@@ -75,13 +78,16 @@ class Harness {
     Object? startError,
     int maxRestarts = 3,
     Duration watchInterval = const Duration(seconds: 5),
+    Duration restartDelay = const Duration(milliseconds: 10),
+    Duration stableAfter = const Duration(minutes: 1),
   }) => DaemonLauncher(
     url,
     command: command,
     environment: environment,
     startupTimeout: timeout,
     maxRestarts: maxRestarts,
-    restartDelay: const Duration(milliseconds: 10),
+    restartDelay: restartDelay,
+    stableAfter: stableAfter,
     watchInterval: watchInterval,
     client: client,
     start: (exe, args, env) async {
@@ -360,8 +366,90 @@ void main() {
     await done.future.timeout(const Duration(seconds: 5));
 
     expect(events.take(2), [null, null]);
-    expect(events.last?.message, contains('2 times in a row'));
+    expect(events.last?.message, contains('keeps stopping'));
   });
+
+  test(
+    'a daemon that ran long enough starts a new series of restarts',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher(
+        maxRestarts: 1,
+        stableAfter: const Duration(milliseconds: 100),
+      );
+      await launcher.ensureRunning();
+
+      var restarted = launcher.events.first;
+      h.crash();
+      expect(await restarted.timeout(const Duration(seconds: 5)), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      restarted = launcher.events.first;
+      h.crash(); // a second crash, but after stableAfter: restarted again
+
+      expect(await restarted.timeout(const Duration(seconds: 5)), isNull);
+      expect(h.started, hasLength(3));
+      await launcher.stop();
+    },
+  );
+
+  test('stop() during the delay before a restart starts nothing', () async {
+    final h = Harness();
+    final launcher = h.launcher(
+      restartDelay: const Duration(milliseconds: 200),
+    );
+    await launcher.ensureRunning();
+    final events = <DaemonException?>[];
+    launcher.events.listen(events.add);
+
+    h.crash();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await launcher.stop();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+
+    expect(h.started, hasLength(1));
+    expect(events, isEmpty);
+  });
+
+  test(
+    'stop() while a restart is starting kills it and tries no more',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher();
+      await launcher.ensureRunning();
+      final events = <DaemonException?>[];
+      launcher.events.listen(events.add);
+
+      h.crash();
+      while (h.started.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await launcher.stop(); // the restarted daemon has not answered yet
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      expect(h.started, hasLength(2));
+      expect(h.killed, [h.processes.last]);
+      expect(events, isEmpty);
+    },
+  );
+
+  test(
+    'a restart answered by an older daemon that refuses the new token fails',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher(maxRestarts: 2);
+      await launcher.ensureRunning();
+      final stopped = launcher.events.first;
+
+      // Our process dies, but a child left behind keeps the port with the old token.
+      h.sourcesStatus = 401;
+      h.processes.last.die(1);
+
+      final error = await stopped.timeout(const Duration(seconds: 5));
+      expect(error?.message, contains('holds port 8000'));
+      expect(h.started, hasLength(3));
+      expect(h.killed, h.processes.skip(1)); // each new process is stopped
+    },
+  );
 
   test(
     'a daemon it did not start is not restarted: its stop is reported',

@@ -60,7 +60,8 @@ charset.
      token replaced by `<token>`;
    - it does not answer in time (the process is then killed);
    - a daemon already running refuses our token (step 1).
-   No message contains a token. The daemon's error output is still forwarded to our console.
+   No message contains a token. The daemon's output and error output are still forwarded to our
+   console, line by line, with our token replaced by `<token>`.
 4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` sets it on
    `HttpDaemonClient` and `PlayerLink`.
 5. `stop()` kills the process tree if this launcher started it. On Windows it uses
@@ -75,10 +76,17 @@ the daemon:
 - **A daemon this launcher started** is watched through its `exitCode`. `stop()` forgets the process
   before killing it, so only an exit we did not ask for counts as a crash. The launcher then waits
   `restartDelay` (1 s) and starts it again with a **new token**, at most `maxRestarts` (3) times in
-  a row; a daemon that ran for more than a minute before it crashed starts a new series. A
-  successful restart sends `null`. When the restarts fail (each attempt is the same start as above,
-  with the same error messages) or the daemon keeps crashing, it gives up and sends a
-  `DaemonException`.
+  a row; a daemon that ran for more than `stableAfter` (1 min, measured with a `Stopwatch`, so a
+  change of the system clock does not count) before it crashed starts a new series. A successful
+  restart sends `null`. When the restarts fail (each attempt is the same start as above, with the
+  same error messages) or the daemon keeps crashing, it gives up and sends a `DaemonException`.
+- A restart is accepted only if the new token works: `/health` is open, so an older daemon that
+  still holds the port (a child left behind by `uv` or the PyInstaller bootloader) would answer it.
+  After `/health`, `GET /sources` is called with the new token; a 401 kills the new process and the
+  attempt fails with « Another daemon holds port … ».
+- `stop()` (and `ensureRunning()`) bump a generation counter. A restart waiting for its delay, or a
+  start still waiting for `Process.start` or for `/health`, sees the change and gives up without
+  sending anything; a process started meanwhile is killed.
 - **A reused daemon** (not started by us, or on another machine) is not restarted: `GET /health`
   is checked every `watchInterval` (5 s), and the first failure sends a `DaemonException` that says
   it stopped and that this app does not restart it. Retry then starts our own daemon when the URL
@@ -130,7 +138,7 @@ The command to run, in order (`DaemonLauncher.resolveCommand`):
 
 The daemon inherits the environment of the app (so `TMDB_READ_TOKEN` must be set there; the `.env`
 file of the daemon is not loaded by this default command) and its output is forwarded to the console
-of the app, if any.
+of the app, if any, without the token.
 
 Its standard input is a pipe that the app keeps open and never writes to, and `MEDIAD_EXIT_WITH_PARENT=1`
 is set. When the app process ends in any way (crash, kill, `flutter run` stopped) the OS closes the

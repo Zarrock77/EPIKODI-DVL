@@ -27,6 +27,7 @@ class DaemonLauncher {
     this.maxRestarts = 3,
     this.restartDelay = const Duration(seconds: 1),
     this.watchInterval = const Duration(seconds: 5),
+    this.stableAfter = const Duration(minutes: 1),
     Map<String, String>? environment,
     http.Client? client,
     ProcessStarter? start,
@@ -42,9 +43,11 @@ class DaemonLauncher {
   final String? command;
   final Duration startupTimeout;
 
-  /// Restarts in a row after a crash before giving up; a daemon that ran a minute starts a new series.
+  /// Restarts in a row after a crash before giving up; a daemon that ran [stableAfter] starts a new
+  /// series.
   final int maxRestarts;
   final Duration restartDelay;
+  final Duration stableAfter;
 
   /// How often a reused daemon (not ours, so not watched as a process) is checked.
   final Duration watchInterval;
@@ -56,8 +59,11 @@ class DaemonLauncher {
   String? _token;
   final _events = StreamController<DaemonException?>.broadcast();
   int _restarts = 0;
-  DateTime _startedAt = DateTime.now();
+  // Monotonic: a change of the system clock does not reset or extend a series of restarts.
+  final _uptime = Stopwatch();
   Timer? _watch;
+  // Bumped by stop() and ensureRunning(): a start or a restart begun before is abandoned.
+  int _generation = 0;
 
   /// After [ensureRunning]: null when the daemon crashed and was started again (with a new [token]),
   /// a [DaemonException] when it stopped for good (restarts failed, or a reused daemon stopped).
@@ -111,36 +117,37 @@ class DaemonLauncher {
     }
   }
 
-  /// A daemon that answers but refuses [token] on an authenticated route cannot be used.
-  Future<void> _checkToken() async {
-    final http.Response response;
+  /// False when the daemon answers 401 to [token] on an authenticated route; any other answer, or
+  /// none, is accepted (the screens say when it cannot be reached).
+  Future<bool> _acceptsToken() async {
     try {
-      response = await _http
+      final response = await _http
           .get(
             Uri.parse('$baseUrl/sources'),
             headers: {if (_token != null) 'Authorization': 'Bearer $_token'},
           )
           .timeout(const Duration(seconds: 5));
+      return response.statusCode != 401;
     } on Exception {
-      return; // the screens will say that it cannot be reached
-    }
-    if (response.statusCode == 401) {
-      throw DaemonException(
-        'A daemon is already running at $baseUrl and refuses the local token of this app. '
-        'Stop that daemon so that this app starts its own, or set MEDIAD_LOCAL_TOKEN to its token, '
-        'then choose Retry.',
-      );
+      return true;
     }
   }
 
   /// Returns once the daemon answers. Throws [DaemonException], with a message for the user, if it
   /// cannot be started or refuses our token.
   Future<void> ensureRunning() async {
+    _generation++;
     _watch?.cancel();
     _restarts = 0;
     _token = _environment['MEDIAD_LOCAL_TOKEN'];
     if (await _healthy()) {
-      await _checkToken();
+      if (!await _acceptsToken()) {
+        throw DaemonException(
+          'A daemon is already running at $baseUrl and refuses the local token of this app. '
+          'Stop that daemon so that this app starts its own, or set MEDIAD_LOCAL_TOKEN to its '
+          'token, then choose Retry.',
+        );
+      }
       _watchReused();
       return;
     }
@@ -167,27 +174,28 @@ class DaemonLauncher {
 
   /// Starts the daemon at most [maxRestarts] times in a row after a crash, then gives up.
   Future<void> _restart() async {
+    final generation = _generation;
     _process = null;
-    if (DateTime.now().difference(_startedAt) > const Duration(minutes: 1)) {
-      _restarts = 0;
-    }
+    if (_uptime.elapsed > stableAfter) _restarts = 0;
     DaemonException? last;
     while (_restarts < maxRestarts) {
       _restarts++;
       await Future<void>.delayed(restartDelay);
+      if (generation != _generation) return; // stop() while waiting
       try {
         await _startOwn();
         _events.add(null);
         return;
       } on DaemonException catch (e) {
+        if (generation != _generation) return;
         last = e;
       }
     }
     _events.add(
       last == null
           ? DaemonException(
-              'The daemon stopped $_restarts times in a row, so this app no longer restarts it. '
-              'Choose Retry to start it again.',
+              'The daemon keeps stopping right after it is started again, so this app no longer '
+              'restarts it. Choose Retry to start it again.',
             )
           : DaemonException(
               'The daemon stopped and could not be started again. ${last.message}',
@@ -195,7 +203,9 @@ class DaemonLauncher {
     );
   }
 
+  /// Throws [DaemonException] when the daemon cannot start, or when stop() ran meanwhile.
   Future<void> _startOwn() async {
+    final generation = _generation;
     final uri = Uri.parse(baseUrl);
     final cmd = resolveCommand(command);
     final token = generateToken();
@@ -213,20 +223,25 @@ class DaemonLauncher {
         'Put mediad next to this app or set MEDIAD_COMMAND, then choose Retry.',
       );
     }
+    // Forwarded to our console without the token; the last error line explains an early exit.
+    Stream<String> lines(Stream<List<int>> output) => output
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .map((line) => line.replaceAll(token, '<token>'));
+    lines(process.stdout).listen(stdout.writeln);
+    String? lastLine;
+    final stderrDone = lines(process.stderr).map((line) {
+      stderr.writeln(line);
+      if (line.trim().isNotEmpty) lastLine = line.trim();
+    }).drain<void>();
+    if (generation != _generation) {
+      await _kill(process); // stop() ran while the process was being started
+      throw DaemonException('The daemon was stopped while it was starting.');
+    }
     _process = process;
     _token = token;
     int? exitCode;
     unawaited(process.exitCode.then((code) => exitCode = code));
-    // Forwarded to our console; the last line explains an early exit.
-    String? lastLine;
-    final stderrDone = process.stderr
-        .transform(const Utf8Decoder(allowMalformed: true))
-        .transform(const LineSplitter())
-        .map((line) {
-          stderr.writeln(line);
-          if (line.trim().isNotEmpty) lastLine = line.trim();
-        })
-        .drain<void>();
 
     final deadline = DateTime.now().add(startupTimeout);
     while (DateTime.now().isBefore(deadline)) {
@@ -234,10 +249,27 @@ class DaemonLauncher {
       if (code != null) {
         _process = null;
         await stderrDone.timeout(const Duration(seconds: 1), onTimeout: () {});
-        throw _exitError(code, lastLine?.replaceAll(token, '<token>'));
+        throw _exitError(code, lastLine);
       }
       if (await _healthy()) {
-        _startedAt = DateTime.now();
+        // /health is open: an older daemon that still holds the port answers it too.
+        if (!await _acceptsToken()) {
+          await _forget(process);
+          throw DaemonException(
+            'Another daemon holds port ${uri.port} and refuses the token of the daemon this app '
+            'started. Stop that process (for example a python.exe left over by a crash), then '
+            'choose Retry.',
+          );
+        }
+        if (generation != _generation) {
+          await _forget(process);
+          throw DaemonException(
+            'The daemon was stopped while it was starting.',
+          );
+        }
+        _uptime
+          ..reset()
+          ..start();
         unawaited(
           process.exitCode.then((_) {
             // stop() forgets the process before killing it: only an exit we did not ask for gets here.
@@ -248,7 +280,7 @@ class DaemonLauncher {
       }
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
-    await stop();
+    await _forget(process);
     throw DaemonException(
       'The daemon did not answer within ${startupTimeout.inSeconds} s. '
       'It may still be busy (a large database, a slow disk): choose Retry.',
@@ -272,17 +304,24 @@ class DaemonLauncher {
     });
   }
 
-  /// Stops the daemon if this launcher started it.
+  /// Kills [process] if it is still the current one. Forgotten first, so its exit is not a crash.
+  Future<void> _forget(Process process) async {
+    if (!identical(_process, process)) return;
+    _process = null;
+    await _kill(process);
+  }
+
+  /// Stops the daemon if this launcher started it, and abandons a start or a restart under way.
   Future<void> stop() async {
+    _generation++;
     _watch?.cancel();
     final process = _process;
-    _process = null;
-    if (process != null) await _kill(process);
+    if (process != null) await _forget(process);
   }
 }
 
 /// stdin stays an open pipe (never written): its end of file tells the daemon that we are gone.
-/// stdout is forwarded to our console, as `inheritStdio` did; stderr is read by [DaemonLauncher].
+/// stdout and stderr are read by [DaemonLauncher], which forwards them without the token.
 // shortcut: a hot restart keeps this process and the pipe, so the restarted app loses the token of a
 // daemon that keeps running (401); stop the app instead, until the token survives a restart.
 Future<Process> _startProcess(
@@ -290,13 +329,7 @@ Future<Process> _startProcess(
   List<String> arguments,
   Map<String, String> environment,
 ) async {
-  final process = await Process.start(
-    executable,
-    arguments,
-    environment: environment,
-  );
-  process.stdout.listen(stdout.add);
-  return process;
+  return Process.start(executable, arguments, environment: environment);
 }
 
 /// On Windows the daemon is a tree (the PyInstaller bootloader or `uv` spawns the real process),
