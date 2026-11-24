@@ -8,6 +8,10 @@ All notable changes are listed here, newest first. The format follows
 
 ### Added
 
+- TMDB enrichment after each index run: synopsis, runtime, genres, main cast, rating, age rating and
+  image references of movies and series, one call per season for the episodes, asked once per title
+  and never again once found or not found; `MEDIAD_TMDB_LANGUAGE` setting; the metadata and the TMDB
+  attribution in the catalogue answers.
 - Pre-commit hooks: ruff for the daemon, dart format and flutter analyze for the apps, gitleaks, and
   commit message checks (Conventional Commits, no AI co-author line).
 - CI on every pull request (GitHub Actions): lint, daemon tests and executable on Linux and Windows,

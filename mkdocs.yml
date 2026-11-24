@@ -48,6 +48,7 @@ nav:
           - daemon/indexing.md
           - daemon/recognition.md
           - daemon/catalogue.md
+          - daemon/enrichment.md
           - daemon/player-channel.md
           - daemon/streaming.md
           - daemon/run-and-test.md

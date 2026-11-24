@@ -233,16 +233,18 @@ erDiagram
 | `movie` | `media_id` | The file (unique) |
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
-| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images |
-| | `match` | `auto`, `none` (not found) or `manual` |
+| | `rating` | TMDB vote average, 0 to 10 (`NULL` without votes) |
+| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images; until the image cache (#279), `poster_path` and `backdrop_path` hold the provider's file paths |
+| | `match` | `NULL` (not asked yet), `auto`, `none` (not found) or `manual`; see [enrichment.md](enrichment.md) |
 | | `locked` | User correction |
-| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `tmdb_id`, `poster_image_id`, `locked` | One TV series |
-| `season` | `series_id`, `number`, `title`, `poster_image_id` | Season `0` holds the specials |
-| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one |
+| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series (images as `poster_path`, `backdrop_path` until #279) |
+| `season` | `series_id`, `number`, `title`, `overview`, `poster_image_id`, `match` | Season `0` holds the specials; `match` goes back to `NULL` when an episode joins it |
+| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one (not stored yet: TMDB gives none) |
 | `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
 | `album` | `artist_id`, `title`, `year`, `mbid`, `cover_image_id`, `locked` | `artist_id` is the album artist |
 | `track` | `album_id`, `artist_id`, `media_id`, `title`, `disc`, `number`, `duration_ms`, `mbid`, `lyrics` | From the audio tags (#98); `lyrics` text when available (#126) |
 | `genre` | `name` | Unique; linked through `movie_genre`, `series_genre`, `album_genre` (two ids each) |
+| `movie_cast`, `series_cast` | `movie_id` or `series_id`, `position`, `name`, `character` | Main cast in billing order (position `0` first), from TMDB |
 | `podcast` | `feed_url`, `title`, `author`, `description`, `image_id`, `last_fetched_at` | One subscription (#127) |
 | `podcast_episode` | `podcast_id`, `guid`, `title`, `published_at`, `duration_ms`, `media_id` | `guid` unique per podcast; `media_id` points to a remote or downloaded `media` |
 | `image` | `url` | Provider URL (unique) |

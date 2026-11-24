@@ -12,8 +12,8 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   Encrypted storage is needed before any persistence.
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
-- **Episodes resolve to their series only.** The TMDB lookup does not fetch the episode itself
-  (season and episode endpoint), see issue S2-01.
+- **No images from TMDB yet.** The enrichment stores the TMDB file paths of the posters and backdrops;
+  the image cache (#279) downloads and serves them. See [enrichment.md](enrichment.md#known-limits).
 - **mDNS advertises one IPv4 address.** The bind address, or for `0.0.0.0` the address of the interface
   holding the default route (`advertised_address` in `api/mdns.py`). With the default `127.0.0.1`, other
   devices discover the daemon but cannot reach it. A machine reachable on several networks announces
