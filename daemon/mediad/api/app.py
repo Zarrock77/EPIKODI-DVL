@@ -51,6 +51,7 @@ from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
 TIMEOUT = httpx.Timeout(10.0)
+MB = 1024 * 1024
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
 
@@ -213,6 +214,7 @@ def create_app(
     db_path: Path | None = None,
     host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
     port: int = 8000,
+    image_cache_bytes: int = Settings.image_cache_mb * MB,
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None).
 
@@ -222,6 +224,7 @@ def create_app(
     image_folder = images.folder_of(db_path) if db_path else None
     if image_folder:
         image_folder.mkdir(parents=True, exist_ok=True)
+        images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
 
     async def any_token(conn: HTTPConnection) -> None:
@@ -293,7 +296,8 @@ def create_app(
                     log.exception("enrichment %s failed", source_id)
                     progress.state = "failed"
                 if image_folder:  # also after a stopped run: the images linked before may still miss a file
-                    await images.download(db, http, image_folder)
+                    await images.download(db, http, image_folder, image_cache_bytes)
+                    images.evict(db, image_folder, image_cache_bytes)
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",
                     source_id, progress.matched, progress.not_found, progress.left, progress.state,
@@ -637,4 +641,5 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # mDNS off (a container): its own address is not the one phones reach, so no QR code.
         host=settings.host if settings.mdns else None,
         port=settings.port,
+        image_cache_bytes=settings.image_cache_mb * MB,
     )

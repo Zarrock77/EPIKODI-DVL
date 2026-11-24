@@ -4,6 +4,10 @@ The enrichment links each item to an `image` row (`link`); `download` then fetch
 every row that misses a file into `cache/images/` next to the database. A file is named after the
 SHA-256 of its URL plus its extension, so the same image is never stored twice. Downloads run in a
 worker thread; the rows are written on the event loop thread, like the rest of the library.
+
+The cache is capped (`MEDIAD_IMAGE_CACHE_MB`): `evict` deletes the least recently used files after
+the downloads and at startup, never inside a request. The rows stay, with empty file columns, and
+the next download fetches them again.
 """
 
 import asyncio
@@ -72,12 +76,31 @@ def _fetch_sizes(http: httpx.Client, url: str, folder: Path) -> list[tuple[str, 
     return [_fetch(http, sizes[size], folder) for size in ("thumb", "large")]
 
 
-async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path) -> bool:
-    """Fetch the files the image rows miss. False when the host is down: the rest waits for the next run."""
+def _total(db: sqlite3.Connection) -> int:
+    return db.execute("SELECT coalesce(sum(bytes), 0) FROM image").fetchone()[0]
+
+
+def _full_for(db: sqlite3.Connection, used: str, cap: int) -> bool:
+    """The cache is full and holds no file used before `used`: fetching it would only push out a more recent one."""
+    total, oldest = db.execute(
+        "SELECT coalesce(sum(bytes), 0), min(last_used_at) FROM image WHERE bytes > 0"
+    ).fetchone()
+    return total >= cap and used <= oldest
+
+
+async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path, cap: int) -> bool:
+    """Fetch the files the image rows miss, most recently used first, while they earn a place under `cap` bytes.
+
+    An evicted image comes back once it was asked again (`file_for`); without that, it would be
+    evicted again right after. False when the host is down: the rest waits for the next run.
+    """
     rows = db.execute(
-        "SELECT id, url FROM image WHERE thumb_file IS NULL OR large_file IS NULL ORDER BY last_used_at DESC, id"
+        "SELECT id, url, last_used_at FROM image WHERE thumb_file IS NULL OR large_file IS NULL "
+        "ORDER BY last_used_at DESC, id"
     ).fetchall()
-    for image_id, url in rows:
+    for image_id, url, used in rows:
+        if _full_for(db, used, cap):  # the next rows are older still
+            break
         try:
             thumb, large = await asyncio.to_thread(_fetch_sizes, http, url, folder)
         except (ImageHostDown, OSError) as exc:
@@ -88,6 +111,28 @@ async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path) -> 
             (thumb and thumb[0], large and large[0], sum(f[1] for f in (thumb, large) if f), image_id),
         )
     return True
+
+
+def evict(db: sqlite3.Connection, folder: Path, cap: int) -> int:
+    """Delete the least recently used files until the cache holds at most `cap` bytes; the number of images evicted."""
+    total, evicted = _total(db), 0
+    for image_id, thumb, large, size in db.execute(
+        "SELECT id, thumb_file, large_file, bytes FROM image WHERE bytes > 0 ORDER BY last_used_at, id"
+    ).fetchall():
+        if total <= cap:
+            break
+        try:
+            for name in (thumb, large):
+                if name and _FILE.fullmatch(name):
+                    (folder / name).unlink(missing_ok=True)
+        except OSError as exc:  # e.g. a file being sent on Windows: it goes at the next eviction
+            log.warning("image %d not evicted: %s", image_id, type(exc).__name__)
+            continue
+        db.execute("UPDATE image SET thumb_file = NULL, large_file = NULL, bytes = 0 WHERE id = ?", (image_id,))
+        total, evicted = total - size, evicted + 1
+    if evicted:
+        log.info("image cache: %d images evicted, %d bytes kept", evicted, total)
+    return evicted
 
 
 def file_for(db: sqlite3.Connection, folder: Path, image_id: int, size: Size) -> Path | None:

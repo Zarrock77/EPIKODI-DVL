@@ -1,9 +1,11 @@
-"""Image cache (#279): downloaded once after the enrichment, kept next to the database, served by the daemon."""
+"""Image cache (#279, #280): downloaded once after the enrichment, kept next to the database, capped, served."""
 
+import asyncio
 import hashlib
 import shutil
 import sqlite3
 
+import httpx
 from authed import LOCAL, authed, webdav
 from dav_mock import flat_share
 from tmdb_mock import FakeTmdb, image_bytes
@@ -11,6 +13,7 @@ from tmdb_mock import FakeTmdb, image_bytes
 from mediad import db
 from mediad.api.app import create_app, create_app_from_settings
 from mediad.config import Settings
+from mediad.library import images, tmdb
 
 FILES = ("Films/Alien (1979).mkv", "Films/Alien.1979.Directors.Cut.mkv", "Series/Show/Season 1/Show.S01E01.mkv")
 
@@ -134,3 +137,78 @@ def test_migration_0009_turns_the_tmdb_paths_into_image_rows(tmp_path):
     assert rows == [(base + "/p.jpg", None), (base + "/p.jpg", base + "/w.jpg")]
     assert conn.execute("SELECT count(*) FROM image WHERE thumb_file IS NULL").fetchone()[0] == 2
     assert "poster_path" not in {row[1] for row in conn.execute("PRAGMA table_info(movie)")}
+
+
+# The cap and the eviction (#280)
+
+
+def _cache(tmp_path, *names):
+    """A database with one image row per TMDB file name, used in this order (the first is the oldest)."""
+    conn = db.open_database(tmp_path / "mediad.db")
+    for day, name in enumerate(names, start=1):
+        used = f"2026-01-{day:02d}T00:00:00.000Z"
+        conn.execute("INSERT INTO image (url, last_used_at) VALUES (?, ?)", (tmdb.image_url(name), used))
+    folder = images.folder_of(tmp_path / "mediad.db")
+    folder.mkdir(parents=True)
+    return conn, folder
+
+
+def _download(conn, fake, folder, cap):
+    with httpx.Client(transport=fake.transport) as http:
+        return asyncio.run(images.download(conn, http, folder, cap))
+
+
+def _kept(conn):
+    return [row[0] for row in conn.execute("SELECT url FROM image WHERE bytes > 0 ORDER BY id")]
+
+
+def test_above_the_cap_the_oldest_files_go_first_and_their_rows_stay(tmp_path):
+    fake = FakeTmdb()
+    conn, folder = _cache(tmp_path, "/a.jpg", "/b.jpg", "/c.jpg")
+    assert _download(conn, fake, folder, cap=10**6)
+    size = conn.execute("SELECT bytes FROM image WHERE id = 1").fetchone()[0]  # the three are the same size
+
+    assert images.evict(conn, folder, cap=2 * size) == 1
+    assert _kept(conn) == [tmdb.image_url("/b.jpg"), tmdb.image_url("/c.jpg")]
+    assert conn.execute("SELECT thumb_file, large_file, bytes FROM image WHERE id = 1").fetchone() == (None, None, 0)
+    assert len(list(folder.iterdir())) == 4  # two sizes of b and c
+    assert images.evict(conn, folder, cap=2 * size) == 0  # under the cap: nothing more
+
+    # The evicted image is asked again, so it comes back at the next download and the oldest one goes.
+    assert images.file_for(conn, folder, 1, "thumb") is None
+    fake.images.clear()
+    assert _download(conn, fake, folder, cap=2 * size)
+    assert fake.images == ["/t/p/w185/a.jpg", "/t/p/w780/a.jpg"]
+    images.evict(conn, folder, cap=2 * size)
+    assert _kept(conn) == [tmdb.image_url("/a.jpg"), tmdb.image_url("/c.jpg")]
+
+    fake.images.clear()  # b was not asked again: it is not fetched only to be evicted again
+    assert _download(conn, fake, folder, cap=2 * size) and fake.images == []
+
+
+def test_an_evicted_image_answers_404_and_comes_back_at_the_next_enrichment(tmp_path):
+    fake = FakeTmdb()
+    client = authed(create_app(LOCAL, tmdb_token="t", webdav_transport=flat_share(*FILES),
+                               tmdb_transport=fake.transport, db_path=tmp_path / "mediad.db",
+                               image_cache_bytes=1))  # fmt: skip
+    # Adding the source indexes it: one image is downloaded, then evicted, as it is above the cap.
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
+    poster = client.get("/movies").json()["items"][0]["poster"]
+    assert client.get(poster).status_code == 404  # asked: it comes back at the next enrichment
+    assert client.get("/sources/" + source + "/index").json()["enrichment"]["state"] == "done"
+
+    fake.images.clear()
+    with sqlite3.connect(tmp_path / "mediad.db") as other:
+        assert other.execute("SELECT count(*) FROM image WHERE bytes = 0").fetchone()[0] == 4  # every row stays
+    client.post(f"/sources/{source}/index")
+    assert fake.images == ["/t/p/w185/alien.jpg", "/t/p/w780/alien.jpg"]
+
+
+def test_the_eviction_runs_at_startup(tmp_path):
+    _app(tmp_path, FakeTmdb())
+    with sqlite3.connect(tmp_path / "mediad.db") as other:
+        other.execute("UPDATE image SET last_used_at = '2000-01-01T00:00:00.000Z' WHERE id = 1")
+        total = other.execute("SELECT sum(bytes) FROM image").fetchone()[0]
+    create_app(LOCAL, db_path=tmp_path / "mediad.db", image_cache_bytes=total - 1)
+    with sqlite3.connect(tmp_path / "mediad.db") as other:
+        assert other.execute("SELECT id FROM image WHERE bytes = 0").fetchall() == [(1,)]
