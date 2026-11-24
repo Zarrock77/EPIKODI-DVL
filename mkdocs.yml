@@ -47,6 +47,7 @@ nav:
           - daemon/database.md
           - daemon/indexing.md
           - daemon/player-channel.md
+          - daemon/events.md
           - daemon/streaming.md
           - daemon/run-and-test.md
           - daemon/known-limits.md

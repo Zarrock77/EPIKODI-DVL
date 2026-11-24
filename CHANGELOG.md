@@ -8,6 +8,10 @@ All notable changes are listed here, newest first. The format follows
 
 ### Added
 
+- Real-time events on `/ws/events` for every authenticated client: a snapshot of the state on
+  connection, then the player, playback, volume and queue events of ADR 0003, numbered by `seq`; a
+  client that does not read is dropped without blocking the others. The player reports what starts,
+  pauses, resumes, stops, fails and its volume, and `GET /player` gives the same state as the snapshot.
 - Pre-commit hooks: ruff for the daemon, dart format and flutter analyze for the apps, gitleaks, and
   commit message checks (Conventional Commits, no AI co-author line).
 - CI on every pull request (GitHub Actions): lint, daemon tests and executable on Linux and Windows,
