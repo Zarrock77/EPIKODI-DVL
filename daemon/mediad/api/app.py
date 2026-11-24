@@ -32,7 +32,8 @@ from ..library import tmdb
 from ..library.index import apply_scan
 from ..library.recognize import is_video, recognize
 from ..library.webdav import WebDavError, fingerprint, walk
-from ..playback.player import PlayerChannel, PositionState
+from ..playback.events import EventHub
+from ..playback.player import Playback, PlayerChannel, Queue, Volume
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .mdns import Registrar, ZeroconfRegistrar
 
@@ -154,7 +155,9 @@ class Sent(BaseModel):
 
 class PlayerStatus(BaseModel):
     connected: bool
-    state: PositionState | None
+    state: Playback | None
+    volume: Volume | None
+    queue: Queue
 
 
 def create_app(
@@ -201,7 +204,8 @@ def create_app(
         redoc_url=None,
     )
     sources: dict[str, SourceIn] = {}
-    player = PlayerChannel()
+    events = EventHub(lambda: player.snapshot())
+    player = PlayerChannel(events.publish)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
 
     async def run_index(source_id: str, source: SourceIn) -> None:
@@ -395,6 +399,10 @@ def create_app(
     @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:
         await player.serve(ws)
+
+    @app.websocket("/ws/events", dependencies=[Depends(any_token)])
+    async def listen_events(ws: WebSocket) -> None:
+        await events.serve(ws)
 
     @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
     async def play(request: PlayRequest) -> Sent:

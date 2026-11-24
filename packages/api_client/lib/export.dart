@@ -19,13 +19,16 @@ export 'models/pair_request.dart';
 export 'models/paired.dart';
 export 'models/pairing_code.dart';
 export 'models/play_request.dart';
+export 'models/playback.dart';
 export 'models/player_status.dart';
-export 'models/position_state.dart';
+export 'models/queue.dart';
+export 'models/queue_item.dart';
 export 'models/scan_result.dart';
 export 'models/sent.dart';
 export 'models/source_in.dart';
 export 'models/source_out.dart';
 export 'models/validation_error.dart';
+export 'models/volume.dart';
 export 'models/index_progress_state.dart';
 export 'models/scan_result_tmdb.dart';
 // Root client
