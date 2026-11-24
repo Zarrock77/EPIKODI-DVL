@@ -66,7 +66,10 @@ def test_one_movie_and_an_unknown_one(client):
         "cast": [],
         "match": None,
         "attribution": None,
+        "poster_large": None,
+        "backdrop": None,
     }
+    assert first["poster"] is None
     response = client.get("/movies/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "no such movie", "code": "not_found"}

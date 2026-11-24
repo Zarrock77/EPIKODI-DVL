@@ -32,7 +32,7 @@ from starlette.responses import FileResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..library import local, tmdb
+from ..library import images, local, tmdb
 from ..library.catalogue import update_catalogue
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
@@ -214,8 +214,14 @@ def create_app(
     host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
     port: int = 8000,
 ) -> FastAPI:
-    """The API; the database at `db_path` is created or migrated here (in memory when None)."""
+    """The API; the database at `db_path` is created or migrated here (in memory when None).
+
+    The image cache is the folder `cache/images/` next to the database; in memory, no image is kept.
+    """
     db = open_database(db_path)
+    image_folder = images.folder_of(db_path) if db_path else None
+    if image_folder:
+        image_folder.mkdir(parents=True, exist_ok=True)
     auth = Auth(local_token, clock, db)
 
     async def any_token(conn: HTTPConnection) -> None:
@@ -249,7 +255,7 @@ def create_app(
         redoc_url=None,
     )
     install_error_codes(app)
-    add_catalogue_routes(app, db, any_token)
+    add_catalogue_routes(app, db, any_token, image_folder)
     add_profile_routes(app, db, any_token, local_only)
     logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     events = EventHub(lambda: player.snapshot())
@@ -286,6 +292,8 @@ def create_app(
                 except Exception:
                     log.exception("enrichment %s failed", source_id)
                     progress.state = "failed"
+                if image_folder:  # also after a stopped run: the images linked before may still miss a file
+                    await images.download(db, http, image_folder)
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",
                     source_id, progress.matched, progress.not_found, progress.left, progress.state,

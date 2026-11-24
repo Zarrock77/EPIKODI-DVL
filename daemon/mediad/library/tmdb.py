@@ -5,6 +5,7 @@ search of the POC scan route (`POST /sources/{id}/scan`), kept until the desktop
 the catalogue instead.
 """
 
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -13,7 +14,10 @@ import httpx
 from .recognize import Recognized
 
 API = "https://api.themoviedb.org/3"
-IMAGE = "https://image.tmdb.org/t/p/w342"
+IMAGE = "https://image.tmdb.org/t/p/w342"  # the single size of the POC scan route
+IMAGES = "https://image.tmdb.org/t/p/"
+IMAGE_SIZES = {"thumb": "w185", "large": "w780"}  # sizes TMDB offers: the daemon never resizes (ADR 0005)
+_FILE_PATH = re.compile(r"/[A-Za-z0-9_-]+\.[a-z0-9]{1,5}")  # what TMDB gives, e.g. "/abc.jpg"
 ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB."
 LANGUAGE = "en-US"  # default of MEDIAD_TMDB_LANGUAGE
 CAST_SIZE = 10  # main cast members kept per movie or series
@@ -65,6 +69,16 @@ def lookup(client: httpx.Client, token: str, item: Recognized) -> dict | None:
     }
 
 
+def image_url(file_path: str | None) -> str | None:
+    """The URL of a TMDB image file path at its original size (the `image.url` key); None for anything else."""
+    return IMAGES + "original" + file_path if file_path and _FILE_PATH.fullmatch(file_path) else None
+
+
+def image_sizes(url: str) -> dict[str, str]:
+    """The URL of each cached size of an image URL made by `image_url`."""
+    return {size: url.replace("/original/", f"/{name}/", 1) for size, name in IMAGE_SIZES.items()}
+
+
 @dataclass
 class Details:
     """What the enrichment stores for a movie or a series."""
@@ -74,7 +88,7 @@ class Details:
     runtime_ms: int | None = None  # movies only
     age_rating: int | None = None
     rating: float | None = None
-    poster_path: str | None = None  # provider file path, e.g. "/abc.jpg" (the image cache is #279)
+    poster_path: str | None = None  # provider file path, e.g. "/abc.jpg": see image_url
     backdrop_path: str | None = None
     genres: list[str] = field(default_factory=list)
     cast: list[tuple[str, str | None]] = field(default_factory=list)  # (name, character), billing order

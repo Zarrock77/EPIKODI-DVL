@@ -4,6 +4,8 @@ It runs after an index run, never inside a request. TMDB is asked from a worker 
 after the other and once per distinct title; the answers are written on the event loop thread in one
 short transaction per item, like the index (the database is only used from that thread).
 
+Images are linked as `image` rows; `images.download` fetches their files after the run.
+
 An item is asked while its `match` is NULL: a new file, or a file whose recognised title changed.
 `auto` (found) and `none` (not found) are not asked again. A `locked` row is never written.
 
@@ -17,7 +19,8 @@ import sqlite3
 from contextlib import contextmanager
 from typing import Protocol
 
-from .tmdb import Details, SeasonInfo, Tmdb
+from .images import link
+from .tmdb import Details, SeasonInfo, Tmdb, image_url
 
 log = logging.getLogger("mediad.enrich")
 
@@ -121,7 +124,7 @@ def _save_movies(db: sqlite3.Connection, ids: list[int], title: str, year: int |
     for movie_id in ids:
         updated = db.execute(
             "UPDATE movie SET overview = ?, runtime_ms = ?, age_rating = ?, rating = ?, tmdb_id = ?, "
-            "poster_path = ?, backdrop_path = ?, match = ? "
+            "poster_image_id = ?, backdrop_image_id = ?, match = ? "
             "WHERE id = ? AND locked = 0 AND match IS NULL AND title = ? AND year IS ?",
             (
                 d.overview,
@@ -129,8 +132,8 @@ def _save_movies(db: sqlite3.Connection, ids: list[int], title: str, year: int |
                 d.age_rating,
                 d.rating,
                 details and d.tmdb_id,
-                d.poster_path,
-                d.backdrop_path,
+                link(db, image_url(d.poster_path)),
+                link(db, image_url(d.backdrop_path)),
                 "auto" if details else "none",
                 movie_id,
                 title,
@@ -154,15 +157,15 @@ def _save_movies(db: sqlite3.Connection, ids: list[int], title: str, year: int |
 def _save_series(db: sqlite3.Connection, series_id: int, details: Details | None) -> None:
     d = details or Details(tmdb_id=0)
     updated = db.execute(
-        "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, poster_path = ?, "
-        "backdrop_path = ?, match = ? WHERE id = ? AND locked = 0 AND match IS NULL",
+        "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, poster_image_id = ?, "
+        "backdrop_image_id = ?, match = ? WHERE id = ? AND locked = 0 AND match IS NULL",
         (
             d.overview,
             d.age_rating,
             d.rating,
             details and d.tmdb_id,
-            d.poster_path,
-            d.backdrop_path,
+            link(db, image_url(d.poster_path)),
+            link(db, image_url(d.backdrop_path)),
             "auto" if details else "none",
             series_id,
         ),
@@ -187,8 +190,8 @@ def _save_season(db: sqlite3.Connection, season_id: int, info: SeasonInfo | None
         db.execute("UPDATE season SET match = 'none' WHERE id = ?", (season_id,))
         return
     db.execute(
-        "UPDATE season SET title = ?, overview = ?, poster_path = ?, match = 'auto' WHERE id = ?",
-        (info.title, info.overview, info.poster_path, season_id),
+        "UPDATE season SET title = ?, overview = ?, poster_image_id = ?, match = 'auto' WHERE id = ?",
+        (info.title, info.overview, link(db, image_url(info.poster_path)), season_id),
     )
     for episode_id, number in db.execute(
         "SELECT id, number FROM episode WHERE season_id = ? AND locked = 0", (season_id,)
