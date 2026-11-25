@@ -25,7 +25,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
+| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | Empty: profiles, resume and parental control (#123, #130, #131) |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
@@ -35,8 +35,8 @@ and none of them imports `api`.
 
 ## How it works
 
-- `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL plus optional credentials) is
-  registered in memory, then scanned on demand. Paired devices are kept in the
+- `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL or a local folder, a name and a
+  content type) is saved in the database (its WebDAV login only in memory), then scanned on demand. Paired devices are kept in the
   [database](database.md) (`MEDIAD_DB`, see [authentication.md](authentication.md)).
 - A scan walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
   keeps the video files (`library/recognize.py`, by extension), recognizes each file name, and
@@ -56,7 +56,8 @@ and none of them imports `api`.
   published on `/ws/events`. See [player-channel.md](player-channel.md) and [events.md](events.md).
 - A media file is streamed through the daemon (`GET /sources/{id}/stream`): it fetches the file from
   the WebDAV source with the source credentials and relays the body chunk by chunk, so the clients
-  never hold the share password and nothing is loaded in memory. See [streaming.md](streaming.md).
+  never hold the share password and nothing is loaded in memory. A file of a local source goes
+  through the same route, read from the disk. See [streaming.md](streaming.md).
 
 Recognition, in short: an ordered table of rules, one example each, tries the file name and its
 folders (`SxxEyy`, `1x02`, season folders, years, release tags...); a name no rule knows is flagged

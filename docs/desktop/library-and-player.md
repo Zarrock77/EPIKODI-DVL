@@ -10,9 +10,11 @@ Part of the [desktop app documentation](README.md).
   scrolls it into view.
 - `_Details` shows the poster (if any), the label, the rating, the overview (or "No description
   available.") and the file path.
-- Two buttons at the top right (outlined, with the focus ring): "Paired phones" opens `DevicesDialog`,
-  "Pair a phone" opens `PairingDialog`.
-- Only the first source is scanned; its id is kept to build the stream URL of the played item.
+- Three buttons at the top right (outlined, with the focus ring): "Sources" opens the
+  [sources page](sources.md) (the library is scanned again on return), "Paired phones" opens
+  `DevicesDialog`, "Pair a phone" opens `PairingDialog`.
+- Every source is scanned, one after the other; the source of each item is kept to build the stream
+  URL of the played item. A source whose scan fails is written out as a notice, the others are shown.
 
 ## Player (`lib/player_page.dart`)
 

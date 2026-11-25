@@ -32,7 +32,7 @@ mockup or the repository.
 | Fraunces | Google Fonts (Undercase Type) | SIL OFL 1.1 | Titles |
 | Atkinson Hyperlegible Next | Google Fonts (Braille Institute) | SIL OFL 1.1 | All running text, also the high-contrast theme |
 | Icons (64, `Icônes / ...` in Penpot) | Drawn in Penpot for the project | Project's own | Line icons, one set for every theme |
-| Film titles in the mockup (Sintel, Big Buck Bunny, Tears of Steel, Elephants Dream, Cosmos Laundromat, Spring, Sprite Fright, Charge, Agent 327, Glass Half) | Open films of the Blender Foundation / Blender Studio | Creative Commons BY (the version of each film is checked by the demo library task, #176) | Placeholder content only; credited in the app |
+| Film titles in the mockup (Sintel, Big Buck Bunny, Tears of Steel, Elephants Dream, Cosmos Laundromat, Spring, Sprite Fright, Charge, Agent 327, Glass Half) | Open films of the Blender Foundation / Blender Studio | Creative Commons BY, version per film in the [demo library](../demo-library/media.md); Agent 327 is CC BY-ND and Sprite Fright's version is unclear, so neither is in the library | Placeholder content only; credited in the app |
 | Film metadata and images in the app | TheMovieDB API | TMDB terms: attribution, no endorsement | The credit « Informations et images : TheMovieDB (sans approbation ni certification de TMDB) » is shown in the app |
 
 Fonts are bundled with the apps (no download at run time, so the product works offline). The OFL

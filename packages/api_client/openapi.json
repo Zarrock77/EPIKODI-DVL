@@ -632,6 +632,41 @@
         }
       }
     },
+    "/sources/{source_id}": {
+      "delete": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Delete Source",
+        "operationId": "delete_source",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/{source_id}/scan": {
       "post": {
         "tags": [
@@ -739,6 +774,56 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IndexProgress"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/folders": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "List Folders",
+        "description": "The sub folders of `path` (an absolute folder of this machine), or the roots without `path`.",
+        "operationId": "list_folders",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderList"
                 }
               }
             }
@@ -1000,6 +1085,64 @@
           "offset"
         ],
         "title": "EpisodePage"
+      },
+      "Folder": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "Folder"
+      },
+      "FolderList": {
+        "properties": {
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/Folder"
+            },
+            "type": "array",
+            "title": "Folders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "parent",
+          "folders"
+        ],
+        "title": "FolderList"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1774,9 +1917,32 @@
       },
       "SourceIn": {
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "local",
+              "webdav"
+            ],
+            "title": "Kind"
+          },
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "content": {
+            "type": "string",
+            "enum": [
+              "movies",
+              "series",
+              "mixed"
+            ],
+            "title": "Content"
           },
           "username": {
             "anyOf": [
@@ -1803,7 +1969,10 @@
         },
         "type": "object",
         "required": [
-          "url"
+          "kind",
+          "url",
+          "name",
+          "content"
         ],
         "title": "SourceIn"
       },
@@ -1813,15 +1982,51 @@
             "type": "string",
             "title": "Id"
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "local",
+              "webdav"
+            ],
+            "title": "Kind"
+          },
           "url": {
             "type": "string",
             "title": "Url"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "content": {
+            "type": "string",
+            "enum": [
+              "movies",
+              "series",
+              "mixed"
+            ],
+            "title": "Content"
+          },
+          "last_scan_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan At"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "url"
+          "kind",
+          "url",
+          "name",
+          "content",
+          "last_scan_at"
         ],
         "title": "SourceOut"
       },

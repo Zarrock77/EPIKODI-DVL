@@ -50,7 +50,7 @@ what it knew with it.
 |---|---|---|
 | `player.connected` | The desktop app registers on `/ws/player` | `{"type": "player.connected", "seq": 1}` |
 | `player.disconnected` | It leaves | `{"type": "player.disconnected", "seq": 9}` |
-| `playback.started` | A media starts (a new one replaces the one that played) | `{"type": "playback.started", "seq": 2, "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000}` |
+| `playback.started` | A media starts. When it replaces one that played, `playback.stopped` (reason `stopped`) comes first | `{"type": "playback.started", "seq": 2, "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000}` |
 | `playback.paused`, `playback.resumed` | Pause or resume | `{"type": "playback.paused", "seq": 4, "position_ms": 1500}` |
 | `playback.position` | About once per second while playing, and after a seek | `{"type": "playback.position", "seq": 3, "position_ms": 1000, "duration_ms": 464000}` |
 | `playback.stopped` | Stopped by the user, end of the media, or an error | `{"type": "playback.stopped", "seq": 7, "reason": "ended", "position_ms": 464000}` |

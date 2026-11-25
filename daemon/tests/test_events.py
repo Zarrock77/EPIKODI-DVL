@@ -148,6 +148,27 @@ def test_several_clients_get_the_same_events_and_a_reconnection_gets_the_state(c
                 assert paused == one.receive_json() == two.receive_json()
 
 
+def test_a_new_media_stops_the_one_that_played(client):
+    with client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as events:
+        events.receive_json()
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+            player.send_json(STARTED)
+            player.send_json({"type": "position", "position_ms": 3000, "duration_ms": 464000, "playing": True})
+            _receive(events, 4)
+            player.send_json({**STARTED, "media_id": "7", "title": "Sintel"})
+            assert [_without_seq(m) for m in _receive(events, 3)] == [
+                {"type": "playback.stopped", "reason": "stopped", "position_ms": 3000},
+                {
+                    "type": "playback.started",
+                    "media_id": "7",
+                    "title": "Sintel",
+                    "kind": "movie",
+                    "duration_ms": 464000,
+                },
+                {"type": "queue", "items": [{"media_id": "7", "title": "Sintel"}], "index": 0},
+            ]
+
+
 def test_a_player_that_leaves_while_playing_stops_the_playback(client):
     with client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as events:
         events.receive_json()

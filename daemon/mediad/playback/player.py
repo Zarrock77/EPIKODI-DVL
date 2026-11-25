@@ -118,13 +118,17 @@ class PlayerChannel:
         try:
             while True:
                 try:
-                    report = _reports.validate_python(await ws.receive_json())
-                except ValueError:  # not JSON, or not a report (pydantic's error is a ValueError too)
+                    message = await ws.receive_json()
+                except (WebSocketDisconnect, RuntimeError):  # it left, or it was replaced and we closed it
+                    break
+                except ValueError:  # not JSON
+                    continue
+                try:
+                    report = _reports.validate_python(message)
+                except ValueError:  # not a report (pydantic's error is a ValueError too)
                     continue
                 if self.player is ws:  # a replaced player no longer drives the state
-                    self._apply(report)
-        except (WebSocketDisconnect, RuntimeError):  # it left, or it was replaced and we closed it
-            pass
+                    self._apply(report)  # outside the except above: a bug here is not taken for a leave
         finally:
             if self.player is ws:
                 self.player = None
@@ -136,6 +140,8 @@ class PlayerChannel:
         playback = self.playback
         match report:
             case Started():
+                if playback is not None:  # a new media replaces the one that played: it is over
+                    self._publish("playback.stopped", reason="stopped", position_ms=playback.position_ms)
                 self.playback = Playback(**report.model_dump(exclude={"type"}), playing=True)
                 self._publish("playback.started", **report.model_dump(exclude={"type"}))
                 self._publish_queue()

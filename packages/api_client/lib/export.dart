@@ -13,6 +13,8 @@ export 'player/player_client.dart';
 export 'models/device_out.dart';
 export 'models/episode.dart';
 export 'models/episode_page.dart';
+export 'models/folder.dart';
+export 'models/folder_list.dart';
 export 'models/http_validation_error.dart';
 export 'models/health.dart';
 export 'models/index_progress.dart';
@@ -44,5 +46,9 @@ export 'models/sort.dart';
 export 'models/order.dart';
 export 'models/index_progress_state.dart';
 export 'models/scan_result_tmdb.dart';
+export 'models/source_in_kind.dart';
+export 'models/source_in_content.dart';
+export 'models/source_out_kind.dart';
+export 'models/source_out_content.dart';
 // Root client
 export 'rest_client.dart';
