@@ -8,7 +8,7 @@ All notable changes are listed here, newest first. The format follows
 
 ### Added
 
-- ADR 0006 (proposed): extensions run in Deno with only the permissions they declare, talk JSON-RPC 2.0
+- ADR 0006 (accepted): extensions run in Deno with only the permissions they declare, talk JSON-RPC 2.0
   over stdio, and describe their home-screen widget as data; backed by Deno and WebAssembly isolation
   prototypes run on Windows and Linux (`prototypes/extension-isolation/`).
 

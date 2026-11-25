@@ -1,6 +1,6 @@
 # ADR 0006: Extension runtime, isolation and widget format
 
-- **Status**: proposed, to be reviewed by the group
+- **Status**: accepted on 2026-11-25 (pull request #334: approved by Stanislas, merged by Jean-Jacques Delegue; the review of Côme le Masne de Chermont was not given at merge time)
 - **Date**: 2026-11-24
 - **Decision makers**: the group: Jean-Jacques Delegue (`Zarrock77`), Stanislas (`stanislas-vaudois`),
   Côme le Masne de Chermont (`comelemasnedechermont`)
