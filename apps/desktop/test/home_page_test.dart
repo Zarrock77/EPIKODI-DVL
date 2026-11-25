@@ -166,7 +166,7 @@ class FakeLink implements PlayerLink {
   Stream<bool> get pauses => const Stream.empty();
 
   @override
-  String? get token => null;
+  String? token;
 
   @override
   Duration get retryDelay => Duration.zero;

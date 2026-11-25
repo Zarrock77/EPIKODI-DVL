@@ -18,7 +18,8 @@ Limits found by reading the code (not marked in the code yet):
   only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
 - No playback resume: the app only reports a position, the daemon does not store it durably.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
-  library shows the 401 message, and the player channel retries silently.
+  error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
+  player channel retries silently.
 - The pairing and paired-phones buttons are only on the library screen (not on the empty library).
 - `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the library,
   not yet the "Sources" section of the administration settings, which need the app shell (#282).
@@ -32,8 +33,23 @@ Limits found by reading the code (not marked in the code yet):
   `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through
   the window) leaves the daemon it started running, and the next start reuses it.
-- Closing the window is the only exit path checked. The exit hook has no timeout: if the daemon
-  cannot be stopped, the app waits for `taskkill`.
+- Closing the window is the only exit path checked. The exit hook gives up after 5 s (closing the
+  link and stopping the daemon): a daemon that could not be killed then quits by itself once our
+  stdin pipe closes, which was not checked by hand.
+- Restart after a crash: checked by hand once on Windows with the default `uv run` command (the
+  Python process killed with `taskkill /F`: a new daemon process answered, `GET /sources` was
+  accepted with the new token and the player channel reconnected 2 s after), not on Linux, not with
+  `mediad.exe`. NVDA reads the notice, twice ([screen-reader-check.md](screen-reader-check.md)).
+  Killing only `uv.exe` may leave its Python child holding the port: the restarts then fail with a
+  message that names the port, as the child refuses the new token.
+- A reused daemon is checked every 5 s only, and a daemon of ours that hangs without exiting is not
+  detected (only its exit is watched). A video that was playing is closed by a restart, not resumed.
+- The startup error tells the exit codes `2` and `1` apart, but `1` is also the code of any
+  uncaught Python error (and `uv` uses `2` for its own errors): the quoted last line is then the
+  real reason.
+- The startup and error screens use the seeded Material theme of the app, not the Veillée tokens
+  of `docs/design/ui-spec.md` (true of every screen today), and the buttons keep the 4 px outline
+  of `focus_style.dart`.
 - Commands other than `play` (pause, seek, volume, tracks) are not handled, and a command is not
   acknowledged: the daemon answers `200` once the message is sent, not once playback started.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
