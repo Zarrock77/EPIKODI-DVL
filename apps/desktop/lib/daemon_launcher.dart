@@ -62,7 +62,7 @@ class DaemonLauncher {
   // Monotonic: a change of the system clock does not reset or extend a series of restarts.
   final _uptime = Stopwatch();
   Timer? _watch;
-  // Bumped by stop() and ensureRunning(): a start or a restart begun before is abandoned.
+  // Bumped by stop() (also run by ensureRunning()): a start or a restart begun before is abandoned.
   int _generation = 0;
 
   /// After [ensureRunning]: null when the daemon crashed and was started again (with a new [token]),
@@ -134,10 +134,10 @@ class DaemonLauncher {
   }
 
   /// Returns once the daemon answers. Throws [DaemonException], with a message for the user, if it
-  /// cannot be started or refuses our token.
+  /// cannot be started or refuses our token. It starts over: a daemon this launcher started, or a
+  /// restart under way, is stopped first.
   Future<void> ensureRunning() async {
-    _generation++;
-    _watch?.cancel();
+    await stop();
     _restarts = 0;
     _token = _environment['MEDIAD_LOCAL_TOKEN'];
     if (await _healthy()) {

@@ -433,6 +433,33 @@ void main() {
   );
 
   test(
+    'ensureRunning() while a restart is starting stops it and starts over',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher();
+      await launcher.ensureRunning();
+      final events = <DaemonException?>[];
+      launcher.events.listen(events.add);
+
+      h.crash();
+      while (h.started.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final restarting = h.processes.last;
+      await launcher
+          .ensureRunning(); // the restarted daemon has not answered yet
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      expect(h.started, hasLength(3));
+      expect(h.killed, [restarting]); // no daemon left untracked
+      final env = h.started.last[2] as Map<String, String>;
+      expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']);
+      expect(events, isEmpty);
+      await launcher.stop();
+    },
+  );
+
+  test(
     'a restart answered by an older daemon that refuses the new token fails',
     () async {
       final h = Harness();

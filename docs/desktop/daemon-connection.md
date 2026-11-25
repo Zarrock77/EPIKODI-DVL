@@ -84,9 +84,10 @@ the daemon:
   still holds the port (a child left behind by `uv` or the PyInstaller bootloader) would answer it.
   After `/health`, `GET /sources` is called with the new token; a 401 kills the new process and the
   attempt fails with « Another daemon holds port … ».
-- `stop()` (and `ensureRunning()`) bump a generation counter. A restart waiting for its delay, or a
-  start still waiting for `Process.start` or for `/health`, sees the change and gives up without
-  sending anything; a process started meanwhile is killed.
+- `stop()` bumps a generation counter. A restart waiting for its delay, or a start still waiting
+  for `Process.start` or for `/health`, sees the change and gives up without sending anything; a
+  process started meanwhile is killed. `ensureRunning()` starts with `stop()`, so a daemon of ours,
+  or a restart under way, never stays running untracked next to the new start.
 - **A reused daemon** (not started by us, or on another machine) is not restarted: `GET /health`
   is checked every `watchInterval` (5 s), and the first failure sends a `DaemonException` that says
   it stopped and that this app does not restart it. Retry then starts our own daemon when the URL
