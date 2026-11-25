@@ -67,12 +67,13 @@ measured on Windows for each case:
 | Share out of reach (the daemon answers `502`) | « Failed to open http://… » after about 2 s |
 | Server that refuses the connection | « tcp: Connection to … failed », after about 5 s |
 | Truncated file | No error: it plays what it has, then reaches the end |
+| VP8 video (WebM), which plays | « Could not open codec. » once the file is open (duration known), while libmpv tries the hardware decoders; then it plays in software ([format-checks.md](format-checks.md)) |
 
-In every case the player still says it is playing and buffering, so `PlayerPage` relies on the
-error itself:
+In every failing case the player still says it is playing and buffering, and the duration stays
+unknown, so `PlayerPage` relies on the error and on the duration:
 
-- An error that comes **before the media played** (position still zero) means it cannot be opened.
-  The page stops the player, then `diagnosePlaybackFailure` (`lib/playback_failure.dart`) finds the
+- An error that comes **before libmpv opened the media** (duration still zero, `cannotOpen`) means it
+  cannot be opened. The page stops the player, then `diagnosePlaybackFailure` (`lib/playback_failure.dart`) finds the
   cause: a file path is looked up on the disk (missing, or there but unplayable); an http URL is asked
   again for one byte with the same headers, and its status gives the cause (`401`/`403`, `404`,
   `502`/`503`/`504`, a success meaning the file itself cannot be played, no answer within 5 s).
@@ -84,8 +85,8 @@ error itself:
   box with the error edge, the alert icon and the title in the error colour, what happened and what
   to do, and « Back to the library », which has the focus. The message is announced at once
   (assertive). Back, like the button, leaves the player.
-- Errors after the media played are not shown: libmpv plays through a damaged frame, and a stream
-  that breaks reaches the end of the media.
+- Errors once the media is open are not shown: libmpv gives up a decoder for another (VP8 on
+  Windows), plays through a damaged frame, and a stream that breaks reaches the end of the media.
 
 When the media ends (`completed`), the page reports `stopped` with the reason `ended` and goes back
 to the screen it was started from, unless it is already leaving (a play command replaced it).

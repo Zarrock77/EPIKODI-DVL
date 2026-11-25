@@ -22,8 +22,10 @@ Limits found by reading the code (not marked in the code yet):
 - No playback resume: the app reports what plays and where it stops, but the daemon does not store
   it durably yet (#296).
 - Playback errors (see [library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)):
-  only an error before the media played is shown. A truncated file, or a stream cut in the middle,
-  ends as if the media ended (back to the library, reported `ended`), without a message. The cause is
+  only an error before libmpv opened the media is shown. A truncated file, or a stream cut in the
+  middle, ends as if the media ended (back to the library, reported `ended`), without a message. A
+  file libmpv can open but whose codec it cannot decode at all gives no message either (the sound
+  without the picture, or nothing). The cause is
   found by asking the URL again, so the message can come up to 5 s after libmpv gave up (a share that
   does not answer: about 10 s for the daemon's `502`, then those 5 s). The texts are in English, like
   the rest of the app, not in French as the specification asks. An error that came before the media

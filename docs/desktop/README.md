@@ -34,13 +34,14 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
 | `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
-| `lib/playback_failure.dart` | `PlaybackFailure` (why a media cannot be played: message and code) and `diagnosePlaybackFailure`, which finds the cause after libmpv failed |
+| `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
+| `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
@@ -101,5 +102,6 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |
 | [seek-measurements.md](seek-measurements.md) | Seek benchmark of `media_kit` over the daemon stream route: method, numbers, how to reproduce |
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
+| [format-checks.md](format-checks.md) | MP4, MKV and WebM through the stream route: start, seeks, pause, end, per file and OS; the defect it found |
 | [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows and Orca check on Linux (S0 prototype): protocol, results, defects fixed, solution chosen |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

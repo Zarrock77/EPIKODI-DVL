@@ -63,11 +63,11 @@ class _PlayerPageState extends State<PlayerPage> {
     _session!.report(state.position, state.duration, state.playing);
   }
 
-  /// libmpv reports its errors through its log only. One that comes before the media played means it
-  /// cannot be opened: unsupported or damaged file, missing file, refused or unreachable stream. Later
-  /// ones are glitches it plays through, and a stream that breaks reaches the end of the media.
+  /// Errors before libmpv opened the media mean it cannot be ([cannotOpen]). Later ones are decoders it
+  /// tries then gives up for another, or glitches it plays through; a stream that breaks reaches the
+  /// end of the media.
   void _onError(String error) {
-    if (_failing || _player.state.position > Duration.zero) return;
+    if (_failing || !cannotOpen(_player.state)) return;
     _failing = true;
     // Otherwise it keeps trying, and the media could start under the message.
     unawaited(_player.stop());

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:media_kit/media_kit.dart' show PlayerState;
 import 'package:salon_desktop/playback_failure.dart';
 
 // No testWidgets in this file: the widget test binding replaces HttpClient with one that answers 400.
@@ -99,6 +100,18 @@ void main() {
       );
     });
   });
+
+  test(
+    'an error means the media cannot be opened only before libmpv opened it',
+    () {
+      expect(cannotOpen(const PlayerState()), isTrue);
+      // A VP8 video while libmpv tries the hardware decoders: opened, then played in software.
+      expect(
+        cannotOpen(const PlayerState(duration: Duration(seconds: 150))),
+        isFalse,
+      );
+    },
+  );
 
   test('each failure has its own short code for the daemon', () {
     final codes = PlaybackFailure.values.map((f) => f.code);

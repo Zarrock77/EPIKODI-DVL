@@ -110,11 +110,15 @@ posters are not loaded in them.
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view
   replaces the overlay; 4.5:1 for the texts and 3:1 for the error edge.
-- `playback_failure_test.dart` (6 tests, plain `test`s: the widget test binding would replace
+- `playback_failure_test.dart` (7 tests, plain `test`s: the widget test binding would replace
   `HttpClient` with one that answers 400): each status of the stream gives its cause; the request
   asks for one byte with the same headers; no answer within the timeout, and a refused connection,
-  give « does not answer »; a file path and a `file://` URI are looked up on the disk; the codes are
-  distinct and short enough for the daemon.
+  give « does not answer »; a file path and a `file://` URI are looked up on the disk; an error means
+  « cannot be opened » only before the duration is known (the VP8 case of
+  [format-checks.md](format-checks.md)); the codes are distinct and short enough for the daemon.
+
+MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
+([format-checks.md](format-checks.md)).
 
 The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
 `PlayerPage` is not (it turns the player streams into the calls of its `PlaybackSession`). The real

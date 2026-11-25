@@ -1,6 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:media_kit/media_kit.dart' show PlayerState;
+
+/// Whether an error libmpv reports in this [state] means the media cannot be opened. libmpv reports
+/// its errors through its log only, and also the ones it recovers from: on Windows a VP8 video logs
+/// « Could not open codec. » while libmpv tries the hardware decoders, then plays in software. Its
+/// demuxer gives the duration once it opened the file, so only an error before that means the media
+/// cannot be opened (unreadable, missing, refused or unreachable).
+bool cannotOpen(PlayerState state) => state.duration == Duration.zero;
+
 /// Why a media cannot be played: what the player shows (what happened, what to do) and the `code` of
 /// the `error` it reports to the daemon (the daemon's own error codes where one matches).
 enum PlaybackFailure {
