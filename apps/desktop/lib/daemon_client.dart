@@ -12,10 +12,69 @@ class DaemonException implements Exception {
 }
 
 class Source {
-  const Source(this.id, this.url);
+  const Source(
+    this.id,
+    this.url, {
+    this.name = '',
+    this.kind = 'webdav',
+    this.content = 'mixed',
+    this.lastScanAt,
+  });
+
+  factory Source.from(api.SourceOut s) => Source(
+    s.id,
+    s.url,
+    name: s.name,
+    kind: s.kind.json ?? '',
+    content: s.content.json ?? '',
+    lastScanAt: s.lastScanAt == null ? null : DateTime.parse(s.lastScanAt!),
+  );
 
   final String id;
+
+  /// The share URL, or the absolute folder of a local source.
   final String url;
+  final String name;
+
+  /// `local` or `webdav`.
+  final String kind;
+
+  /// `movies`, `series` or `mixed`.
+  final String content;
+
+  /// End of the last complete index; null before the first one.
+  final DateTime? lastScanAt;
+}
+
+/// Where the index of a source stands (`GET /sources/{id}/index`).
+class IndexProgress {
+  const IndexProgress(this.state, {this.found = 0, this.error});
+
+  /// `idle`, `running`, `done` or `failed`.
+  final String state;
+  final int found;
+  final String? error;
+}
+
+/// A folder of the daemon's machine, as the folder picker lists it.
+class Folder {
+  const Folder(this.name, this.path);
+
+  final String name;
+
+  /// Absolute: it can be listed again or saved as a local source.
+  final String path;
+}
+
+/// The sub folders of [path]; [path] is null for the roots (the drives on Windows).
+class FolderList {
+  const FolderList(this.path, this.parent, this.folders);
+
+  final String? path;
+
+  /// The folder above [path]; null at a root, whose parent is the list of roots.
+  final String? parent;
+  final List<Folder> folders;
 }
 
 class Metadata {
@@ -138,7 +197,21 @@ abstract class DaemonClient {
   String streamUrl(String sourceId, String path);
 
   Future<List<Source>> sources();
-  Future<Source> addSource(String url, {String? username, String? password});
+
+  /// Saves a source: [kind] is `webdav` or `local`, [content] is `movies`, `series` or `mixed`.
+  Future<Source> addSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  });
+  Future<void> removeSource(String id);
+  Future<IndexProgress> indexProgress(String sourceId);
+
+  /// The sub folders of the absolute [path] on the daemon's machine, or its roots when null.
+  Future<FolderList> folders([String? path]);
   Future<ScanResult> scan(String sourceId);
   Future<PairingCode> createPairingCode();
   Future<List<PairedDevice>> devices();
@@ -151,10 +224,18 @@ class HttpDaemonClient implements DaemonClient {
     final dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        headers: authHeaders,
         connectTimeout: timeout,
         sendTimeout: timeout,
         receiveTimeout: timeout,
+      ),
+    );
+    // Read on every call: the token changes when the daemon is started again.
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.headers.addAll(authHeaders);
+          handler.next(options);
+        },
       ),
     );
     if (adapter != null) dio.httpClientAdapter = adapter;
@@ -165,7 +246,8 @@ class HttpDaemonClient implements DaemonClient {
   final String baseUrl;
 
   /// Local token sent as `Authorization: Bearer` on every call; null when the app does not know it.
-  final String? token;
+  /// Set it again when the daemon was started with a new one.
+  String? token;
   late final api.RestClient _api;
 
   @override
@@ -183,25 +265,49 @@ class HttpDaemonClient implements DaemonClient {
 
   @override
   Future<List<Source>> sources() async => [
-    for (final s in await _send(_api.sources.listSources)) Source(s.id, s.url),
+    for (final s in await _send(_api.sources.listSources)) Source.from(s),
   ];
 
   @override
   Future<Source> addSource(
     String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
     String? username,
     String? password,
   }) async {
     final s = await _send(
       () => _api.sources.addSource(
         body: api.SourceIn(
+          kind: api.SourceInKind.fromJson(kind),
           url: url,
+          name: name,
+          content: api.SourceInContent.fromJson(content),
           username: username != null && username.isNotEmpty ? username : null,
           password: password != null && password.isNotEmpty ? password : null,
         ),
       ),
     );
-    return Source(s.id, s.url);
+    return Source.from(s);
+  }
+
+  @override
+  Future<void> removeSource(String id) =>
+      _send(() => _api.sources.deleteSource(sourceId: id));
+
+  @override
+  Future<IndexProgress> indexProgress(String sourceId) async {
+    final p = await _send(() => _api.sources.indexProgress(sourceId: sourceId));
+    return IndexProgress(p.state.json ?? '', found: p.found, error: p.error);
+  }
+
+  @override
+  Future<FolderList> folders([String? path]) async {
+    final l = await _send(() => _api.sources.listFolders(path: path));
+    return FolderList(l.path, l.parent, [
+      for (final f in l.folders) Folder(f.name, f.path),
+    ]);
   }
 
   @override
@@ -240,9 +346,15 @@ class HttpDaemonClient implements DaemonClient {
       }
       final data = e.response?.data;
       final detail = data is Map<String, dynamic> ? data['detail'] : null;
-      throw DaemonException(
-        detail is String ? detail : 'The daemon refused the request ($status).',
-      );
+      throw DaemonException(switch (detail) {
+        String reason => reason,
+        // A refused body (422) lists its errors; the first one is the reason to show.
+        [{'msg': String reason}, ...] => reason.replaceFirst(
+          'Value error, ',
+          '',
+        ),
+        _ => 'The daemon refused the request ($status).',
+      });
     }
   }
 }

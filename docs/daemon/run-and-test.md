@@ -5,12 +5,13 @@ Part of the [daemon documentation](README.md).
 Requirements: `uv`. The WebSocket route needs the `websockets` package (a dependency of the project, also bundled in the executable). Run every command from the `daemon/` folder.
 
 - Install the dependencies: `uv sync`.
-- Run the tests: `uv run pytest`. The suite has 154 tests. It needs no internet and no TMDB token:
+- Run the tests: `uv run pytest`. The suite has 191 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
   HTTP transports. The only network used is the loopback interface.
-- Start with a demo library: `uv run python scripts/demo_webdav.py` serves empty files with
-  realistic names over WebDAV on `http://127.0.0.1:8080/media`. The files are created in
-  `daemon/media-demo/`, which is git-ignored.
+- Start with a demo library: `uv run python scripts/install_demo_library.py --reduced` installs free
+  media in `daemon/media-demo/` (git-ignored, [details](../demo-library/install.md)), then
+  `uv run python scripts/demo_webdav.py` serves that folder over WebDAV on
+  `http://127.0.0.1:8080/media`. Without the install, it serves empty files with realistic names.
 - Start the daemon: `uv run python -m mediad`, listening on `http://127.0.0.1:8000`. To load a TMDB
   token from a `.env` file: `uv run --env-file .env python -m mediad`.
 - Run in a container: `docker build -t mediad daemon`, then

@@ -3,8 +3,9 @@
 Part of the [daemon documentation](README.md).
 
 `GET /sources/{source_id}/stream?path=<path>` (local or device token). `path` is a path as returned by
-a scan item (decoded, starting with `/`); the daemon asks the share for `<source url><path>` with the
-source credentials and relays the answer.
+a scan item (decoded, starting with `/`); for a WebDAV source the daemon asks the share for
+`<source url><path>` with the source credentials and relays the answer. A local source is served
+from the disk, see [Local sources](#local-sources).
 
 - It forwards a single `Range: bytes=a-b` header (other shapes are ignored and the whole file is
   served) and answers `200`, or `206` with `Content-Range`. `Content-Length`, `Accept-Ranges` (`none`
@@ -20,12 +21,42 @@ source credentials and relays the answer.
 - The upstream response is closed when the body ends, fails, or the client leaves. The path, the
   source password and the tokens are never logged (a `502` logs the source id and the error class).
 
+## Local sources
+
+The same route serves the files of a local source, from the disk (Starlette `FileResponse`).
+
+**Why the route and not the local path.** ADR 0002 (rule 3) allows either; the route is used because:
+
+- the player then gets one kind of URL for every source, built the same way (`streamUrl()` in the
+  desktop app), and needs no file access of its own (the daemon may run in a container or on
+  another machine than the player);
+- the daemon keeps the path checks: a request names a path relative to the source, never a machine
+  path, so a client cannot make the player open any file. Handing out local paths would need
+  `POST /player/play` to accept them, which widens bug #219 instead of leaving it alone;
+- the token is checked on every request, as for a share.
+
+The cost is one local HTTP hop per read, negligible next to the bitrate of a video.
+
+- `200` for the whole file, `206` with `Content-Range` for a range, `416` past the end;
+  `Accept-Ranges: bytes`, `Content-Length` and `Last-Modified` come from the file. Starlette also
+  answers a multi-range request (`multipart/byteranges`), where the share route serves the file whole.
+- `400` for a `path` that is not clean (same checks as above). The path is then joined to the folder
+  of the source and resolved (symlinks and junctions included): a target outside the folder, a
+  missing file or a folder is `404`.
+- A file that exists but cannot be opened is `502` (`the file cannot be read`). The log line holds
+  the source id and the error class only, never the path.
+
 ## Validation and trying it by hand
 
 `tests/test_stream_webdav.py` streams a generated 3 MB binary file from a real wsgidav server (no
 mock transport) and checks, byte for byte: the full `200` with `Accept-Ranges: bytes`, a `206` slice
 with its `Content-Range` and `Content-Length`, an open range (`bytes=a-`), the last bytes
-(`bytes=-n`) and a `416` past the end of the file. It runs offline in a few seconds.
+(`bytes=-n`) and a `416` past the end of the file. It runs offline in a few seconds. `tests/test_stream_local.py` does the same for a local folder
+(whole file, ranges, past the end, paths and links that leave the folder, unknown source, missing
+and unreadable file, device token allowed, no token refused).
+
+By hand on Windows: add a local folder holding a real video (`POST /sources` with `kind: local`),
+then play it from the desktop app and seek; the request above works the same with its source id.
 
 By hand, with the demo server (`uv run python scripts/demo_webdav.py`, a video dropped in
 `media-demo/Films/` is served as-is), a running daemon and a source added with `POST /sources`:

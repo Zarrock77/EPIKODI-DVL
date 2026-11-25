@@ -81,6 +81,8 @@ void main() {
 
     // The buttons are above the list, on the right: Up goes to the nearest one.
     await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(tester, button('Sources')), isTrue);
+    await press(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(tester, button('Paired phones')), isTrue);
     await press(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(tester, button('Pair a phone')), isTrue);
@@ -105,6 +107,7 @@ void main() {
     final order = <bool Function()>[
       () => focused(tester, tile('Spring')),
       () => focused(tester, tile('Demo Show, season 01 episode 02')),
+      () => focused(tester, button('Sources')),
       () => focused(tester, button('Paired phones')),
       () => focused(tester, button('Pair a phone')),
       () => focused(tester, tile('Big Buck Bunny (2008)')),
@@ -120,6 +123,7 @@ void main() {
   ) async {
     await openLibrary(tester);
     await press(tester, LogicalKeyboardKey.arrowUp);
+    await press(tester, LogicalKeyboardKey.arrowRight);
     expect(focused(tester, button('Paired phones')), isTrue);
 
     for (final back in [

@@ -71,6 +71,26 @@ void main() {
     expect(daemon.authorizations, ['Bearer abc']);
   });
 
+  test(
+    'reconnects with the new token after the daemon was started again',
+    () async {
+      daemon.serve(hangUp: true);
+      link = PlayerLink(
+        daemon.url,
+        token: 'old',
+        retryDelay: const Duration(milliseconds: 50),
+      )..start();
+      await daemon.connections.stream.first.timeout(const Duration(seconds: 5));
+
+      link.token = 'new';
+      await daemon.connections.stream
+          .firstWhere((_) => daemon.authorizations.last == 'Bearer new')
+          .timeout(const Duration(seconds: 5));
+
+      expect(daemon.authorizations.first, 'Bearer old');
+    },
+  );
+
   test('ignores messages that are not valid play commands', () async {
     daemon.serve();
     link = PlayerLink(daemon.url)..start();
