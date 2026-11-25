@@ -312,6 +312,17 @@ fetch -> TypeError fetch failed
 tcp -> NotCapable Requires net access to "[::1]:8765", run again with the --allow-net flag
 ```
 
+The list kept in ADR 0006 adds `224.0.0.0/4,198.18.0.0/15` (second review); with it, on Windows:
+
+```
+$ deno run <hardened> --allow-net=example.com:443 <ADR deny list> checks/rebind.ts https://example.com/
+fetch ALLOWED 200
+tcp ALLOWED connected
+$ deno run <hardened> --allow-net=localtest.me:8765 <ADR deny list> checks/rebind.ts http://localtest.me:8765/
+fetch -> TypeError fetch failed
+tcp -> NotCapable Requires net access to "127.0.0.1:8765", run again with the --allow-net flag
+```
+
 So `--deny-net` is checked against the **resolved** address, IPv4 ranges in CIDR work, and the deny
 list does not break a public host. Deno 2.9.8 accepts single IPv6 addresses only: `fc00::/7`,
 `[fc00::]/7` and `[fc00::/7]` are all refused, so private IPv6 ranges cannot be denied this way.

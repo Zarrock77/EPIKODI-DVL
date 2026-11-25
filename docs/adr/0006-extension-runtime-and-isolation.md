@@ -2,7 +2,8 @@
 
 - **Status**: proposed, to be reviewed by the group
 - **Date**: 2026-11-24
-- **Decision makers**: the group (names to be filled in)
+- **Decision makers**: the group: Jean-Jacques Delegue (`Zarrock77`), Stanislas (`stanislas-vaudois`),
+  Côme le Masne de Chermont (`comelemasnedechermont`)
 - **Depends on**: ADR 0002 (extensions are child processes of the daemon), ADR 0003 (API errors and
   events), ADR 0005 (`extension` and `extension_permission` tables)
 
@@ -100,9 +101,9 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 - **Launch flags, always**: `--no-prompt --no-config --no-lock --no-remote --no-npm`, plus one
   `--allow-*` flag per accepted permission (section 4). Never `-A`, `-P`, `--allow-run`,
   `--allow-ffi`, `--allow-sys`, `--allow-env`, or an unscoped `--allow-read` or `--allow-write`.
-- **Network, always**: `--deny-net=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,[::1]`,
-  even with no network permission, so a granted name can never reach the daemon or the local network
-  (finding 5).
+- **Network, always**: `--deny-net=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,224.0.0.0/4,198.18.0.0/15,[::1]`,
+  even with no network permission, so a granted name can never reach the daemon, the local network or
+  a multicast group (finding 5; this full list was checked on Windows on 2026-11-25).
 - **Environment**: only what Deno needs (`PATH`, `SystemRoot` on Windows, `DENO_DIR`, `NO_COLOR`). No
   secret of the daemon reaches an extension.
 - **`DENO_DIR`**: one folder of the daemon data folder (`~/.mediad/deno/`), shared by the extensions.
@@ -124,7 +125,9 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 - **Every call from the extension to the daemon is checked** against the permissions stored in
   `extension_permission` (ADR 0005). The detailed method list is #139.
 - **Errors of the daemon**, in the JSON-RPC server range: `-32001` permission denied (`data` holds the
-  missing permission), `-32002` rate limited, `-32003` invalid widget data (section 5).
+  missing permission), `-32002` rate limited. These answer calls of the extension; an invalid answer
+  of the extension to a call of the daemon (invalid widget data, section 5) cannot get an error back,
+  so it is logged and handled by the daemon.
 - **Bounds**: a line of at most 1 MiB, else the daemon kills the process (it counts as a crash,
   section 6); at most 20 calls per second from one extension, the next ones get `-32002`.
 - **Toward the clients**: when a request of a client needs an extension that crashes, times out or
@@ -151,14 +154,17 @@ script. The desktop app draws it with its own components, colours and focus ring
 
 - **Blocks**, at most 6, drawn in order:
   - `text`: a line of text (at most 80 characters), with a style `title` or `body`;
-  - `icon`: a name from the icon list of the UI specification (section 5 of `ui-spec.md`), with a
-    required `label`;
+  - `icon`: a name from a **closed list of widget icons**, with a required `label`. That list is
+    `TBD`: section 5 of `ui-spec.md` names part of the set and ends with « ... », so the member in
+    charge of the UI specification writes the full list there before #153 (the `sun` of the example
+    must be in it);
   - `image`: a file of the extension package, with a required `label`;
   - `value`: a `label`, a `value` and an optional `unit` (« Température », « 14 », « °C »);
   - `action`: a button with a `label` that calls the extension method `widget.action` with its `id`.
 - **Validated by the daemon** against a closed schema before it reaches a client: an unknown block
   type or field, a missing `label`, an unknown icon name or a text over its limit refuses the whole
-  answer (`-32003`), which is logged, and the last valid result is kept as stale. Limits: `label` 40
+  answer: it is logged, nothing is sent to the clients, and the last valid result is kept as stale.
+  Limits: `label` 40
   characters, `value` 16, `unit` 8, `text` 80, `id` 32.
 - **Images**: PNG or JPEG only, at most 256 KB each, checked at install (file signature and size);
   served by the daemon at `GET /extensions/{id}/assets/{name}`, an authenticated route like every
@@ -217,8 +223,9 @@ Installing, starting, stopping and removing an extension never restarts the daem
 - **Install steps**: validate the package and its manifest (#135: schema, `api_version`, no link,
   images, refused network hosts) → the user accepts the permissions (#142) → copy the files and write
   `extension` and `extension_permission` in one transaction (`installed`) → spawn the process with its
-  flags → `initialize` → `running` and the `extension.changed` event. A failure at any step leaves no
-  row and no files behind, and the client gets the reason.
+  flags → `initialize` → `running` and the `extension.changed` event. A failure before the transaction
+  writes nothing; a failed spawn or `initialize` stops the process and deletes the rows and the
+  files again. Either way nothing is left behind, and the client gets the reason.
 - **Stop**: `shutdown`, then kill after 2 s if the process is still there → `stopped`. **Remove**: stop,
   delete the rows and the files → `removed`.
 - **Daemon start**: the extensions whose state is `running` are started again; the others stay as
@@ -262,6 +269,7 @@ Negative:
 - #144: the targets of section 6 stop a busy or greedy extension on both OS; memory per extension is
   measured.
 - #284: the member in charge of the home screen confirms that the format fits the reserved slot.
+- `ui-spec.md`: the closed list of widget icons is written before #153 (section 5 above).
 - The one extension with a rich UI allowed by the scope (`CLAUDE.md`): which one is `TBD`, chosen by
   the group among #150, #152 and #153.
 - Linux was tested under WSL 2 only; CI on Linux runs the prototype again in #137.
