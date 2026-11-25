@@ -79,6 +79,14 @@ def walk(
             yield entry
 
 
+def fingerprint_ranges(size: int) -> list[tuple[int, int]]:
+    """The byte ranges (inclusive) a fingerprint reads: the first and the last 64 KB, never twice."""
+    ranges = [(0, min(size, FINGERPRINT_BYTES) - 1)]
+    if size > FINGERPRINT_BYTES:
+        ranges.append((max(FINGERPRINT_BYTES, size - FINGERPRINT_BYTES), size - 1))
+    return ranges
+
+
 def fingerprint(client: httpx.Client, base_url: str, entry: Entry) -> str | None:
     """Hash of the size and of the first and last 64 KB of the file, read with `Range` requests.
 
@@ -88,11 +96,8 @@ def fingerprint(client: httpx.Client, base_url: str, entry: Entry) -> str | None
     if entry.size <= 0:
         return None
     url = base_url.rstrip("/") + quote(entry.path)
-    ranges = [(0, min(entry.size, FINGERPRINT_BYTES) - 1)]
-    if entry.size > FINGERPRINT_BYTES:
-        ranges.append((max(FINGERPRINT_BYTES, entry.size - FINGERPRINT_BYTES), entry.size - 1))
     digest = hashlib.sha256(str(entry.size).encode())
-    for start, end in ranges:
+    for start, end in fingerprint_ranges(entry.size):
         try:
             response = client.get(url, headers={"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity"})
         except httpx.HTTPError:
