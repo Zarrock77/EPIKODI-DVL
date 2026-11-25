@@ -40,6 +40,8 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
 - **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the
   `snapshot` has no `profile_id`, until `/ws/events` exists (#261; `shortcut:` in
   `mediad/api/profiles.py`). A phone reads `GET /profiles/active` instead ([profiles.md](profiles.md)).
+- **Profile names ignore the case of ASCII letters only.** SQLite `NOCASE` folds A to Z, so
+  « Élodie » and « élodie » can both exist (`shortcut:` in `mediad/migrations/0006_profiles.sql`).
 - **Migrations go forward only.** A newer database stops an older daemon; the way back is the
   `.bak` copy made before the last migration, which loses what was written since.
 - **The log goes to the standard error only.** No file and no rotation: redirect it or read

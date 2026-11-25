@@ -2,6 +2,7 @@
 -- and the API refuses to delete the last. The child columns are used by parental control (#131).
 CREATE TABLE profile (
     id INTEGER PRIMARY KEY,
+    -- shortcut: NOCASE folds A-Z only, so « Élodie » and « élodie » are two names (docs/daemon/profiles.md)
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     avatar TEXT, -- name of an avatar shipped with the daemon; NULL shows the initial of the name
     is_child INTEGER NOT NULL DEFAULT 0 CHECK (is_child IN (0, 1)),
