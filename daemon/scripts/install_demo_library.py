@@ -34,6 +34,8 @@ def files(manifest: dict) -> list[dict]:
 
 
 def download(url: str, dest: Path) -> None:
+    # shortcut: no resume of an interrupted .part and a 60 s stalled read fails the item, add a Range
+    # resume if big files (Sintel, 1.18 GB) keep failing on slow mirrors.
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=60) as response, dest.open("wb") as out:
         shutil.copyfileobj(response, out, 1 << 20)
