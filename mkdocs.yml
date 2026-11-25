@@ -79,6 +79,11 @@ nav:
           - ci/pipeline.md
           - ci/pre-commit.md
           - ci/dependabot.md
+      - Demo library:
+          - demo-library/README.md
+          - demo-library/media.md
+          - demo-library/manifest.md
+          - demo-library/hard-names.md
       - POC report: poc-report.md
   - Design:
       - design/README.md
