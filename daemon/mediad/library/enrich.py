@@ -80,7 +80,7 @@ async def enrich_source(db: sqlite3.Connection, source_id: str, api: Tmdb, progr
     for (title, year), ids in movies.items():
         details = await asyncio.to_thread(api.movie, title, year)
         with _transaction(db):
-            _save_movies(db, ids, details)
+            _save_movies(db, ids, title, year, details)
         _count(progress, details)
     for series_id, title, year in series:
         details = await asyncio.to_thread(api.series, title, year)
@@ -112,12 +112,14 @@ def _genre_ids(db: sqlite3.Connection, names: list[str]) -> list[int]:
     return ids
 
 
-def _save_movies(db: sqlite3.Connection, ids: list[int], details: Details | None) -> None:
+def _save_movies(db: sqlite3.Connection, ids: list[int], title: str, year: int | None, details: Details | None) -> None:
+    """Only rows still pending under the title that was asked: a rename during the call wins."""
     d = details or Details(tmdb_id=0)
     for movie_id in ids:
         updated = db.execute(
             "UPDATE movie SET overview = ?, runtime_ms = ?, age_rating = ?, rating = ?, tmdb_id = ?, "
-            "poster_path = ?, backdrop_path = ?, match = ? WHERE id = ? AND locked = 0",
+            "poster_path = ?, backdrop_path = ?, match = ? "
+            "WHERE id = ? AND locked = 0 AND match IS NULL AND title = ? AND year IS ?",
             (
                 d.overview,
                 d.runtime_ms,
@@ -128,9 +130,11 @@ def _save_movies(db: sqlite3.Connection, ids: list[int], details: Details | None
                 d.backdrop_path,
                 "auto" if details else "none",
                 movie_id,
+                title,
+                year,
             ),
         ).rowcount
-        if not updated:  # locked by the user meanwhile, or gone
+        if not updated:  # locked, renamed or gone meanwhile
             continue
         db.execute("DELETE FROM movie_genre WHERE movie_id = ?", (movie_id,))
         db.executemany(
@@ -148,7 +152,7 @@ def _save_series(db: sqlite3.Connection, series_id: int, details: Details | None
     d = details or Details(tmdb_id=0)
     updated = db.execute(
         "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, poster_path = ?, "
-        "backdrop_path = ?, match = ? WHERE id = ? AND locked = 0",
+        "backdrop_path = ?, match = ? WHERE id = ? AND locked = 0 AND match IS NULL",
         (
             d.overview,
             d.age_rating,

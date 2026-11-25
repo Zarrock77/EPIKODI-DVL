@@ -120,8 +120,8 @@ class MediaPage(BaseModel):
     offset: int
 
 
-def stream_url(source_id: str, path: str) -> str:
-    return f"/sources/{quote(source_id, safe='')}/stream?path={quote(path, safe='/')}"
+def stream_url(source_id: int | str, path: str) -> str:
+    return f"/sources/{quote(str(source_id), safe='')}/stream?path={quote(path, safe='/')}"
 
 
 def _order_by(sort: str, order: str, columns: dict[str, str]) -> str:
@@ -155,7 +155,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     def get_movie(movie_id: int) -> MovieDetail:
         row = db.execute(
             "SELECT v.id, v.title, v.year, m.id, m.source_id, m.path, m.added_at, v.runtime_ms, v.overview, "
-            "v.age_rating, v.rating, v.match FROM movie v "
+            "v.age_rating, v.rating, v.match, v.tmdb_id FROM movie v "
             "JOIN media m ON m.id = v.media_id WHERE v.id = ? AND m.status = 'ok'",
             (movie_id,),
         ).fetchone()
@@ -187,7 +187,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     @app.get("/series/{series_id}", **read)
     def get_series(series_id: int) -> SeriesDetail:
         row = db.execute(
-            f"SELECT s.id, s.title, s.year, s.overview, s.age_rating, s.rating, s.match FROM ({series_select}) "
+            f"SELECT s.id, s.title, s.year, s.overview, s.age_rating, s.rating, s.match, s.tmdb_id "
+            f"FROM ({series_select}) "
             "JOIN series s USING (id) WHERE id = ?",
             (series_id,),
         ).fetchone()
@@ -279,8 +280,8 @@ def _movie(row: tuple) -> dict:
 
 
 def _metadata(db: sqlite3.Connection, kind: Literal["movie", "series"], item_id: int, *row) -> dict:
-    """The Metadata fields of a movie or a series; `row` is (overview, age_rating, rating, match)."""
-    overview, age_rating, rating, match = row
+    """The Metadata fields of a movie or a series; `row` is (overview, age_rating, rating, match, tmdb_id)."""
+    overview, age_rating, rating, match, tmdb_id = row
     # `kind` is a Literal, so only "movie_genre", "series_cast"... reach the SQL.
     genres = db.execute(
         f"SELECT g.name FROM {kind}_genre j JOIN genre g ON g.id = j.genre_id WHERE j.{kind}_id = ? ORDER BY g.name",
@@ -296,5 +297,6 @@ def _metadata(db: sqlite3.Connection, kind: Literal["movie", "series"], item_id:
         "genres": [name for (name,) in genres],
         "cast": [{"name": name, "character": character} for name, character in cast],
         "match": match,
-        "attribution": ATTRIBUTION if match == "auto" else None,
+        # TMDB data stays shown after a rename (match back to NULL): so does its notice
+        "attribution": ATTRIBUTION if tmdb_id is not None else None,
     }

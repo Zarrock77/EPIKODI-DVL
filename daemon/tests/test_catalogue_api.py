@@ -2,7 +2,7 @@ import time
 
 import httpx
 import pytest
-from authed import LOCAL, authed
+from authed import LOCAL, authed, webdav
 from dav_mock import flat_share
 from fastapi.testclient import TestClient
 
@@ -23,7 +23,7 @@ FILES = (
 @pytest.fixture
 def client():
     client = authed(create_app(LOCAL, webdav_transport=flat_share(*FILES)))
-    source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
     client.post(f"/sources/{source}/index")
     return client
 
@@ -117,7 +117,7 @@ def test_a_device_token_may_read_and_no_token_is_refused():
 def test_one_page_of_1000_movies_is_fast():
     app = create_app(LOCAL, webdav_transport=flat_share(*(f"Movie {i:04d} ({1950 + i % 70}).mkv" for i in range(1000))))
     client = authed(app)
-    source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
     client.post(f"/sources/{source}/index")
     start = time.perf_counter()
     body = client.get("/movies", params={"sort": "year", "offset": 500}).json()
@@ -136,7 +136,7 @@ def test_a_season_whose_files_are_gone_is_not_found():
     names = ["Series/Show/Season 1/Show.S01E01.mkv"]
     share = httpx.MockTransport(lambda request: flat_share(*names).handler(request))
     client = authed(create_app(LOCAL, webdav_transport=share))
-    source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
     client.post(f"/sources/{source}/index")
     show = client.get("/series").json()["items"][0]["id"]
     season = client.get(f"/series/{show}").json()["seasons"][0]["id"]

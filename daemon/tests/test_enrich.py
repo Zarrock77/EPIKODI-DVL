@@ -5,13 +5,13 @@ import sqlite3
 
 import httpx
 import pytest
-from authed import LOCAL, authed
+from authed import LOCAL, authed, webdav
 from dav_mock import flat_share
 from tmdb_mock import FakeTmdb
 
 from mediad.api.app import create_app
 from mediad.db import open_database
-from mediad.library import tmdb
+from mediad.library import enrich, tmdb
 from mediad.library.catalogue import update_catalogue
 from mediad.library.index import apply_scan
 from mediad.library.webdav import Entry
@@ -35,11 +35,12 @@ def _api(fake, language="en-US"):
 
 
 def _app(fake, files=FILES, token=TOKEN, language="en-US"):
-    share = {"files": files}
+    share = {"files": ()}  # adding a source indexes it: empty until the test indexes it
     transport = httpx.MockTransport(lambda request: flat_share(*share["files"]).handle_request(request))
     client = authed(create_app(LOCAL, tmdb_token=token, webdav_transport=transport, tmdb_transport=fake.transport,
                                tmdb_language=language))  # fmt: skip
-    source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
+    share["files"] = files
     return client, source, share
 
 
@@ -227,7 +228,7 @@ def test_a_locked_movie_is_never_overwritten(tmp_path):
     fake.down = True  # the first run indexes without metadata
     client = authed(create_app(LOCAL, tmdb_token=TOKEN, webdav_transport=flat_share(*FILES),
                                tmdb_transport=fake.transport, db_path=tmp_path / "m.db"))  # fmt: skip
-    source = client.post("/sources", json={"url": "http://nas/m"}).json()["id"]
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
     _index(client, source)
     with sqlite3.connect(tmp_path / "m.db") as other:  # the user corrected Alien (#104)
         other.execute("UPDATE movie SET locked = 1, overview = 'Mine' WHERE title = 'Alien'")
@@ -239,15 +240,42 @@ def test_a_locked_movie_is_never_overwritten(tmp_path):
     assert (alien["overview"], alien["match"]) == ("Mine", None)
 
 
+def _db():
+    db = open_database(None)
+    db.execute("INSERT INTO source (kind, url, name, content) VALUES ('webdav', 'http://nas/m', 'NAS', 'mixed')")
+    return db
+
+
 def _catalogue(db, path, fingerprint):
-    apply_scan(db, "s", [Entry(path=path, is_dir=False, size=1, mtime="t1", fingerprint=fingerprint)])
-    update_catalogue(db, "s")
+    apply_scan(db, "1", [Entry(path=path, is_dir=False, size=1, mtime="t1", fingerprint=fingerprint)])
+    update_catalogue(db, "1")
     return db.execute("SELECT title, match FROM movie").fetchall()
 
 
 def test_a_renamed_movie_is_asked_again_only_when_its_title_changes():
-    db = open_database(None)
+    db = _db()
     _catalogue(db, "/Films/Sintel.2010.mkv", "f1")
     db.execute("UPDATE movie SET match = 'none'")
     assert _catalogue(db, "/Films/Sintel (2010).mkv", "f1") == [("Sintel", "none")]  # same title and year
     assert _catalogue(db, "/Films/Spring (2019).mkv", "f1") == [("Spring", None)]  # another movie: asked again
+
+
+def test_a_rename_during_the_lookup_wins():
+    db = _db()
+    _catalogue(db, "/Films/Sintel.2010.mkv", "f1")
+    (movie_id,) = db.execute("SELECT id FROM movie").fetchone()
+    _catalogue(db, "/Films/Spring (2019).mkv", "f1")  # renamed while TMDB answered for Sintel
+    enrich._save_movies(db, [movie_id], "Sintel", 2010, tmdb.Details(tmdb_id=45745, overview="Sintel"))
+    assert db.execute("SELECT title, match, overview FROM movie").fetchall() == [("Spring", None, None)]
+
+
+def test_the_attribution_stays_with_tmdb_data_after_a_rename(tmp_path):
+    fake = FakeTmdb()
+    client = authed(create_app(LOCAL, tmdb_token=TOKEN, webdav_transport=flat_share("Films/Alien (1979).mkv"),
+                               tmdb_transport=fake.transport, db_path=tmp_path / "m.db"))  # fmt: skip
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
+    _index(client, source)
+    with sqlite3.connect(tmp_path / "m.db") as other:  # what a rename does until the next enrichment
+        other.execute("UPDATE movie SET match = NULL")
+    alien = _movie(client, "Alien", 1979)
+    assert (alien["match"], alien["overview"][:8], alien["attribution"]) == (None, "In space", tmdb.ATTRIBUTION)

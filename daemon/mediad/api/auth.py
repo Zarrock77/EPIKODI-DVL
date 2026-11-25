@@ -97,7 +97,8 @@ class Auth:
         now = self._clock()
         count, blocked_until = self._ip_failures.get(ip, (0, 0.0))
         if blocked_until > now:
-            raise PairingBlocked(math.ceil(blocked_until - now))
+            # round first: (t + 300) - t can be 300.0000000000009 and ceil would give 301
+            raise PairingBlocked(math.ceil(round(blocked_until - now, 3)))
         if blocked_until:  # the block is over: start again
             count = 0
             del self._ip_failures[ip]

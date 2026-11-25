@@ -4,7 +4,10 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. How migrations run: [database.md](database.md).
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. `0005_source.sql` dropped the `media` rows written before
+it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
+recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
+run: [database.md](database.md).
 
 ## Entity diagrams
 
@@ -217,8 +220,9 @@ erDiagram
 | `source` | `kind` | `local` (folder) or `webdav` |
 | | `url` | Folder path or share URL, never with a login inside |
 | | `name` | Label shown to the user |
-| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login |
-| | `last_scan_at` | End of the last complete scan |
+| | `content` | What the user says the source holds: `movies`, `series` or `mixed` (both). Only video for now, like the recognition (`movie` or `episode`); music gets its own value with #98 |
+| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login (always `NULL` until #91: the login stays in memory) |
+| | `last_scan_at` | End of the last complete scan (index without a skipped folder) |
 | `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
 | | `path` | Path inside the source, as a scan returns it (unique with `source_id`) |
 | | `remote_url` | Media URL when there is no source (podcast enclosure) |
@@ -283,7 +287,8 @@ erDiagram
 ## Cleaning rules
 
 - Deleting a source deletes its `media`, then their `movie`, `episode` and `track` rows (cascade);
-  `progress` rows of those files go too.
+  `progress` rows of those files go too. Today the `source` to `media` cascade (`0005_source.sql`) and the `media` to `movie` and `episode`
+  cascades (`0004_catalogue.sql`) exist.
 - `favourite` and `playlist_item` cannot be foreign keys to several tables: the daemon deletes the
   rows that point to a deleted item in the same transaction.
 - A file not seen by a scan is marked `missing`, not deleted, until the user removes the source or a
