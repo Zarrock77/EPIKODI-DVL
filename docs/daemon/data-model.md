@@ -273,7 +273,7 @@ erDiagram
 | `extension` | `id` | Text identifier from the manifest (primary key) |
 | | `name`, `version`, `type`, `api_version`, `author` | Copied from the validated manifest (#135) |
 | | `path` | Install folder |
-| | `state` | `enabled`, `disabled` or `failed` |
+| | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |

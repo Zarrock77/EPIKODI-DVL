@@ -271,6 +271,51 @@ link (hard) to home -> NotCapable Requires read access to "/home/<user>/dvl-symt
 fetch 1.1.1.1 (deny-net wins over allow-net) -> NotCapable Requires net access to "1.1.1.1:443", run again with the --allow-net flag
 ```
 
+### Granted host name that resolves to the loopback (added 2026-11-25, review of PR #334)
+
+`checks/rebind.ts` fetches a URL and opens a TCP connection to its host. `localtest.me` is a public
+name that resolves to `127.0.0.1` and `::1`; a local `python -m http.server 8765 --bind 127.0.0.1`
+stands for the daemon. `<deny list>` is
+`--deny-net=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,[::1]`.
+All runs use the hardened flags.
+
+Windows:
+
+```
+$ deno run <hardened> --allow-net=localtest.me:8765 checks/rebind.ts http://localtest.me:8765/
+fetch ALLOWED 200
+tcp ALLOWED connected
+$ deno run <hardened> --allow-net=localtest.me:8765 --deny-net=127.0.0.1 checks/rebind.ts http://localtest.me:8765/
+fetch -> TypeError fetch failed
+tcp -> NotCapable Requires net access to "127.0.0.1:8765", run again with the --allow-net flag
+$ deno run <hardened> --allow-net=localtest.me:8765 --deny-net=127.0.0.0/8 checks/rebind.ts http://localtest.me:8765/
+fetch -> TypeError fetch failed
+tcp -> NotCapable Requires net access to "127.0.0.1:8765", run again with the --allow-net flag
+$ deno run <hardened> --allow-net=localtest.me:8765 <deny list> checks/rebind.ts http://localtest.me:8765/
+fetch -> TypeError fetch failed
+tcp -> NotCapable Requires net access to "127.0.0.1:8765", run again with the --allow-net flag
+$ deno run <hardened> --allow-net=example.com:443 <deny list> checks/rebind.ts https://example.com/
+fetch ALLOWED 200
+tcp ALLOWED connected
+$ deno run <hardened> --allow-net=localtest.me:8765 --deny-net=127.0.0.0/8,[fc00::/7] ...
+error: invalid IPv6 address in '[fc00::/7]': 'fc00::/7'
+```
+
+Linux (WSL 2):
+
+```
+$ deno run <hardened> --allow-net=localtest.me:8765 checks/rebind.ts http://localtest.me:8765/
+fetch ALLOWED 200
+tcp ALLOWED connected
+$ deno run <hardened> --allow-net=localtest.me:8765 <deny list> checks/rebind.ts http://localtest.me:8765/
+fetch -> TypeError fetch failed
+tcp -> NotCapable Requires net access to "[::1]:8765", run again with the --allow-net flag
+```
+
+So `--deny-net` is checked against the **resolved** address, IPv4 ranges in CIDR work, and the deny
+list does not break a public host. Deno 2.9.8 accepts single IPv6 addresses only: `fc00::/7`,
+`[fc00::]/7` and `[fc00::/7]` are all refused, so private IPv6 ranges cannot be denied this way.
+
 ## Known limits and escape risks
 
 What the Deno sandbox does **not** cover, so the daemon has to:
@@ -285,8 +330,9 @@ What the Deno sandbox does **not** cover, so the daemon has to:
 - **Memory**: not tested. `--v8-flags=--max-old-space-size=<MB>` caps the JavaScript heap only, not
   native memory (buffers, WebAssembly); a hard cap needs the same OS limits.
 - **DNS and allowed hosts**: with no net grant, DNS queries are blocked. A grant is by host name, so
-  `--allow-net=example.com` reaches whatever that name resolves to; DNS rebinding to a LAN address was
-  not tested.
+  `--allow-net=example.com` reaches whatever that name resolves to, the loopback included (measured
+  above). A `--deny-net` list of the loopback and private IPv4 ranges blocks it on both OS; private
+  IPv6 ranges cannot be listed in Deno 2.9.8.
 - **Environment**: `--allow-env` is all-or-named; the daemon must pass a minimal environment anyway
   (as `host.py` does), because Deno itself reads variables such as `DENO_DIR`, `HTTPS_PROXY`,
   `DENO_CERT` or `DENO_AUTH_TOKENS`. The extension cannot set the host's environment, and no

@@ -75,6 +75,11 @@ Findings that shape the decision:
 3. Without `--no-prompt`, a refused `import()` waits on a prompt on Windows until the timeout.
 4. A `deno.json` shipped by the extension that grants everything is ignored, because the daemon never
    passes `-P` and passes `--no-config`.
+5. **Host names that resolve to the daemon**: `--allow-net` is checked against the host name, so a
+   granted name that resolves to `127.0.0.1` (`localtest.me` in the test) reaches a local server. A
+   `--deny-net` list of the loopback and private IPv4 ranges is checked against the **resolved**
+   address and blocks it on both OS, while a public host still works (measured, added on 2026-11-25
+   after the review). Deno 2.9.8 accepts no IPv6 range in that list, only single addresses (`[::1]`).
 
 ## Decision
 
@@ -95,14 +100,18 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 - **Launch flags, always**: `--no-prompt --no-config --no-lock --no-remote --no-npm`, plus one
   `--allow-*` flag per accepted permission (section 4). Never `-A`, `-P`, `--allow-run`,
   `--allow-ffi`, `--allow-sys`, `--allow-env`, or an unscoped `--allow-read` or `--allow-write`.
-- **Environment**: only what Deno needs (`PATH`, `SystemRoot` on Windows, `DENO_DIR` in the daemon
-  data folder, `NO_COLOR`). No secret of the daemon reaches an extension.
+- **Network, always**: `--deny-net=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,[::1]`,
+  even with no network permission, so a granted name can never reach the daemon or the local network
+  (finding 5).
+- **Environment**: only what Deno needs (`PATH`, `SystemRoot` on Windows, `DENO_DIR`, `NO_COLOR`). No
+  secret of the daemon reaches an extension.
+- **`DENO_DIR`**: one folder of the daemon data folder (`~/.mediad/deno/`), shared by the extensions.
+  Only Deno itself writes its transpile cache there; no extension gets a read or write permission on
+  it.
 - **Working folder**: the extension's own data folder, created by the daemon.
 - **No links**: the installer refuses a package that holds a symlink, a hard link or a Windows
   junction, and the daemon only grants folders it created itself (finding 1).
-- **Limits**: a timeout per call (5 s by default), the process killed on timeout. CPU and memory
-  quotas are added in #144 with the OS (a Job Object on Windows, `setrlimit` on Linux); until then
-  they are a known limit.
+- **Limits**: a timeout per call, CPU and memory caps and a failure policy (section 6).
 - **Output**: stdout carries the protocol only; stderr is captured into the daemon log.
 
 ### 3. Protocol
@@ -113,14 +122,19 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 - The first call is `initialize`, with the protocol version **`1`** and the granted permissions. An
   extension whose manifest asks for another `api_version` is refused at install (#135).
 - **Every call from the extension to the daemon is checked** against the permissions stored in
-  `extension_permission` (ADR 0005); a refused call returns a JSON-RPC error with the missing
-  permission. The detailed method list is #139.
+  `extension_permission` (ADR 0005). The detailed method list is #139.
+- **Errors of the daemon**, in the JSON-RPC server range: `-32001` permission denied (`data` holds the
+  missing permission), `-32002` rate limited, `-32003` invalid widget data (section 5).
+- **Bounds**: a line of at most 1 MiB, else the daemon kills the process (it counts as a crash,
+  section 6); at most 20 calls per second from one extension, the next ones get `-32002`.
+- **Toward the clients**: when a request of a client needs an extension that crashes, times out or
+  answers an invalid result, the API answers `502` with the code `source_unreachable` (ADR 0003).
 
 ### 4. Permissions of the first version
 
 | Permission | What it allows | How it is enforced |
 |---|---|---|
-| `network:<host>` | HTTPS to that host only (port 443) | `--allow-net=<host>:443` |
+| `network:<host>` | TCP to `<host>:443` only (HTTPS in practice), never to the loopback or a private range | `--allow-net=<host>:443` plus the deny list of section 2; the installer refuses `localhost`, IP literals, `.local` names and names without a dot |
 | `storage` | Read and write in its own data folder | `--allow-read=<data> --allow-write=<data>` |
 | `library.read` | Read the library (films, series, music) through the API | Checked by the daemon on each call |
 | `library.write` | Change metadata of the library (a metadata provider) | Checked by the daemon on each call |
@@ -137,10 +151,18 @@ script. The desktop app draws it with its own components, colours and focus ring
 
 - **Blocks**, at most 6, drawn in order:
   - `text`: a line of text (at most 80 characters), with a style `title` or `body`;
-  - `icon`: a name from the icon set of the UI specification, with a required `label`;
-  - `image`: a file of the extension package, served by the daemon, with a required `label`;
+  - `icon`: a name from the icon list of the UI specification (section 5 of `ui-spec.md`), with a
+    required `label`;
+  - `image`: a file of the extension package, with a required `label`;
   - `value`: a `label`, a `value` and an optional `unit` (« Température », « 14 », « °C »);
   - `action`: a button with a `label` that calls the extension method `widget.action` with its `id`.
+- **Validated by the daemon** against a closed schema before it reaches a client: an unknown block
+  type or field, a missing `label`, an unknown icon name or a text over its limit refuses the whole
+  answer (`-32003`), which is logged, and the last valid result is kept as stale. Limits: `label` 40
+  characters, `value` 16, `unit` 8, `text` 80, `id` 32.
+- **Images**: PNG or JPEG only, at most 256 KB each, checked at install (file signature and size);
+  served by the daemon at `GET /extensions/{id}/assets/{name}`, an authenticated route like every
+  route but `GET /health` and pairing (ADR 0004).
 - **Accessible by construction**: every block has a text read by the screen reader; the widget is one
   focusable group (its actions are reachable with the arrows); colours come from the theme roles, so
   nothing is conveyed by colour alone.
@@ -149,6 +171,8 @@ script. The desktop app draws it with its own components, colours and focus ring
   hidden if there was none (#153: no crash when the service is down).
 - **Settings**: the manifest declares settings (a text, a number or a choice, with a label), drawn as a
   form by the client and stored by the daemon; they come back in the parameters of `widget.render`.
+  They are stored in clear, so the first version has **no secret setting** (an API key, a password):
+  that waits for the credential storage decision (#91, ADR 0005).
 - **Size**: at most 16 KB per answer. The slot measures come from #284.
 
 Example, the weather widget of #153:
@@ -163,6 +187,42 @@ Example, the weather widget of #153:
   ]
 }
 ```
+
+### 6. Limits and failure policy (#144)
+
+Target values, written now and measured in #144; only the call timeout is enforced by the prototype.
+
+| Limit | Target | How |
+|---|---|---|
+| Time per call | 5 s, then the process is killed | The daemon's timer (measured in the prototype) |
+| JavaScript heap | 128 MB | `--v8-flags=--max-old-space-size=128`, available today |
+| Memory of the process | 256 MB | Windows: a Job Object with a process memory limit. Linux: the daemon reads the resident size in `/proc/<pid>/status` every few seconds and kills above the cap (`RLIMIT_AS` does not fit V8, which reserves far more address space than it uses; to check in #144) |
+| CPU | 50 % of one core on average over 30 s | Windows: Job Object CPU rate hard cap. Linux: the daemon reads the CPU time in `/proc/<pid>/stat` and kills above the cap |
+| Child dies with the daemon | Always | Windows: Job Object with `KILL_ON_JOB_CLOSE`. Linux: `PR_SET_PDEATHSIG` set in the child before `exec` |
+
+All of it uses the standard library (`ctypes`, `/proc`); no dependency is added.
+
+**Failure policy**: a crash, a timeout, a cap exceeded or an oversized line counts as a failure. After a
+failure the daemon starts the extension again; at the 3rd failure within 5 minutes it stops it and sets
+it to `failed`, with no automatic restart. The user starts it again from the interface (#146).
+
+### 7. Lifecycle and live install
+
+Installing, starting, stopping and removing an extension never restarts the daemon or the clients
+(this is the live installation of the defence).
+
+- **States** (column `state` of `extension`, ADR 0005, and field `state` of the `extension.changed`
+  event, ADR 0003): `installed` (validated and stored, not started yet), `running`, `stopped` (by the
+  user), `failed` (section 6). `removed` only exists in the event: the rows are deleted.
+- **Install steps**: validate the package and its manifest (#135: schema, `api_version`, no link,
+  images, refused network hosts) → the user accepts the permissions (#142) → copy the files and write
+  `extension` and `extension_permission` in one transaction (`installed`) → spawn the process with its
+  flags → `initialize` → `running` and the `extension.changed` event. A failure at any step leaves no
+  row and no files behind, and the client gets the reason.
+- **Stop**: `shutdown`, then kill after 2 s if the process is still there → `stopped`. **Remove**: stop,
+  delete the rows and the files → `removed`.
+- **Daemon start**: the extensions whose state is `running` are started again; the others stay as
+  they are.
 
 ## Alternatives considered
 
@@ -184,19 +244,26 @@ Positive:
 Negative:
 - The installer grows by about 42 MB compressed per OS (#54), and the Deno version must be followed
   for security fixes.
-- The group writes extensions in TypeScript, a second language next to Python and Dart.
+- The group writes extensions in TypeScript, a third language next to Python and Dart.
 - Deno's permissions are checks inside one process, not an OS sandbox: a Deno or V8 bug is an escape.
-  The OS limits of #144 are defence in depth, not a replacement.
-- The symlink rule and the minimal environment must be tested in #137 and #142, or the isolation is
-  weaker than measured here.
+  The OS limits of section 6 are defence in depth, not a replacement.
+- The symlink rule, the deny list and the minimal environment must be tested in #137 and #142, or the
+  isolation is weaker than measured here.
+- Private IPv6 ranges cannot be denied with Deno 2.9.8 (finding 5); only `[::1]` is. An allowed name
+  that resolves to a private IPv6 address of the local network is not blocked.
+- A widget cannot use a service that needs an API key until #91 is decided.
 
 ## To validate
 
 - #137: the daemon launches an extension with these flags from the PyInstaller executable, on both OS,
-  and the malicious extension of the prototype is refused as above (lifecycle tests).
-- #142: a package holding a symlink is refused at install.
-- #144: CPU and memory limits stop a busy extension on both OS; memory per extension is measured.
+  and the malicious extension of the prototype is refused as above (lifecycle tests: install, start,
+  stop, remove without restarting anything).
+- #142: a package holding a symlink, or asking for `network:localhost` or an IP, is refused at install.
+- #144: the targets of section 6 stop a busy or greedy extension on both OS; memory per extension is
+  measured.
 - #284: the member in charge of the home screen confirms that the format fits the reserved slot.
+- The one extension with a rich UI allowed by the scope (`CLAUDE.md`): which one is `TBD`, chosen by
+  the group among #150, #152 and #153.
 - Linux was tested under WSL 2 only; CI on Linux runs the prototype again in #137.
 
 ## Related decisions
