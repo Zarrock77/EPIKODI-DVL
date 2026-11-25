@@ -21,7 +21,7 @@ Limits found by reading the code (not marked in the code yet):
   only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
 - No playback resume: the app reports what plays and where it stops, but the daemon does not store
   it durably yet (#296).
-- Playback errors (see [library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)):
+- Playback errors (see [playback.md](playback.md#when-a-media-cannot-be-played)):
   only an error before libmpv opened the media is shown. A truncated file, or a stream cut in the
   middle, ends as if the media ended (back to the library, reported `ended`), without a message. A
   file libmpv can open but whose codec it cannot decode at all gives no message either (the sound

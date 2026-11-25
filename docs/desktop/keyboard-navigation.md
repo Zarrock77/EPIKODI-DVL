@@ -32,7 +32,7 @@ keyboard or of a PC remote are not used: Windows already changes the system volu
 player volume would change twice.
 
 The overlay of the player hides 5 s after the last key while the video plays
-([library-and-player.md](library-and-player.md#player-libplayer_pagedart)). While it is hidden:
+([player-overlay.md](player-overlay.md#automatic-hiding)). While it is hidden:
 
 | Key | Effect |
 |---|---|

@@ -144,7 +144,7 @@ library item (Enter on it), the end of a media (`ended`).
 
 Playback errors were measured on 2026-11-25 with a throwaway build that opened each failing case in
 a media_kit player and logged what it reported (table in
-[library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)). Then, with
+[playback.md](playback.md#when-a-media-cannot-be-played)). Then, with
 the same windowed build and daemon as above, play commands for a text file renamed `.mkv`, a missing
 file and a missing path on the stream route each showed the error view (title, what to do, « Back
 to the library » focused, as seen on a screenshot for the first one), and `/ws/events` received

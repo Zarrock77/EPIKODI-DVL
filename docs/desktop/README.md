@@ -8,10 +8,12 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it lists the media found by the daemon, with the details of the focused item;
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
-- it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
+- it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
+  driven by the keyboard that hide while the video plays, and a clear message when a media cannot be
+  played ([playback.md](playback.md), [player-overlay.md](player-overlay.md));
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and what plays, its position, its pauses, its stop and the volume are reported back
-  (protocol in [the daemon's player channel](../daemon/player-channel.md));
+  ([player-channel.md](player-channel.md));
 - it starts the daemon itself when none answers, restarts it after a crash, and stops it on exit if
   it started it;
 - it authenticates to the daemon with a local token, shows a pairing code for a phone (with the
@@ -79,21 +81,24 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
    daemon streaming URL (`DaemonClient.streamUrl`) and the Bearer header (`authHeaders`).
 5. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
-   streams and are passed to `PlayerOverlay`. A media that cannot be opened shows
-   `PlaybackErrorView` instead, and a media that ends goes back to the library
-   ([library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)).
+   streams and are passed to `PlayerOverlay`, which `AutoHideOverlay` hides while the video plays.
+   A media that cannot be opened shows `PlaybackErrorView` instead, and a media that ends goes back
+   to the library ([playback.md](playback.md)).
 6. When the daemon sends a `play` command, `SalonApp` goes back to the library (`popUntil` first
    route) and pushes a `PlayerPage` for it, so a new command replaces the video that is playing.
    `PlayerPage` reports to the link when the media starts, on every change of the player streams
    and when it stops; the link sends `position` about once per second, the pauses and the stop at
-   once, and the whole state again after a reconnection (see [library-and-player.md](library-and-player.md#player-channel-libplayer_linkdart)).
+   once, and the whole state again after a reconnection (see [player-channel.md](player-channel.md)).
 
 ## Pages
 
 | Page | What is in it |
 |---|---|
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
-| [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
+| [library-and-player.md](library-and-player.md) | The library screen |
+| [playback.md](playback.md) | How a media is played: from the library or a command, through the stream route, formats, the end, the errors |
+| [player-overlay.md](player-overlay.md) | The controls over the video: layout, seek bar, volume, automatic hiding |
+| [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |

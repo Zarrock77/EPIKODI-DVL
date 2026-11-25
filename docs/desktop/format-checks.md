@@ -26,7 +26,7 @@ with the local token). The sound is muted (decoded and sent to the audio output,
 It also records what libmpv found (container, video and audio codecs, size, the number of audio and
 subtitle tracks), the hardware decoder in use (`hwdec-current`, `no` for software), the audio output
 libmpv opened with the rate and channels it sends there (`current-ao`, `audio-out-params`), mpv's
-dropped frame counters, and every error libmpv reported, sorted by the app's rule ([`cannotOpen`](library-and-player.md#playback-errors-and-the-end-of-a-media)):
+dropped frame counters, and every error libmpv reported, sorted by the app's rule ([`cannotOpen`](playback.md#when-a-media-cannot-be-played)):
 « stops the app » for an error the app would show as a failure, « recovered » for the others. A
 failed step, or an error that stops the app, makes it exit with 1.
 
