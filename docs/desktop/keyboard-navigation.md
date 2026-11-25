@@ -11,7 +11,7 @@ screen.
 |---|---|
 | Arrows | Move the focus to the nearest control in that direction. With nothing in that direction, the focus stays. |
 | Enter, numpad Enter, Space, Select | Activate the focused control (play the item, press the button). |
-| Escape, Browser Back (the Back key of a PC remote), Backspace outside a text field | Back: close the dialog or the page on top. On the library (the first screen) nothing happens. |
+| Escape, Browser Back (the Back key of a PC remote), Backspace outside a text field | Back: close the dialog or the page on top. On « Who is watching? », the first screen, it asks « Quit DVL? » ([profiles.md](profiles.md)); on the library nothing happens. |
 | Tab, Shift+Tab | Next or previous control, in reading order (row by row, left to right). |
 
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the

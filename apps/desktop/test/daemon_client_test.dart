@@ -231,4 +231,45 @@ void main() {
     );
     expect(header, isNull);
   });
+
+  test('profiles: list, the active one (none at first), activate', () async {
+    var active = false;
+    const sam = {
+      'id': 2,
+      'name': 'Sam',
+      'avatar': 'fox',
+      'avatar_url': '/avatars/fox',
+      'created_at': '2026-11-25T10:00:00+00:00',
+    };
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        return switch ((request.method, request.path)) {
+          ('GET', '/profiles') => reply({
+            'items': [sam],
+          }, 200),
+          ('GET', '/profiles/active') when !active => reply({
+            'detail': 'no profile is active yet: choose one on the TV',
+            'code': 'no_active_profile',
+          }, 409),
+          ('GET', '/profiles/active') => reply(sam, 200),
+          ('POST', '/profiles/2/activate') => (() {
+            active = true;
+            return reply(sam, 200);
+          })(),
+          _ => reply({'detail': 'Not Found', 'code': 'not_found'}, 404),
+        };
+      }),
+    );
+
+    final profile = (await client.profiles()).single;
+    expect(
+      [profile.id, profile.name, profile.avatar, profile.avatarUrl],
+      [2, 'Sam', 'fox', '/avatars/fox'],
+    );
+    expect(await client.activeProfile(), isNull);
+    expect((await client.activateProfile(2)).name, 'Sam');
+    expect((await client.activeProfile())!.id, 2);
+  });
 }

@@ -8,7 +8,7 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
-import 'home_page_test.dart' show FakeClient, FakeLink, scan, windows;
+import 'home_page_test.dart' show FakeClient, FakeLink, pumpApp, scan, windows;
 
 /// The library tile showing [title] (the details pane may show the same text).
 Finder tile(String title) => find.widgetWithText(InkWell, title);
@@ -35,7 +35,8 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 
 Future<FakeLink> openLibrary(WidgetTester tester) async {
   final link = FakeLink();
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: FakeClient(
         known: [const Source('s1', 'http://nas/m')],
@@ -49,7 +50,6 @@ Future<FakeLink> openLibrary(WidgetTester tester) async {
       ),
     ),
   );
-  await tester.pumpAndSettle();
   return link;
 }
 

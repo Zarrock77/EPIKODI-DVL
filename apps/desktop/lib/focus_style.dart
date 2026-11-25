@@ -20,6 +20,7 @@ class FocusableCard extends StatefulWidget {
     required this.child,
     this.selected = false,
     this.autofocus = false,
+    this.focusNode,
     this.onFocused,
   });
 
@@ -31,6 +32,9 @@ class FocusableCard extends StatefulWidget {
   /// Announced as selected, for a card whose content is shown elsewhere (the details of the library).
   final bool selected;
   final bool autofocus;
+
+  /// To move the focus to this card from the outside (after a list is reloaded).
+  final FocusNode? focusNode;
   final VoidCallback? onFocused;
 
   static const focusedScale = 1.05;
@@ -61,6 +65,7 @@ class _FocusableCardState extends State<FocusableCard> {
             : const Duration(milliseconds: 150),
         child: InkWell(
           autofocus: widget.autofocus,
+          focusNode: widget.focusNode,
           onTap: widget.onPressed,
           borderRadius: BorderRadius.circular(12),
           onFocusChange: (focused) {

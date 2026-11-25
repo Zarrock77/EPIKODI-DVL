@@ -74,8 +74,8 @@ packaged daemon ships the folder (`scripts/build_exe.py`).
 CC BY 4.0 asks for credit: a screen that lets the user choose an avatar shows « Animal avatars:
 Twemoji, CC BY 4.0 » (#302), as this page does.
 
-The images are SVG: a client draws them with an SVG renderer (`flutter_svg` in the apps, added by
-the task that first shows an avatar).
+The images are SVG: a client draws them with an SVG renderer. The desktop app uses `flutter_svg`
+([desktop profiles](../desktop/profiles.md)); the mobile app does not show avatars yet.
 
 ## Code and tests
 

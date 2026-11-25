@@ -2,9 +2,11 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does eight things:
+The desktop app is the living-room screen of the media center. In this POC it does nine things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
+- it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon
+  ([profiles.md](profiles.md));
 - it lists the media found by the daemon, with the details of the focused item;
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
@@ -18,7 +20,7 @@ The desktop app is the living-room screen of the media center. In this POC it do
   (`docs/adr/0004-pairing-and-authentication.md`);
 - it plays media through the daemon streaming route, never straight from the WebDAV share (ADR 0002).
 
-It is a client of the daemon: it keeps no library data of its own. The daemon remains the single
+It is a client of the daemon: it keeps no library or profile data of its own. The daemon remains the single
 authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 
 ## Files
@@ -28,6 +30,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/main.dart` | Entry point: opens the player channel, builds `SalonApp` (which starts the daemon behind `DaemonGate` and opens the player on a play command) |
 | `lib/daemon_gate.dart` | `DaemonGate`: the startup screen while the daemon starts, the error screen (Retry, Quit) when it cannot, the notice and reload after a restart |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
+| `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the home screen) and `ProfilesPage`, with « Quit DVL? » (see [profiles.md](profiles.md)) |
+| `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/home_page.dart` | Library screen (every source scanned), empty library |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
@@ -40,6 +44,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
+| `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
@@ -57,8 +62,9 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 1. `main()` initializes the Flutter binding and `media_kit`, starts `PlayerLink`, registers an exit
    hook (`AppLifecycleListener.onExitRequested`: close the link and stop the daemon if the launcher
    started it, 5 s at most) and starts `SalonApp` at once with an `HttpDaemonClient` and the link.
-   `DaemonGate` shows a startup screen while `DaemonLauncher` makes sure a daemon answers, then the
-   library; when the daemon cannot start, a full-screen error says why, with Retry and Quit (see
+   `DaemonGate` shows a startup screen while `DaemonLauncher` makes sure a daemon answers, then
+   « Who is watching? » ([profiles.md](profiles.md)) and, once a profile is chosen, the library; when
+   the daemon cannot start, a full-screen error says why, with Retry and Quit (see
    [daemon-connection.md](daemon-connection.md)). The window turns full screen after the first frame
    ([keyboard-navigation.md](keyboard-navigation.md)).
 2. `HomePage` asks the daemon for its sources. Four phases are possible: `loading`,
@@ -84,6 +90,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | Page | What is in it |
 |---|---|
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
+| [profiles.md](profiles.md) | « Who is watching? » and the avatars |
 | [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |

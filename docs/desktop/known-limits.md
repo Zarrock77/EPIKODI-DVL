@@ -67,6 +67,29 @@ Limits found by reading the code (not marked in the code yet):
 - Only the cards grow on focus: the buttons get the thick outline without growing.
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
-- Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
+- Back on the library does nothing: « Quit DVL? » is only asked on « Who is watching? », the first
+  screen.
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
+
+## Profiles
+
+[profiles.md](profiles.md), user story #130.
+
+- Profiles cannot be added, renamed or deleted from the app yet (#302).
+- The home screen has no profile entry yet: to switch profile once a profile is chosen, the app has
+  to be started again. The header entry and its menu come with #303, on top of
+  the app shell (#282).
+- The library is the same for every profile: what is kept per profile (progress, history, settings)
+  is not shown yet (#285, #123).
+- The interface specification gives no measures for screen T01: the cards use the existing
+  `FocusableCard` (its 4 px outline, not the 5 px ring 6 px away of the spec), a 96 avatar and a
+  180 wide content (a poster in a row), the seeded Material theme and English texts, like the other
+  screens.
+- After a restart of the daemon the app goes back to « Who is watching? », with the focus on the
+  active profile, even from the library.
+- A play command sent by the phone while « Who is watching? » is shown opens the player above it,
+  for the profile that is active on the daemon.
+- The avatar images are fetched again at each start (no disk cache), from the daemon on the same
+  machine; an image that cannot be loaded shows the initial.
+- Not checked by hand with NVDA or Orca yet, nor on a TV.

@@ -3,9 +3,13 @@ import 'package:dio/dio.dart';
 
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
-  DaemonException(this.message);
+  DaemonException(this.message, {this.code});
 
   final String message;
+
+  /// The stable `code` of the daemon's answer (ADR 0003, `no_active_profile` for example); null when
+  /// the daemon could not be reached or gave none.
+  final String? code;
 
   @override
   String toString() => message;
@@ -186,6 +190,23 @@ class PairedDevice {
   final String name;
 }
 
+/// A member of the household (`GET /profiles`).
+class Profile {
+  const Profile(this.id, this.name, {this.avatar, this.avatarUrl});
+
+  factory Profile.from(api.Profile p) =>
+      Profile(p.id, p.name, avatar: p.avatar, avatarUrl: p.avatarUrl);
+
+  final int id;
+  final String name;
+
+  /// The name of its avatar image (`GET /avatars`); null shows the initial of [name].
+  final String? avatar;
+
+  /// The image of [avatar], relative to the daemon, as it returned it; null with no avatar.
+  final String? avatarUrl;
+}
+
 abstract class DaemonClient {
   /// Address of the daemon, `http(s)://host:port`.
   String get baseUrl;
@@ -216,6 +237,13 @@ abstract class DaemonClient {
   Future<PairingCode> createPairingCode();
   Future<List<PairedDevice>> devices();
   Future<void> revokeDevice(String id);
+
+  /// In creation order. The daemon always keeps at least one.
+  Future<List<Profile>> profiles();
+
+  /// The profile every client acts for; null before the TV chose one (a fresh install).
+  Future<Profile?> activeProfile();
+  Future<Profile> activateProfile(int id);
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -330,6 +358,27 @@ class HttpDaemonClient implements DaemonClient {
   Future<void> revokeDevice(String id) =>
       _send(() => _api.devices.revokeDevice(deviceId: id));
 
+  @override
+  Future<List<Profile>> profiles() async => [
+    for (final p in (await _send(_api.profiles.listProfiles)).items)
+      Profile.from(p),
+  ];
+
+  @override
+  Future<Profile?> activeProfile() async {
+    try {
+      return Profile.from(await _send(_api.profiles.activeProfile));
+    } on DaemonException catch (e) {
+      if (e.code == 'no_active_profile') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Profile> activateProfile(int id) async => Profile.from(
+    await _send(() => _api.profiles.activateProfile(profileId: id)),
+  );
+
   Future<T> _send<T>(Future<T> Function() call) async {
     try {
       return await call();
@@ -345,7 +394,9 @@ class HttpDaemonClient implements DaemonClient {
         );
       }
       final data = e.response?.data;
-      final detail = data is Map<String, dynamic> ? data['detail'] : null;
+      final (detail, code) = data is Map<String, dynamic>
+          ? (data['detail'], data['code'])
+          : (null, null);
       throw DaemonException(switch (detail) {
         String reason => reason,
         // A refused body (422) lists its errors; the first one is the reason to show.
@@ -354,7 +405,7 @@ class HttpDaemonClient implements DaemonClient {
           '',
         ),
         _ => 'The daemon refused the request ($status).',
-      });
+      }, code: code is String ? code : null);
     }
   }
 }

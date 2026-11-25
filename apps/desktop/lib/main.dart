@@ -14,6 +14,7 @@ import 'focus_navigation.dart';
 import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'profiles_page.dart';
 import 'speech.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
@@ -197,7 +198,15 @@ class _SalonAppState extends State<SalonApp> {
         ),
       ),
       home: _gate(
-        HomePage(client: widget.client, link: widget.link, speak: widget.speak),
+        ProfileGate(
+          client: widget.client,
+          speak: widget.speak,
+          home: (_) => HomePage(
+            client: widget.client,
+            link: widget.link,
+            speak: widget.speak,
+          ),
+        ),
       ),
     );
   }

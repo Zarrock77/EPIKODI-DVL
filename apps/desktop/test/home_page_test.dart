@@ -43,6 +43,38 @@ class FakeClient implements DaemonClient {
     null: FolderList(null, null, [Folder(r'C:\', r'C:\')]),
   };
 
+  /// The profiles of the daemon, in creation order.
+  List<Profile> household = [
+    const Profile(1, 'Camille'),
+    const Profile(2, 'Sam', avatar: 'fox', avatarUrl: '/avatars/fox'),
+  ];
+
+  /// The active profile; null before the TV chose one.
+  int? activeId = 1;
+  String? profilesError;
+
+  /// The reason the daemon gives to refuse an activation.
+  String? activateError;
+  final activated = <int>[];
+
+  @override
+  Future<List<Profile>> profiles() async {
+    if (profilesError != null) throw DaemonException(profilesError!);
+    return List.of(household);
+  }
+
+  @override
+  Future<Profile?> activeProfile() async =>
+      household.where((p) => p.id == activeId).firstOrNull;
+
+  @override
+  Future<Profile> activateProfile(int id) async {
+    if (activateError != null) throw DaemonException(activateError!);
+    activated.add(id);
+    activeId = id;
+    return household.firstWhere((p) => p.id == id);
+  }
+
   @override
   String get baseUrl => 'http://192.168.1.10:8000';
 
@@ -150,10 +182,17 @@ ScanResult scan({List<String> errors = const [], String tmdb = 'ok'}) =>
       attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
     );
 
-Future<void> open(WidgetTester tester, FakeClient client) async {
-  await tester.pumpWidget(SalonApp(client: client));
+/// Pumps the whole app, then chooses the profile that has the focus on « Who is watching? » (the
+/// active one), as a user would, to reach the library.
+Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
+  await tester.pumpWidget(app);
+  await tester.pumpAndSettle();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
   await tester.pumpAndSettle();
 }
+
+Future<void> open(WidgetTester tester, FakeClient client) =>
+    pumpApp(tester, SalonApp(client: client));
 
 /// The daemon side of the player channel, replaced by a controller the test pushes commands into.
 class FakeLink implements PlayerLink {
@@ -271,7 +310,8 @@ void main() {
     'the built-in speech synthesis reads each item that gets the focus',
     (tester) async {
       final spoken = <String>[];
-      await tester.pumpWidget(
+      await pumpApp(
+        tester,
         SalonApp(
           client: FakeClient(
             known: [const Source('s1', 'http://nas/m')],
@@ -280,12 +320,11 @@ void main() {
           speak: (text) async => spoken.add(text),
         ),
       );
-      await tester.pumpAndSettle();
-      expect(spoken, ['Big Buck Bunny (2008)']);
+      expect(spoken, ['Camille, profile', 'Big Buck Bunny (2008)']);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
-      expect(spoken, ['Big Buck Bunny (2008)', 'Spring']);
+      expect(spoken, ['Camille, profile', 'Big Buck Bunny (2008)', 'Spring']);
     },
     variant: windows,
   );
@@ -456,7 +495,8 @@ void main() {
     'a play command from the daemon opens the player, and a new one replaces it',
     (tester) async {
       final link = FakeLink();
-      await tester.pumpWidget(
+      await pumpApp(
+        tester,
         SalonApp(
           client: FakeClient(
             known: [const Source('s1', 'http://nas/m')],
@@ -467,7 +507,6 @@ void main() {
               Text('playing ${command.title} from ${command.url}'),
         ),
       );
-      await tester.pumpAndSettle();
 
       link.controller.add(
         const PlayCommand(url: 'http://nas/a.mp4', title: 'A'),
