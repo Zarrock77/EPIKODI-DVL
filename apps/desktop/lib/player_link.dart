@@ -10,8 +10,24 @@ class PlayCommand {
   final String title;
 }
 
+/// What the player plays, as the daemon is told in `started`.
+class NowPlaying {
+  const NowPlaying({required this.title, required this.kind, this.mediaId});
+
+  /// The library id of the media, or null for a media from outside the library (a play command).
+  final String? mediaId;
+  final String title;
+
+  /// A short word: `movie`, `episode` or `unknown` for a library item, `video` for a play command.
+  final String kind;
+}
+
+/// Why a media is over, as the daemon is told in `stopped`.
+enum StopReason { stopped, ended, error }
+
 /// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon/player-channel.md).
-/// It reconnects by itself, so the daemon may start after the app or restart.
+/// It reconnects by itself, so the daemon may start after the app or restart. It keeps what it reported
+/// (the media that plays, where it is, the volume) and sends it again after each connection.
 class PlayerLink {
   PlayerLink(
     String baseUrl, {
@@ -34,8 +50,8 @@ class PlayerLink {
   final _pauses = StreamController<bool>.broadcast();
   WebSocket? _socket;
   bool _closed = false;
-  int? _lastSecond;
-  bool? _lastPlaying;
+  PlaybackSession? _session; // the media that plays, null when none does
+  ({int level, bool muted})? _volume;
 
   Stream<PlayCommand> get commands => _commands.stream;
 
@@ -54,8 +70,7 @@ class PlayerLink {
           headers: token == null ? null : {'Authorization': 'Bearer $token'},
         );
         _socket = socket;
-        _lastSecond = _lastPlaying =
-            null; // the daemon knows nothing of us yet: report again
+        _sendState(); // the daemon knows nothing of us yet
         await for (final message in socket) {
           _handle(message);
         }
@@ -88,30 +103,123 @@ class PlayerLink {
     }
   }
 
-  /// Tells the daemon where the player is. Sent when the second or the playing state changes,
-  /// not on every tick of the player. Dropped while disconnected.
-  void report(Duration position, Duration duration, bool playing) {
-    final socket = _socket;
-    if (socket == null ||
-        (position.inSeconds == _lastSecond && playing == _lastPlaying)) {
-      return;
+  /// Dropped while disconnected: [_sendState] catches up after the next connection.
+  void _send(Map<String, Object?> message) => _socket?.add(jsonEncode(message));
+
+  void _sendState() {
+    if (_volume case (:final level, :final muted)) {
+      _send({'type': 'volume', 'level': level, 'muted': muted});
     }
-    _lastSecond = position.inSeconds;
-    _lastPlaying = playing;
-    socket.add(
-      jsonEncode({
-        'type': 'position',
-        'position_ms': position.inMilliseconds,
-        'duration_ms': duration.inMilliseconds,
-        'playing': playing,
-      }),
-    );
+    _session?._sendState();
   }
 
+  /// Tells the daemon that [media] starts playing, [duration] long (zero until known). The returned
+  /// session reports the rest of its playback; it replaces the session that was playing.
+  PlaybackSession started(
+    NowPlaying media, {
+    Duration duration = Duration.zero,
+  }) {
+    final session = PlaybackSession._(this, media, duration);
+    _session = session;
+    _send(session._startedMessage());
+    return session;
+  }
+
+  /// Tells the daemon the volume, from 0 to 100, and whether it is muted, when one of them changes.
+  void reportVolume(int level, bool muted) {
+    if (_volume == (level: level, muted: muted)) return;
+    _volume = (level: level, muted: muted);
+    _send({'type': 'volume', 'level': level, 'muted': muted});
+  }
+
+  /// Closes the connection for good. A media that still plays is reported as stopped by the user,
+  /// at its last known position.
   Future<void> close() async {
     _closed = true;
-    await _socket?.close();
+    if (_session case final session?) {
+      session.stop(StopReason.stopped, session._position);
+    }
+    // Nothing may be added to a socket we closed (dart:io throws), so it is forgotten first.
+    final socket = _socket;
+    _socket = null;
+    await socket?.close();
     await _commands.close();
     await _pauses.close();
+  }
+}
+
+/// One media played by this app, from `started` to `stopped`. The page that plays it reports through
+/// this session. Once the session stopped, or another media started, its reports are dropped: a page
+/// that is still closing cannot overwrite the media that replaced it.
+class PlaybackSession {
+  PlaybackSession._(this._link, this.media, this._duration);
+
+  final PlayerLink _link;
+  final NowPlaying media;
+  Duration _position = Duration.zero;
+  Duration _duration;
+  bool _playing = true; // `started` means playing, for the daemon too
+  int _sentSecond =
+      0; // the second of the last position sent; `started` puts the daemon at 0
+
+  bool get _current => identical(_link._session, this);
+
+  /// Where the player is, on every change of the player. Sends `paused` or `resumed` when [playing]
+  /// changes, otherwise `position` when the whole second changes: about once per second while it
+  /// plays, and after a seek.
+  void report(Duration position, Duration duration, bool playing) {
+    if (!_current) return;
+    _position = position;
+    _duration = duration;
+    if (playing != _playing) {
+      _playing = playing;
+      _sentSecond = position.inSeconds;
+      _link._send({
+        'type': playing ? 'resumed' : 'paused',
+        'position_ms': position.inMilliseconds,
+      });
+    } else if (position.inSeconds != _sentSecond) {
+      _sentSecond = position.inSeconds;
+      _link._send(_positionMessage());
+    }
+  }
+
+  /// The media is over: sends `stopped` with the exact [position], so the resume point is exact.
+  /// Nothing more is sent for this session afterwards.
+  void stop(StopReason reason, Duration position) {
+    if (!_current) return;
+    _link._session = null;
+    _link._send({
+      'type': 'stopped',
+      'reason': reason.name,
+      'position_ms': position.inMilliseconds,
+    });
+  }
+
+  Map<String, Object?> _startedMessage() => {
+    'type': 'started',
+    'media_id': media.mediaId,
+    'title': media.title,
+    'kind': media.kind,
+    'duration_ms': _duration.inMilliseconds,
+  };
+
+  Map<String, Object?> _positionMessage() => {
+    'type': 'position',
+    'position_ms': _position.inMilliseconds,
+    'duration_ms': _duration.inMilliseconds,
+    'playing': _playing,
+  };
+
+  /// After a connection: what plays, then where it is (`paused` carries the position too).
+  void _sendState() {
+    _sentSecond = _position.inSeconds;
+    _link
+      .._send(_startedMessage())
+      .._send(
+        _playing
+            ? _positionMessage()
+            : {'type': 'paused', 'position_ms': _position.inMilliseconds},
+      );
   }
 }

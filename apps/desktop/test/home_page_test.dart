@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
+import 'package:salon_desktop/player_page.dart';
 
 class FakeClient implements DaemonClient {
   FakeClient({
@@ -174,8 +175,18 @@ class FakeLink implements PlayerLink {
   @override
   void start() {}
 
+  /// Every volume reported, as `(level, muted)`.
+  final volumes = <(int, bool)>[];
+
   @override
-  void report(Duration position, Duration duration, bool playing) {}
+  void reportVolume(int level, bool muted) => volumes.add((level, muted));
+
+  // Only a real PlayerPage starts a session, and the tests replace it (no libmpv there).
+  @override
+  PlaybackSession started(
+    NowPlaying media, {
+    Duration duration = Duration.zero,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> close() async {}
@@ -492,6 +503,29 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets('the app reports its volume at start and on each change', (
+    tester,
+  ) async {
+    final link = FakeLink();
+    await tester.pumpWidget(
+      SalonApp(
+        client: FakeClient(
+          known: [const Source('s1', 'http://nas/m')],
+          result: scan(),
+        ),
+        link: link,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(link.volumes, [(100, false)]);
+
+    PlayerVolumeScope.of(tester.element(find.text('Spring')))
+      ..setLevel(80)
+      ..toggleMute();
+
+    expect(link.volumes, [(100, false), (80, false), (80, true)]);
+  }, variant: windows);
 
   test(
     'a play command gets the token only for a URL that points to the daemon',

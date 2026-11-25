@@ -56,6 +56,8 @@ posters are not loaded in them.
 - `home_page_test.dart` also covers the play command (1 more test): a command opens the player
   page, a second one replaces it, and one back reaches the library. The page is replaced by a
   `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.
+- `home_page_test.dart` also checks (1 more test) that `SalonApp` reports the volume to the link at
+  start and on each change of the level or the mute.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
 - `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
@@ -69,9 +71,14 @@ posters are not loaded in them.
 - `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (7 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; `pause` and `resume` commands; invalid
-  messages ignored; the report sent once per second and at once on pause; reconnection after the
-  daemon hangs up; reporting while disconnected does nothing.
+- `player_link_test.dart` (13 tests, against a real WebSocket server on the loopback interface that
+  records what each connection receives): registration on `/ws/player` and received commands; the
+  `Authorization` header, and a new token after a restart; `pause` and `resume` commands; invalid
+  messages ignored; each report sent once (`started`, `position` once per second and after a seek,
+  `paused`, `resumed`, `stopped` with each reason, `volume` only when it changes); nothing more from a
+  stopped or replaced session; nothing sent while disconnected, then the current state after the
+  reconnection (the server holds the second connection, so the test does not depend on timing);
+  closing the link reports the media as stopped; reconnection after the daemon hangs up.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
@@ -91,7 +98,7 @@ posters are not loaded in them.
   happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
 
 The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
-`PlayerPage` is not (it only forwards the player streams to `PlayerLink.report`). The real
+`PlayerPage` is not (it turns the player streams into the calls of its `PlaybackSession`). The real
 process kill (`taskkill`), the window close hook and the whole chain were checked by hand on
 Windows 11 with a debug build: the app started the daemon (through `uv run`), registered as the
 player, played a local WAV file started with `POST /player/play` (the daemon then reported
@@ -99,3 +106,15 @@ position and `playing: true` through `GET /player`), and closing the window stop
 its child processes; a daemon started beforehand was reused and still running after the close.
 On 2026-10-26, with a real 1080p film: `POST /player/pause` froze the reported position with
 `playing: false`, and `POST /player/resume` moved it on with `playing: true`.
+
+On 2026-11-25, with a windowed debug build on Windows 10 and the daemon of the real-time state pull
+request (#331) started beforehand with a known token: once registered, `GET /player` gave the volume
+(`100`, not muted) before anything played. `POST /player/play` with a demo film (a file path) gave
+`media_id: null`, the title, `kind: video` and the position moving by one second, with the duration
+once known (`634533`). Pause froze it with `playing: false`, resume moved it on. Muting in the app
+changed `volume.muted`; leaving the player, and a second play command, gave `playback.stopped` with
+the reason `stopped` on `/ws/events`. After the daemon was killed and started again, the link
+reconnected and sent the volume again; the video had been closed by the daemon stop
+([daemon-connection.md](daemon-connection.md#startup-and-error-screens-libdaemon_gatedart)), so
+nothing played any more. Not checked by hand: a
+library item (Enter on it), the end of a media (`ended`).

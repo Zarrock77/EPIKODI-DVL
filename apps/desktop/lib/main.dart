@@ -114,7 +114,8 @@ class SalonApp extends StatefulWidget {
   /// Built-in speech synthesis, passed to the library. Null: silent (a screen reader does the job).
   final Speak? speak;
 
-  /// Where play commands come from, and where the position goes. Null: a standalone app.
+  /// Where play commands come from, and where playback and the volume are reported. Null: a
+  /// standalone app.
   final PlayerLink? link;
 
   /// Builds the page opened by a play command. Tests replace it: libmpv is not available there.
@@ -133,7 +134,13 @@ class _SalonAppState extends State<SalonApp> {
   void initState() {
     super.initState();
     _commands = widget.link?.commands.listen(_play);
+    // The daemon keeps the volume even when nothing plays: it is reported from the start.
+    _volume.addListener(_reportVolume);
+    _reportVolume();
   }
+
+  void _reportVolume() =>
+      widget.link?.reportVolume(_volume.level, _volume.muted);
 
   @override
   void dispose() {
@@ -152,11 +159,11 @@ class _SalonAppState extends State<SalonApp> {
         builder: (_) =>
             widget.playerBuilder?.call(command) ??
             PlayerPage(
-              title: command.title,
+              // A command carries a URL only: for the daemon it is a media outside the library.
+              media: NowPlaying(title: command.title, kind: 'video'),
               url: command.url,
               headers: headersFor(widget.client, command.url),
-              onReport: widget.link?.report,
-              pauses: widget.link?.pauses,
+              link: widget.link,
             ),
       ),
     );

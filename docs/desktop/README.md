@@ -10,7 +10,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
-  here, and the position is reported back (protocol in [the daemon's player channel](../daemon/player-channel.md));
+  here, and what plays, its position, its pauses, its stop and the volume are reported back
+  (protocol in [the daemon's player channel](../daemon/player-channel.md));
 - it starts the daemon itself when none answers, restarts it after a crash, and stops it on exit if
   it started it;
 - it authenticates to the daemon with a local token, shows a pairing code for a phone (with the
@@ -35,7 +36,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
-| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, position out), `PlayCommand` |
+| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
@@ -76,8 +77,9 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
    streams and are passed to `PlayerOverlay`.
 6. When the daemon sends a `play` command, `SalonApp` goes back to the library (`popUntil` first
    route) and pushes a `PlayerPage` for it, so a new command replaces the video that is playing.
-   `PlayerPage` reports `position`, `duration` and `playing` to the link on every change of the
-   player streams; the link sends one message per second at most (see [library-and-player.md](library-and-player.md)).
+   `PlayerPage` reports to the link when the media starts, on every change of the player streams
+   and when it stops; the link sends `position` about once per second, the pauses and the stop at
+   once, and the whole state again after a reconnection (see [library-and-player.md](library-and-player.md#player-channel-libplayer_linkdart)).
 
 ## Pages
 

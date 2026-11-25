@@ -7,27 +7,27 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'focus_style.dart';
+import 'player_link.dart';
 
-/// Full-screen playback through libmpv (media_kit). [url] is an http URL or a file path, fetched with
-/// [headers] (the daemon's Bearer token). [onReport] receives the position and the playing state
-/// whenever the player changes them. [pauses] pauses (true) or resumes (false) the video from outside.
-/// The volume is the one of [PlayerVolumeScope], so it is kept from one video to the next.
+/// Full-screen playback of [media] through libmpv (media_kit). [url] is an http URL or a file path,
+/// fetched with [headers] (the daemon's Bearer token). The volume is the one of [PlayerVolumeScope], so
+/// it is kept from one video to the next.
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
-    required this.title,
+    required this.media,
     required this.url,
     this.headers,
-    this.onReport,
-    this.pauses,
+    this.link,
   });
 
-  final String title;
+  final NowPlaying media;
   final String url;
   final Map<String, String>? headers;
-  final void Function(Duration position, Duration duration, bool playing)?
-  onReport;
-  final Stream<bool>? pauses;
+
+  /// The player channel: it is told when the media starts, where it is, and when it stops (page
+  /// closed or end of the media); its `pause` and `resume` commands apply here. Null: no report.
+  final PlayerLink? link;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -36,23 +36,36 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   final _player = Player();
   late final _controller = VideoController(_player);
-  final _reports = <StreamSubscription<dynamic>>[];
+  final _subscriptions = <StreamSubscription<dynamic>>[];
+  PlaybackSession? _session; // null until the media starts playing
 
-  void _report() => widget.onReport?.call(
-    _player.state.position,
-    _player.state.duration,
-    _player.state.playing,
-  );
+  /// Called on every change of the player streams.
+  void _report() {
+    final link = widget.link;
+    final state = _player.state;
+    if (link == null) return;
+    if (state.completed) {
+      _session?.stop(StopReason.ended, state.position);
+      return;
+    }
+    if (_session == null) {
+      // libmpv opens the media paused: waiting for it to play avoids a false `paused` at the start.
+      if (!state.playing) return;
+      _session = link.started(widget.media, duration: state.duration);
+    }
+    _session!.report(state.position, state.duration, state.playing);
+  }
 
   @override
   void initState() {
     super.initState();
     _player.open(Media(widget.url, httpHeaders: widget.headers));
-    _reports.addAll([
+    _subscriptions.addAll([
       _player.stream.position.listen((_) => _report()),
       _player.stream.playing.listen((_) => _report()),
-      if (widget.pauses case final pauses?)
-        pauses.listen((pause) => pause ? _player.pause() : _player.play()),
+      _player.stream.completed.listen((_) => _report()),
+      if (widget.link case final link?)
+        link.pauses.listen((pause) => pause ? _player.pause() : _player.play()),
     ]);
   }
 
@@ -66,8 +79,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
-    for (final report in _reports) {
-      report.cancel();
+    // The exact position, for the resume point. Ignored when the media ended or another one started.
+    _session?.stop(StopReason.stopped, _player.state.position);
+    for (final subscription in _subscriptions) {
+      subscription.cancel();
     }
     _player.dispose();
     super.dispose();
@@ -94,7 +109,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   stream: _player.stream.duration,
                   initialData: _player.state.duration,
                   builder: (context, duration) => PlayerOverlay(
-                    title: widget.title,
+                    title: widget.media.title,
                     playing: playing.data!,
                     position: position.data!,
                     duration: duration.data!,

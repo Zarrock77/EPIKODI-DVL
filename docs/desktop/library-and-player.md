@@ -61,8 +61,35 @@ A play command from the daemon (see below) may carry any URL, so `headersFor(cli
 - `commands` is a broadcast stream of `PlayCommand(url, title)`; `pauses` is a broadcast stream of
   `true` (`pause`) and `false` (`resume`), applied by the open `PlayerPage`. Anything else the daemon sends (not
   JSON, unknown `type`, wrong field types) is ignored.
-- `report(position, duration, playing)` sends `{"type": "position", "position_ms", "duration_ms", "playing"}`
-  only when the whole second or the `playing` flag differs from the last report, and drops it while
-  disconnected. After a reconnection the next call is always sent.
-- Playback started from the library (Enter on an item) uses the same link as a page opened by a
-  daemon command: it reports its position and obeys `pause` and `resume`.
+- The link reports playback with the messages of
+  [the daemon's player channel](../daemon/player-channel.md). `started(media, duration:)` sends
+  `started` and returns a `PlaybackSession`, through which the rest of that media is reported:
+  - `report(position, duration, playing)`, called on every change of the player: `paused` or
+    `resumed` (with the position) when `playing` changes, otherwise `position` when the whole second
+    changes, so about once per second while it plays and after a seek;
+  - `stop(reason, position)`: `stopped` with the reason (`StopReason.stopped`, `ended`, `error`) and
+    the exact position, the resume point. A session that stopped sends nothing more.
+
+  A newer `started` replaces the session: the reports of the old one are dropped, so a page that is
+  still closing (its player plays during the route transition) cannot overwrite the new media.
+- `reportVolume(level, muted)` sends `volume` when the level (0 to 100) or the mute changes.
+  `SalonApp` calls it at start and on every change of `PlayerVolume`, since the daemon keeps the
+  volume even when nothing plays.
+- `NowPlaying` is what `started` says: `mediaId` (null for a play command, and for now for library
+  items too, see [known-limits.md](known-limits.md)), `title` and `kind` (`movie`, `episode` or
+  `unknown` from the library, `video` for a play command).
+- Every message is dropped while disconnected, but the link keeps the state. On each connection it
+  sends it again: `volume`, then the media that plays (`started` with the duration known, then
+  `position`, or `paused` when it is paused).
+- `close()` reports a media that still plays as stopped by the user at its last known position, then
+  closes the connection.
+
+`PlayerPage` makes the calls. Playback started from the library (Enter on an item) uses the same
+link as a page opened by a daemon command, and both obey `pause` and `resume`:
+
+- `started` waits for the player to play: libmpv opens a media paused, and reporting at once would
+  send a false `paused` at the start. Its duration is often still `0` then; the `position` reports
+  carry it once known.
+- The end of the media (`completed`) gives `stopped` with the reason `ended`. Closing the page gives
+  `stopped` with the reason `stopped` and the exact position; it is ignored when the media ended or
+  another one started.

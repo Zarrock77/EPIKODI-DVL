@@ -7,6 +7,9 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
+- `home_page.dart`: a library item is reported to the daemon with `media_id: null`, because the
+  scan results the library lists carry no library id. The id comes with the grids that read the
+  catalogue (#286); until then the daemon cannot tie a resume point to a library item.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -16,7 +19,10 @@ Limits found by reading the code (not marked in the code yet):
 - The streaming route and libmpv with the header were run together by hand on one machine: seeks in a
   1.4 GB file resume in under 0.8 s ([seek-measurements.md](seek-measurements.md)). That was on loopback
   only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
-- No playback resume: the app only reports a position, the daemon does not store it durably.
+- No playback resume: the app reports what plays and where it stops, but the daemon does not store
+  it durably yet (#296).
+- A media that ended is not reported again if it is played on (a seek back on the last frame): its
+  session stopped with `ended`. Returning to the library at the end comes with #293.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
@@ -57,7 +63,8 @@ Limits found by reading the code (not marked in the code yet):
 - The library is a live scan of every source (`POST /sources/{id}/scan`), not the index the daemon
   keeps: it is scanned at start, after a source is added and on return from the sources page, one
   source after the other, so a slow share delays the whole list. There is no refresh button.
-- Playback errors are not shown: the player error stream is not used.
+- Playback errors are not shown: the player error stream is not used. So they are not reported
+  either: the `error` message, and `stopped` with the reason `error`, are sent from #293.
 - Player overlay (`lib/player_page.dart`): it is always shown (automatic hiding is #292); the clock and
   end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
   (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
