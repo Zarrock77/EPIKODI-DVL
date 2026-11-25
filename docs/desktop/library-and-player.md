@@ -36,6 +36,44 @@ Part of the [desktop app documentation](README.md).
   `PlayerVolumeScope`, and `PlayerPage` applies it to libmpv (`setVolume`, 0 when muted). Changing the
   level turns the sound back on. The mute button shows the state, as most players do (a speaker, or
   a crossed-out speaker when muted), while its name says the action (« Mute », « Sound on »).
+- The overlay and the error view share one scale helper (`_OnCanvas`).
+
+## Playback errors and the end of a media
+
+libmpv only reports its errors as log lines (media_kit's `error` stream), and they do not say why:
+a `401` and a `404` from the stream route both read « Failed to open http://… ». What it reports was
+measured on Windows for each case:
+
+| Case | What libmpv reports |
+|---|---|
+| Text file renamed `.mkv`, empty file | « Failed to recognize file format. » at once |
+| Missing file | « Cannot open file '…' », then « Failed to open … », at once |
+| `404` or `401` from the stream route | « Failed to open http://… » at once |
+| Share out of reach (the daemon answers `502`) | « Failed to open http://… » after about 2 s |
+| Server that refuses the connection | « tcp: Connection to … failed », after about 5 s |
+| Truncated file | No error: it plays what it has, then reaches the end |
+
+In every case the player still says it is playing and buffering, so `PlayerPage` relies on the
+error itself:
+
+- An error that comes **before the media played** (position still zero) means it cannot be opened.
+  The page stops the player, then `diagnosePlaybackFailure` (`lib/playback_failure.dart`) finds the
+  cause: a file path is looked up on the disk (missing, or there but unplayable); an http URL is asked
+  again for one byte with the same headers, and its status gives the cause (`401`/`403`, `404`,
+  `502`/`503`/`504`, a success meaning the file itself cannot be played, no answer within 5 s).
+- The cause is a `PlaybackFailure`: a title, what to do, and the `code` reported to the daemon
+  (`unsupported_format`, `not_found`, `unauthorized`, `source_unreachable`, `unreachable`, `failed`;
+  the daemon's own codes where one matches). The page reports `error` (that code, and libmpv's text as
+  the detail) and `stopped` with the reason `error`.
+- `PlaybackErrorView` then replaces the overlay (ui-spec 6.13, E05, on the alert pattern of E03): a
+  box with the error edge, the alert icon and the title in the error colour, what happened and what
+  to do, and « Back to the library », which has the focus. The message is announced at once
+  (assertive). Back, like the button, leaves the player.
+- Errors after the media played are not shown: libmpv plays through a damaged frame, and a stream
+  that breaks reaches the end of the media.
+
+When the media ends (`completed`), the page reports `stopped` with the reason `ended` and goes back
+to the screen it was started from, unless it is already leaving (a play command replaced it).
 
 ## Playing through the daemon
 
@@ -67,6 +105,7 @@ A play command from the daemon (see below) may carry any URL, so `headersFor(cli
   - `report(position, duration, playing)`, called on every change of the player: `paused` or
     `resumed` (with the position) when `playing` changes, otherwise `position` when the whole second
     changes, so about once per second while it plays and after a seek;
+  - `reportError(code, detail)`: `error`, the detail cut to the 500 characters the daemon accepts;
   - `stop(reason, position)`: `stopped` with the reason (`StopReason.stopped`, `ended`, `error`) and
     the exact position, the resume point. A session that stopped sends nothing more.
 
@@ -92,4 +131,6 @@ link as a page opened by a daemon command, and both obey `pause` and `resume`:
   carry it once known.
 - The end of the media (`completed`) gives `stopped` with the reason `ended`. Closing the page gives
   `stopped` with the reason `stopped` and the exact position; it is ignored when the media ended or
-  another one started.
+  another one started. A media that cannot be opened gives `error`, then `stopped` with the reason
+  `error` ([above](#playback-errors-and-the-end-of-a-media)); leaving while its cause is being looked
+  for gives that `stopped` alone.

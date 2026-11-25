@@ -71,11 +71,12 @@ posters are not loaded in them.
 - `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (13 tests, against a real WebSocket server on the loopback interface that
+- `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
   `Authorization` header, and a new token after a restart; `pause` and `resume` commands; invalid
   messages ignored; each report sent once (`started`, `position` once per second and after a seek,
-  `paused`, `resumed`, `stopped` with each reason, `volume` only when it changes); nothing more from a
+  `paused`, `resumed`, `error` with its detail cut to 500 characters, `stopped` with each reason,
+  `volume` only when it changes); nothing more from a
   stopped or replaced session; nothing sent while disconnected, then the current state after the
   reconnection (the server holds the second connection, so the test does not depend on timing);
   closing the link reports the media as stopped; reconnection after the daemon hangs up.
@@ -96,6 +97,15 @@ posters are not loaded in them.
   move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
   happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
+- `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
+  (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
+  library » focused, named as a button, and Enter leaves; the focus moves to it when the view
+  replaces the overlay; 4.5:1 for the texts and 3:1 for the error edge.
+- `playback_failure_test.dart` (6 tests, plain `test`s: the widget test binding would replace
+  `HttpClient` with one that answers 400): each status of the stream gives its cause; the request
+  asks for one byte with the same headers; no answer within the timeout, and a refused connection,
+  give « does not answer »; a file path and a `file://` URI are looked up on the disk; the codes are
+  distinct and short enough for the daemon.
 
 The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
 `PlayerPage` is not (it turns the player streams into the calls of its `PlaybackSession`). The real
@@ -118,3 +128,13 @@ reconnected and sent the volume again; the video had been closed by the daemon s
 ([daemon-connection.md](daemon-connection.md#startup-and-error-screens-libdaemon_gatedart)), so
 nothing played any more. Not checked by hand: a
 library item (Enter on it), the end of a media (`ended`).
+
+Playback errors were measured on 2026-11-25 with a throwaway build that opened each failing case in
+a media_kit player and logged what it reported (table in
+[library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)). Then, with
+the same windowed build and daemon as above, play commands for a text file renamed `.mkv`, a missing
+file and a missing path on the stream route each showed the error view (title, what to do, « Back
+to the library » focused, as seen on a screenshot for the first one), and `/ws/events` received
+`playback.started`, `playback.error` (`unsupported_format`, `not_found`, `not_found`, with libmpv's
+text) and `playback.stopped` with the reason `error`. Not checked by hand: the return to the library
+at the end of a media, the daemon stopped during a playback, NVDA reading the message, Linux.

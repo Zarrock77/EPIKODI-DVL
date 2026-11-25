@@ -4,7 +4,8 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  first item, Play/Pause in the player, the Retry button and the first text field receive the focus at start;
+  first item, Play/Pause in the player, the Retry button, « Back to the library » on a playback error
+  and the first text field receive the focus at start;
   closing a page or a dialog gives the focus back to the control that opened it.
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
   white otherwise) which also grows by 5 %, and a 4 px white side on the focused buttons.
@@ -20,6 +21,10 @@ Part of the [desktop app documentation](README.md).
   volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
   « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
   level is written on screen, so muting does not rely on the icon alone.
+- Playback error: the view says what happened and what to do, its title has the alert icon and a
+  heading role, « Back to the library » gets the focus, and the whole message is announced at once
+  with an assertive announcement (it interrupts the screen reader). Its texts reach 4.5:1 against
+  the box, and its error edge 3:1 against the black of the player, in the app theme (tested).
 - Warnings are written out as text next to an icon.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters that fail to load are simply not shown, so the app works offline.
@@ -44,5 +49,6 @@ Learnt from the NVDA check; a label alone is not enough.
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 
-Not done yet: no contrast measurement against the 4.5:1 rule, no setting of the app itself to disable
+Not done yet: contrast is measured against the 4.5:1 rule only on the startup error screen and the
+playback error view (widget tests), no setting of the app itself to disable
 animations (the system setting is followed). The 48 dp touch target rule applies to the mobile app, not here.

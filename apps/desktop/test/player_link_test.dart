@@ -252,6 +252,34 @@ void main() {
     },
   );
 
+  test('reports an error with its code and its detail cut to 500 characters, then the stop', () async {
+    await connect();
+
+    link.started(spring, duration: minute)
+      ..reportError('not_found', 'x' * 600)
+      ..stop(StopReason.error, Duration.zero)
+      ..reportError('late', 'over: dropped');
+
+    expect(
+      await daemon.sentUntil({
+        'type': 'stopped',
+        'reason': 'error',
+        'position_ms': 0,
+      }),
+      [
+        {
+          'type': 'started',
+          'media_id': '42',
+          'title': 'Spring',
+          'kind': 'movie',
+          'duration_ms': 60000,
+        },
+        {'type': 'error', 'code': 'not_found', 'detail': 'x' * 500},
+        {'type': 'stopped', 'reason': 'error', 'position_ms': 0},
+      ],
+    );
+  });
+
   test('reports the volume when it changes, once', () async {
     await connect();
 

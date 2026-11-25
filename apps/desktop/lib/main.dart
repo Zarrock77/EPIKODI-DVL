@@ -79,6 +79,15 @@ Future<void> main() async {
   }
 }
 
+/// The theme of the app, also used by the tests that check contrast.
+final appTheme = ThemeData(
+  useMaterial3: true,
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: Colors.indigo,
+    brightness: Brightness.dark,
+  ),
+);
+
 /// The token only goes to the daemon: a play command may carry any URL.
 Map<String, String>? headersFor(DaemonClient client, String url) {
   final target = Uri.tryParse(url);
@@ -186,13 +195,7 @@ class _SalonAppState extends State<SalonApp> {
       navigatorKey: _navigator,
       title: 'Media center',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: appTheme,
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
       // FocusNavigation wraps the navigator, so its keys work on every page and dialog; the volume
       // scope too, so every player page shares one volume.

@@ -184,6 +184,17 @@ class PlaybackSession {
     }
   }
 
+  /// The media cannot be played: sends `error` with a short [code] and the [detail] of the player,
+  /// cut to the 500 characters the daemon accepts. Send [stop] with [StopReason.error] after it.
+  void reportError(String code, String detail) {
+    if (!_current) return;
+    _link._send({
+      'type': 'error',
+      'code': code,
+      'detail': detail.length > 500 ? detail.substring(0, 500) : detail,
+    });
+  }
+
   /// The media is over: sends `stopped` with the exact [position], so the resume point is exact.
   /// Nothing more is sent for this session afterwards.
   void stop(StopReason reason, Duration position) {

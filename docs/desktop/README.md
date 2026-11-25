@@ -33,7 +33,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
 | `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
-| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/playback_failure.dart` | `PlaybackFailure` (why a media cannot be played: message and code) and `diagnosePlaybackFailure`, which finds the cause after libmpv failed |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
@@ -43,6 +44,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
+| `test/playback_error_view_test.dart` | Widget tests of the playback error view (message, focus, announcement, contrast) |
+| `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |
@@ -74,7 +77,9 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
    daemon streaming URL (`DaemonClient.streamUrl`) and the Bearer header (`authHeaders`).
 5. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
-   streams and are passed to `PlayerOverlay`.
+   streams and are passed to `PlayerOverlay`. A media that cannot be opened shows
+   `PlaybackErrorView` instead, and a media that ends goes back to the library
+   ([library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)).
 6. When the daemon sends a `play` command, `SalonApp` goes back to the library (`popUntil` first
    route) and pushes a `PlayerPage` for it, so a new command replaces the video that is playing.
    `PlayerPage` reports to the link when the media starts, on every change of the player streams

@@ -21,8 +21,13 @@ Limits found by reading the code (not marked in the code yet):
   only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
 - No playback resume: the app reports what plays and where it stops, but the daemon does not store
   it durably yet (#296).
-- A media that ended is not reported again if it is played on (a seek back on the last frame): its
-  session stopped with `ended`. Returning to the library at the end comes with #293.
+- Playback errors (see [library-and-player.md](library-and-player.md#playback-errors-and-the-end-of-a-media)):
+  only an error before the media played is shown. A truncated file, or a stream cut in the middle,
+  ends as if the media ended (back to the library, reported `ended`), without a message. The cause is
+  found by asking the URL again, so the message can come up to 5 s after libmpv gave up (a share that
+  does not answer: about 10 s for the daemon's `502`, then those 5 s). The texts are in English, like
+  the rest of the app, not in French as the specification asks. An error that came before the media
+  started playing (never seen) is shown but not reported to the daemon.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
@@ -63,8 +68,6 @@ Limits found by reading the code (not marked in the code yet):
 - The library is a live scan of every source (`POST /sources/{id}/scan`), not the index the daemon
   keeps: it is scanned at start, after a source is added and on return from the sources page, one
   source after the other, so a slow share delays the whole list. There is no refresh button.
-- Playback errors are not shown: the player error stream is not used. So they are not reported
-  either: the `error` message, and `stopped` with the reason `error`, are sent from #293.
 - Player overlay (`lib/player_page.dart`): it is always shown (automatic hiding is #292); the clock and
   end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
   (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the

@@ -7,11 +7,13 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'focus_style.dart';
+import 'playback_failure.dart';
 import 'player_link.dart';
 
 /// Full-screen playback of [media] through libmpv (media_kit). [url] is an http URL or a file path,
 /// fetched with [headers] (the daemon's Bearer token). The volume is the one of [PlayerVolumeScope], so
-/// it is kept from one video to the next.
+/// it is kept from one video to the next. A media that cannot be played shows [PlaybackErrorView]; one
+/// that ends goes back to the screen it was started from.
 class PlayerPage extends StatefulWidget {
   const PlayerPage({
     super.key,
@@ -38,12 +40,16 @@ class _PlayerPageState extends State<PlayerPage> {
   late final _controller = VideoController(_player);
   final _subscriptions = <StreamSubscription<dynamic>>[];
   PlaybackSession? _session; // null until the media starts playing
+  // From the first opening error on: the player is stopped and reports nothing more.
+  bool _failing = false;
+  // Once the cause is known: shown instead of the overlay.
+  PlaybackFailure? _failure;
 
   /// Called on every change of the player streams.
   void _report() {
     final link = widget.link;
     final state = _player.state;
-    if (link == null) return;
+    if (link == null || _failing) return;
     if (state.completed) {
       _session?.stop(StopReason.ended, state.position);
       return;
@@ -56,6 +62,38 @@ class _PlayerPageState extends State<PlayerPage> {
     _session!.report(state.position, state.duration, state.playing);
   }
 
+  /// libmpv reports its errors through its log only. One that comes before the media played means it
+  /// cannot be opened: unsupported or damaged file, missing file, refused or unreachable stream. Later
+  /// ones are glitches it plays through, and a stream that breaks reaches the end of the media.
+  void _onError(String error) {
+    if (_failing || _player.state.position > Duration.zero) return;
+    _failing = true;
+    // Otherwise it keeps trying, and the media could start under the message.
+    unawaited(_player.stop());
+    unawaited(_fail(error));
+  }
+
+  Future<void> _fail(String error) async {
+    final failure = await diagnosePlaybackFailure(
+      widget.url,
+      headers: widget.headers,
+    );
+    if (!mounted) return;
+    _session
+      ?..reportError(failure.code, error)
+      ..stop(StopReason.error, Duration.zero);
+    setState(() => _failure = failure);
+  }
+
+  void _onCompleted(bool completed) {
+    _report();
+    // Back to the screen it was started from, unless this page is already leaving (a play command
+    // replaced it).
+    if (completed && mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
+      Navigator.of(context).pop();
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -63,7 +101,8 @@ class _PlayerPageState extends State<PlayerPage> {
     _subscriptions.addAll([
       _player.stream.position.listen((_) => _report()),
       _player.stream.playing.listen((_) => _report()),
-      _player.stream.completed.listen((_) => _report()),
+      _player.stream.completed.listen(_onCompleted),
+      _player.stream.error.listen(_onError),
       if (widget.link case final link?)
         link.pauses.listen((pause) => pause ? _player.pause() : _player.play()),
     ]);
@@ -79,8 +118,12 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
-    // The exact position, for the resume point. Ignored when the media ended or another one started.
-    _session?.stop(StopReason.stopped, _player.state.position);
+    // The exact position, for the resume point. Ignored when the media ended, failed and was
+    // reported, or another one started. Left while its failure was looked into: an error all the same.
+    _session?.stop(
+      _failing ? StopReason.error : StopReason.stopped,
+      _player.state.position,
+    );
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
@@ -91,6 +134,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final volume = PlayerVolumeScope.of(context);
+    final failure = _failure;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -98,33 +142,41 @@ class _PlayerPageState extends State<PlayerPage> {
           Positioned.fill(
             child: Video(controller: _controller, controls: NoVideoControls),
           ),
-          Positioned.fill(
-            child: StreamBuilder<bool>(
-              stream: _player.stream.playing,
-              initialData: _player.state.playing,
-              builder: (context, playing) => StreamBuilder<Duration>(
-                stream: _player.stream.position,
-                initialData: _player.state.position,
-                builder: (context, position) => StreamBuilder<Duration>(
-                  stream: _player.stream.duration,
-                  initialData: _player.state.duration,
-                  builder: (context, duration) => PlayerOverlay(
-                    title: widget.media.title,
-                    playing: playing.data!,
-                    position: position.data!,
-                    duration: duration.data!,
-                    volume: volume.level,
-                    muted: volume.muted,
-                    onPlayPause: _player.playOrPause,
-                    onSeek: _player.seek,
-                    onVolume: volume.setLevel,
-                    onMute: volume.toggleMute,
-                    onBack: () => Navigator.of(context).pop(),
+          if (failure != null)
+            Positioned.fill(
+              child: PlaybackErrorView(
+                failure: failure,
+                onBack: () => Navigator.of(context).pop(),
+              ),
+            )
+          else
+            Positioned.fill(
+              child: StreamBuilder<bool>(
+                stream: _player.stream.playing,
+                initialData: _player.state.playing,
+                builder: (context, playing) => StreamBuilder<Duration>(
+                  stream: _player.stream.position,
+                  initialData: _player.state.position,
+                  builder: (context, position) => StreamBuilder<Duration>(
+                    stream: _player.stream.duration,
+                    initialData: _player.state.duration,
+                    builder: (context, duration) => PlayerOverlay(
+                      title: widget.media.title,
+                      playing: playing.data!,
+                      position: position.data!,
+                      duration: duration.data!,
+                      volume: volume.level,
+                      muted: volume.muted,
+                      onPlayPause: _player.playOrPause,
+                      onSeek: _player.seek,
+                      onVolume: volume.setLevel,
+                      onMute: volume.toggleMute,
+                      onBack: () => Navigator.of(context).pop(),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
@@ -290,24 +342,7 @@ class PlayerOverlay extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    // The overlay is laid out on the 1080-high canvas, then scaled to the screen (ui-spec 3.1), so it
-    // fits any window: 720p shrinks it, 4K doubles it.
-    // shortcut: a scale of its own until the whole app gets one with the default theme (#174).
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = constraints.maxHeight / _Osd.canvasHeight;
-        return FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox(
-            width: constraints.maxWidth / scale,
-            height: _Osd.canvasHeight,
-            child: _content(context),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => _OnCanvas(child: _content(context));
 
   Widget _content(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -466,6 +501,170 @@ class PlayerOverlay extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Lays [child] out on the 1080-high canvas, then scales it to the screen (ui-spec 3.1), so it fits
+/// any window: 720p shrinks it, 4K doubles it.
+/// shortcut: a scale of the player's own until the whole app gets one with the default theme (#174).
+class _OnCanvas extends StatelessWidget {
+  const _OnCanvas({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = constraints.maxHeight / _Osd.canvasHeight;
+        return FittedBox(
+          fit: BoxFit.fill,
+          child: SizedBox(
+            width: constraints.maxWidth / scale,
+            height: _Osd.canvasHeight,
+            child: child,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Measures of the playback error, in canvas pixels: the alert of ui-spec 6.13 (E03, E05), its
+/// buttons (6.2) and the width of a dialog (6.11), since the alert has none.
+abstract final class _Alert {
+  static const width = 980.0;
+  static const padding = 28.0;
+  static const radius = 18.0;
+  static const edge = 3.0;
+  static const icon = 28.0;
+  static const title = 28.0; // Label 28
+  static const body = 24.0; // Body small
+  static const bodyHeight = 1.35;
+  static const iconGap = 12.0;
+  static const titleGap = 16.0;
+  static const actionsGap = 28.0;
+  static const buttonHeight = 64.0;
+  static const buttonMinWidth = 200.0;
+  static const buttonPadding = 24.0;
+  static const buttonLabel = 24.0; // Label small
+}
+
+/// Shown instead of the overlay when the media cannot be played (ui-spec 6.13, E05): what happened and
+/// what to do, then « Back to the library », which has the focus. The message is announced when the
+/// view appears. It needs no player, so it can be tested without libmpv.
+class PlaybackErrorView extends StatefulWidget {
+  const PlaybackErrorView({
+    super.key,
+    required this.failure,
+    required this.onBack,
+  });
+
+  final PlaybackFailure failure;
+  final VoidCallback onBack;
+
+  @override
+  State<PlaybackErrorView> createState() => _PlaybackErrorViewState();
+}
+
+class _PlaybackErrorViewState extends State<PlaybackErrorView> {
+  @override
+  void initState() {
+    super.initState();
+    // Assertive: the message interrupts whatever the screen reader was reading (the focus moving to
+    // the button only reads the button).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(
+        SemanticsService.sendAnnouncement(
+          View.of(context),
+          '${widget.failure.title}. ${widget.failure.advice}',
+          TextDirection.ltr,
+          assertiveness: Assertiveness.assertive,
+        ),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final failure = widget.failure;
+    final colors = Theme.of(context).colorScheme;
+    return _OnCanvas(
+      child: Center(
+        child: Container(
+          width: _Alert.width,
+          padding: const EdgeInsets.all(_Alert.padding),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(_Alert.radius),
+            border: Border.all(color: colors.error, width: _Alert.edge),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // The title is written in the error colour and has the alert icon: not colour alone.
+              Semantics(
+                header: true,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      size: _Alert.icon,
+                      color: colors.error,
+                    ),
+                    const SizedBox(width: _Alert.iconGap),
+                    Expanded(
+                      child: Text(
+                        failure.title,
+                        style: TextStyle(
+                          fontSize: _Alert.title,
+                          fontWeight: FontWeight.w700,
+                          color: colors.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: _Alert.titleGap),
+              Text(
+                failure.advice,
+                style: TextStyle(
+                  fontSize: _Alert.body,
+                  height: _Alert.bodyHeight,
+                  color: colors.onSurface,
+                ),
+              ),
+              const SizedBox(height: _Alert.actionsGap),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton(
+                  autofocus: true,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(
+                      _Alert.buttonMinWidth,
+                      _Alert.buttonHeight,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: _Alert.buttonPadding,
+                    ),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                      fontSize: _Alert.buttonLabel,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ).merge(focusRing),
+                  onPressed: widget.onBack,
+                  child: const Text('Back to the library'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
