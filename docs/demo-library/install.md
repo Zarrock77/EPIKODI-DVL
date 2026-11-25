@@ -22,13 +22,20 @@ downloaded, then a summary.
 - For each file: if the installed file already has the size and SHA-256 of the manifest, it is
   skipped. Otherwise it is downloaded to `<name>.part`, checked, then renamed to its `install` path.
   A second run therefore downloads nothing, and a partial or damaged file is downloaded again.
-- A download with the wrong size or checksum is reported and deleted: it is never installed.
+- A download with the wrong size or checksum is reported and deleted: it is never installed. The
+  download stops as soon as it passes the size of the manifest, and a redirect to a non-https URL
+  is refused. A download that fails half way deletes its `.part`.
+- Before anything is downloaded, the `install` path is checked against the naming rules of the
+  [manifest](manifest.md) (relative, `/` only, no `..`, no `< > : " \ | ? *`, no name ending with a
+  space or a dot) and must stay inside the target; the test of the real manifest checks every one.
 - A failed item (network, checksum, disk) does not stop the others. The summary names the failed
   items and the exit code is 1; running the command again retries only them.
 - The external subtitles of a video follow its `reduced` value.
-- `LICENCES.md` is written in the target on every run: title, author, licence (with its link), the
-  page where it was checked and the source of every installed item, then the podcast feeds. Podcasts
-  are feeds, not files: they are only listed, subscribing to them is #127.
+- `LICENCES.md` is written in the target on every run that leaves at least one file installed (a
+  first run with no network writes none, so the WebDAV demo server still creates its empty files):
+  title, author, licence (with its link), the page where it was checked and the source of every
+  installed item, then the podcast feeds. Podcasts are feeds, not files: they are only listed,
+  subscribing to them is #127.
 
 ## Serve it over WebDAV
 

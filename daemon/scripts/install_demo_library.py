@@ -11,7 +11,6 @@ target, gives the title, author, licence and source of every item, podcast feeds
 
 import argparse
 import hashlib
-import shutil
 import sys
 import tomllib
 import urllib.request
@@ -33,12 +32,38 @@ def files(manifest: dict) -> list[dict]:
     return result + manifest.get("track", [])
 
 
-def download(url: str, dest: Path) -> None:
+def download(url: str, dest: Path, size: int) -> None:
+    """Write `url` to `dest`; stops once more than `size` bytes came, so a bad mirror cannot fill the disk."""
     # shortcut: no resume of an interrupted .part and a 60 s stalled read fails the item, add a Range
     # resume if big files (Sintel, 1.18 GB) keep failing on slow mirrors.
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=60) as response, dest.open("wb") as out:
-        shutil.copyfileobj(response, out, 1 << 20)
+        if not response.url.startswith("https://"):  # the checksum guards the content, this the transport
+            raise ValueError(f"redirected to {response.url}, not https")
+        written = 0
+        while chunk := response.read(1 << 20):
+            written += len(chunk)
+            if written > size:
+                raise ValueError(f"more than the {size} bytes of the manifest")
+            out.write(chunk)
+
+
+_FORBIDDEN = set('<>:"\\|?*')  # not valid in a Windows name (docs/demo-library/manifest.md)
+
+
+def install_path(target: Path, install: str) -> Path:
+    """Where `install` goes in `target`; ValueError for a name that could land outside it or break on Windows."""
+    parts = install.split("/")
+    if (
+        install.startswith("/")
+        or _FORBIDDEN & set(install)
+        or any(p in ("", ".", "..") or p.endswith((" ", ".")) for p in parts)
+    ):
+        raise ValueError(f"install path {install!r} breaks the naming rules of the manifest")
+    final = target.joinpath(*parts)
+    if not final.resolve().is_relative_to(target.resolve()):
+        raise ValueError(f"install path {install!r} leaves the library")
+    return final
 
 
 def problem(path: Path, item: dict) -> str | None:
@@ -55,12 +80,16 @@ def problem(path: Path, item: dict) -> str | None:
 
 def install(item: dict, target: Path) -> bool:
     """Install one file; False when it was already there. Raises when the download is wrong."""
-    final = target / item["install"]
+    final = install_path(target, item["install"])
     if problem(final, item) is None:
         return False
     final.parent.mkdir(parents=True, exist_ok=True)
     partial = final.with_name(final.name + ".part")
-    download(item["url"], partial)
+    try:
+        download(item["url"], partial, item["size"])
+    except BaseException:  # never leave a .part that the WebDAV demo server would serve
+        partial.unlink(missing_ok=True)
+        raise
     if error := problem(partial, item):
         partial.unlink()
         raise ValueError(f"downloaded file rejected ({error}), not installed")
@@ -114,9 +143,10 @@ def main(argv: list[str] | None = None) -> int:
             failed.append(item["id"])
             print(f"  FAILED      {item['install']}: {error}", file=sys.stderr)
 
-    args.target.mkdir(parents=True, exist_ok=True)
-    (args.target / LICENCE_FILE).write_text(licences(manifest, selected), encoding="utf-8")
     present = len(selected) - downloaded - len(failed)
+    # demo_webdav.py reads LICENCES.md as "a real library is installed": not written when nothing is
+    if downloaded or present:
+        (args.target / LICENCE_FILE).write_text(licences(manifest, selected), encoding="utf-8")
     print(f"Done: {downloaded} downloaded, {present} already present, {len(failed)} failed. Licences: {LICENCE_FILE}")
     if failed:
         print("Failed: " + ", ".join(failed) + ". Run the command again to retry them.", file=sys.stderr)

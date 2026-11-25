@@ -77,8 +77,9 @@ def downloads(tmp_path, monkeypatch):
     served = dict(CONTENT)
     calls = []
 
-    def fake_download(url, dest):
+    def fake_download(url, dest, size):
         calls.append(url)
+        dest.write_bytes(b"half")  # what a broken connection leaves behind
         if url not in served:
             raise OSError("unreachable")
         dest.write_bytes(served[url])
@@ -139,9 +140,53 @@ def test_one_failure_does_not_stop_the_others(tmp_path, downloads, capsys):
     assert run(target) == 1
     assert (target / "Films/A Film (2020).en.srt").exists()
     assert (target / "Music/Singer/Song.mp3").exists()
+    assert not list(target.rglob("*.part"))  # the failed download left nothing to serve
     out = capsys.readouterr()
     assert "2 downloaded, 0 already present, 1 failed" in out.out
     assert "Failed: film." in out.err
+
+
+def test_no_licence_file_when_nothing_is_installed(tmp_path, downloads):
+    _, served = downloads
+    served.clear()  # offline first run
+    assert run(tmp_path / "lib") == 1
+    assert not (tmp_path / "lib" / "LICENCES.md").exists()  # demo_webdav.py still creates its empty files
+
+
+@pytest.mark.parametrize(
+    "install", ["/etc/x.mp4", "C:/x.mp4", "D:x.mp4", "../x.mp4", "Films/../../x.mp4", "a\\b.mp4", "Films./x.mp4"]
+)
+def test_install_paths_outside_the_rules_are_refused(tmp_path, install):
+    with pytest.raises(ValueError):
+        script.install_path(tmp_path, install)
+
+
+class FakeResponse:
+    def __init__(self, url, data):
+        self.url, self._data = url, data
+
+    def read(self, n):
+        chunk, self._data = self._data[:n], self._data[n:]
+        return chunk
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_download_stops_past_the_manifest_size_and_refuses_plain_http(tmp_path, monkeypatch):
+    dest = tmp_path / "f.part"
+    monkeypatch.setattr(script.urllib.request, "urlopen", lambda r, timeout: FakeResponse("https://m/f", b"12345"))
+    with pytest.raises(ValueError, match="more than the 4 bytes"):
+        script.download("https://x/f", dest, 4)
+    monkeypatch.setattr(script.urllib.request, "urlopen", lambda r, timeout: FakeResponse("http://m/f", b"1234"))
+    with pytest.raises(ValueError, match="not https"):
+        script.download("https://x/f", dest, 4)
+    monkeypatch.setattr(script.urllib.request, "urlopen", lambda r, timeout: FakeResponse("https://m/f", b"1234"))
+    script.download("https://x/f", dest, 4)
+    assert dest.read_bytes() == b"1234"
 
 
 def test_reduced_installs_only_the_marked_items(tmp_path, downloads, capsys):
@@ -175,6 +220,9 @@ def test_real_manifest_has_every_field_the_script_reads():
     items = script.files(manifest)
     assert all({"id", "url", "size", "sha256", "install", "reduced"} <= item.keys() for item in items)
     assert len({item["install"] for item in items}) == len(items)
+    assert all(item["url"].startswith("https://") for item in items)
+    for item in items:  # the naming rules of docs/demo-library/manifest.md
+        script.install_path(Path("lib"), item["install"])
     script.licences(manifest, items)  # every video, track and podcast has its licence fields
 
 
