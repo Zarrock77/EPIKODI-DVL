@@ -300,7 +300,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       await openMovies(tester);
-      expect(spoken, ['Home', 'Movies', 'Big Buck Bunny (2008)']);
+      expect(spoken, ['Home, selected', 'Movies', 'Big Buck Bunny (2008)']);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();

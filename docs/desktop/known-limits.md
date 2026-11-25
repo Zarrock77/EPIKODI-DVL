@@ -92,6 +92,10 @@ Limits found by reading the code:
 - Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
   roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
 - The header has no profile entry yet (#130), and Up from the content does not reach the header.
+- A section left while it was still loading has not had the focus yet, so it stays out of reach of
+  the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
+  of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element (for
+  the library, the Sources button rather than the first tile its own autofocus would pick).
 - The `navigation` and `main` roles of the menu and of the content were checked in the semantics
   tree, not yet with NVDA or Orca: whether a screen reader announces the section on arrival is a
   hand check of task #282.

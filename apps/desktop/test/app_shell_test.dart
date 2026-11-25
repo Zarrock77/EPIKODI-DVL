@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
@@ -24,18 +25,44 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> openShell(WidgetTester tester, {List<String>? spoken}) async {
+FakeClient oneSource() =>
+    FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan());
+
+/// A slow daemon: the list of sources comes only when the test calls [answer].
+class SlowClient extends FakeClient {
+  SlowClient()
+    : super(known: [const Source('s1', 'http://nas/m')], result: scan());
+
+  final _answered = Completer<void>();
+
+  void answer() => _answered.complete();
+
+  @override
+  Future<List<Source>> sources() async {
+    await _answered.future;
+    return super.sources();
+  }
+}
+
+Future<void> openShell(
+  WidgetTester tester, {
+  List<String>? spoken,
+  FakeClient? client,
+}) async {
   useTvScreen(tester);
   await tester.pumpWidget(
     SalonApp(
-      client: FakeClient(
-        known: [const Source('s1', 'http://nas/m')],
-        result: scan(),
-      ),
+      client: client ?? oneSource(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
   await tester.pumpAndSettle();
+}
+
+/// Sends [key] and draws one frame. While the library loads, its progress indicator never settles.
+Future<void> pressOnce(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pump();
 }
 
 /// From the Home entry, moves down to [section] and opens it.
@@ -152,6 +179,88 @@ void main() {
     expect(focusedTile(tester, 'Spring'), isTrue);
   }, variant: windows);
 
+  testWidgets(
+    'a section that loads late does not take the focus once the user moved on in the menu',
+    (tester) async {
+      final client = SlowClient();
+      await openShell(tester, client: client);
+
+      // Movies opens while the daemon is slow: nothing to focus yet, the focus stays on its entry.
+      await pressOnce(tester, LogicalKeyboardKey.arrowDown);
+      await pressOnce(tester, LogicalKeyboardKey.enter);
+      await tester.pump(); // the frame after the one that built the section
+      expect(focusedLabel(), 'Menu: Movies');
+
+      await pressOnce(tester, LogicalKeyboardKey.arrowDown);
+      client.answer();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Spring'),
+        findsOneWidget,
+      ); // the library is shown, loaded
+      expect(focusedLabel(), 'Menu: Series');
+
+      // Right still goes into the open section, to its first element.
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(Focus.of(tester.element(find.text('Sources'))).hasFocus, isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a section that loads late takes the focus when the user stayed on its entry',
+    (tester) async {
+      final client = SlowClient();
+      await openShell(tester, client: client);
+
+      await pressOnce(tester, LogicalKeyboardKey.arrowDown);
+      await pressOnce(tester, LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(focusedLabel(), 'Menu: Movies');
+
+      client.answer();
+      await tester.pumpAndSettle();
+
+      expect(focusedTile(tester, 'Big Buck Bunny (2008)'), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'in a short window the menu scrolls so that the focus ring stays in view',
+    (tester) async {
+      tester.view.physicalSize = const Size(1920, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(SalonApp(client: oneSource()));
+      await tester.pumpAndSettle();
+
+      final menu = tester.getRect(
+        find.ancestor(of: entry('Home'), matching: find.byType(Scrollable)),
+      );
+      void expectRingInView(ShellSection section) {
+        final ring = tester
+            .getRect(entry(section.label))
+            .inflate(FocusRing.extent);
+        expect(
+          ring.top >= menu.top && ring.bottom <= menu.bottom,
+          isTrue,
+          reason: '${section.label}: ring $ring, menu $menu',
+        );
+      }
+
+      for (final section in ShellSection.values.skip(1)) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expectRingInView(section);
+      }
+      for (final section in ShellSection.values.reversed.skip(1)) {
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expectRingInView(section);
+      }
+    },
+  );
+
   testWidgets('Back on the Home menu entry does nothing', (tester) async {
     await openShell(tester);
 
@@ -236,27 +345,40 @@ void main() {
     await openShell(tester);
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Back'), findsNothing); // Back does nothing on Home
+    expect(
+      find.text('↑ ↓'),
+      findsOneWidget,
+    ); // Home is not built: nothing on the right
 
     await openSection(tester, ShellSection.music);
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Back'), findsOneWidget);
+    expect(find.text('↑ ↓ →'), findsNothing);
 
     await press(tester, LogicalKeyboardKey.escape);
     await openSection(tester, ShellSection.movies);
+    expect(find.text('← ↑ → ↓'), findsOneWidget);
     expect(find.text('Choose'), findsOneWidget);
     expect(find.text('Menu'), findsOneWidget);
+
+    await press(
+      tester,
+      LogicalKeyboardKey.escape,
+    ); // to the menu: Right goes back into Movies
+    expect(find.text('↑ ↓ →'), findsOneWidget);
   }, variant: windows);
 
-  testWidgets('the built-in speech reads the menu entry that gets the focus', (
-    tester,
-  ) async {
-    final spoken = <String>[];
-    await openShell(tester, spoken: spoken);
-    expect(spoken, ['Home']);
+  testWidgets(
+    'the built-in speech reads the menu entry that gets the focus, and if it is open',
+    (tester) async {
+      final spoken = <String>[];
+      await openShell(tester, spoken: spoken);
+      expect(spoken, ['Home, selected']);
 
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(spoken, ['Home', 'Movies']);
-  });
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(spoken, ['Home, selected', 'Movies']);
+    },
+  );
 
   testWidgets('the clock shows the time on 24 hours and follows the minutes', (
     tester,

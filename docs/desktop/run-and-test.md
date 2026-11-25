@@ -51,13 +51,16 @@ posters are not loaded in them.
   keeps the form; every source is scanned and a failing one is written out; an unreachable daemon shows a message and Retry works. The library tests run under the Windows
   platform variant, on the 1920 × 1080 canvas (`useTvScreen`), and open the library through the
   Movies entry of the menu (`openMovies`).
-- `app_shell_test.dart` (12 tests): the app opens on Home with the focus on its entry; Up and Down
+- `app_shell_test.dart` (15 tests): the app opens on Home with the focus on its entry; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
   returns to Home; Back goes from the content to the menu, Right goes back to the focused item and
-  Left at the edge to the menu; a section keeps its focused element while another one is open; Back
-  does nothing on Home; the menu is a named `navigation` region of links with the open one selected;
-  the ring is on the focused entry and the open one is bold; a click opens a section; the key hint
-  bar follows the focus; the built-in speech reads the entries; the clock shows 24 hours and follows
+  Left at the edge to the menu; a section keeps its focused element while another one is open; with
+  a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
+  entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
+  stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
+  open one selected; the ring is on the focused entry and the open one is bold; a click opens a
+  section; the key hint bar follows the focus (no « → » when the open section is not built); the
+  built-in speech reads the entries, the open one as selected; the clock shows 24 hours and follows
   the minutes.
 - `home_page_test.dart` also covers the screen reader list (2 more tests): the arrow keys reach the
   last of 20 movies, which scrolls into view; the focused tile is flagged focused and selected in

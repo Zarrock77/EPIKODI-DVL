@@ -122,11 +122,23 @@ class _AppShellState extends State<AppShell> {
 
   var _inMenu = true;
 
+  /// The section the user went into (Enter, Right, or the start) while its content had nothing to
+  /// focus yet: its `autofocus` element may take the focus once it is loaded. Moving to another menu
+  /// entry ends the wait. A section that is neither waited for nor in [_focusedOnce] stays out of
+  /// reach of the focus while the user is in the menu, so a late autofocus cannot pull them out of it.
+  ShellSection? _waitingFor = ShellSection.home;
+
+  /// The sections whose content has had the focus: their first autofocus is spent. The memory of a
+  /// scope (`focusedChild`) cannot tell it, because Tab out of a section clears it.
+  final _focusedOnce = <ShellSection>{};
+
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_followFocus);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _enter(_active));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _enter(_active);
+    });
   }
 
   @override
@@ -139,18 +151,35 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _followFocus() {
+    if (_contents[_active]!.hasFocus) _focusedOnce.add(_active);
     final inMenu = _entries.values.any((node) => node.hasPrimaryFocus);
-    if (inMenu != _inMenu) setState(() => _inMenu = inMenu);
+    if (inMenu == _inMenu) return;
+    setState(() {
+      _inMenu = inMenu;
+      // The focus left the menu: the wait is over.
+      if (!inMenu) _waitingFor = null;
+    });
   }
 
   void _open(ShellSection section) {
     setState(() {
       _active = section;
       _opened.add(section);
+      _waitingFor = section;
     });
-    // After the frame: the content of a section opened for the first time does not exist before.
+    // After the frame: the content of a section opened for the first time does not exist before,
+    // and a content kept out of reach of the focus is reachable again only once rebuilt.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _enter(section);
+    });
+  }
+
+  /// Right in the menu: goes into the open section, or waits for it as Enter does. The focus stays
+  /// on the current entry when the section has nothing to focus.
+  void _goIntoContent() {
+    setState(() => _waitingFor = _active);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusContent();
     });
   }
 
@@ -183,14 +212,19 @@ class _AppShellState extends State<AppShell> {
     if (current < 0) return;
     switch (direction) {
       case TraversalDirection.up when current > 0:
-        _entries[sections[current - 1]]!.requestFocus();
+        _moveToEntry(sections[current - 1]);
       case TraversalDirection.down when current < sections.length - 1:
-        _entries[sections[current + 1]]!.requestFocus();
+        _moveToEntry(sections[current + 1]);
       case TraversalDirection.right:
-        _focusContent();
+        _goIntoContent();
       default:
         break; // Left, or an end of the menu: the focus stays
     }
+  }
+
+  void _moveToEntry(ShellSection section) {
+    if (_waitingFor != null) setState(() => _waitingFor = null);
+    _entries[section]!.requestFocus();
   }
 
   @override
@@ -308,6 +342,7 @@ class _AppShellState extends State<AppShell> {
           ),
           _KeyHints(
             inMenu: _inMenu,
+            rightGoesIn: _sectionContent(_active) != null,
             backOpensHome: _active != ShellSection.home,
           ),
           const SizedBox(height: _Frame.hintBarBottom),
@@ -316,8 +351,23 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// The content of [section], or null while the section is not built yet.
+  Widget? _sectionContent(ShellSection section) => switch (section) {
+    // shortcut: the POC library stands for Movies until the movie and series grids (#115).
+    ShellSection.movies => HomePage(
+      client: widget.client,
+      link: widget.link,
+      speak: widget.speak,
+    ),
+    _ => null,
+  };
+
   Widget _section(ShellSection section) {
     final shown = section == _active;
+    // Never focused yet (still loading, for example) and the user is in the menu without waiting
+    // for it: its autofocus is dropped instead of pulling the focus out of the menu.
+    final outOfReach =
+        _inMenu && _waitingFor != section && !_focusedOnce.contains(section);
     return KeyedSubtree(
       key: ValueKey(section),
       child: Offstage(
@@ -325,7 +375,7 @@ class _AppShellState extends State<AppShell> {
         child: TickerMode(
           enabled: shown,
           child: ExcludeFocus(
-            excluding: !shown,
+            excluding: !shown || outOfReach,
             child: FocusScope(
               node: _contents[section]!,
               child: Semantics(
@@ -333,15 +383,7 @@ class _AppShellState extends State<AppShell> {
                 label: section.label,
                 container: true,
                 explicitChildNodes: true,
-                child: switch (section) {
-                  // shortcut: the POC library stands for Movies until the movie and series grids (#115).
-                  ShellSection.movies => HomePage(
-                    client: widget.client,
-                    link: widget.link,
-                    speak: widget.speak,
-                  ),
-                  _ => _NotBuilt(section),
-                },
+                child: _sectionContent(section) ?? _NotBuilt(section),
               ),
             ),
           ),
@@ -374,7 +416,7 @@ class _Wordmark extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Semantics(
-      label: 'DVL, home',
+      label: 'DVL',
       excludeSemantics: true,
       child: SizedBox(
         height: _Frame.logoHeight,
@@ -437,8 +479,13 @@ class _MenuEntryState extends State<_MenuEntry> {
       onFocusChange: (focused) {
         setState(() => _focused = focused);
         if (focused) {
-          widget.speak?.call(widget.section.label);
-          Scrollable.ensureVisible(context);
+          final label = widget.section.label;
+          widget.speak?.call(active ? '$label, selected' : label);
+          // When the menu scrolls: just enough to show the entry with its ring around it.
+          final box = context.findRenderObject()! as RenderBox;
+          box.showOnScreen(
+            rect: (Offset.zero & box.size).inflate(FocusRing.extent),
+          );
         }
       },
       // The Focus of the detector adds the focusable and focused states to this node.
@@ -576,15 +623,27 @@ class _ClockState extends State<_Clock> {
 /// The key hint bar (ui-spec 6.5): only the keys that do something where the focus is. It is not
 /// focusable and not read out, as the spec asks: the spoken help (« Aide » key) is not built yet.
 class _KeyHints extends StatelessWidget {
-  const _KeyHints({required this.inMenu, required this.backOpensHome});
+  const _KeyHints({
+    required this.inMenu,
+    required this.rightGoesIn,
+    required this.backOpensHome,
+  });
 
   final bool inMenu;
+
+  /// False when the open section is not built yet: Right has nothing to go to.
+  final bool rightGoesIn;
   final bool backOpensHome;
 
   @override
   Widget build(BuildContext context) {
     final hints = [
-      if (inMenu) ('↑ ↓ →', 'Move') else ('← ↑ → ↓', 'Move'),
+      if (!inMenu)
+        ('← ↑ → ↓', 'Move')
+      else if (rightGoesIn)
+        ('↑ ↓ →', 'Move')
+      else
+        ('↑ ↓', 'Move'),
       ('Enter', inMenu ? 'Open' : 'Choose'),
       if (!inMenu) ('Back', 'Menu') else if (backOpensHome) ('Back', 'Home'),
     ];

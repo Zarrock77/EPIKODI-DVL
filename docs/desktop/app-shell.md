@@ -23,7 +23,7 @@ library ([library-and-player.md](library-and-player.md)) until the movie and ser
 |---|---|---|
 | Menu | Up, Down | Previous or next entry. At the first and last entry, the focus stays. |
 | Menu | Right | Goes into the open section: to the element focused there last, or its first one. |
-| Menu | Enter (or a click) | Opens the section of the entry and puts the focus in it. A section with nothing to focus keeps the focus on its entry. |
+| Menu | Enter (or a click) | Opens the section of the entry and puts the focus in it. A section with nothing to focus keeps the focus on its entry; a section still loading takes it once loaded, unless the user moved to another entry meanwhile. |
 | Menu | Back | Opens Home. On Home it does nothing (the « Quit DVL? » dialog is not built). |
 | Content | Arrows | Move in the content. Left at its left edge goes to the menu. |
 | Content | Back | Goes to the menu, on the entry of the open section. |
@@ -39,6 +39,11 @@ the player) restores that element. Dialogs and the player keep the default Back 
   another one is shown. Its content sits in its own `FocusScope`, which remembers the focused element.
   When a section opens for the first time, the element marked `autofocus` (the first tile of the
   library) takes the focus once it is loaded.
+- That late autofocus never pulls the focus out of the menu (WCAG 3.2.1): it applies only while the
+  user waits on the entry they opened (or after Right). A section whose content has not had the focus
+  yet stays out of reach of the focus (`ExcludeFocus`) while the user moves on in the menu, so its
+  autofocus is dropped. Right or Enter then go into it, to its first element; Tab from the menu skips
+  it until then.
 - The menu and the content put their own actions in an `Actions` widget: the arrows of the menu
   (`DirectionalFocusIntent`) move between entries only, and Back (`BackAction(onBack)` from
   `focus_navigation.dart`) goes to the menu or to Home instead of closing the page.
@@ -47,7 +52,8 @@ the player) restores that element. Dialogs and the player keep the default Back 
 - The header shows the clock (24 hours, no seconds), updated at each new minute. The entry of the
   active profile goes next to it with user story #130.
 - The key hint bar shows only the keys that do something where the focus is: in the menu « ↑ ↓ →
-  Move », « Enter Open » and, outside Home, « Back Home »; in the content « ← ↑ → ↓ Move »,
+  Move » (« ↑ ↓ Move » when the open section is not built yet, as Right has nothing to go to),
+  « Enter Open » and, outside Home, « Back Home »; in the content « ← ↑ → ↓ Move »,
   « Enter Choose », « Back Menu ». It wraps on a narrow window instead of overlapping.
 
 ## Look
@@ -61,7 +67,8 @@ the player) restores that element. Dialogs and the player keep the default Back 
 - The active entry has a fill, a 6 × 36 marker bar and a bold label, so it is not shown by colour
   alone. The focused entry has the focus ring of the specification (`FocusRing` in
   `focus_style.dart`: 5 px, 6 px outside the element).
-- The menu scrolls when the window is too short for it.
+- The menu scrolls when the window is too short for it, just enough to show the focused entry with
+  its whole ring (the entry grown by `FocusRing.extent`, given to `showOnScreen`).
 
 ## Screen reader
 
@@ -69,10 +76,12 @@ the player) restores that element. Dialogs and the player keep the default Back 
   focused state and its selected state (the open section).
 - The content of the open section is the `main` region, named after the section. The title of a
   section that is not built yet is a heading of level 1.
-- The product name at the top of the menu is read « DVL, home ». The key hint bar is not read: the
-  specification keeps it out of the reading order.
+- The product name at the top of the menu is read « DVL »: it is not a link, so it does not say
+  where it would go. The key hint bar is not read: the specification keeps it out of the reading
+  order.
 - With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the entry that gets the
-  focus is read out.
+  focus is read out, followed by « selected » for the open section (« Movies, selected »): its name
+  then its state, as in ui-spec 6.7 and 10.
 
 ## Tests
 
