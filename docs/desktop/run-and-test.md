@@ -47,8 +47,8 @@ No network beyond the loopback interface is needed. The tests use a fake `Daemon
 posters are not loaded in them.
 
 - `home_page_test.dart` (7 widget tests): the list and the first details; arrow keys; spoken labels
-  with rating; notices; the connect form and its success; a refused source keeps the form; an
-  unreachable daemon shows a message and Retry works. The library tests run under the Windows
+  with rating; notices; the empty library offers "Add a source" and the WebDAV form adds a share; a refused share
+  keeps the form; every source is scanned and a failing one is written out; an unreachable daemon shows a message and Retry works. The library tests run under the Windows
   platform variant, on the 1920 × 1080 canvas (`useTvScreen`), and open the library through the
   Movies entry of the menu (`openMovies`).
 - `app_shell_test.dart` (12 tests): the app opens on Home with the focus on its entry; Up and Down
@@ -67,6 +67,9 @@ posters are not loaded in them.
   `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
+- `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
+- `daemon_client_test.dart` also covers (2 more tests): sources, folders, index progress and
+  `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
 - `home_page_test.dart` has two more tests: the "Pair a phone" and "Paired phones" buttons open their dialogs.

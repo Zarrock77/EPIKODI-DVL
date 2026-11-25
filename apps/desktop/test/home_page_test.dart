@@ -30,6 +30,19 @@ class FakeClient implements DaemonClient {
   String? devicesError;
   final revoked = <String>[];
 
+  /// The kind, content and name of each source added, in order.
+  final addedAs = <(String, String, String)>[];
+  final removed = <String>[];
+  String? removeError;
+
+  /// Answers of `indexProgress`, one per call; the last one stays.
+  List<IndexProgress> progress = [const IndexProgress('done', found: 3)];
+
+  /// The folder listings by path (null: the roots); a missing path is refused as unreadable.
+  Map<String?, FolderList> tree = const {
+    null: FolderList(null, null, [Folder(r'C:\', r'C:\')]),
+  };
+
   @override
   String get baseUrl => 'http://192.168.1.10:8000';
 
@@ -63,13 +76,40 @@ class FakeClient implements DaemonClient {
   @override
   Future<Source> addSource(
     String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
     String? username,
     String? password,
   }) async {
     if (addError != null) throw DaemonException(addError!);
     added.add(url);
-    return Source('s1', url);
+    addedAs.add((kind, content, name));
+    final source = Source(
+      's${known.length + 1}',
+      url,
+      name: name,
+      kind: kind,
+      content: content,
+    );
+    known = [...known, source];
+    return source;
   }
+
+  @override
+  Future<void> removeSource(String id) async {
+    if (removeError != null) throw DaemonException(removeError!);
+    removed.add(id);
+    known = [...known.where((s) => s.id != id)];
+  }
+
+  @override
+  Future<IndexProgress> indexProgress(String sourceId) async =>
+      progress.length > 1 ? progress.removeAt(0) : progress.single;
+
+  @override
+  Future<FolderList> folders([String? path]) async =>
+      tree[path] ?? (throw DaemonException('this folder cannot be read'));
 
   @override
   Future<ScanResult> scan(String sourceId) async => result!;
@@ -143,7 +183,7 @@ class FakeLink implements PlayerLink {
   Stream<bool> get pauses => const Stream.empty();
 
   @override
-  String? get token => null;
+  String? token;
 
   @override
   Duration get retryDelay => Duration.zero;
@@ -349,21 +389,32 @@ void main() {
     variant: windows,
   );
 
-  testWidgets('without a source it asks for one, then shows the library', (
-    tester,
-  ) async {
-    final client = FakeClient(result: scan());
-    await open(tester, client);
+  testWidgets(
+    'an empty library offers to add a source, and a network share still uses the WebDAV form',
+    (tester) async {
+      final client = FakeClient(result: scan());
+      await open(tester, client);
 
-    expect(find.text('Add a WebDAV source'), findsOneWidget);
-    await tester.tap(find.text('Connect'));
-    await tester.pumpAndSettle();
+      expect(find.text('The library is empty.'), findsOneWidget);
+      final add = find.text('Add a source');
+      expect(Focus.of(tester.element(add)).hasFocus, isTrue);
 
-    expect(client.added, ['http://127.0.0.1:8080/media']);
-    expect(find.text('Spring'), findsOneWidget);
-  }, variant: windows);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('A network share (WebDAV)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add a WebDAV source'), findsOneWidget);
+      await tester.tap(find.text('Connect'));
+      await tester.pumpAndSettle();
 
-  testWidgets('a refused source keeps the form and says why', (tester) async {
+      expect(client.added, ['http://127.0.0.1:8080/media']);
+      expect(client.addedAs.single.$1, 'webdav');
+      expect(find.text('Spring'), findsOneWidget);
+    },
+    variant: windows,
+  );
+
+  testWidgets('a refused share keeps the form and says why', (tester) async {
     await open(
       tester,
       FakeClient(
@@ -371,11 +422,36 @@ void main() {
       ),
     );
 
+    await tester.tap(find.widgetWithText(FilledButton, 'Add a source'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A network share (WebDAV)'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
 
     expect(find.text('Add a WebDAV source'), findsOneWidget);
     expect(find.textContaining('not in the url'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('every source is scanned, and one that fails is written out', (
+    tester,
+  ) async {
+    final client = _FailingScan(
+      known: const [
+        Source('s1', 'http://nas/m', name: 'nas'),
+        Source('s2', r'C:\Films', name: 'Films', kind: 'local'),
+      ],
+      result: scan(),
+    );
+    await open(tester, client);
+
+    expect(find.text('Spring'), findsOneWidget);
+    expect(
+      find.text(
+        'This source could not be scanned: nas: the share cannot be reached',
+      ),
+      findsOneWidget,
+    );
   }, variant: windows);
 
   testWidgets('an unreachable daemon shows a message and Retry works', (
@@ -493,4 +569,14 @@ void main() {
 
     expect(find.text('Pixel 8'), findsOneWidget);
   }, variant: windows);
+}
+
+/// The first source answers 502, the others scan normally.
+class _FailingScan extends FakeClient {
+  _FailingScan({super.known, super.result});
+
+  @override
+  Future<ScanResult> scan(String sourceId) async => sourceId == 's1'
+      ? throw DaemonException('the share cannot be reached')
+      : super.scan(sourceId);
 }

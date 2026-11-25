@@ -45,4 +45,6 @@ def install_error_codes(app: FastAPI) -> None:
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
         response = await request_validation_exception_handler(request, exc)  # FastAPI's encoded detail
         body = json.loads(response.body)
+        # Never echo what was sent: `input` and `ctx` can hold a whole body, password included.
+        body["detail"] = [{k: e[k] for k in ("type", "loc", "msg") if k in e} for e in body["detail"]]
         return JSONResponse({**body, "code": "invalid_body"}, status_code=response.status_code)

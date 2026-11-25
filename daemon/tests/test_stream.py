@@ -1,6 +1,6 @@
 import httpx
 import pytest
-from authed import authed, bearer
+from authed import authed, bearer, webdav
 from fastapi.testclient import TestClient
 
 from mediad.api.app import create_app
@@ -49,8 +49,15 @@ def share(seen, status=200):
 
 
 def client_for(transport):
-    client = authed(create_app("local-token-for-tests", webdav_transport=transport))
-    return client, client.post("/sources", json=SOURCE).json()["id"]
+    """A client and a source on `transport`; the index started by POST /sources sees an empty share."""
+
+    def streams_only(request):
+        if request.method == "PROPFIND":
+            return httpx.Response(207, content=b'<d:multistatus xmlns:d="DAV:"/>')
+        return transport.handler(request)
+
+    client = authed(create_app("local-token-for-tests", webdav_transport=httpx.MockTransport(streams_only)))
+    return client, client.post("/sources", json=webdav(**SOURCE)).json()["id"]
 
 
 def test_the_whole_file_is_streamed_with_the_share_credentials():
@@ -196,7 +203,7 @@ def test_the_upstream_response_is_closed_after_the_body_and_when_the_share_fails
 
 def test_a_real_webdav_server_answers_a_range(webdav_url):
     client = authed(create_app("local-token-for-tests"))
-    sid = client.post("/sources", json={"url": webdav_url}).json()["id"]
+    sid = client.post("/sources", json=webdav(webdav_url)).json()["id"]
     params = {"path": "/Series/Some Show/some.show.S01E02.mp4"}
     response = client.get(f"/sources/{sid}/stream", params=params, headers={"Range": "bytes=5-9"})
     assert response.status_code == 206

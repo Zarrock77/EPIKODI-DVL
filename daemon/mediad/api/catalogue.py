@@ -92,8 +92,8 @@ class MediaPage(BaseModel):
     offset: int
 
 
-def stream_url(source_id: str, path: str) -> str:
-    return f"/sources/{quote(source_id, safe='')}/stream?path={quote(path, safe='/')}"
+def stream_url(source_id: int | str, path: str) -> str:
+    return f"/sources/{quote(str(source_id), safe='')}/stream?path={quote(path, safe='/')}"
 
 
 def _order_by(sort: str, order: str, columns: dict[str, str]) -> str:

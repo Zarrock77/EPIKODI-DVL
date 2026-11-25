@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/sources_page.dart';
+
+import 'home_page_test.dart' show FakeClient, open, scan, windows;
+
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+bool focused(WidgetTester tester, Finder finder) =>
+    Focus.of(tester.element(finder)).hasFocus;
+
+const tree = <String?, FolderList>{
+  null: FolderList(null, null, [
+    Folder('C:\\', 'C:\\'),
+    Folder('D:\\', 'D:\\'),
+  ]),
+  'C:\\': FolderList('C:\\', null, [
+    Folder('Films', 'C:\\Films'),
+    Folder('Private', 'C:\\Private'),
+  ]),
+  'C:\\Films': FolderList('C:\\Films', 'C:\\', []),
+};
+
+/// From the library, with the keys only: Up reaches the buttons above the list, Sources is the first.
+Future<void> openSources(WidgetTester tester, FakeClient client) async {
+  await open(tester, client);
+  await press(tester, LogicalKeyboardKey.arrowUp);
+  expect(focused(tester, find.text('Sources')), isTrue);
+  await press(tester, LogicalKeyboardKey.enter);
+}
+
+void main() {
+  testWidgets(
+    'folder picker and content type: from the empty library, the arrows and Enter add a local folder',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = FakeClient(result: scan())..tree = tree;
+      await open(tester, client);
+
+      await press(
+        tester,
+        LogicalKeyboardKey.enter,
+      ); // "Add a source" has the focus
+      expect(focused(tester, find.text('A folder of this computer')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(find.text('What does this folder hold?'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      final series = find.descendant(
+        of: find.byType(
+          AlertDialog,
+        ), // the menu of the app shell has a Series entry too
+        matching: find.text('Series'),
+      );
+      expect(focused(tester, series), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      // The roots, then C:\ : each row is a button named after its folder.
+      expect(find.text('Current folder: none, pick a drive'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('C:\\')),
+        isSemantics(isButton: true, isFocused: true),
+      );
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Current folder: C:\\'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.text('Current folder: C:\\')),
+        isSemantics(isLiveRegion: true),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Films')),
+        isSemantics(isButton: true, isFocused: true),
+      );
+      await press(tester, LogicalKeyboardKey.enter);
+
+      // An empty folder: the focus goes to "Up", and "Use this folder" is right above it.
+      expect(find.text('Current folder: C:\\Films'), findsOneWidget);
+      expect(find.text('This folder has no sub folder.'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focused(tester, find.text('Use this folder')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(client.added, ['C:\\Films']);
+      expect(client.addedAs.single, ('local', 'series', 'Films'));
+      expect(
+        find.text('Spring'),
+        findsOneWidget,
+      ); // back on the library, reloaded
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets('Back leaves the folder picker without adding anything', (
+    tester,
+  ) async {
+    final client = FakeClient(result: scan())..tree = tree;
+    await open(tester, client);
+    await press(tester, LogicalKeyboardKey.enter);
+    await press(tester, LogicalKeyboardKey.enter);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Choose a folder'), findsOneWidget);
+
+    await press(tester, LogicalKeyboardKey.escape);
+
+    expect(client.added, isEmpty);
+    expect(find.text('The library is empty.'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets('an unreadable folder is written out, the folder shown stays', (
+    tester,
+  ) async {
+    final client = FakeClient()..tree = tree;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FolderPicker(client: client, content: 'mixed'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('C:\\'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Private'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('this folder cannot be read'), findsOneWidget);
+    expect(find.text('Current folder: C:\\'), findsOneWidget);
+    expect(
+      find.byIcon(Icons.error_outline),
+      findsOneWidget,
+    ); // not by colour alone
+  });
+
+  testWidgets('refusal by the daemon: the picker stays and says why', (
+    tester,
+  ) async {
+    final client = FakeClient(
+      addError: 'this folder does not exist or cannot be read',
+    )..tree = tree;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FolderPicker(client: client, content: 'mixed'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    ); // a list of drives is not a folder to save
+    await tester.tap(find.text('C:\\'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Use this folder'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('this folder does not exist or cannot be read'),
+      findsOneWidget,
+    );
+    expect(find.text('Choose a folder'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the list shows each source with its kind, last scan and scan progress',
+    (tester) async {
+      final client =
+          FakeClient(
+              known: [
+                Source(
+                  's1',
+                  'C:\\Films',
+                  name: 'Films',
+                  kind: 'local',
+                  lastScanAt: DateTime.utc(2026, 11, 19, 10),
+                ),
+              ],
+              result: scan(),
+            )
+            ..progress = [
+              const IndexProgress('running', found: 2),
+              const IndexProgress('done', found: 5),
+            ];
+      await openSources(tester, client);
+
+      expect(find.text('Local folder · C:\\Films'), findsOneWidget);
+      expect(find.text('Scan running: 2 files found so far'), findsOneWidget);
+      expect(find.textContaining('Last scan: 2026-11-19'), findsOneWidget);
+
+      await tester.pump(
+        const Duration(seconds: 1),
+      ); // asked again while it runs
+      await tester.pumpAndSettle();
+      expect(find.text('Scan done: 5 files found'), findsOneWidget);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'removal confirmation: the focus is on Cancel, and the media leave the library',
+    (tester) async {
+      final client = FakeClient(
+        known: [const Source('s1', 'C:\\Films', name: 'Films', kind: 'local')],
+        result: scan(),
+      );
+      await openSources(tester, client);
+      expect(focused(tester, find.text('Add a source')), isTrue);
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, find.text('Remove')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(find.text('Remove Films?'), findsOneWidget);
+      expect(find.textContaining('will leave the library'), findsOneWidget);
+      expect(focused(tester, find.text('Cancel')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(client.removed, isEmpty);
+
+      await press(
+        tester,
+        LogicalKeyboardKey.enter,
+      ); // Remove has the focus back
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(client.removed, ['s1']);
+      expect(find.text('Films was removed.'), findsOneWidget);
+      expect(find.text('No source yet: the library is empty.'), findsOneWidget);
+
+      await press(
+        tester,
+        LogicalKeyboardKey.escape,
+      ); // Back to the library, reloaded
+      expect(find.text('The library is empty.'), findsOneWidget);
+      expect(find.text('Spring'), findsNothing);
+    },
+    variant: windows,
+  );
+
+  testWidgets('a removal refused by the daemon is written out', (tester) async {
+    final client =
+        FakeClient(
+            known: [
+              const Source('s1', 'C:\\Films', name: 'Films', kind: 'local'),
+            ],
+            result: scan(),
+          )
+          ..removeError =
+              'this source is being indexed: remove it once the index is done';
+    await openSources(tester, client);
+
+    await tester.tap(find.byTooltip('Remove Films'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('being indexed'), findsOneWidget);
+    expect(find.text('Films'), findsOneWidget);
+  }, variant: windows);
+}

@@ -13,9 +13,11 @@ replace it (#115).
   scrolls it into view.
 - `_Details` shows the poster (if any), the label, the rating, the overview (or "No description
   available.") and the file path.
-- Two buttons at the top right (outlined, with the focus ring): "Paired phones" opens `DevicesDialog`,
-  "Pair a phone" opens `PairingDialog`.
-- Only the first source is scanned; its id is kept to build the stream URL of the played item.
+- Three buttons at the top right (outlined, with the focus ring): "Sources" opens the
+  [sources page](sources.md) (the library is scanned again on return), "Paired phones" opens
+  `DevicesDialog`, "Pair a phone" opens `PairingDialog`.
+- Every source is scanned, one after the other; the source of each item is kept to build the stream
+  URL of the played item. A source whose scan fails is written out as a notice, the others are shown.
 
 ## Player (`lib/player_page.dart`)
 
@@ -43,7 +45,9 @@ A play command from the daemon (see below) may carry any URL, so `headersFor(cli
   connects with `dart:io` `WebSocket` (no extra dependency) and reconnects every `retryDelay`
   (2 s) when the connection is refused or lost, until `close()`. The daemon may therefore start
   after the app or restart. The handshake carries `Authorization: Bearer <token>`; a refused handshake
-  (no or wrong token) is retried like any other failure and nothing is shown to the user.
+  (no or wrong token) is retried like any other failure and nothing is shown to the user. `token`
+  is read at each connection: `main()` sets it once the daemon answers and after each restart
+  ([daemon-connection.md](daemon-connection.md#after-a-crash)).
 - `commands` is a broadcast stream of `PlayCommand(url, title)`; `pauses` is a broadcast stream of
   `true` (`pause`) and `false` (`resume`), applied by the open `PlayerPage`. Anything else the daemon sends (not
   JSON, unknown `type`, wrong field types) is ignored.

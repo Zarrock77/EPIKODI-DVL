@@ -25,8 +25,9 @@ class PlayerLink {
     );
   }
 
-  /// Local token sent in the handshake; the daemon refuses the registration without it.
-  final String? token;
+  /// Local token sent in the handshake; the daemon refuses the registration without it. Read at
+  /// each connection, so a new token set here is used from the next reconnection.
+  String? token;
   final Duration retryDelay;
   late final Uri _url;
   final _commands = StreamController<PlayCommand>.broadcast();
@@ -47,6 +48,7 @@ class PlayerLink {
   Future<void> _run() async {
     while (!_closed) {
       try {
+        final token = this.token;
         final socket = await WebSocket.connect(
           _url.toString(),
           headers: token == null ? null : {'Authorization': 'Bearer $token'},
