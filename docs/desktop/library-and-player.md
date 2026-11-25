@@ -24,8 +24,23 @@ Part of the [desktop app documentation](README.md).
   (6.12, screen T14): the title at the top; at the bottom the seek bar with the elapsed time on the
   left and the remaining time on the right (`6:12`, `-8:36`), then the volume (mute, down, the level
   written « 80 % » or « Muted », up), back 10 seconds, play/pause, forward 10 seconds and « Leave
-  playback ». A dark veil sits under the text at the top and at the bottom. The overlay is shown all
-  the time (automatic hiding is #292).
+  playback ». A dark veil sits under the text at the top and at the bottom.
+- `AutoHideOverlay` (ui-spec 6.12) shows the overlay and hides it 5 s after the last key or mouse
+  move, only while the video plays. It never hides by itself while the video is paused or loading
+  (libmpv `buffering`), nor when a screen reader is on or animations are turned off (ui-spec 10,
+  « Time »). It comes back when the video pauses (a pause sent from the phone, say). It fades in
+  150 ms, at once when animations are turned off.
+  - Hidden, its controls can be neither focused nor clicked: a node of its own holds the focus, so the
+    first key only shows the overlay (keys in [keyboard-navigation.md](keyboard-navigation.md#keys)), and
+    a click or a mouse move only shows it. Each time it shows, Play/Pause gets the focus (`playFocus`).
+  - Every key restarts the delay, also the ones a control takes itself (the seek bar takes Left and
+    Right): a global `HardwareKeyboard` handler sees them all and lets them through.
+  - Back: while it is shown, `AutoHideOverlay` gives `BackIntent` an action that hides it; hidden, it
+    gives none, so Back goes on to `FocusNavigation`, which leaves the player.
+  - A screen reader: only Android and iOS report one (`accessibleNavigation`), and only Linux reports
+    the animation setting (`disableAnimations`, from GNOME). On Windows and Linux, Flutter turns its
+    semantics on when an assistive technology first asks for them, so `semanticsEnabled` counts as a
+    screen reader too (measured off on Windows with no screen reader running).
 - It is laid out on the 1920 × 1080 canvas and scaled to the screen height, so it is the same on a
   720p window and on a 4K screen (`shortcut:` until the whole app gets that scale, #174).
 - The seek bar is our own widget, not a Flutter `Slider` (which moves by a tenth of the video per

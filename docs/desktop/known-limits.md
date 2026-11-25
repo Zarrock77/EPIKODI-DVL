@@ -68,7 +68,18 @@ Limits found by reading the code (not marked in the code yet):
 - The library is a live scan of every source (`POST /sources/{id}/scan`), not the index the daemon
   keeps: it is scanned at start, after a source is added and on return from the sources page, one
   source after the other, so a slow share delays the whole list. There is no refresh button.
-- Player overlay (`lib/player_page.dart`): it is always shown (automatic hiding is #292); the clock and
+- Automatic hiding of the player overlay:
+  - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
+    animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
+    when an assistive technology first asks for them and never turns off: another accessibility tool
+    (a magnifier, some automation tools) also keeps the overlay from hiding, and it stays so after the
+    screen reader quits. With NVDA running it was not checked by hand.
+  - There is no « Reduce animations » setting in the app yet: on Windows the fade always runs and the
+    overlay always hides by itself.
+  - « Loading » is libmpv's `buffering`: a stream that buffers again during the playback brings the
+    overlay back. The mouse cursor stays visible over a hidden overlay.
+  - Checked by the widget tests only, not by hand with a real video.
+- Player overlay (`lib/player_page.dart`): the clock and
   end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
   (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
   ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app

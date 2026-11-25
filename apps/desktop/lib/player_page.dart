@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'playback_failure.dart';
 import 'player_link.dart';
@@ -152,26 +153,36 @@ class _PlayerPageState extends State<PlayerPage> {
           else
             Positioned.fill(
               child: StreamBuilder<bool>(
-                stream: _player.stream.playing,
-                initialData: _player.state.playing,
-                builder: (context, playing) => StreamBuilder<Duration>(
-                  stream: _player.stream.position,
-                  initialData: _player.state.position,
-                  builder: (context, position) => StreamBuilder<Duration>(
-                    stream: _player.stream.duration,
-                    initialData: _player.state.duration,
-                    builder: (context, duration) => PlayerOverlay(
-                      title: widget.media.title,
-                      playing: playing.data!,
-                      position: position.data!,
-                      duration: duration.data!,
-                      volume: volume.level,
-                      muted: volume.muted,
-                      onPlayPause: _player.playOrPause,
-                      onSeek: _player.seek,
-                      onVolume: volume.setLevel,
-                      onMute: volume.toggleMute,
-                      onBack: () => Navigator.of(context).pop(),
+                stream: _player.stream.buffering,
+                initialData: _player.state.buffering,
+                builder: (context, buffering) => StreamBuilder<bool>(
+                  stream: _player.stream.playing,
+                  initialData: _player.state.playing,
+                  builder: (context, playing) => AutoHideOverlay(
+                    playing: playing.data!,
+                    loading: buffering.data!,
+                    onPlayPause: _player.playOrPause,
+                    builder: (context, playFocus) => StreamBuilder<Duration>(
+                      stream: _player.stream.position,
+                      initialData: _player.state.position,
+                      builder: (context, position) => StreamBuilder<Duration>(
+                        stream: _player.stream.duration,
+                        initialData: _player.state.duration,
+                        builder: (context, duration) => PlayerOverlay(
+                          title: widget.media.title,
+                          playing: playing.data!,
+                          position: position.data!,
+                          duration: duration.data!,
+                          volume: volume.level,
+                          muted: volume.muted,
+                          playFocus: playFocus,
+                          onPlayPause: _player.playOrPause,
+                          onSeek: _player.seek,
+                          onVolume: volume.setLevel,
+                          onMute: volume.toggleMute,
+                          onBack: () => Navigator.of(context).pop(),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -215,6 +226,183 @@ class PlayerVolumeScope extends InheritedNotifier<PlayerVolume> {
   static PlayerVolume of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<PlayerVolumeScope>()!
       .notifier!;
+}
+
+/// How long the overlay stays after the last key while the video plays, and its fade (ui-spec 6.12
+/// and 11).
+const overlayHideDelay = Duration(seconds: 5);
+const overlayFade = Duration(milliseconds: 150);
+
+/// Shows the overlay built by [builder], and hides it [overlayHideDelay] after the last key or mouse
+/// move, only while the video plays (ui-spec 6.12). It never hides by itself while the video is
+/// paused or [loading], nor when a screen reader is on or animations are turned off: nothing
+/// important disappears on a timer then (ui-spec 10, « Time »).
+///
+/// While it is hidden, the first key or click only shows it, except Play/Pause, which also plays or
+/// pauses. The first Back hides it; once it is hidden, Back leaves the player. Each time it shows,
+/// Play/Pause gets the focus.
+class AutoHideOverlay extends StatefulWidget {
+  const AutoHideOverlay({
+    super.key,
+    required this.playing,
+    required this.loading,
+    required this.onPlayPause,
+    required this.builder,
+  });
+
+  final bool playing;
+  final bool loading;
+  final VoidCallback onPlayPause;
+
+  /// Builds the overlay. Its Play/Pause control takes [playFocus].
+  final Widget Function(BuildContext context, FocusNode playFocus) builder;
+
+  /// What the screen reader reads while the overlay is hidden (with a screen reader on, only Back
+  /// hides it).
+  static const hiddenLabel =
+      'Player controls hidden. Press any key to show them.';
+
+  @override
+  State<AutoHideOverlay> createState() => _AutoHideOverlayState();
+}
+
+class _AutoHideOverlayState extends State<AutoHideOverlay> {
+  final _playFocus = FocusNode(debugLabel: 'Play/Pause');
+  // Holds the focus while the overlay is hidden, so that the first key comes here.
+  final _hiddenFocus = FocusNode(debugLabel: 'Hidden overlay');
+  late final _hideAction = CallbackAction<BackIntent>(
+    onInvoke: (_) {
+      _hide();
+      return null;
+    },
+  );
+  bool _visible = true;
+  Timer? _timer;
+
+  bool get _mayHide => widget.playing && !widget.loading && !_noTimeLimit;
+
+  /// A screen reader is on, or animations are turned off. Only Android and iOS report a screen
+  /// reader (`accessibleNavigation`); on Windows and Linux, Flutter turns its semantics on when an
+  /// assistive technology first asks for them, so that counts as a screen reader too.
+  bool get _noTimeLimit =>
+      MediaQuery.accessibleNavigationOf(context) ||
+      MediaQuery.disableAnimationsOf(context) ||
+      SemanticsBinding.instance.semanticsEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    // Every key restarts the delay, also the ones a control handles (the seek bar takes Left and
+    // Right): a global handler sees them all, and lets them through.
+    HardwareKeyboard.instance.addHandler(_onAnyKey);
+    SemanticsBinding.instance.addSemanticsEnabledListener(_update);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _update(); // the screen reader or the animation setting changed
+  }
+
+  @override
+  void didUpdateWidget(AutoHideOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playing != widget.playing ||
+        oldWidget.loading != widget.loading) {
+      _update();
+    }
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    SemanticsBinding.instance.removeSemanticsEnabledListener(_update);
+    _timer?.cancel();
+    _playFocus.dispose();
+    _hiddenFocus.dispose();
+    super.dispose();
+  }
+
+  /// Paused, loading, or no time limit any more: a hidden overlay comes back.
+  void _update() => !_visible && !_mayHide ? _show() : _restartTimer();
+
+  void _restartTimer() {
+    _timer?.cancel();
+    _timer = _visible && _mayHide ? Timer(overlayHideDelay, _hide) : null;
+  }
+
+  void _hide() {
+    _timer?.cancel();
+    _hiddenFocus.requestFocus();
+    setState(() => _visible = false);
+  }
+
+  void _show() {
+    setState(() => _visible = true);
+    _restartTimer();
+    // Once the controls can take the focus again.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _visible) _playFocus.requestFocus();
+    });
+  }
+
+  bool _onAnyKey(KeyEvent event) {
+    if (event is! KeyUpEvent && _visible) _restartTimer();
+    return false;
+  }
+
+  KeyEventResult _onHiddenKey(FocusNode node, KeyEvent event) {
+    // Visible: this node is an ancestor of the focused control, the keys only pass by.
+    if (_visible ||
+        event is KeyUpEvent ||
+        backKeys.contains(event.logicalKey)) {
+      return KeyEventResult
+          .ignored; // Back goes on to FocusNavigation: it leaves the player
+    }
+    if (event.logicalKey == LogicalKeyboardKey.mediaPlayPause) {
+      widget.onPlayPause();
+    }
+    _show();
+    return KeyEventResult.handled;
+  }
+
+  void _onPointer() => _visible ? _restartTimer() : _show();
+
+  @override
+  Widget build(BuildContext context) {
+    final instant = MediaQuery.disableAnimationsOf(context);
+    return Actions(
+      // The first Back hides the overlay. Once it is hidden, no action here: Back goes on to the one
+      // of FocusNavigation, which leaves the player.
+      actions: _visible
+          ? {BackIntent: _hideAction}
+          : const <Type, Action<Intent>>{},
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => _onPointer(),
+        onPointerHover: (_) => _onPointer(),
+        child: Focus(
+          focusNode: _hiddenFocus,
+          onKeyEvent: _onHiddenKey,
+          child: Semantics(
+            label: _visible ? null : AutoHideOverlay.hiddenLabel,
+            child: AnimatedOpacity(
+              opacity: _visible ? 1 : 0,
+              duration: instant ? Duration.zero : overlayFade,
+              // A hidden control can be neither clicked nor focused.
+              child: IgnorePointer(
+                ignoring: !_visible,
+                child: ExcludeFocus(
+                  excluding: !_visible,
+                  child: widget.builder(context, _playFocus),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Measures of the overlay, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
@@ -282,6 +470,7 @@ class PlayerOverlay extends StatelessWidget {
     required this.onVolume,
     required this.onMute,
     required this.onBack,
+    this.playFocus,
   });
 
   final String title;
@@ -297,6 +486,9 @@ class PlayerOverlay extends StatelessWidget {
   final ValueChanged<int> onVolume;
   final VoidCallback onMute;
   final VoidCallback onBack;
+
+  /// The focus node of Play/Pause, so that [AutoHideOverlay] can give it the focus when it shows.
+  final FocusNode? playFocus;
 
   bool get _canSeek => duration > Duration.zero;
 
@@ -463,6 +655,7 @@ class PlayerOverlay extends StatelessWidget {
         const SizedBox(width: _Osd.controlGap),
         IconButton(
           autofocus: true,
+          focusNode: playFocus,
           tooltip: playing ? 'Pause' : 'Play',
           style: IconButton.styleFrom(
             fixedSize: const Size.square(_Osd.playButton),

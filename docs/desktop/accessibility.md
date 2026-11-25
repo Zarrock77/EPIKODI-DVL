@@ -9,8 +9,8 @@ Part of the [desktop app documentation](README.md).
   closing a page or a dialog gives the focus back to the control that opened it.
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
   white otherwise) which also grows by 5 %, and a 4 px white side on the focused buttons.
-- Animations: the only one (the growth of the focused tile) is instant when the system turns
-  animations off.
+- Animations: the growth of the focused tile and the fade of the player overlay are instant when the
+  system turns animations off (reported on Linux only, see [known-limits.md](known-limits.md)).
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
   also carries the focused state (a screen reader follows the node flagged as focused) and the
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
@@ -21,6 +21,10 @@ Part of the [desktop app documentation](README.md).
   volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
   « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
   level is written on screen, so muting does not rely on the icon alone.
+- Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
+  screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
+  animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to
+  show them. », and Play/Pause gets the focus each time it comes back.
 - Playback error: the view says what happened and what to do, its title has the alert icon and a
   heading role, « Back to the library » gets the focus, and the whole message is announced at once
   with an assertive announcement (it interrupts the screen reader). Its texts reach 4.5:1 against

@@ -33,7 +33,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
 | `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
-| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/playback_failure.dart` | `PlaybackFailure` (why a media cannot be played: message and code) and `diagnosePlaybackFailure`, which finds the cause after libmpv failed |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
@@ -44,6 +44,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
+| `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
 | `test/playback_error_view_test.dart` | Widget tests of the playback error view (message, focus, announcement, contrast) |
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |

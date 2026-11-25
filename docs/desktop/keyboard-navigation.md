@@ -31,6 +31,17 @@ They are matched by the character typed, so they also work on an AZERTY keyboard
 keyboard or of a PC remote are not used: Windows already changes the system volume with them, and the
 player volume would change twice.
 
+The overlay of the player hides 5 s after the last key while the video plays
+([library-and-player.md](library-and-player.md#player-libplayer_pagedart)). While it is hidden:
+
+| Key | Effect |
+|---|---|
+| Any key but Back and Play/Pause | Shows the overlay only, with the focus on Play/Pause |
+| Play/Pause media key | Plays or pauses, and shows the overlay |
+| Back | Leaves the player |
+
+While it is shown, the first Back hides it.
+
 ## How it works
 
 `FocusNavigation` (`lib/focus_navigation.dart`) is the shared focus manager. `SalonApp` puts it in the
@@ -39,7 +50,9 @@ already maps the arrows, Enter and Tab (`WidgetsApp` default shortcuts); `FocusN
 
 - **`BackIntent`**: its action calls `maybePop` on the navigator of the focused widget, which closes a
   dialog or a page (a page with a `PopScope` can refuse). Backspace maps to a `BackIntent` that is
-  disabled inside a text field, so the key goes on to the field and deletes.
+  disabled inside a text field, so the key goes on to the field and deletes. The keys are listed once,
+  in `backKeys`. A widget can give `BackIntent` an action of its own: Flutter uses the action nearest to
+  the focused widget, which is how the player hides its overlay on the first Back.
 - **Up and Down out of a text field**: they map to `DirectionalFocusIntent(ignoreTextFields: false)`.
 - **The directional navigation mode** (`MediaQuery.navigationMode`, the mode meant for TVs): a slider
   then keeps only Left and Right (it takes the four arrows otherwise, a trap for arrow-only use), and a

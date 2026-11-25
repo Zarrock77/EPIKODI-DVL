@@ -97,6 +97,15 @@ posters are not loaded in them.
   move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
   happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
+- `auto_hide_overlay_test.dart` (11 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+  « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
+  5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
+  hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
+  key also plays or pauses; it stays while paused or loading and comes back on a pause; it never
+  hides by itself with `accessibleNavigation`, with semantics on, or with animations off; the first
+  Back hides it and the second one leaves; with animations off Back hides it at once, and the hidden
+  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it. The tests that
+  expect it to hide run with `semanticsEnabled: false` (on, it never hides).
 - `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view
@@ -138,3 +147,8 @@ to the library » focused, as seen on a screenshot for the first one), and `/ws/
 `playback.started`, `playback.error` (`unsupported_format`, `not_found`, `not_found`, with libmpv's
 text) and `playback.stopped` with the reason `error`. Not checked by hand: the return to the library
 at the end of a media, the daemon stopped during a playback, NVDA reading the message, Linux.
+
+The automatic hiding of the overlay relies on Flutter's semantics being off when no screen reader
+runs: on 2026-11-25 a throwaway Windows build (Windows 10, no screen reader process) printed
+`semanticsEnabled`, `accessibleNavigation` and `disableAnimations` all false 1, 3 and 6 s after
+start. The hiding itself was not checked by hand with a real video, nor with NVDA running.

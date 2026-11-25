@@ -13,7 +13,9 @@ class Calls {
     Duration duration = const Duration(minutes: 90),
     int volume = 80,
     bool muted = false,
+    FocusNode? playFocus,
   }) => PlayerOverlay(
+    playFocus: playFocus,
     title: 'Big Buck Bunny',
     playing: playing,
     position: position,
