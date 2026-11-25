@@ -16,7 +16,8 @@ Part of the [desktop app documentation](README.md).
   player is a header; icon buttons have a tooltip and the same text as the semantic label of their icon,
   which is their spoken name (NVDA on Windows does not read a tooltip).
 - Warnings are written out as text next to an icon.
-- « Who is watching? » announces its title when it opens, and a refused choice
+- The profile screens announce their title when they open, and their refusals; an avatar choice is
+  announced with its name and its selected state, and the chosen one is also written « Chosen »
   ([profiles.md](profiles.md)).
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters that fail to load are simply not shown, so the app works offline.

@@ -5,8 +5,8 @@
 The desktop app is the living-room screen of the media center. In this POC it does nine things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
-- it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon
-  ([profiles.md](profiles.md));
+- it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon, and
+  profiles are added, renamed, given an avatar and deleted there ([profiles.md](profiles.md));
 - it lists the media found by the daemon, with the details of the focused item;
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
@@ -30,7 +30,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/main.dart` | Entry point: opens the player channel, builds `SalonApp` (which starts the daemon behind `DaemonGate` and opens the player on a play command) |
 | `lib/daemon_gate.dart` | `DaemonGate`: the startup screen while the daemon starts, the error screen (Retry, Quit) when it cannot, the notice and reload after a restart |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
-| `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the home screen) and `ProfilesPage`, with « Quit DVL? » (see [profiles.md](profiles.md)) |
+| `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the home screen) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
+| `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/home_page.dart` | Library screen (every source scanned), empty library |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
@@ -45,6 +46,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
+| `test/profile_form_test.dart` | The profile form: create, change, delete, and their refusals |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
 | `test/player_overlay_test.dart` | Widget tests of the overlay |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
@@ -90,7 +92,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | Page | What is in it |
 |---|---|
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
-| [profiles.md](profiles.md) | « Who is watching? » and the avatars |
+| [profiles.md](profiles.md) | « Who is watching? », the manage mode, the profile form and the avatars |
 | [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |

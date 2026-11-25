@@ -53,9 +53,24 @@ class FakeClient implements DaemonClient {
   int? activeId = 1;
   String? profilesError;
 
-  /// The reason the daemon gives to refuse an activation.
+  /// The reasons the daemon gives to refuse an activation, a creation or change, a deletion.
   String? activateError;
+  String? saveError;
+  String? deleteError;
   final activated = <int>[];
+
+  /// The name and avatar of each profile created, in order.
+  final created = <(String, String?)>[];
+
+  /// The id, name and avatar of each change, in order.
+  final changed = <(int, String, String?)>[];
+  final deleted = <int>[];
+  List<AvatarChoice> avatarChoices = const [
+    AvatarChoice('dvl', 'DVL logo', '/avatars/dvl'),
+    AvatarChoice('fox', 'Fox', '/avatars/fox'),
+    AvatarChoice('owl', 'Owl', '/avatars/owl'),
+  ];
+  String? avatarsError;
 
   @override
   Future<List<Profile>> profiles() async {
@@ -73,6 +88,42 @@ class FakeClient implements DaemonClient {
     activated.add(id);
     activeId = id;
     return household.firstWhere((p) => p.id == id);
+  }
+
+  @override
+  Future<Profile> createProfile(String name, {String? avatar}) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    created.add((name, avatar));
+    final id = household.map((p) => p.id).fold(0, (a, b) => a > b ? a : b) + 1;
+    final profile = Profile(id, name, avatar: avatar);
+    household = [...household, profile];
+    return profile;
+  }
+
+  @override
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+  }) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    changed.add((id, name, avatar));
+    final profile = Profile(id, name, avatar: avatar);
+    household = [for (final p in household) p.id == id ? profile : p];
+    return profile;
+  }
+
+  @override
+  Future<void> deleteProfile(int id) async {
+    if (deleteError != null) throw DaemonException(deleteError!);
+    deleted.add(id);
+    household = [...household.where((p) => p.id != id)];
+  }
+
+  @override
+  Future<List<AvatarChoice>> avatars() async {
+    if (avatarsError != null) throw DaemonException(avatarsError!);
+    return avatarChoices;
   }
 
   @override

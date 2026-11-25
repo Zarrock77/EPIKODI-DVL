@@ -232,7 +232,9 @@ void main() {
     expect(header, isNull);
   });
 
-  test('profiles: list, the active one (none at first), activate', () async {
+  test('profiles: list, the active one (none at first), activate, create, change, delete, avatars', () async {
+    final seen = <String>[];
+    Object? body;
     var active = false;
     const sam = {
       'id': 2,
@@ -245,6 +247,8 @@ void main() {
       'http://d',
       token: 'abc',
       adapter: FakeAdapter((request) {
+        seen.add('${request.method} ${request.path}');
+        body = request.data;
         return switch ((request.method, request.path)) {
           ('GET', '/profiles') => reply({
             'items': [sam],
@@ -258,6 +262,21 @@ void main() {
             active = true;
             return reply(sam, 200);
           })(),
+          ('POST', '/profiles') => reply({
+            'detail': 'another profile already has this name',
+            'code': 'name_taken',
+          }, 409),
+          ('PATCH', '/profiles/2') => reply({
+            ...sam,
+            'avatar': null,
+            'avatar_url': null,
+          }, 200),
+          ('DELETE', '/profiles/2') => ResponseBody.fromString('', 204),
+          ('GET', '/avatars') => reply({
+            'items': [
+              {'name': 'fox', 'label': 'Fox', 'url': '/avatars/fox'},
+            ],
+          }, 200),
           _ => reply({'detail': 'Not Found', 'code': 'not_found'}, 404),
         };
       }),
@@ -271,5 +290,31 @@ void main() {
     expect(await client.activeProfile(), isNull);
     expect((await client.activateProfile(2)).name, 'Sam');
     expect((await client.activeProfile())!.id, 2);
+
+    await expectLater(
+      client.createProfile('Sam', avatar: 'fox'),
+      throwsA(
+        isA<DaemonException>()
+            .having((e) => e.code, 'code', 'name_taken')
+            .having(
+              (e) => e.message,
+              'message',
+              'another profile already has this name',
+            ),
+      ),
+    );
+    expect(body, {'name': 'Sam', 'avatar': 'fox'});
+
+    // A change sends both fields: a null avatar goes back to the initial.
+    expect((await client.changeProfile(2, name: 'Sam')).avatarUrl, isNull);
+    expect(body, {'name': 'Sam', 'avatar': null});
+
+    await client.deleteProfile(2);
+    final avatar = (await client.avatars()).single;
+    expect(
+      [avatar.name, avatar.label, avatar.url],
+      ['fox', 'Fox', '/avatars/fox'],
+    );
+    expect(seen, contains('DELETE /profiles/2'));
   });
 }

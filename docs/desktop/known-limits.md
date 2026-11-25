@@ -76,9 +76,10 @@ Limits found by reading the code (not marked in the code yet):
 
 [profiles.md](profiles.md), user story #130.
 
-- Profiles cannot be added, renamed or deleted from the app yet (#302).
-- The home screen has no profile entry yet: to switch profile once a profile is chosen, the app has
-  to be started again. The header entry and its menu come with #303, on top of
+- `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
+  keyboard. The on-screen keyboard driven by the arrows comes with #117.
+- The home screen has no profile entry yet: to switch profile or open the manage mode once a profile
+  is chosen, the app has to be started again. The header entry and its menu come with #303, on top of
   the app shell (#282).
 - The library is the same for every profile: what is kept per profile (progress, history, settings)
   is not shown yet (#285, #123).

@@ -200,11 +200,25 @@ class Profile {
   final int id;
   final String name;
 
-  /// The name of its avatar image (`GET /avatars`); null shows the initial of [name].
+  /// The name of its [AvatarChoice]; null shows the initial of [name].
   final String? avatar;
 
   /// The image of [avatar], relative to the daemon, as it returned it; null with no avatar.
   final String? avatarUrl;
+}
+
+/// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
+class AvatarChoice {
+  const AvatarChoice(this.name, this.label, this.url);
+
+  /// What [DaemonClient.createProfile] and [DaemonClient.changeProfile] send.
+  final String name;
+
+  /// Its spoken name, also written under the image.
+  final String label;
+
+  /// The image, relative to the daemon, as it returned it.
+  final String url;
 }
 
 abstract class DaemonClient {
@@ -244,6 +258,16 @@ abstract class DaemonClient {
   /// The profile every client acts for; null before the TV chose one (a fresh install).
   Future<Profile?> activeProfile();
   Future<Profile> activateProfile(int id);
+
+  /// [avatar] is the name of an [AvatarChoice], or null for the initial of the name.
+  Future<Profile> createProfile(String name, {String? avatar});
+
+  /// What the profile should be: both fields are sent, a null [avatar] goes back to the initial.
+  Future<Profile> changeProfile(int id, {required String name, String? avatar});
+
+  /// Its history, progress and settings are deleted with it. The last profile is refused.
+  Future<void> deleteProfile(int id);
+  Future<List<AvatarChoice>> avatars();
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -378,6 +402,40 @@ class HttpDaemonClient implements DaemonClient {
   Future<Profile> activateProfile(int id) async => Profile.from(
     await _send(() => _api.profiles.activateProfile(profileId: id)),
   );
+
+  @override
+  Future<Profile> createProfile(String name, {String? avatar}) async =>
+      Profile.from(
+        await _send(
+          () => _api.profiles.createProfile(
+            body: api.ProfileIn(name: name, avatar: avatar),
+          ),
+        ),
+      );
+
+  @override
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+  }) async => Profile.from(
+    await _send(
+      () => _api.profiles.changeProfile(
+        profileId: id,
+        body: api.ProfileIn(name: name, avatar: avatar),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> deleteProfile(int id) =>
+      _send(() => _api.profiles.deleteProfile(profileId: id));
+
+  @override
+  Future<List<AvatarChoice>> avatars() async => [
+    for (final a in (await _send(_api.profiles.listAvatars)).items)
+      AvatarChoice(a.name, a.label, a.url),
+  ];
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {

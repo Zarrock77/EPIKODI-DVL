@@ -61,6 +61,11 @@ posters are not loaded in them.
   profile focused on a fresh install; the arrows, the focus look and Enter that opens the home screen
   of that profile; Back that asks « Quit DVL? » with Cancel focused; a refused choice written out and
   announced; Retry when the profiles cannot be read; the speech synthesis of the cards.
+- `profile_form_test.dart` (9 tests): a creation with the keys (name, avatar chosen with the arrows,
+  « Chosen » written, the credit, the new profile focused); a name refused by the daemon, under the
+  field and announced; an empty name; Cancel; the manage mode, a rename with a new avatar and Back out
+  of the manage mode; a refused change; a deletion confirmed after a first Cancel; the last profile
+  refused; the form without the avatar list.
 - The tests that open the whole app (`pumpApp` in `home_page_test.dart`) choose the active profile on
   « Who is watching? » first. A profile of the fake client has an avatar: its image request goes to
   the test binding, which answers 400 without any network, so the initial is drawn and Flutter
@@ -78,7 +83,8 @@ posters are not loaded in them.
 - `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
-  first (`409` `no_active_profile` read as none) and activation.
+  first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
+  a change that sends both fields, deletion and the avatars.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (7 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; `pause` and `resume` commands; invalid
   messages ignored; the report sent once per second and at once on pause; reconnection after the

@@ -50,7 +50,7 @@ double outline(WidgetTester tester, String text) {
 
 void main() {
   testWidgets(
-    'lists the profiles, says its title, and focuses the profile used last',
+    'lists the profiles and Add a profile, says its title, and focuses the profile used last',
     (tester) async {
       final semantics = tester.ensureSemantics();
       final announced = recordAnnouncements(tester);
@@ -62,6 +62,7 @@ void main() {
         isSemantics(isHeader: true),
       );
       expect(find.text('Camille'), findsOneWidget);
+      expect(find.text('Add a profile'), findsOneWidget);
       expect(
         tester.getSemantics(find.bySemanticsLabel('Sam, profile')),
         isSemantics(isButton: true, isFocusable: true, isFocused: true),
@@ -70,6 +71,7 @@ void main() {
         tester.getSemantics(find.bySemanticsLabel('Camille, profile')),
         isSemantics(isButton: true, isFocusable: true, isFocused: false),
       );
+      expect(find.bySemanticsLabel('Add a profile'), findsOneWidget);
       semantics.dispose();
     },
   );
@@ -110,9 +112,21 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(tester, card('Sam')), isTrue);
       expect([outline(tester, 'Camille'), outline(tester, 'Sam')], [1, 4]);
-      await press(tester, LogicalKeyboardKey.arrowRight); // nothing there
-      expect(focused(tester, card('Sam')), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(focused(tester, card('Add a profile')), isTrue);
+      expect(outline(tester, 'Add a profile'), 4);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      final manage = find.widgetWithText(OutlinedButton, 'Manage profiles');
+      expect(focused(tester, manage), isTrue);
+      expect(
+        tester.widget<OutlinedButton>(manage).style!.side!.resolve({
+          WidgetState.focused,
+        })!.width,
+        4,
+      );
 
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.arrowLeft);
       expect(focused(tester, card('Camille')), isTrue);
       await press(tester, LogicalKeyboardKey.arrowRight);
@@ -198,8 +212,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.arrowRight);
 
-      expect(spoken, ['Camille, profile', 'Sam, profile']);
+      expect(spoken, ['Camille, profile', 'Sam, profile', 'Add a profile']);
     },
   );
 }

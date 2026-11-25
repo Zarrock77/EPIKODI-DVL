@@ -5,6 +5,7 @@ import 'daemon_client.dart';
 import 'daemon_gate.dart' show quitApp;
 import 'focus_style.dart';
 import 'profile_avatar.dart';
+import 'profile_form.dart';
 import 'speech.dart';
 
 /// The app once the daemon answers: « Who is watching? » first, then [home] for the profile chosen.
@@ -45,8 +46,10 @@ class _ProfileGateState extends State<ProfileGate> {
   }
 }
 
-/// « Who is watching? » (ui-spec, screen T01): one card per profile. Enter on a card makes that
-/// profile active on the daemon, for every client, and calls [onChosen]. Back asks before quitting.
+/// « Who is watching? » (ui-spec, screen T01): one card per profile, then « Add a profile ». Enter on
+/// a card makes that profile active on the daemon, for every client, and calls [onChosen]. In the
+/// manage mode a card opens the profile form instead (name, avatar, deletion). Back asks before
+/// quitting.
 class ProfilesPage extends StatefulWidget {
   const ProfilesPage({
     super.key,
@@ -71,11 +74,12 @@ class _ProfilesPageState extends State<ProfilesPage> {
   List<Profile>? _profiles;
   String? _loadError;
   String? _chooseError;
+  bool _managing = false;
 
-  /// One per card, to give the focus to the card of the active profile once the list is read.
+  /// One per card, to give the focus to a card after the list is read again.
   final _cards = <int, FocusNode>{};
 
-  static const _title = 'Who is watching?';
+  String get _title => _managing ? 'Manage profiles' : 'Who is watching?';
 
   @override
   void initState() {
@@ -114,7 +118,28 @@ class _ProfilesPageState extends State<ProfilesPage> {
     }
   }
 
+  /// After the form: the focus goes to [focus], or to the first profile when [focus] was deleted.
+  /// Null: it stays where it was (the form was left from « Add a profile » without saving).
+  Future<void> _reload({int? focus}) async {
+    try {
+      final profiles = await widget.client.profiles();
+      if (!mounted) return;
+      final kept = profiles.any((p) => p.id == focus)
+          ? focus
+          : profiles.firstOrNull?.id;
+      _show(profiles, focus: focus == null ? null : kept);
+    } on DaemonException catch (e) {
+      if (mounted) setState(() => _loadError = e.message);
+    }
+  }
+
   void _show(List<Profile> profiles, {int? focus}) {
+    final ids = {for (final p in profiles) p.id};
+    for (final id in [..._cards.keys.where((id) => !ids.contains(id))]) {
+      final node = _cards.remove(id)!;
+      // Its card is still built until the next frame.
+      WidgetsBinding.instance.addPostFrameCallback((_) => node.dispose());
+    }
     setState(() {
       _profiles = profiles;
       _loadError = null;
@@ -135,8 +160,27 @@ class _ProfilesPageState extends State<ProfilesPage> {
     }
   }
 
-  /// Back asks « Quit DVL? »: this is the first screen.
+  Future<void> _openForm([Profile? profile]) async {
+    final saved = await Navigator.of(context).push<Profile>(
+      MaterialPageRoute(
+        builder: (_) =>
+            ProfileFormPage(client: widget.client, profile: profile),
+      ),
+    );
+    await _reload(focus: saved?.id ?? profile?.id);
+  }
+
+  void _setManaging(bool managing) {
+    setState(() {
+      _managing = managing;
+      _chooseError = null;
+    });
+    _announce(_title);
+  }
+
+  /// Back leaves the manage mode, or asks « Quit DVL? »: this is the first screen.
   Future<void> _back() async {
+    if (_managing) return _setManaging(false);
     final quit = await showDialog<bool>(
       context: context,
       builder: (_) => const _ConfirmQuit(),
@@ -198,10 +242,15 @@ class _ProfilesPageState extends State<ProfilesPage> {
                   focusNode: _card(profile.id),
                   name: profile.name,
                   imageUrl: profile.avatarUrl,
-                  label: '${profile.name}, profile',
+                  label: _managing
+                      ? '${profile.name}, edit the profile'
+                      : '${profile.name}, profile',
+                  managing: _managing,
                   speak: widget.speak,
-                  onPressed: () => _choose(profile),
+                  onPressed: () =>
+                      _managing ? _openForm(profile) : _choose(profile),
                 ),
+              _AddCard(speak: widget.speak, onPressed: _openForm),
             ],
           ),
           if (_chooseError != null) ...[
@@ -215,6 +264,14 @@ class _ProfilesPageState extends State<ProfilesPage> {
               ],
             ),
           ],
+          const SizedBox(height: 48),
+          // One button whose text changes, so it keeps the focus when the mode changes.
+          OutlinedButton.icon(
+            style: focusRing,
+            onPressed: () => _setManaging(!_managing),
+            icon: Icon(_managing ? Icons.check : Icons.edit_outlined),
+            label: Text(_managing ? 'Done' : 'Manage profiles'),
+          ),
         ],
       ),
     );
@@ -234,6 +291,7 @@ class _ProfileCard extends StatelessWidget {
     required this.name,
     required this.imageUrl,
     required this.label,
+    required this.managing,
     required this.onPressed,
     this.speak,
   });
@@ -243,6 +301,9 @@ class _ProfileCard extends StatelessWidget {
   final String name;
   final String? imageUrl;
   final String label;
+
+  /// Shows « Edit » under the name, so the mode is not told by the title alone.
+  final bool managing;
   final VoidCallback onPressed;
   final Speak? speak;
 
@@ -270,6 +331,58 @@ class _ProfileCard extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
+            ),
+            if (managing) ...[
+              const SizedBox(height: 8),
+              const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.edit_outlined, size: 24),
+                  SizedBox(width: 8),
+                  Text('Edit'),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddCard extends StatelessWidget {
+  const _AddCard({required this.onPressed, this.speak});
+
+  final VoidCallback onPressed;
+  final Speak? speak;
+
+  static const _label = 'Add a profile';
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return FocusableCard(
+      label: _label,
+      onFocused: () => speak?.call(_label),
+      onPressed: onPressed,
+      child: SizedBox(
+        width: _cardWidth,
+        child: Column(
+          children: [
+            Container(
+              width: _avatarSize,
+              height: _avatarSize,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: colors.outline, width: 2),
+              ),
+              child: const Icon(Icons.add, size: 48),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _label,
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
             ),
           ],
         ),
