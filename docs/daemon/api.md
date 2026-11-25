@@ -13,8 +13,10 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | POST | `/pair` | Body `code`, `device_name`. Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code. |
 | GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
 | DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |
-| POST | `/sources` | Register a source. Body: `url`, optional `username` and `password`. Answers `201` with `id` and `url`. |
-| GET | `/sources` | List the registered sources (`id`, `url`). Never returns the password. |
+| POST | `/sources` | Save a source (local token only). Body below. Answers `201` with the source and starts its index in the background (follow it with `GET /sources/{id}/index`). |
+| GET | `/folders?path=...` | Folder picker for a local source (local token only): the sub folders of `path`, an absolute folder of the machine, or the roots (drives on Windows, `/` elsewhere) without `path`. Never lists or reads a file. Answer below. |
+| GET | `/sources` | The saved sources, oldest first. Never returns the login. |
+| DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
 | POST | `/sources/{source_id}/index` | Start indexing the source in the background: `202` with the progress, `409` if already running. See [indexing.md](indexing.md). |
 | GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`. |
@@ -38,6 +40,18 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | GET | `/avatars/{name}` | One avatar image (SVG). Any token. Rules and licences: [profiles.md](profiles.md). |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
 
+Source body (`POST /sources`): `kind` (`local` or `webdav`), `url` (the share URL, or the folder of
+a local source), `name` (1 to 64 characters, shown to the user), `content` (`movies`, `series` or
+`mixed`, see [data-model.md](data-model.md)), and for a share only, optional `username` and
+`password`. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
+`last_scan_at` (end of the last complete index, ISO 8601 UTC, `null` before). Sources are kept in the
+database across restarts; a share login is not (see [known-limits.md](known-limits.md)).
+
+Folder listing: `path` (the folder listed, `null` for the roots), `parent` (the folder above, `null`
+at a root: list the roots instead) and `folders`, each with `name` and an absolute `path` that can
+be listed again or saved as the `url` of a local source. `400` for a relative `path`, `404` for a
+missing folder or a file, `403` for a folder the daemon cannot list.
+
 Lists (ADR 0003, section 4) answer `{"items", "total", "limit", "offset"}`: `limit` 1 to 200
 (default 50), `offset` from 0, `order` `asc` (default) or `desc`. They only hold files that are
 present (`media.status = 'ok'`). `stream_url` is the daemon route that streams the file: a client
@@ -54,11 +68,15 @@ answer), `errors` (skipped folders), `tmdb` (`ok`, `no_token`, or `unavailable`)
 Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code` is `unauthorized`
 (401), `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409),
 `range_not_satisfiable` (416), `too_many_attempts` (429), `source_unreachable` (502), `invalid_body`
-(422, with FastAPI's list of errors in `detail`), `internal` (500), and `error` for any other status.
+(422, with FastAPI's list of errors in `detail`, each reduced to `type`, `loc` and `msg`: what was
+sent is never echoed, so a password cannot come back in an error), `internal` (500), and `error` for any other status.
 Some answers carry a more precise code instead of the one of their status: `name_taken` (409, a
 profile already has that name), `last_profile` (409, the last profile cannot be deleted),
 `no_active_profile` (409, the TV has not chosen a profile yet) and `unknown_avatar` (400).
 
 `401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
-other than a WebDAV listing, `422` for an invalid body (a URL that is not plain `http(s)`, or a login
-written inside the URL, or a play body with an empty `url` or no `title`).
+other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
+empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
+local source, a local folder that is relative, missing or unreadable (these location checks answer
+one sentence in `detail`), or a play body with an empty
+`url` or no `title`).

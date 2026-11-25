@@ -6,6 +6,12 @@ All notable changes are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Demo library install script (`daemon/scripts/install_demo_library.py`): downloads the free media of
+  the manifest, checks each SHA-256, installs them under their planned names with a `LICENCES.md`,
+  skips what is already installed, and has a `--reduced` version (286 MB) for CI and quick tests.
+
 ## [0.2.0] - 2026-11-17
 
 Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboard navigation.

@@ -12,6 +12,7 @@ Public entry points:
 - `class HttpDaemonClient(baseUrl, {token, adapter})`: the implementation, built on the client
   generated from the OpenAPI schema ([`packages/api_client`](../daemon/api-client.md)) over a Dio
   that carries `Authorization: Bearer <token>` when `token` is not null and a 2-minute timeout.
+  `token` can be set again: it is read on every call (`main()` sets it once the daemon answers).
   `adapter` replaces Dio's HTTP adapter in tests. A non-2xx answer (`DioException` with a response)
   becomes the daemon's `detail` (or a generic message, or the token hint on 401); no response means
   "Cannot reach the daemon". `GET /sources/{id}/stream` is generated as `Future<void>`, so the
@@ -24,8 +25,8 @@ Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
 
 | Method and path | Used by | Notes |
 |---|---|---|
-| `GET /sources` | `sources()` | Returns `id` and `url` of each source |
-| `POST /sources` | `addSource()` | Body: `url`, and `username` / `password` only when not empty. Answers 201 |
+| `GET /sources` | `sources()` | Returns `id` and `url` of each source (the daemon also sends `kind`, `name`, `content`, `last_scan_at`) |
+| `POST /sources` | `addSource()` | Body: `kind` (default `webdav`), `url`, `name`, `content` (default `mixed`), and `username` / `password` only when not empty. Answers 201. The WebDAV form sends the host of the URL as the name |
 | `POST /sources/{id}/scan` | `scan()` | Returns `items`, `errors`, `tmdb` (`ok`, `no_token`, `unavailable`) and `attribution` |
 | `POST /pairing` | `createPairingCode()` | Local token only. Returns `code` (6 digits) and `expires_in` (seconds) |
 | `GET /devices` | `devices()` | Local token only. Returns `id` and `name` of each paired phone |
@@ -44,19 +45,89 @@ charset.
 
 1. `ensureRunning()` first reads `MEDIAD_LOCAL_TOKEN` from the app environment, then calls
    `GET /health` (1 s timeout). If it answers, the daemon is reused and will never be stopped by this
-   app; the token to use is the one from the environment (null if unset: the daemon will answer 401).
+   app; the token to use is the one from the environment (null if unset). It then calls `GET /sources`
+   with that token: a 401 is an error (the daemon refuses our token), any other answer is accepted.
 2. Otherwise, if the URL host is `127.0.0.1`, `localhost` or `::1`, it starts the daemon with
    `MEDIAD_PORT` set to the port of the URL and `MEDIAD_LOCAL_TOKEN` set to a new token
    (`DaemonLauncher.generateToken()`: 32 bytes from `Random.secure`, hex, kept in memory and never
    written to disk), then polls `/health` every 200 ms for up to 30 s. A daemon
    on another machine is never started.
-3. It throws `DaemonException` if the executable cannot be run, if the process exits before
-   answering, or if it does not answer in time (the process is then killed).
-4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` gives it to
+3. It throws `DaemonException`, with a message for the user, in four cases told apart:
+   - the executable cannot be found or run (`ProcessException`);
+   - the process exits before answering. The exit code of `daemon/mediad/__main__.py` picks the
+     message: `2` a wrong setting, `1` most often a database it cannot open, any other code is
+     given as is. The last non-empty line the daemon wrote on its error output is quoted, with our
+     token replaced by `<token>`;
+   - it does not answer in time (the process is then killed);
+   - a daemon already running refuses our token (step 1).
+   No message contains a token. The daemon's output and error output are still forwarded to our
+   console, line by line, with our token replaced by `<token>`.
+4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` sets it on
    `HttpDaemonClient` and `PlayerLink`.
 5. `stop()` kills the process tree if this launcher started it. On Windows it uses
    `taskkill /T /F`, because the daemon is a tree (`uv` or the PyInstaller bootloader spawn the real
    Python process) and killing the root alone leaves the daemon running; elsewhere `kill()`.
+
+## After a crash
+
+Once `ensureRunning()` returned, `DaemonLauncher.events` (a broadcast stream) says what happens to
+the daemon:
+
+- **A daemon this launcher started** is watched through its `exitCode`. `stop()` forgets the process
+  before killing it, so only an exit we did not ask for counts as a crash. The launcher then waits
+  `restartDelay` (1 s) and starts it again with a **new token**, at most `maxRestarts` (3) times in
+  a row; a daemon that ran for more than `stableAfter` (1 min, measured with a `Stopwatch`, so a
+  change of the system clock does not count) before it crashed starts a new series. A successful
+  restart sends `null`. When the restarts fail (each attempt is the same start as above, with the
+  same error messages) or the daemon keeps crashing, it gives up and sends a `DaemonException`.
+- A restart is accepted only if the new token works: `/health` is open, so an older daemon that
+  still holds the port (a child left behind by `uv` or the PyInstaller bootloader) would answer it.
+  After `/health`, `GET /sources` is called with the new token; a 401 kills the new process and the
+  attempt fails with « Another daemon holds port … ».
+- `stop()` bumps a generation counter. A restart waiting for its delay, or a start still waiting
+  for `Process.start` or for `/health`, sees the change and gives up without sending anything; a
+  process started meanwhile is killed. `ensureRunning()` starts with `stop()`, so a daemon of ours,
+  or a restart under way, never stays running untracked next to the new start.
+- **A reused daemon** (not started by us, or on another machine) is not restarted: `GET /health`
+  is checked every `watchInterval` (5 s), and the first failure sends a `DaemonException` that says
+  it stopped and that this app does not restart it. Retry then starts our own daemon when the URL
+  is on this machine.
+
+`main()` sets `launcher.token` on `HttpDaemonClient` (read on every call) and `PlayerLink` (read at
+each connection) on every event, before `DaemonGate` sees it. The player channel loses its socket
+when the daemon dies and reconnects by itself, with the new token, within `retryDelay` (2 s).
+
+`DaemonGate` (below) reacts to the events:
+
+- `null`: it goes back to the first route (a player or a dialog on top used the old daemon), builds
+  the library again (it reloads its sources and scans), and shows a notice: an icon (`restart_alt`)
+  and the sentence « The daemon stopped and was started again. The screen was reloaded. » in a
+  `SnackBar` (10 s, `inverseSurface` colours, the icon in `onInverseSurface`), also announced with
+  `SemanticsService.sendAnnouncement`;
+- an error: back to the first route too, then the error screen with Retry and Quit.
+
+## Startup and error screens (`lib/daemon_gate.dart`)
+
+`DaemonGate({start, builder, events, onQuit})` sits at the home of `SalonApp` when `SalonApp.start` is set
+(`main()` passes `ensureRunning` plus the token update; tests leave it null and get the library at
+once). `runApp` happens before the daemon answers, so the window is never empty:
+
+- while `start` runs: a sentence (« Starting the daemon, this takes a few seconds. ») and a progress
+  indicator, left out when the system turns animations off;
+- when `start` throws `DaemonException`: a full-screen error, with an icon and the title « The daemon
+  is not available » in the theme `error` colour, the message of the exception, and two buttons:
+  **Retry** (focused, runs `start` again in the same app) and **Quit** (through
+  `ServicesBinding.exitApplication`, so the exit hook still stops the daemon). Left and Right move
+  between them, Enter activates, and both have the `focusRing` outline. The message is announced
+  with `SemanticsService.sendAnnouncement`, because the focus goes to Retry and Orca does not read
+  live regions;
+- once `start` returns: `builder` (the library).
+
+The texts use the theme roles (`onSurface`, `error` on the screen background): the widget test
+checks a 4.5:1 contrast for both. The app theme is still the seeded Material one, not the Veillée
+tokens of `docs/design/ui-spec.md`.
+
+## The daemon command
 
 The command to run, in order (`DaemonLauncher.resolveCommand`):
 
@@ -68,7 +139,7 @@ The command to run, in order (`DaemonLauncher.resolveCommand`):
 
 The daemon inherits the environment of the app (so `TMDB_READ_TOKEN` must be set there; the `.env`
 file of the daemon is not loaded by this default command) and its output is forwarded to the console
-of the app, if any.
+of the app, if any, without the token.
 
 Its standard input is a pipe that the app keeps open and never writes to, and `MEDIAD_EXIT_WITH_PARENT=1`
 is set. When the app process ends in any way (crash, kill, `flutter run` stopped) the OS closes the

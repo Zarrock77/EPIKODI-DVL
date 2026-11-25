@@ -1,5 +1,6 @@
 import hashlib
 import re
+from pathlib import Path
 
 import pytest
 from authed import LOCAL, LOCAL_HEADERS, authed, bearer
@@ -65,7 +66,10 @@ DEVICE_OK = [
     ("GET", "/avatars/x", None),
 ]
 LOCAL_ONLY = [
-    ("POST", "/sources", {"url": "http://nas/m"}),
+    # A local folder: the index that adding starts stays offline (a share URL would be resolved).
+    ("POST", "/sources", {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}),
+    ("GET", "/folders", None),
+    ("DELETE", "/sources/x", None),
     ("POST", "/pairing", None),
     ("GET", "/devices", None),
     ("DELETE", "/devices/x", None),

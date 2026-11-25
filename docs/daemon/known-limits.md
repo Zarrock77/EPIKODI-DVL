@@ -8,8 +8,10 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   tokens can be sniffed on the Wi-Fi (ADR 0004: HTTPS is a later issue). The pairing
   attempts are limited per client IP (5 wrong codes, 5 minutes) and globally (30), the counts live in
   memory, and phones behind one NAT share an IP budget. `POST /pair` has no other rate limit.
-- **Credentials are kept in memory, in clear text.** Sources, passwords included, are lost on restart.
-  Encrypted storage is needed before any persistence.
+- **Share logins are kept in memory, in clear text.** Sources are saved in the database, but the
+  `username` and `password` of a WebDAV source are not (`source.credential_ref` stays `NULL`): after a
+  restart the share answers `401` until the source is added again. Encrypted storage (#91) is needed
+  before the login is saved.
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
 - **Episodes resolve to their series only.** The TMDB lookup does not fetch the episode itself
@@ -26,13 +28,15 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   to the mobile app beyond `GET /player`.
 - **Streaming goes through the daemon.** Every byte of a played file crosses it, with one
   upstream connection per request and no cache; the share must answer `Range` requests for seeking.
-  A multi-range request is served whole. The `webdav_transport` injected by tests must handle both
+  A multi-range request is served whole from a share, as `multipart/byteranges` from a local folder.
+  A local file deleted between the daemon's check and its answer fails inside Starlette, and the server error
+  log then holds the path ([streaming.md](streaming.md#local-sources)). The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
-- **No SMB.** Only WebDAV is implemented.
-- **Not everything is in the database yet.** Paired devices, the catalogue and the profiles are;
-  sources, scan results and the player state are still in memory. Each story adds its tables as a
-  migration ([database.md](database.md)). The `extensions` package is empty until its story starts
-  (`shortcut:` in its `__init__.py`).
+- **No SMB.** Only WebDAV shares and local folders are implemented.
+- **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue
+  and the profiles are; share logins, the index progress and the player state are still in memory.
+  Each story adds its tables as a migration ([database.md](database.md)). The `extensions` package
+  is empty until its story starts (`shortcut:` in its `__init__.py`).
 - **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the
   `snapshot` has no `profile_id`, until `/ws/events` exists (#261; `shortcut:` in
   `mediad/api/profiles.py`). A phone reads `GET /profiles/active` instead ([profiles.md](profiles.md)).
@@ -40,7 +44,7 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   `.bak` copy made before the last migration, which loses what was written since.
 - **The log goes to the standard error only.** No file and no rotation: redirect it or read
   `docker logs`.
-- **Demo library is empty files.** They can be listed and recognized, not played (a real video dropped in `media-demo/` is served as-is). The real demo
-  library with licensed media is issue S1-13.
+- **The fake demo library is empty files.** Without the [installed demo library](../demo-library/install.md),
+  `demo_webdav.py` serves empty files that can be listed and recognized, not played.
 - **Platforms.** The executable build, with the WebSocket route, is checked on Windows 11 only. Linux and macOS
   are not checked yet.

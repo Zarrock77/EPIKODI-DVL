@@ -19,13 +19,16 @@ Requirements: [uv](https://docs.astral.sh/uv/). From this folder:
 
 ```bash
 uv sync
-uv run pytest            # 154 tests, no network and no TMDB key needed
+uv run pytest            # 191 tests, no network and no TMDB key needed
 ```
 
-No NAS at hand? Serve a fake library (empty files with realistic names) over WebDAV, then use
-`http://127.0.0.1:8080/media` as the source below:
+No NAS at hand? Install the free demo library (`--reduced`: 286 MB; without it: 2.9 GB) and serve
+it over WebDAV, then use `http://127.0.0.1:8080/media` as the source below. Without the install
+step the server serves empty files with realistic names
+([details](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/docs/demo-library/install.md)):
 
 ```bash
+uv run python scripts/install_demo_library.py --reduced
 uv run python scripts/demo_webdav.py
 ```
 
@@ -105,6 +108,6 @@ Pass `-e MEDIAD_LOCAL_TOKEN=<random hex>`, or read the generated token with `doc
 daemon listens on every interface; publish the port on `127.0.0.1` unless you want the network to reach it. mDNS is off in the container (`MEDIAD_MDNS=off`): it cannot see the host
 network, so it would advertise a wrong address; clients need the daemon address typed in. To reach a
 WebDAV share running on the host, use `http://host.docker.internal:<port>` as the source URL. The image
-runs as a non-root user and has a health check on `/health`. Sources are kept in memory, so they are
-lost when the container restarts; paired devices are in the SQLite file `MEDIAD_DB`, inside the
-container unless that path is on a volume.
+runs as a non-root user and has a health check on `/health`. Sources, indexed files and paired devices
+are in the SQLite file `MEDIAD_DB`, inside the container unless that path is on a volume; share
+logins are kept in memory only, so they are lost when the container restarts.

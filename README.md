@@ -33,15 +33,17 @@ Requirements: [uv](https://docs.astral.sh/uv/) and [Flutter](https://docs.flutte
 Optional: Docker, Android Studio (for the mobile app).
 
 ```bash
-# 1. A fake WebDAV library (empty files with realistic names), served on http://127.0.0.1:8080/media
-cd daemon && uv sync && uv run python scripts/demo_webdav.py
+# 1. The free demo library (286 MB, drop --reduced for the full 2.9 GB), served on http://127.0.0.1:8080/media
+cd daemon && uv sync && uv run python scripts/install_demo_library.py --reduced
+uv run python scripts/demo_webdav.py
 
 # 2. In another terminal, the desktop app (it starts the daemon itself)
 cd apps/desktop && flutter run -d windows
 ```
 
-In the app, add the source `http://127.0.0.1:8080/media` and scan it. The demo files are empty: to
-see a video play, put a real one (a legally free film) in `daemon/media-demo/Films/`. Metadata from
+In the app, add the source `http://127.0.0.1:8080/media` and scan it, then play a film. Without the
+install step, the server serves empty files with realistic names instead, which list but do not play
+([details](docs/demo-library/install.md)). Metadata from
 TMDB needs a free token, see [`daemon/README.md`](daemon/README.md).
 
 Tests:
@@ -96,7 +98,7 @@ and tested the result ourselves (playback on Windows, discovery and pairing on a
 
 | Tool | Usage |
 |---|---|
-| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; writing the design documents and the interface specification (`docs/design/`) from our Penpot mockup and our decisions; code reviews and audits. Some independent parts were handed to sub-agents. |
+| Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; writing the design documents and the interface specification (`docs/design/`) from our Penpot mockup and our decisions; researching the free media of the demo library (checking each licence at its source, computing the checksums) from our criteria; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
 

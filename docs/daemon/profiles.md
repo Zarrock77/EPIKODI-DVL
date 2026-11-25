@@ -8,7 +8,7 @@ favourites and settings are kept per profile (ADR 0005), and clients only show w
 
 ## Rules
 
-- **There is always at least one profile.** The migration `0005_profiles.sql` creates « Profile 1 »,
+- **There is always at least one profile.** The migration `0006_profiles.sql` creates « Profile 1 »,
   once, on a fresh install and on a database migrated from an older version. Deleting the last
   profile is refused (`409`, `last_profile`), so per-profile data always has a profile to belong to
   and no client has to handle « no profile ».
@@ -79,7 +79,7 @@ the task that first shows an avatar).
 
 ## Code and tests
 
-- Tables: `mediad/migrations/0005_profiles.sql` (`profile`, `profile_setting`, `active_profile`;
+- Tables: `mediad/migrations/0006_profiles.sql` (`profile`, `profile_setting`, `active_profile`;
   fields in [data-model.md](data-model.md)). The child columns `is_child`, `max_age_rating` and
   `pin_hash` are there for parental control (#131) and not exposed yet.
 - Routes: `mediad/api/profiles.py`. Precise error codes use `ApiError` (`mediad/api/errors.py`).
