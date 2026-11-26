@@ -8,6 +8,9 @@ All notable changes are listed here, newest first. The format follows
 
 ### Added
 
+- ADR 0006 (accepted): extensions run in Deno with only the permissions they declare, talk JSON-RPC 2.0
+  over stdio, and describe their home-screen widget as data; backed by Deno and WebAssembly isolation
+  prototypes run on Windows and Linux (`prototypes/extension-isolation/`).
 - Demo library install script (`daemon/scripts/install_demo_library.py`): downloads the free media of
   the manifest, checks each SHA-256, installs them under their planned names with a `LICENCES.md`,
   skips what is already installed, and has a `--reduced` version (286 MB) for CI and quick tests.
@@ -28,6 +31,14 @@ Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboa
 
 ### Added
 
+- TMDB enrichment after each index run: synopsis, runtime, genres, main cast, rating, age rating and
+  image references of movies and series, one call per season for the episodes, asked once per title
+  and never again once found or not found; `MEDIAD_TMDB_LANGUAGE` setting; the metadata and the TMDB
+  attribution in the catalogue answers.
+- Real-time events on `/ws/events` for every authenticated client: a snapshot of the state on
+  connection, then the player, playback, volume and queue events of ADR 0003, numbered by `seq`; a
+  client that does not read is dropped without blocking the others. The player reports what starts,
+  pauses, resumes, stops, fails and its volume, and `GET /player` gives the same state as the snapshot.
 - Daemon foundations: `api`, `library`, `playback`, `profiles` and `extensions` packages, SQLite opened
   through numbered migrations (backup before migrating, a database newer than the code is refused),
   settings read once and checked, one readable log line per event.

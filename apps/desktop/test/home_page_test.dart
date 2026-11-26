@@ -151,9 +151,26 @@ ScanResult scan({List<String> errors = const [], String tmdb = 'ok'}) =>
       attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
     );
 
+/// The 1920 × 1080 design canvas, so that the menu and the library are laid out as on the TV.
+void useTvScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// From the Home entry of the menu, opens Movies: the library lives there until #115.
+Future<void> openMovies(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+  await tester.pumpAndSettle();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
 Future<void> open(WidgetTester tester, FakeClient client) async {
+  useTvScreen(tester);
   await tester.pumpWidget(SalonApp(client: client));
   await tester.pumpAndSettle();
+  await openMovies(tester);
 }
 
 /// The daemon side of the player channel, replaced by a controller the test pushes commands into.
@@ -282,6 +299,7 @@ void main() {
     'the built-in speech synthesis reads each item that gets the focus',
     (tester) async {
       final spoken = <String>[];
+      useTvScreen(tester);
       await tester.pumpWidget(
         SalonApp(
           client: FakeClient(
@@ -292,11 +310,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(spoken, ['Big Buck Bunny (2008)']);
+      await openMovies(tester);
+      expect(spoken, ['Home, selected', 'Movies', 'Big Buck Bunny (2008)']);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
-      expect(spoken, ['Big Buck Bunny (2008)', 'Spring']);
+      expect(spoken.last, 'Spring');
     },
     variant: windows,
   );
@@ -467,6 +486,7 @@ void main() {
     'a play command from the daemon opens the player, and a new one replaces it',
     (tester) async {
       final link = FakeLink();
+      useTvScreen(tester);
       await tester.pumpWidget(
         SalonApp(
           client: FakeClient(
@@ -479,6 +499,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await openMovies(tester);
 
       link.controller.add(
         const PlayCommand(url: 'http://nas/a.mp4', title: 'A'),
@@ -508,6 +529,7 @@ void main() {
     tester,
   ) async {
     final link = FakeLink();
+    useTvScreen(tester);
     await tester.pumpWidget(
       SalonApp(
         client: FakeClient(
@@ -519,6 +541,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(link.volumes, [(100, false)]);
+    await openMovies(tester);
 
     PlayerVolumeScope.of(tester.element(find.text('Spring')))
       ..setLevel(80)

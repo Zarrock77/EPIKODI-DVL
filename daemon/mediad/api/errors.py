@@ -2,7 +2,7 @@
 
 import json
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -25,13 +25,22 @@ CODES = {
 }
 
 
+class ApiError(HTTPException):
+    """An error whose code is more precise than the one of its status (`last_profile`, not `conflict`)."""
+
+    def __init__(self, status_code: int, detail: str, code: str) -> None:
+        super().__init__(status_code, detail)
+        self.code = code
+
+
 def install_error_codes(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def with_code(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         response = await http_exception_handler(request, exc)
         if isinstance(response, JSONResponse):
+            code = exc.code if isinstance(exc, ApiError) else CODES.get(exc.status_code, "error")
             return JSONResponse(
-                {"detail": exc.detail, "code": CODES.get(exc.status_code, "error")},
+                {"detail": exc.detail, "code": code},
                 status_code=exc.status_code,
                 headers=exc.headers,
             )

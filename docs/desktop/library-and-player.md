@@ -4,6 +4,9 @@ Part of the [desktop app documentation](README.md).
 
 ## Library screen (`lib/home_page.dart`)
 
+The library is the Movies section of the [app shell](app-shell.md) until the movie and series grids
+replace it (#115).
+
 - `_Library` shows the notices first (folders that could not be read, TMDB unavailable, no TMDB
   token), each with an icon and text.
 - `_MediaTile` is one row per item. The first item is focused at start. Focusing a row selects it and

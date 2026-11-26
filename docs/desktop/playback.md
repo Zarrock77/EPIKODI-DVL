@@ -11,7 +11,7 @@ what the daemon is told in [player-channel.md](player-channel.md).
 - From the library: Enter on an item pushes `PlayerPage` with the item's label and kind
   (`NowPlaying`) and its stream URL ([library-and-player.md](library-and-player.md)).
 - From the daemon: a `play` command (sent by the phone through `POST /player/play`) makes `SalonApp`
-  go back to the library (`popUntil` the first route) and push a `PlayerPage` for it, so a new
+  go back to the app shell (`popUntil` the first route) and push a `PlayerPage` for it, so a new
   command replaces the video that is playing. Such a media has no library id and the kind `video`.
 
 `PlayerPage` (`lib/player_page.dart`) owns the `Player` and its `VideoController`, opens the URL in

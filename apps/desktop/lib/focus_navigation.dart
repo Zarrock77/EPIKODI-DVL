@@ -17,7 +17,15 @@ class BackIntent extends Intent {
   final bool whileTyping;
 }
 
-class _BackAction extends ContextAction<BackIntent> {
+/// What Back does. By default it closes the dialog or the page on top; a screen that goes back inside
+/// itself first (the app shell, from its content to its menu) puts its own `BackAction(onBack)` in an
+/// [Actions] around that part.
+class BackAction extends ContextAction<BackIntent> {
+  BackAction([this.onBack]);
+
+  /// Null: close the dialog or the page on top.
+  final VoidCallback? onBack;
+
   @override
   bool isEnabled(BackIntent intent, [BuildContext? context]) =>
       intent.whileTyping ||
@@ -25,8 +33,13 @@ class _BackAction extends ContextAction<BackIntent> {
 
   @override
   Object? invoke(BackIntent intent, [BuildContext? context]) {
-    // The context is the focused widget's: its navigator holds the dialog or the page to close.
-    if (context != null) Navigator.maybeOf(context)?.maybePop();
+    final onBack = this.onBack;
+    if (onBack != null) {
+      onBack();
+    } else if (context != null) {
+      // The context is the focused widget's: its navigator holds the dialog or the page to close.
+      Navigator.maybeOf(context)?.maybePop();
+    }
     return null;
   }
 }
@@ -67,7 +80,7 @@ class FocusNavigation extends StatelessWidget {
             ignoreTextFields: false,
           ),
         },
-        child: Actions(actions: {BackIntent: _BackAction()}, child: child),
+        child: Actions(actions: {BackIntent: BackAction()}, child: child),
       ),
     );
   }

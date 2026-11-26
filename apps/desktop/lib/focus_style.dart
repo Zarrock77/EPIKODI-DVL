@@ -9,6 +9,58 @@ final focusRing = ButtonStyle(
   ),
 );
 
+/// The focus ring of the interface (`docs/design/ui-spec.md`, 6.1): a stroke drawn outside the element,
+/// so the element itself does not change and the focus never relies on its colour. The ring is not
+/// clipped as long as the parent leaves [extent] free around the element.
+class FocusRing extends StatelessWidget {
+  const FocusRing({
+    super.key,
+    required this.focused,
+    required this.radius,
+    required this.child,
+  });
+
+  static const width = 5.0;
+  static const gap = 6.0;
+
+  /// How far the ring reaches outside the element.
+  static const extent = width + gap;
+
+  final bool focused;
+
+  /// The corner radius of the element; the ring follows it at [extent].
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        if (focused)
+          Positioned(
+            left: -extent,
+            top: -extent,
+            right: -extent,
+            bottom: -extent,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    width: width,
+                  ),
+                  borderRadius: BorderRadius.circular(radius + extent),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 /// A card that Enter (or a click) activates. The focus shows from a sofa 3 m away, without relying on
 /// color: a thick white outline AND a bigger card. The growth is instant when the system turns
 /// animations off.

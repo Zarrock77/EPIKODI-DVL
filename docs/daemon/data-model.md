@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), and the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -107,7 +107,7 @@ erDiagram
 </details>
 
 The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
-many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
+many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album` and `podcast` point to `image`
 through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
 
 ### Profiles
@@ -237,16 +237,18 @@ erDiagram
 | `movie` | `media_id` | The file (unique) |
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
-| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images |
-| | `match` | `auto`, `none` (not found) or `manual` |
+| | `rating` | TMDB vote average, 0 to 10 (`NULL` without votes) |
+| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images; until the image cache (#279), `poster_path` and `backdrop_path` hold the provider's file paths |
+| | `match` | `NULL` (not asked yet), `auto`, `none` (not found) or `manual`; see [enrichment.md](enrichment.md) |
 | | `locked` | User correction |
-| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `tmdb_id`, `poster_image_id`, `locked` | One TV series |
-| `season` | `series_id`, `number`, `title`, `poster_image_id` | Season `0` holds the specials |
-| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one |
+| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series (images as `poster_path`, `backdrop_path` until #279) |
+| `season` | `series_id`, `number`, `title`, `overview`, `poster_image_id`, `match` | Season `0` holds the specials; `match` goes back to `NULL` when an episode joins it |
+| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one (not stored yet: TMDB gives none) |
 | `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
 | `album` | `artist_id`, `title`, `year`, `mbid`, `cover_image_id`, `locked` | `artist_id` is the album artist |
 | `track` | `album_id`, `artist_id`, `media_id`, `title`, `disc`, `number`, `duration_ms`, `mbid`, `lyrics` | From the audio tags (#98); `lyrics` text when available (#126) |
 | `genre` | `name` | Unique; linked through `movie_genre`, `series_genre`, `album_genre` (two ids each) |
+| `movie_cast`, `series_cast` | `movie_id` or `series_id`, `position`, `name`, `character` | Main cast in billing order (position `0` first), from TMDB |
 | `podcast` | `feed_url`, `title`, `author`, `description`, `image_id`, `last_fetched_at` | One subscription (#127) |
 | `podcast_episode` | `podcast_id`, `guid`, `title`, `published_at`, `duration_ms`, `media_id` | `guid` unique per podcast; `media_id` points to a remote or downloaded `media` |
 | `image` | `url` | Provider URL (unique) |
@@ -257,7 +259,8 @@ erDiagram
 
 | Table | Field | Meaning |
 |---|---|---|
-| `profile` | `name`, `avatar_image_id` | Shown on the profile screen |
+| `profile` | `name` | Shown on the profile screen; unique whatever the case (`COLLATE NOCASE`) |
+| | `avatar` | Name of an avatar shipped with the daemon, `NULL` for the initial of the name ([profiles.md](profiles.md)); not an `image` row |
 | | `is_child`, `max_age_rating` | Parental control (#131) |
 | | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
 | | `created_at` | |
@@ -269,6 +272,7 @@ erDiagram
 | `playlist` | `profile_id`, `name`, `created_at` | |
 | `playlist_item` | `playlist_id`, `position`, `media_id` | Order inside the playlist |
 | `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitles language...), value as text |
+| `active_profile` | `profile_id` | The profile active for every client; one row (`id` = 1), `NULL` until the TV chooses one |
 
 ### Extensions and devices
 
@@ -277,7 +281,7 @@ erDiagram
 | `extension` | `id` | Text identifier from the manifest (primary key) |
 | | `name`, `version`, `type`, `api_version`, `author` | Copied from the validated manifest (#135) |
 | | `path` | Install folder |
-| | `state` | `enabled`, `disabled` or `failed` |
+| | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |

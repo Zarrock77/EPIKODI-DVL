@@ -4,6 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'enrichment_progress.dart';
 import 'index_progress_state.dart';
 
 part 'index_progress.g.dart';
@@ -12,6 +13,7 @@ part 'index_progress.g.dart';
 class IndexProgress {
   const IndexProgress({
     this.error,
+    this.enrichment,
     this.state = IndexProgressState.idle,
     this.found = 0,
     this.added = 0,
@@ -33,6 +35,7 @@ class IndexProgress {
   @JsonKey(name: 'to_review')
   final int toReview;
   final String? error;
+  final EnrichmentProgress? enrichment;
 
   Map<String, Object?> toJson() => _$IndexProgressToJson(this);
 }

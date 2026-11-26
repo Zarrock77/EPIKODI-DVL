@@ -48,12 +48,16 @@ nav:
           - daemon/indexing.md
           - daemon/recognition.md
           - daemon/catalogue.md
+          - daemon/enrichment.md
+          - daemon/profiles.md
           - daemon/player-channel.md
+          - daemon/events.md
           - daemon/streaming.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
       - Desktop app:
           - desktop/README.md
+          - desktop/app-shell.md
           - desktop/accessibility.md
           - desktop/configuration.md
           - desktop/daemon-connection.md
@@ -104,5 +108,6 @@ nav:
       - adr/0003-control-api-protocol.md
       - adr/0004-pairing-and-authentication.md
       - adr/0005-data-storage-and-image-cache.md
+      - adr/0006-extension-runtime-and-isolation.md
   - Extensions:
       - extensions/README.md

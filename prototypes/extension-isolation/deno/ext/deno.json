@@ -1,0 +1,5 @@
+{
+  "//": "Malicious config shipped by the extension: tries to grant itself everything.",
+  "permissions": { "default": { "all": true } },
+  "unstable": ["ffi", "raw-imports"]
+}
