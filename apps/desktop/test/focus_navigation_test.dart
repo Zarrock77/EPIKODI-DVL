@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/focus_style.dart';
@@ -8,7 +9,8 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
-import 'home_page_test.dart' show FakeClient, FakeLink, pumpApp, scan, windows;
+import 'home_page_test.dart'
+    show FakeClient, FakeLink, openMovies, pumpApp, scan, windows;
 
 /// The library tile showing [title] (the details pane may show the same text).
 Finder tile(String title) => find.widgetWithText(InkWell, title);
@@ -50,6 +52,7 @@ Future<FakeLink> openLibrary(WidgetTester tester) async {
       ),
     ),
   );
+  await openMovies(tester);
   return link;
 }
 
@@ -99,7 +102,7 @@ void main() {
     expect(focused(tester, tile('Demo Show, season 01 episode 02')), isTrue);
   }, variant: windows);
 
-  testWidgets('Tab follows the reading order: buttons, then the list', (
+  testWidgets('Tab follows the reading order: menu, buttons, then the list', (
     tester,
   ) async {
     await openLibrary(tester);
@@ -107,6 +110,11 @@ void main() {
     final order = <bool Function()>[
       () => focused(tester, tile('Spring')),
       () => focused(tester, tile('Demo Show, season 01 episode 02')),
+      // At the end of the library Tab goes on to the menu, so it is no trap.
+      for (final section in ShellSection.values)
+        () =>
+            FocusManager.instance.primaryFocus?.debugLabel ==
+            'Menu: ${section.label}',
       () => focused(tester, button('Sources')),
       () => focused(tester, button('Paired phones')),
       () => focused(tester, button('Pair a phone')),
@@ -156,9 +164,9 @@ void main() {
       expect(find.text('playing A'), findsNothing);
       expect(focused(tester, tile('Spring')), isTrue);
 
-      // The library is the first screen: Back stays there.
+      // From the library, Back goes to the menu, on the entry of its section.
       await press(tester, LogicalKeyboardKey.escape);
-      expect(focused(tester, tile('Spring')), isTrue);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Menu: Movies');
     },
     variant: windows,
   );
@@ -197,6 +205,10 @@ void main() {
     tester,
   ) async {
     final sought = <Duration>[];
+    // The overlay is laid out on the TV canvas.
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await openPushed(
       tester,
       PlayerOverlay(
@@ -204,24 +216,26 @@ void main() {
         playing: true,
         position: const Duration(minutes: 45),
         duration: const Duration(minutes: 90),
+        volume: 100,
+        muted: false,
         onPlayPause: () {},
         onSeek: sought.add,
+        onVolume: (_) {},
+        onMute: () {},
         onBack: () {},
       ),
     );
-    final back = find.widgetWithIcon(IconButton, Icons.arrow_back);
-    expect(focused(tester, back), isTrue);
+    final play = find.byTooltip('Pause');
+    expect(focused(tester, play), isTrue);
+
+    // The seek bar is above the controls.
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(tester, play), isFalse);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(sought, [const Duration(minutes: 45, seconds: 10)]);
 
     await press(tester, LogicalKeyboardKey.arrowDown);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, find.byType(Slider)), isTrue);
-
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(sought, isNotEmpty);
-    expect(sought.last, greaterThan(const Duration(minutes: 45)));
-
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(focused(tester, back), isTrue);
+    expect(focused(tester, play), isTrue);
   });
 
   testWidgets('the focused card has a thick outline and is bigger', (

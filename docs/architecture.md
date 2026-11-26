@@ -109,30 +109,36 @@ Desktop app (media_kit) --GET /sources/{id}/stream, Range--> Daemon --GET, Range
    `media_kit`, with its token in the HTTP headers.
 2. The daemon fetches the file from the share with the source credentials and relays it chunk by
    chunk, forwarding `Range` so that seeking works. The player never reaches the share.
-3. The desktop app reports its position on the player channel (step 5 of the next flow).
+3. The desktop app reports what plays on the player channel (step 3 of the next flow). A media that
+   cannot be played shows a message on the TV, saying what happened and what to do, and is reported
+   as an error.
 
-Today: works; seeking takes under a second on loopback. Details: [streaming](daemon/streaming.md),
-[library and player](desktop/library-and-player.md).
+Today: works; MP4, MKV and WebM were checked on Windows, and seeking takes under a second on
+loopback. Details: [streaming](daemon/streaming.md), [playback](desktop/playback.md),
+[format checks](desktop/format-checks.md).
 
 ### 5. Remote control from the phone
 
 ```
 Mobile app --POST /player/pause--> Daemon --{"type":"pause"} on /ws/player--> Desktop app
-Mobile app <--GET /player-------- Daemon <--{"type":"position",...}--------- Desktop app
+Mobile app <--GET /player-------- Daemon <--{"type":"started"}, ...---------- Desktop app
 ```
 
 1. On start, the desktop app opens `/ws/player` with the local token: this registers it as the only
    player.
 2. The phone sends a command as a REST call (`POST /player/play`, `/pause`, `/resume`). The daemon
    relays it on the player channel, or answers `409` when no player is connected.
-3. The player applies it and reports `position`, `duration` and `playing` about once per second;
-   the daemon keeps the last report, which the phone reads with `GET /player`.
+3. The player applies it and reports what happens: the media that starts (`started`), its position
+   about once per second, its pauses (`paused`, `resumed`), its stop with the reason (`stopped`), an
+   error, and the volume. It sends its state again after a reconnection. The daemon keeps the state,
+   which the phone reads with `GET /player`.
 
 Today: the API and the channel work; the phone only uses pause and resume, in its latency benchmark
 (median 190 ms, p95 252 ms in debug builds, against a 200 ms target). Planned (ADR 0003): remote
 keys (`POST /remote/key`) to drive the whole TV interface, `seek` and `volume`, and a `/ws/events`
 channel so the phone shows what plays without polling. Details:
-[player channel](daemon/player-channel.md), [latency benchmark](mobile/latency-benchmark.md).
+[player channel](daemon/player-channel.md) (its [desktop side](desktop/player-channel.md)),
+[latency benchmark](mobile/latency-benchmark.md).
 
 ### 6. Extensions (planned)
 
@@ -147,7 +153,7 @@ and #137; the guide will be in [extensions](extensions/README.md).
 |---|---|---|
 | Library index, sources, paired devices (token hashes) | Daemon, SQLite (`MEDIAD_DB`) | Yes |
 | WebDAV logins | Daemon, memory (shortcut, #91) | No |
-| Pairing code, registered player, last position | Daemon, memory | No |
+| Pairing code, registered player, what plays (media, position, volume) | Daemon, memory | No |
 | Local token | Environment of the daemon and of the desktop app | No, new on each start |
 | Device token | Phone, secure storage | Yes |
 | Media files | WebDAV share, never copied | Not ours |

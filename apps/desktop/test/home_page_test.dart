@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
+import 'package:salon_desktop/player_page.dart';
 
 class FakeClient implements DaemonClient {
   FakeClient({
@@ -233,17 +234,36 @@ ScanResult scan({List<String> errors = const [], String tmdb = 'ok'}) =>
       attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
     );
 
-/// Pumps the whole app, then chooses the profile that has the focus on « Who is watching? » (the
-/// active one), as a user would, to reach the library.
+/// The 1920 × 1080 design canvas, so that the menu and the library are laid out as on the TV.
+void useTvScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// From the Home entry of the menu, opens Movies: the library lives there until #115.
+Future<void> openMovies(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+  await tester.pumpAndSettle();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
+/// Pumps the whole app on the TV canvas, then chooses the profile that has the focus on « Who is
+/// watching? » (the active one), as a user would, to reach the app shell.
 Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
+  useTvScreen(tester);
   await tester.pumpWidget(app);
   await tester.pumpAndSettle();
   await tester.sendKeyEvent(LogicalKeyboardKey.enter);
   await tester.pumpAndSettle();
 }
 
-Future<void> open(WidgetTester tester, FakeClient client) =>
-    pumpApp(tester, SalonApp(client: client));
+/// Opens the app, chooses the active profile, then opens Movies.
+Future<void> open(WidgetTester tester, FakeClient client) async {
+  await pumpApp(tester, SalonApp(client: client));
+  await openMovies(tester);
+}
 
 /// The daemon side of the player channel, replaced by a controller the test pushes commands into.
 class FakeLink implements PlayerLink {
@@ -264,8 +284,18 @@ class FakeLink implements PlayerLink {
   @override
   void start() {}
 
+  /// Every volume reported, as `(level, muted)`.
+  final volumes = <(int, bool)>[];
+
   @override
-  void report(Duration position, Duration duration, bool playing) {}
+  void reportVolume(int level, bool muted) => volumes.add((level, muted));
+
+  // Only a real PlayerPage starts a session, and the tests replace it (no libmpv there).
+  @override
+  PlaybackSession started(
+    NowPlaying media, {
+    Duration duration = Duration.zero,
+  }) => throw UnimplementedError();
 
   @override
   Future<void> close() async {}
@@ -371,11 +401,17 @@ void main() {
           speak: (text) async => spoken.add(text),
         ),
       );
-      expect(spoken, ['Camille, profile', 'Big Buck Bunny (2008)']);
+      await openMovies(tester);
+      expect(spoken, [
+        'Camille, profile',
+        'Home, selected',
+        'Movies',
+        'Big Buck Bunny (2008)',
+      ]);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
-      expect(spoken, ['Camille, profile', 'Big Buck Bunny (2008)', 'Spring']);
+      expect(spoken.last, 'Spring');
     },
     variant: windows,
   );
@@ -558,6 +594,7 @@ void main() {
               Text('playing ${command.title} from ${command.url}'),
         ),
       );
+      await openMovies(tester);
 
       link.controller.add(
         const PlayCommand(url: 'http://nas/a.mp4', title: 'A'),
@@ -582,6 +619,30 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets('the app reports its volume at start and on each change', (
+    tester,
+  ) async {
+    final link = FakeLink();
+    await pumpApp(
+      tester,
+      SalonApp(
+        client: FakeClient(
+          known: [const Source('s1', 'http://nas/m')],
+          result: scan(),
+        ),
+        link: link,
+      ),
+    );
+    expect(link.volumes, [(100, false)]);
+    await openMovies(tester);
+
+    PlayerVolumeScope.of(tester.element(find.text('Spring')))
+      ..setLevel(80)
+      ..toggleMute();
+
+    expect(link.volumes, [(100, false), (80, false), (80, true)]);
+  }, variant: windows);
 
   test(
     'a play command gets the token only for a URL that points to the daemon',

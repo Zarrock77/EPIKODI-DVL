@@ -55,7 +55,18 @@ def test_list_bounds_are_checked(client, params):
 
 def test_one_movie_and_an_unknown_one(client):
     first = client.get("/movies").json()["items"][0]
-    assert client.get(f"/movies/{first['id']}").json() == first
+    # not enriched (no TMDB token here): the metadata fields are there, with null values
+    assert client.get(f"/movies/{first['id']}").json() == {
+        **first,
+        "runtime_ms": None,
+        "overview": None,
+        "age_rating": None,
+        "rating": None,
+        "genres": [],
+        "cast": [],
+        "match": None,
+        "attribution": None,
+    }
     response = client.get("/movies/999")
     assert response.status_code == 404
     assert response.json() == {"detail": "no such movie", "code": "not_found"}

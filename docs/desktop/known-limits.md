@@ -7,6 +7,9 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
+- `home_page.dart`: a library item is reported to the daemon with `media_id: null`, because the
+  scan results the library lists carry no library id. The id comes with the grids that read the
+  catalogue (#286); until then the daemon cannot tie a resume point to a library item.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -16,7 +19,18 @@ Limits found by reading the code (not marked in the code yet):
 - The streaming route and libmpv with the header were run together by hand on one machine: seeks in a
   1.4 GB file resume in under 0.8 s ([seek-measurements.md](seek-measurements.md)). That was on loopback
   only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
-- No playback resume: the app only reports a position, the daemon does not store it durably.
+- No playback resume: the app reports what plays and where it stops, but the daemon does not store
+  it durably yet (#296).
+- Playback errors (see [playback.md](playback.md#when-a-media-cannot-be-played)):
+  only an error before libmpv opened the media is shown. A truncated file, or a stream cut in the
+  middle, ends as if the media ended (back to the library, reported `ended`), without a message. A
+  file libmpv can open but whose codec it cannot decode at all gives no message either (the sound
+  without the picture, or nothing). The cause is
+  found by asking the URL again, so the message can come up to 5 s after libmpv gave up when the
+  server takes no connection, and about 10 s after it for a share that does not answer (the daemon
+  waits 10 s for it before its `502`; the app waits up to 15 s for an answer). The texts are in English, like
+  the rest of the app, not in French as the specification asks. An error that came before the media
+  started playing (never seen) is shown but not reported to the daemon.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
@@ -57,7 +71,22 @@ Limits found by reading the code (not marked in the code yet):
 - The library is a live scan of every source (`POST /sources/{id}/scan`), not the index the daemon
   keeps: it is scanned at start, after a source is added and on return from the sources page, one
   source after the other, so a slow share delays the whole list. There is no refresh button.
-- Playback errors are not shown: the player error stream is not used.
+- Automatic hiding of the player overlay:
+  - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
+    animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
+    when an assistive technology first asks for them and never turns off: another accessibility tool
+    (a magnifier, some automation tools) also keeps the overlay from hiding, and it stays so after the
+    screen reader quits. With NVDA running it was not checked by hand.
+  - There is no « Reduce animations » setting in the app yet: on Windows the fade always runs and the
+    overlay always hides by itself.
+  - « Loading » is libmpv's `buffering`: a stream that buffers again during the playback brings the
+    overlay back. The mouse cursor stays visible over a hidden overlay.
+  - Checked by the widget tests only, not by hand with a real video.
+- Player overlay (`lib/player_page.dart`): the clock and
+  end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
+  (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
+  ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app
+  does. The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
@@ -67,8 +96,8 @@ Limits found by reading the code (not marked in the code yet):
 - Only the cards grow on focus: the buttons get the thick outline without growing.
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
-- Back on the library does nothing: « Quit DVL? » is only asked on « Who is watching? », the first
-  screen.
+- Back on the Home entry of the menu does nothing: « Quit DVL? » is only asked on « Who is
+  watching? », the first screen ([profiles.md](profiles.md)).
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
 
@@ -78,9 +107,9 @@ Limits found by reading the code (not marked in the code yet):
 
 - `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
   keyboard. The on-screen keyboard driven by the arrows comes with #117.
-- The home screen has no profile entry yet: to switch profile or open the manage mode once a profile
-  is chosen, the app has to be started again. The header entry and its menu come with #303, on top of
-  the app shell (#282).
+- The header of the app shell has no profile entry yet: to switch profile or open the manage mode
+  once a profile is chosen, the app has to be started again. The header entry and its menu come with
+  #303.
 - The library is the same for every profile: what is kept per profile (progress, history, settings)
   is not shown yet (#285, #123).
 - The interface specification gives no measures for screen T01: the cards use the existing
@@ -88,9 +117,38 @@ Limits found by reading the code (not marked in the code yet):
   180 wide content (a poster in a row), the seeded Material theme and English texts, like the other
   screens.
 - After a restart of the daemon the app goes back to « Who is watching? », with the focus on the
-  active profile, even from the library.
+  active profile, even from a section of the app shell.
 - A play command sent by the phone while « Who is watching? » is shown opens the player above it,
   for the profile that is active on the daemon.
 - The avatar images are fetched again at each start (no disk cache), from the daemon on the same
   machine; an image that cannot be loaded shows the initial.
 - Not checked by hand with NVDA or Orca yet, nor on a TV.
+
+## App shell
+
+Notes written in `lib/app_shell.dart` (`shortcut:`):
+
+- The measures of the frame are canvas pixels of the specification, not scaled to the screen height
+  (ui-spec 3.1) and not read from the theme: both come with the default theme (#174). On a window
+  too short for the menu (under 892 logical pixels, a 1080p screen at 125 % for example) the menu
+  scrolls instead of shrinking.
+- The product name at the top of the menu is written in the theme font: the DVL symbol and wordmark
+  (SVG files in `docs/design/logo/`) come with the default theme.
+- Movies shows the POC library until the movie and series grids (#115).
+
+Limits found by reading the code:
+
+- The interface text is in English, like the rest of the app, while the specification asks for
+  French (ui-spec, rule 5); translating the whole interface is a separate decision.
+- The icons are Material icons standing in for the icon set of the specification.
+- Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
+  roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
+- The header has no profile entry yet (#303), and Up from the content does not reach the header.
+- A section left while it was still loading has not had the focus yet, so it stays out of reach of
+  the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
+  of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element (for
+  the library, the Sources button rather than the first tile its own autofocus would pick).
+- The `navigation` and `main` roles of the menu and of the content were checked in the semantics
+  tree, not yet with NVDA or Orca: whether a screen reader announces the section on arrival is a
+  hand check of task #282.
+- The key hint bar is not read out: the spoken help (« Aide » key) of the specification is not built.

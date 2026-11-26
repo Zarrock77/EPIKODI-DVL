@@ -7,12 +7,13 @@ Part of the [daemon documentation](README.md).
 Read once at startup from the environment by `mediad/config.py` (the daemon does not load `.env`
 itself; the command line does it, see [run-and-test.md](run-and-test.md)). All variables are
 optional, and an empty value counts as unset. A value the daemon cannot use (a port that is not a
-number from 1 to 65535, an unknown log level, `MEDIAD_MDNS` other than `on` or `off`) stops it
+number from 1 to 65535, an unknown log level, `MEDIAD_MDNS` other than `on` or `off`, a language that is not `xx` or `xx-YY`) stops it
 before anything starts, with a message naming the variable and exit code 2.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, scans return items with no metadata and `tmdb: "no_token"`. |
+| `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, nothing is asked to TMDB: scans return items with no metadata and `tmdb: "no_token"`, and the enrichment state is `no_token` ([enrichment.md](enrichment.md)). |
+| `MEDIAD_TMDB_LANGUAGE` | `en-US` | Language of the TMDB texts and genres, as `xx` or `xx-YY` (`fr-FR`). Its region picks the age ratings (United States when there is none). |
 | `MEDIAD_LOCAL_TOKEN` | generated | Token of the desktop app. Generated and printed once when unset. |
 | `MEDIAD_HOST` | `127.0.0.1` | Address to bind. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. `0.0.0.0` listens on every interface (loopback included, so the desktop app still reaches it on `127.0.0.1`) and is what a phone needs. An explicit LAN address does **not** listen on loopback: the desktop app, which asks `127.0.0.1`, would not find the daemon. |
 | (advertised address) | the bind address | What mDNS announces. For `0.0.0.0`, the address of the interface holding the default route (found with a UDP socket that sends nothing); `127.0.0.1` when the machine has no route at all. |
@@ -26,7 +27,7 @@ before anything starts, with a message naming the variable and exit code 2.
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 
 Other values are fixed in the code: the HTTP timeout to WebDAV and TMDB is 10 seconds, and the TMDB
-poster size is `w342`.
+poster size of the scan route is `w342`.
 
 ## Logging
 

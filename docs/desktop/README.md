@@ -2,17 +2,22 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does nine things:
+The desktop app is the living-room screen of the media center. In this POC it does ten things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon, and
   profiles are added, renamed, given an avatar and deleted there ([profiles.md](profiles.md));
-- it lists the media found by the daemon, with the details of the focused item;
+- then on the app shell: a menu of the sections, a header with the clock, and the open section
+  ([app-shell.md](app-shell.md));
+- it lists the media found by the daemon, with the details of the focused item (the Movies section);
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
-- it plays a media item full screen with `media_kit` (libmpv) and a small overlay;
+- it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
+  driven by the keyboard that hide while the video plays, and a clear message when a media cannot be
+  played ([playback.md](playback.md), [player-overlay.md](player-overlay.md));
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
-  here, and the position is reported back (protocol in [the daemon's player channel](../daemon/player-channel.md));
+  here, and what plays, its position, its pauses, its stop and the volume are reported back
+  ([player-channel.md](player-channel.md));
 - it starts the daemon itself when none answers, restarts it after a crash, and stops it on exit if
   it started it;
 - it authenticates to the daemon with a local token, shows a pairing code for a phone (with the
@@ -30,25 +35,34 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/main.dart` | Entry point: opens the player channel, builds `SalonApp` (which starts the daemon behind `DaemonGate` and opens the player on a play command) |
 | `lib/daemon_gate.dart` | `DaemonGate`: the startup screen while the daemon starts, the error screen (Retry, Quit) when it cannot, the notice and reload after a restart |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
-| `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the home screen) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
+| `lib/app_shell.dart` | `AppShell`: the menu, the header, the open section and the key hint bar; `ShellSection` |
+| `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
-| `lib/home_page.dart` | Library screen (every source scanned), empty library |
+| `lib/home_page.dart` | Library screen (the Movies section for now, every source scanned), empty library |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
-| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent` |
-| `lib/focus_style.dart` | The focus look: `FocusableCard` (outline and growth) and the `focusRing` button style |
-| `lib/player_page.dart` | Full-screen player and the `PlayerOverlay` widget |
+| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
+| `lib/focus_style.dart` | The focus look: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and the `focusRing` button style |
+| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/playback_monitor.dart` | `PlaybackMonitor`: what `PlayerPage` does with libmpv's reports (the playback reports to the link, a media that cannot be opened), apart from the page and libmpv so it is tested |
+| `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
 | `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
-| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, position out), `PlayCommand` |
+| `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
+| `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
+| `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/home_page_test.dart` | Widget tests of the app and the library screen, with a fake client |
 | `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
 | `test/profile_form_test.dart` | The profile form: create, change, delete, and their refusals |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker, with the same fake client |
-| `test/player_overlay_test.dart` | Widget tests of the overlay |
+| `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
+| `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
+| `test/playback_error_view_test.dart` | Widget tests of the playback error view (message, focus, announcement, contrast) |
+| `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
+| `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |
@@ -69,31 +83,40 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
    the daemon cannot start, a full-screen error says why, with Retry and Quit (see
    [daemon-connection.md](daemon-connection.md)). The window turns full screen after the first frame
    ([keyboard-navigation.md](keyboard-navigation.md)).
-2. `HomePage` asks the daemon for its sources. Four phases are possible: `loading`,
+2. `SalonApp` opens `AppShell` on Home, with the focus on its menu entry ([app-shell.md](app-shell.md)).
+   The library below is the Movies section: it is built when Movies is opened for the first time.
+3. `HomePage` asks the daemon for its sources. Four phases are possible: `loading`,
    `needsSource`, `ready`, `failed`.
    - No source: the empty library offers "Add a source" (see [sources.md](sources.md)).
    - At least one source: every source is scanned and their media are listed together; a source
      that cannot be scanned is written out above the list.
    - Daemon unreachable or refused: a message and a Retry button are shown.
-3. The library shows a list (left, flex 5) and the details of the focused item (right, flex 6),
+4. The library shows a list (left, flex 5) and the details of the focused item (right, flex 6),
    with the TMDB attribution at the bottom.
-4. Pressing Enter (or clicking) on an item pushes `PlayerPage`, with the title of the item and a
+5. Pressing Enter (or clicking) on an item pushes `PlayerPage`, with the title of the item and a
    daemon streaming URL (`DaemonClient.streamUrl`) and the Bearer header (`authHeaders`).
-5. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
+6. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
-   streams and are passed to `PlayerOverlay`.
-6. When the daemon sends a `play` command, `SalonApp` goes back to the library (`popUntil` first
+   streams and are passed to `PlayerOverlay`, which `AutoHideOverlay` hides while the video plays.
+   A media that cannot be opened shows `PlaybackErrorView` instead, and a media that ends goes back
+   to the screen it was started from ([playback.md](playback.md)).
+7. When the daemon sends a `play` command, `SalonApp` goes back to the app shell (`popUntil` first
    route) and pushes a `PlayerPage` for it, so a new command replaces the video that is playing.
-   `PlayerPage` reports `position`, `duration` and `playing` to the link on every change of the
-   player streams; the link sends one message per second at most (see [library-and-player.md](library-and-player.md)).
+   `PlayerPage` reports to the link, through its `PlaybackMonitor`, when the media starts, on every
+   change of the player streams and when it stops; the link sends `position` about once per second, the pauses and the stop at
+   once, and the whole state again after a reconnection (see [player-channel.md](player-channel.md)).
 
 ## Pages
 
 | Page | What is in it |
 |---|---|
+| [app-shell.md](app-shell.md) | The frame of every screen: menu, header, sections, keys, focus memory, key hint bar |
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [profiles.md](profiles.md) | « Who is watching? », the manage mode, the profile form and the avatars |
-| [library-and-player.md](library-and-player.md) | Library screen, player, playback through the daemon, player channel |
+| [library-and-player.md](library-and-player.md) | The library screen |
+| [playback.md](playback.md) | How a media is played: from the library or a command, through the stream route, formats, the end, the errors |
+| [player-overlay.md](player-overlay.md) | The controls over the video: layout, seek bar, volume, automatic hiding |
+| [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
@@ -102,5 +125,6 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |
 | [seek-measurements.md](seek-measurements.md) | Seek benchmark of `media_kit` over the daemon stream route: method, numbers, how to reproduce |
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
+| [format-checks.md](format-checks.md) | MP4, MKV and WebM through the stream route: start, seeks, pause, end, per file and OS; the defect it found |
 | [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows and Orca check on Linux (S0 prototype): protocol, results, defects fixed, solution chosen |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

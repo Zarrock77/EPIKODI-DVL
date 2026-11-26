@@ -27,7 +27,7 @@ class HomePage extends StatefulWidget {
   /// Built-in speech synthesis: reads the title of the item that gets the focus. Null: silent.
   final Speak? speak;
 
-  /// The player channel: a video started here is reported to the daemon and obeys pause/resume too.
+  /// The player channel: a video started here is reported to the daemon and obeys pause and resume.
   final PlayerLink? link;
   final String defaultSourceUrl;
 
@@ -144,11 +144,12 @@ class _HomePageState extends State<HomePage> {
             onPlay: (item) => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => PlayerPage(
-                  title: item.label,
+                  // shortcut: no media id, the scan results carry none; it comes with the grids
+                  // that read the catalogue (#286).
+                  media: NowPlaying(title: item.label, kind: item.kind),
                   url: widget.client.streamUrl(_sourceOf[item]!, item.path),
                   headers: widget.client.authHeaders,
-                  onReport: widget.link?.report,
-                  pauses: widget.link?.pauses,
+                  link: widget.link,
                 ),
               ),
             ),

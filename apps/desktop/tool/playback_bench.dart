@@ -88,8 +88,7 @@ class _BenchPage extends StatelessWidget {
           Positioned.fill(
             child: Video(controller: controller, controls: NoVideoControls),
           ),
-          Align(
-            alignment: Alignment.bottomCenter,
+          Positioned.fill(
             child: StreamBuilder<bool>(
               stream: player.stream.playing,
               initialData: player.state.playing,
@@ -101,8 +100,12 @@ class _BenchPage extends StatelessWidget {
                   playing: playing.data!,
                   position: position.data!,
                   duration: player.state.duration,
+                  volume: player.state.volume.round(),
+                  muted: false, // the bench measures the rendering: the volume is not in its scope
                   onPlayPause: player.playOrPause,
                   onSeek: player.seek,
+                  onVolume: (level) => player.setVolume(level.toDouble()),
+                  onMute: () {},
                   onBack: () => exit(0),
                 ),
               ),

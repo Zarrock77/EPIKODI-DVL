@@ -19,16 +19,16 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
 | POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
 | POST | `/sources/{source_id}/index` | Start indexing the source in the background: `202` with the progress, `409` if already running. See [indexing.md](indexing.md). |
-| GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`. |
+| GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`, and `enrichment` (`state`, `matched`, `not_found`, `left`), the TMDB run that follows: see [enrichment.md](enrichment.md). |
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
 | POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
 | POST | `/player/pause`, `/player/resume` | Pause or resume the video of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
-| GET | `/player` | `{"connected": bool, "state": ...}`: whether a player is registered, and its last report (`null` before the first one). |
+| GET | `/player` | `{"connected": bool, "state": ..., "volume": ..., "queue": ...}`: whether a player is registered, what it plays (`null` when nothing plays), its last volume (`null` before the first report) and the queue. The same state as the snapshot of `/ws/events`. |
 | GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
-| GET | `/movies/{movie_id}` | One movie, same fields; `404` `not_found`. |
+| GET | `/movies/{movie_id}` | One movie, same fields plus its metadata: `runtime_ms`, `overview`, `age_rating`, `rating`, `genres`, `cast` (`name`, `character`), `match` and `attribution`; `404` `not_found`. |
 | GET | `/series` | The series with at least one present episode, paginated: `id`, `title`, `year`, `season_count`, `episode_count`. Same `sort` values (`added_at`: newest episode). |
-| GET | `/series/{series_id}` | One series with its `seasons` (`id`, `number`, `episode_count`; season `0` is the specials). |
-| GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `media_id`, `stream_url`. |
+| GET | `/series/{series_id}` | One series with its metadata (`overview`, `age_rating`, `rating`, `genres`, `cast`, `match`, `attribution`) and its `seasons` (`id`, `number`, `title`, `overview`, `episode_count`; season `0` is the specials). |
+| GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `overview`, `air_date`, `media_id`, `stream_url`, and the page's `attribution`. |
 | GET | `/media` | The present files by path, paginated: `media_id`, `path`, `stream_url`, `to_review`. `to_review=true` keeps the files no rule recognised (#104). |
 | GET | `/profiles` | The profiles, in creation order: `id`, `name`, `avatar` (`null`: the initial), `avatar_url`, `created_at`. Any token. |
 | POST | `/profiles` | Create a profile. Body: `name`, optional `avatar`. `201` with the profile. Local token only. |
@@ -39,6 +39,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | GET | `/avatars` | The avatars shipped with the daemon: `name`, `label`, `url`. Any token. |
 | GET | `/avatars/{name}` | One avatar image (SVG). Any token. Rules and licences: [profiles.md](profiles.md). |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
+| WebSocket | `/ws/events` | Real-time state for any client (local or device token): a snapshot, then every event. See [events.md](events.md). |
 
 Source body (`POST /sources`): `kind` (`local` or `webdav`), `url` (the share URL, or the folder of
 a local source), `name` (1 to 64 characters, shown to the user), `content` (`movies`, `series` or
@@ -55,7 +56,7 @@ missing folder or a file, `403` for a folder the daemon cannot list.
 Lists (ADR 0003, section 4) answer `{"items", "total", "limit", "offset"}`: `limit` 1 to 200
 (default 50), `offset` from 0, `order` `asc` (default) or `desc`. They only hold files that are
 present (`media.status = 'ok'`). `stream_url` is the daemon route that streams the file: a client
-never builds a path or an id itself. Any token may read them. Where the rows come from:
+never builds a path or an id itself. Any token may read them. A metadata value TMDB did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the TMDB notice to display with the data, `null` when the answer holds no TMDB data ([enrichment.md](enrichment.md)). Images come with the image cache (#279). Where the rows come from:
 [catalogue.md](catalogue.md).
 
 Scan response: `source`, `items` (each with `path` relative to the share root, `size`, `kind`,

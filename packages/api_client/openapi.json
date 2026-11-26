@@ -114,7 +114,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Movie"
+                  "$ref": "#/components/schemas/MovieDetail"
                 }
               }
             }
@@ -1303,6 +1303,31 @@
         ],
         "title": "AvatarList"
       },
+      "CastMember": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "character": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "character"
+        ],
+        "title": "CastMember"
+      },
       "DeviceOut": {
         "properties": {
           "id": {
@@ -1320,6 +1345,41 @@
           "name"
         ],
         "title": "DeviceOut"
+      },
+      "EnrichmentProgress": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "done",
+              "no_token",
+              "unavailable",
+              "failed"
+            ],
+            "title": "State",
+            "default": "idle"
+          },
+          "matched": {
+            "type": "integer",
+            "title": "Matched",
+            "default": 0
+          },
+          "not_found": {
+            "type": "integer",
+            "title": "Not Found",
+            "default": 0
+          },
+          "left": {
+            "type": "integer",
+            "title": "Left",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "EnrichmentProgress",
+        "description": "The TMDB enrichment that follows each index run (docs/daemon/enrichment.md)."
       },
       "Episode": {
         "properties": {
@@ -1342,6 +1402,28 @@
             ],
             "title": "Title"
           },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "air_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Air Date"
+          },
           "media_id": {
             "type": "integer",
             "title": "Media Id"
@@ -1356,6 +1438,8 @@
           "id",
           "number",
           "title",
+          "overview",
+          "air_date",
           "media_id",
           "stream_url"
         ],
@@ -1381,6 +1465,17 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
           }
         },
         "type": "object",
@@ -1388,7 +1483,8 @@
           "items",
           "total",
           "limit",
-          "offset"
+          "offset",
+          "attribution"
         ],
         "title": "EpisodePage"
       },
@@ -1529,6 +1625,9 @@
               }
             ],
             "title": "Error"
+          },
+          "enrichment": {
+            "$ref": "#/components/schemas/EnrichmentProgress"
           }
         },
         "type": "object",
@@ -1776,6 +1875,144 @@
         ],
         "title": "Movie"
       },
+      "MovieDetail": {
+        "properties": {
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "age_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Rating"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastMember"
+            },
+            "type": "array",
+            "title": "Cast"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "none",
+                  "manual"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "media_id": {
+            "type": "integer",
+            "title": "Media Id"
+          },
+          "stream_url": {
+            "type": "string",
+            "title": "Stream Url"
+          },
+          "added_at": {
+            "type": "string",
+            "title": "Added At"
+          },
+          "runtime_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "overview",
+          "age_rating",
+          "rating",
+          "genres",
+          "cast",
+          "match",
+          "attribution",
+          "id",
+          "title",
+          "year",
+          "media_id",
+          "stream_url",
+          "added_at",
+          "runtime_ms"
+        ],
+        "title": "MovieDetail"
+      },
       "MoviePage": {
         "properties": {
           "items": {
@@ -1882,6 +2119,60 @@
         ],
         "title": "PlayRequest"
       },
+      "Playback": {
+        "properties": {
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "position_ms": {
+            "type": "integer",
+            "title": "Position Ms",
+            "default": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms",
+            "default": 0
+          },
+          "playing": {
+            "type": "boolean",
+            "title": "Playing",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "Playback"
+      },
       "PlayerStatus": {
         "properties": {
           "connected": {
@@ -1891,12 +2182,25 @@
           "state": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PositionState"
+                "$ref": "#/components/schemas/Playback"
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Volume"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queue": {
+            "$ref": "#/components/schemas/Queue"
           }
         },
         "type": "object",
@@ -1905,31 +2209,6 @@
           "state"
         ],
         "title": "PlayerStatus"
-      },
-      "PositionState": {
-        "properties": {
-          "position_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Position Ms"
-          },
-          "duration_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Duration Ms"
-          },
-          "playing": {
-            "type": "boolean",
-            "title": "Playing"
-          }
-        },
-        "type": "object",
-        "required": [
-          "position_ms",
-          "duration_ms",
-          "playing"
-        ],
-        "title": "PositionState"
       },
       "Profile": {
         "properties": {
@@ -2021,6 +2300,63 @@
         ],
         "title": "ProfileList"
       },
+      "Queue": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "default": []
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          }
+        },
+        "type": "object",
+        "title": "Queue"
+      },
+      "QueueItem": {
+        "properties": {
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "media_id",
+          "title"
+        ],
+        "title": "QueueItem"
+      },
       "ScanResult": {
         "properties": {
           "source": {
@@ -2075,6 +2411,28 @@
             "type": "integer",
             "title": "Number"
           },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
           "episode_count": {
             "type": "integer",
             "title": "Episode Count"
@@ -2084,6 +2442,8 @@
         "required": [
           "id",
           "number",
+          "title",
+          "overview",
           "episode_count"
         ],
         "title": "Season"
@@ -2143,6 +2503,80 @@
       },
       "SeriesDetail": {
         "properties": {
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "age_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Rating"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Genres"
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/CastMember"
+            },
+            "type": "array",
+            "title": "Cast"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "none",
+                  "manual"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -2172,6 +2606,13 @@
         },
         "type": "object",
         "required": [
+          "overview",
+          "age_rating",
+          "rating",
+          "genres",
+          "cast",
+          "match",
+          "attribution",
           "id",
           "title",
           "year",
@@ -2364,6 +2805,26 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Volume": {
+        "properties": {
+          "level": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Level"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "muted"
+        ],
+        "title": "Volume"
       }
     }
   }

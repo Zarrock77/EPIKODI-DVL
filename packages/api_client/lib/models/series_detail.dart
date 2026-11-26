@@ -4,13 +4,22 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'cast_member.dart';
 import 'season.dart';
+import 'series_detail_match.dart';
 
 part 'series_detail.g.dart';
 
 @JsonSerializable()
 class SeriesDetail {
   const SeriesDetail({
+    required this.overview,
+    required this.ageRating,
+    required this.rating,
+    required this.genres,
+    required this.cast,
+    required this.match,
+    required this.attribution,
     required this.id,
     required this.title,
     required this.year,
@@ -20,6 +29,14 @@ class SeriesDetail {
   factory SeriesDetail.fromJson(Map<String, Object?> json) =>
       _$SeriesDetailFromJson(json);
 
+  final String? overview;
+  @JsonKey(name: 'age_rating')
+  final int? ageRating;
+  final num? rating;
+  final List<String> genres;
+  final List<CastMember> cast;
+  final SeriesDetailMatch? match;
+  final String? attribution;
   final int id;
   final String title;
   final int? year;

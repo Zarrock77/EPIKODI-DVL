@@ -149,4 +149,5 @@ Negative:
 
 - ADR 0003: control API protocol (identifiers, `GET /images/{id}`, cast folder).
 - ADR 0004: pairing and authentication (`devices` table, hashed tokens).
-- Decisions to come: credential storage (#91), extension architecture (#134).
+- ADR 0006: extension runtime and isolation (uses `extension` and `extension_permission`).
+- Decision to come: credential storage (#91).

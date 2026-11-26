@@ -13,8 +13,8 @@ It keeps no profile of its own: every screen reads them again from the daemon.
    `ProfileGate` (`lib/profiles_page.dart`) shows « Who is watching? » (`ProfilesPage`, screen T01 of
    the [interface specification](../design/ui-spec.md)).
 2. Enter on a profile calls `POST /profiles/{id}/activate`, so every client (the phone too) now
-   acts for that profile. `ProfileGate` then shows the home screen, the library today
-   (`HomePage`, see [library-and-player.md](library-and-player.md)).
+   acts for that profile. `ProfileGate` then shows the app shell, on Home
+   (`AppShell`, see [app-shell.md](app-shell.md)).
 3. « Add a profile » and the manage mode open the profile form (`ProfileFormPage`,
    `lib/profile_form.dart`). Back on the list, it is read again from the daemon.
 

@@ -4,19 +4,28 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-import 'position_state.dart';
+import 'playback.dart';
+import 'queue.dart';
+import 'volume.dart';
 
 part 'player_status.g.dart';
 
 @JsonSerializable()
 class PlayerStatus {
-  const PlayerStatus({required this.connected, required this.state});
+  const PlayerStatus({
+    required this.connected,
+    required this.state,
+    this.volume,
+    this.queue,
+  });
 
   factory PlayerStatus.fromJson(Map<String, Object?> json) =>
       _$PlayerStatusFromJson(json);
 
   final bool connected;
-  final PositionState? state;
+  final Playback? state;
+  final Volume? volume;
+  final Queue? queue;
 
   Map<String, Object?> toJson() => _$PlayerStatusToJson(this);
 }

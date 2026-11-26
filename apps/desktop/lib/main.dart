@@ -7,11 +7,11 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 
+import 'app_shell.dart';
 import 'daemon_client.dart';
 import 'daemon_gate.dart';
 import 'daemon_launcher.dart';
 import 'focus_navigation.dart';
-import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'profiles_page.dart';
@@ -80,6 +80,15 @@ Future<void> main() async {
   }
 }
 
+/// The theme of the app, also used by the tests that check contrast.
+final appTheme = ThemeData(
+  useMaterial3: true,
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: Colors.indigo,
+    brightness: Brightness.dark,
+  ),
+);
+
 /// The token only goes to the daemon: a play command may carry any URL.
 Map<String, String>? headersFor(DaemonClient client, String url) {
   final target = Uri.tryParse(url);
@@ -115,7 +124,8 @@ class SalonApp extends StatefulWidget {
   /// Built-in speech synthesis, passed to the library. Null: silent (a screen reader does the job).
   final Speak? speak;
 
-  /// Where play commands come from, and where the position goes. Null: a standalone app.
+  /// Where play commands come from, and where playback and the volume are reported. Null: a
+  /// standalone app.
   final PlayerLink? link;
 
   /// Builds the page opened by a play command. Tests replace it: libmpv is not available there.
@@ -127,35 +137,43 @@ class SalonApp extends StatefulWidget {
 
 class _SalonAppState extends State<SalonApp> {
   final _navigator = GlobalKey<NavigatorState>();
+  final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
 
   @override
   void initState() {
     super.initState();
     _commands = widget.link?.commands.listen(_play);
+    // The daemon keeps the volume even when nothing plays: it is reported from the start.
+    _volume.addListener(_reportVolume);
+    _reportVolume();
   }
+
+  void _reportVolume() =>
+      widget.link?.reportVolume(_volume.level, _volume.muted);
 
   @override
   void dispose() {
     _commands?.cancel();
+    _volume.dispose();
     super.dispose();
   }
 
   void _play(PlayCommand command) {
     final navigator = _navigator.currentState;
     if (navigator == null) return;
-    // Back to the library first, so a new command replaces the video that is playing.
+    // Back to the app shell first, so a new command replaces the video that is playing.
     navigator.popUntil((route) => route.isFirst);
     navigator.push(
       MaterialPageRoute<void>(
         builder: (_) =>
             widget.playerBuilder?.call(command) ??
             PlayerPage(
-              title: command.title,
+              // A command carries a URL only: for the daemon it is a media outside the library.
+              media: NowPlaying(title: command.title, kind: 'video'),
               url: command.url,
               headers: headersFor(widget.client, command.url),
-              onReport: widget.link?.report,
-              pauses: widget.link?.pauses,
+              link: widget.link,
             ),
       ),
     );
@@ -178,30 +196,28 @@ class _SalonAppState extends State<SalonApp> {
       navigatorKey: _navigator,
       title: 'Media center',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: appTheme,
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      // FocusNavigation wraps the navigator, so its keys work on every page and dialog.
+      // FocusNavigation wraps the navigator, so its keys work on every page and dialog; the volume
+      // scope too, so every player page shares one volume.
       builder: (context, child) => FocusNavigation(
-        child: MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(
-              MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+        child: PlayerVolumeScope(
+          volume: _volume,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(
+                MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+              ),
             ),
+            child: child!,
           ),
-          child: child!,
         ),
       ),
       home: _gate(
         ProfileGate(
           client: widget.client,
           speak: widget.speak,
-          home: (_) => HomePage(
+          home: (_) => AppShell(
             client: widget.client,
             link: widget.link,
             speak: widget.speak,
