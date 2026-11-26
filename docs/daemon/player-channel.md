@@ -24,7 +24,8 @@ the ADR (`seek`, `volume`, tracks) are not defined yet.
 The daemon keeps what these reports say (the media, its position, whether it plays, the volume)
 for `GET /player`, and publishes each one as an event on `/ws/events`
 ([events.md](events.md)). A `position` report with no `started` before it is still accepted: the
-media is then unknown (`media_id`, `title` and `kind` are `null`). When the player disconnects, or a
+media is then unknown (`media_id`, `title` and `kind` are `null`). Once a player has sent `started`,
+a `position` while nothing plays is a late one (sent before its `stopped`) and is ignored. When the player disconnects, or a
 newer one registers, while something plays, the daemon publishes `playback.stopped` with the reason
 `error`.
 

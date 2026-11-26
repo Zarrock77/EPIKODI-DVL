@@ -58,8 +58,9 @@ what it knew with it.
 | `volume` | Volume or mute changed | `{"type": "volume", "seq": 5, "level": 40, "muted": false}` |
 | `queue` | The queue changed (a media starts or stops) | `{"type": "queue", "seq": 8, "items": [], "index": null}` |
 
-`reason` is `stopped`, `ended` or `error`. A player that disconnects, or is replaced by a newer
-registration, while something plays gives `playback.stopped` with the reason `error`, then the empty
+`reason` is `stopped`, `ended` or `error`. The reason `error` also covers a player that disconnects,
+or is replaced by a newer registration, while something plays: it gives `playback.stopped` with the
+reason `error`, then the empty
 `queue` (and `player.disconnected` when it left).
 
 These events come from the reports of the player (see [player-channel.md](player-channel.md)): the
@@ -87,7 +88,8 @@ The other event types of the ADR (`playback.tracks`, `library.changed`, `scan.pr
 ## A slow client
 
 Each client has its own queue of 256 events. Publishing never waits for a client: one whose queue is
-full is closed with the code `1013` ("try again later") and the others go on. When it reconnects it
+full, or that does not accept a message within 5 seconds (a phone asleep, a full network buffer), is
+closed with the code `1013` ("try again later") and the others go on. When it reconnects it
 gets a new snapshot.
 
 ## Code and tests

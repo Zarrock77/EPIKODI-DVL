@@ -5,6 +5,8 @@ published as an event (docs/daemon/events.md).
 
 shortcut: a single player, in memory; a newer registration replaces the previous one.
 shortcut: the queue is only the item that plays (#125 and #163 bring the queue routes).
+shortcut: `playback.position` is published at the rate the player reports (about 1 per second for the
+desktop app); a faster player is not throttled.
 """
 
 import contextlib
@@ -104,11 +106,13 @@ class PlayerChannel:
         self.playback: Playback | None = None  # what it plays, from its reports
         self.volume: Volume | None = None  # its last reported volume, kept when it leaves
         self._publish = publish
+        self._told_what_plays = False  # the registered player sent `started` at least once
 
     async def serve(self, ws: WebSocket) -> None:
         """Hold the registration of `ws` until it disconnects."""
         await ws.accept()
         previous, self.player = self.player, ws
+        self._told_what_plays = False
         self._stop("error")  # the media of a replaced player is gone with it
         self._publish("player.connected")
         if previous is not None:  # a newer registration wins: tell the old one instead of leaving it open
@@ -140,6 +144,7 @@ class PlayerChannel:
         playback = self.playback
         match report:
             case Started():
+                self._told_what_plays = True
                 if playback is not None:  # a new media replaces the one that played: it is over
                     self._publish("playback.stopped", reason="stopped", position_ms=playback.position_ms)
                 self.playback = Playback(**report.model_dump(exclude={"type"}), playing=True)
@@ -148,8 +153,11 @@ class PlayerChannel:
             case Paused() | Resumed() if playback is not None:
                 playback.playing, playback.position_ms = isinstance(report, Resumed), report.position_ms
                 self._publish(f"playback.{report.type}", position_ms=report.position_ms)
-            case PositionReport():
-                if playback is None:  # a player that does not say what it plays yet
+            case PositionReport() if playback is not None or not self._told_what_plays:
+                # A position while idle from a player that reports `started` is a late one, sent before its
+                # `stopped`: it must not bring the playback back. An older player that only sends positions
+                # (no `started`) still gets an unknown media.
+                if playback is None:
                     self.playback = playback = Playback()
                     self._publish_queue()
                 playback.position_ms, playback.duration_ms = report.position_ms, report.duration_ms

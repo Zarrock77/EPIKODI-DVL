@@ -267,3 +267,45 @@ def test_a_dropped_client_is_closed_so_that_it_reconnects():
     asyncio.run(asyncio.wait_for(hub.serve(ws), 5))
     assert ws.sent[0]["type"] == "snapshot"
     assert ws.closed == TRY_AGAIN_LATER and hub.clients == 0
+
+
+def test_a_client_whose_send_never_completes_is_dropped():
+    class StuckSocket:
+        closed = None
+
+        async def accept(self):
+            pass
+
+        async def receive(self):
+            await asyncio.Event().wait()  # never says it left
+
+        async def send_json(self, message):
+            if message["type"] != "snapshot":
+                await asyncio.Event().wait()  # a full TCP buffer: never comes back
+
+        async def close(self, code):
+            self.closed = code
+
+    async def scenario():
+        hub = EventHub(dict, send_timeout=0.01)
+        ws = StuckSocket()
+        serving = asyncio.create_task(hub.serve(ws))
+        await asyncio.sleep(0)
+        hub.publish("volume", level=1, muted=False)
+        await asyncio.wait_for(serving, 5)
+        return ws.closed, hub.clients
+
+    assert asyncio.run(scenario()) == (TRY_AGAIN_LATER, 0)
+
+
+def test_a_late_position_does_not_bring_a_stopped_playback_back(client):
+    with client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as events:
+        events.receive_json()
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+            player.send_json(STARTED)
+            player.send_json({"type": "stopped", "reason": "stopped", "position_ms": 2000})
+            player.send_json({"type": "position", "position_ms": 1900, "duration_ms": 464000, "playing": True})
+            player.send_json({"type": "volume", "level": 5, "muted": False})
+            types = [m["type"] for m in _receive(events, 6)]
+        assert types == ["player.connected", "playback.started", "queue", "playback.stopped", "queue", "volume"]
+        assert client.get("/player").json()["state"] is None

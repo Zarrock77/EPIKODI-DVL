@@ -182,8 +182,8 @@ class Sent(BaseModel):
 class PlayerStatus(BaseModel):
     connected: bool
     state: Playback | None
-    volume: Volume | None
-    queue: Queue
+    volume: Volume | None = None  # defaults: a client built later can read an older daemon
+    queue: Queue = Field(default_factory=Queue)
 
 
 def create_app(
