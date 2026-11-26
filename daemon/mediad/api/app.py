@@ -408,6 +408,7 @@ def create_app(
         device = auth.revoke(device_id)
         if device is None:
             raise HTTPException(404, "unknown device")
+        events.close_device(device.id)
         log.info("device revoked: %s %r", device.id, device.name)
         return Response(status_code=204)
 
@@ -576,7 +577,10 @@ def create_app(
 
     @app.websocket("/ws/events", dependencies=[Depends(any_token)])
     async def listen_events(ws: WebSocket) -> None:
-        await events.serve(ws)
+        role, device = auth.identify(ws)
+        if role is None:  # revoked after any_token: it must not be served as the local client
+            raise refuse(ws, 401)
+        await events.serve(ws, device.id if device else None)
 
     @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
     async def play(request: PlayRequest) -> Sent:

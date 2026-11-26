@@ -92,6 +92,12 @@ full, or that does not accept a message within 5 seconds (a phone asleep, a full
 closed with the code `1013` ("try again later") and the others go on. When it reconnects it
 gets a new snapshot.
 
+## A revoked device
+
+`DELETE /devices/{id}` closes every `/ws/events` socket of that device with the code `1008` (policy
+violation); the other devices and the desktop app stay connected. Its token is refused at the next
+handshake (see [authentication](authentication.md#revocation)).
+
 ## Code and tests
 
 - `mediad.playback.events.EventHub`: numbers the events, holds one queue per client and serves
@@ -99,7 +105,8 @@ gets a new snapshot.
 - `mediad.playback.player.PlayerChannel`: turns the player reports into the state and the events.
 - `daemon/tests/test_events.py`: the handshake, the snapshot in each state, a whole playback (order
   and `seq` without a gap), several clients, a reconnection during a playback, a client that does not
-  read, and messages from a client ignored. Offline, with a fake player on `/ws/player`.
+  read, a revoked device closed with `1008` while the others stay, and messages from a client ignored.
+  Offline, with a fake player on `/ws/player`.
   The test client is opened with `with`, so that every WebSocket session runs on one event loop,
   as under uvicorn: `EventHub` queues are `asyncio` queues, which do not wake a loop running in
   another thread, so a client not entered could wait forever for an event (#341).

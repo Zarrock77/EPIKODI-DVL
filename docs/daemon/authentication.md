@@ -54,8 +54,9 @@ Code rules:
 
 `GET /devices` lists the paired devices (`id`, `name`); `DELETE /devices/{id}` revokes one (`204`,
 or `404` for an unknown id). The device is removed from the database and from memory, so its next
-request answers `401`. A revocation survives a restart. A WebSocket already open is not closed yet
-(see [known limits](known-limits.md)).
+request answers `401` and a new WebSocket handshake with its token is refused. Its
+[event sockets](events.md) already open are closed with the code `1008` (policy violation); the other
+clients stay connected. A revocation survives a restart.
 
 ## What is stored
 
