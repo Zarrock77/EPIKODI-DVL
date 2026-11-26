@@ -8,6 +8,9 @@ All notable changes are listed here, newest first. The format follows
 
 ### Added
 
+- ADR 0006 (accepted): extensions run in Deno with only the permissions they declare, talk JSON-RPC 2.0
+  over stdio, and describe their home-screen widget as data; backed by Deno and WebAssembly isolation
+  prototypes run on Windows and Linux (`prototypes/extension-isolation/`).
 - Demo library install script (`daemon/scripts/install_demo_library.py`): downloads the free media of
   the manifest, checks each SHA-256, installs them under their planned names with a `LICENCES.md`,
   skips what is already installed, and has a `--reduced` version (286 MB) for CI and quick tests.
