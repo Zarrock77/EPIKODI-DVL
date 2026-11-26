@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'playback_failure.dart';
+import 'playback_monitor.dart';
 import 'player_link.dart';
 
 /// Full-screen playback of [media] through libmpv (media_kit). [url] is an http URL or a file path,
@@ -39,55 +40,22 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   final _player = Player();
   late final _controller = VideoController(_player);
+  // The reports and the failure: the decisions live there, so they are tested without libmpv.
+  late final _monitor = PlaybackMonitor(
+    media: widget.media,
+    url: widget.url,
+    headers: widget.headers,
+    link: widget.link,
+    state: () => _player.state,
+    stopPlayer: _player.stop,
+    onFailure: (failure) => setState(() => _failure = failure),
+  );
   final _subscriptions = <StreamSubscription<dynamic>>[];
-  PlaybackSession? _session; // null until the media starts playing
-  // From the first opening error on: the player is stopped and reports nothing more.
-  bool _failing = false;
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
-  /// Called on every change of the player streams.
-  void _report() {
-    final link = widget.link;
-    final state = _player.state;
-    if (link == null || _failing) return;
-    if (state.completed) {
-      _session?.stop(StopReason.ended, state.position);
-      return;
-    }
-    if (_session == null) {
-      // libmpv opens the media paused: waiting for it to play avoids a false `paused` at the start.
-      if (!state.playing) return;
-      _session = link.started(widget.media, duration: state.duration);
-    }
-    _session!.report(state.position, state.duration, state.playing);
-  }
-
-  /// Errors before libmpv opened the media mean it cannot be ([cannotOpen]). Later ones are decoders it
-  /// tries then gives up for another, or glitches it plays through; a stream that breaks reaches the
-  /// end of the media.
-  void _onError(String error) {
-    if (_failing || !cannotOpen(_player.state)) return;
-    _failing = true;
-    // Otherwise it keeps trying, and the media could start under the message.
-    unawaited(_player.stop());
-    unawaited(_fail(error));
-  }
-
-  Future<void> _fail(String error) async {
-    final failure = await diagnosePlaybackFailure(
-      widget.url,
-      headers: widget.headers,
-    );
-    if (!mounted) return;
-    _session
-      ?..reportError(failure.code, error)
-      ..stop(StopReason.error, Duration.zero);
-    setState(() => _failure = failure);
-  }
-
   void _onCompleted(bool completed) {
-    _report();
+    _monitor.onChange();
     // Back to the screen it was started from, unless this page is already leaving (a play command
     // replaced it).
     if (completed && mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
@@ -100,10 +68,10 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     _player.open(Media(widget.url, httpHeaders: widget.headers));
     _subscriptions.addAll([
-      _player.stream.position.listen((_) => _report()),
-      _player.stream.playing.listen((_) => _report()),
+      _player.stream.position.listen((_) => _monitor.onChange()),
+      _player.stream.playing.listen((_) => _monitor.onChange()),
       _player.stream.completed.listen(_onCompleted),
-      _player.stream.error.listen(_onError),
+      _player.stream.error.listen(_monitor.onError),
       if (widget.link case final link?)
         link.pauses.listen((pause) => pause ? _player.pause() : _player.play()),
     ]);
@@ -119,12 +87,8 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
-    // The exact position, for the resume point. Ignored when the media ended, failed and was
-    // reported, or another one started. Left while its failure was looked into: an error all the same.
-    _session?.stop(
-      _failing ? StopReason.error : StopReason.stopped,
-      _player.state.position,
-    );
+    _monitor
+        .close(); // the exact stop, while the player still knows its position
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }

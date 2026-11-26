@@ -119,12 +119,22 @@ posters are not loaded in them.
   the disk; an error means « cannot be opened » only before the tracks or the duration are known (the
   VP8 case and the WebM with no duration of [format-checks.md](format-checks.md), a song with one
   audio track); the codes are distinct and short enough for the daemon.
+- `playback_monitor_test.dart` (7 tests, plain `test`s; the player state is set by the test, the
+  diagnosis is a fake except for `http://`, the link talks to a real WebSocket server on the loopback
+  interface): `started` once the player plays, then `position`, `paused` and `stopped` `ended`; an
+  error before the media opened stops the player, asks the cause once with the page's URL and headers,
+  and reports `error` then `stopped` `error`, then nothing more; errors once the tracks are listed (the
+  WebM with no duration) change nothing; `http://` reports `invalid_url`; leaving during the diagnosis
+  gives `stopped` `error` and drops the late cause; closing gives the exact position, then nothing
+  more; with no link, the failure is still shown.
 
 MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
 ([format-checks.md](format-checks.md)).
 
-The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
-`PlayerPage` is not (it turns the player streams into the calls of its `PlaybackSession`). The real
+The player itself (libmpv) is not covered by tests. What the page decides from it is
+(`PlaybackMonitor`), but not the page's own wiring: which player streams reach the monitor, the
+pause and resume commands applied to the player, and the return to the library at the end of a
+media. The real
 process kill (`taskkill`), the window close hook and the whole chain were checked by hand on
 Windows 11 with a debug build: the app started the daemon (through `uv run`), registered as the
 player, played a local WAV file started with `POST /player/play` (the daemon then reported
@@ -154,6 +164,16 @@ to the library » focused, as seen on a screenshot for the first one), and `/ws/
 `playback.started`, `playback.error` (`unsupported_format`, `not_found`, `not_found`, with libmpv's
 text) and `playback.stopped` with the reason `error`. Not checked by hand: the return to the library
 at the end of a media, the daemon stopped during a playback, NVDA reading the message, Linux.
+
+On 2026-11-26, after the review fixes and `PlaybackMonitor`, with a windowed debug build on Windows
+10 and the daemon of #331, play commands sent one after the other: `03 - Llamigos.webm` played, and
+pause and resume gave `playback.paused` and `playback.resumed`. Each command that replaced a video
+gave `playback.stopped` `stopped` at an exact position (`6757`, `4882`), and the WebM with no
+`Duration` element played (its duration estimated by libmpv, growing while it plays). A text file
+renamed `.mkv` and an empty file gave `unsupported_format`. `http://` gave `invalid_url` after
+about 5 s (libmpv's own connection error), then `GET /player` had no media. Not checked by hand: what
+the screen showed (the focus with the arrows and Tab, the error view), and the share that does not
+answer.
 
 The automatic hiding of the overlay relies on Flutter's semantics being off when no screen reader
 runs: on 2026-11-25 a throwaway Windows build (Windows 10, no screen reader process) printed

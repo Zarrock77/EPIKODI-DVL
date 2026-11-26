@@ -54,7 +54,10 @@ page ([playback.md](playback.md#starting-a-playback)); `pauses` is a broadcast s
 
 ## What the player page reports
 
-`PlayerPage` makes the calls, whether the playback came from the library or from a command:
+`PlayerPage` passes every change of the player streams, and its errors, to a `PlaybackMonitor`
+(`lib/playback_monitor.dart`), which makes the calls, whether the playback came from the library or
+from a command. The page gives it the player's state and how to stop it, so the monitor runs without
+libmpv in the tests:
 
 - `started` waits for the player to play: libmpv opens a media paused, and reporting at once would
   send a false `paused` at the start. Its duration is often still `0` then; the `position` reports
@@ -64,7 +67,11 @@ page ([playback.md](playback.md#starting-a-playback)); `pauses` is a broadcast s
   another one started (that `started` already stopped it).
 - A media that cannot be opened gives `error`, then `stopped` with the reason `error`
   ([playback.md](playback.md#when-a-media-cannot-be-played)); leaving while its cause is being looked
-  for gives that `stopped` alone.
+  for gives that `stopped` alone, and the cause found afterwards is dropped.
+- Once the page closed, the monitor reports nothing more.
 
-Tests: `test/player_link_test.dart`, against a real WebSocket server on the loopback interface
-([run-and-test.md](run-and-test.md)).
+The page keeps what needs it: the player, the pause and resume commands applied to it, the error
+view, and the return to the library at the end of a media.
+
+Tests: `test/player_link_test.dart` and `test/playback_monitor_test.dart`, against a real WebSocket
+server on the loopback interface ([run-and-test.md](run-and-test.md)).

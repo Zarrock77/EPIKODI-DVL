@@ -68,7 +68,8 @@ measured on Windows for each case:
 | No usable sound device, the media plays | « Could not open/initialize audio device -> no sound. » once the file is open (tracks listed), then it plays without sound |
 
 In every failing case the player still says it is playing and buffering, and neither the tracks nor
-the duration ever come, so `PlayerPage` relies on the error and on those two:
+the duration ever come, so the page relies on the error and on those two (the decisions are in
+`PlaybackMonitor`, `lib/playback_monitor.dart`, see [player-channel.md](player-channel.md#what-the-player-page-reports)):
 
 - An error that comes **before libmpv opened the media** (no track listed and the duration still
   zero, `cannotOpen` in `lib/playback_failure.dart`) means it cannot be opened. libmpv lists the
