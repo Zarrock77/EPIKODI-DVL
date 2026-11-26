@@ -34,12 +34,8 @@ The QR code is drawn with `QrPainter` in a fixed box, not with `QrImageView`, wh
 breaks the intrinsic measuring of `AlertDialog`. Known limit: the reading by a phone camera on a real
 screen has not been checked yet (issue #258).
 
-## Paired phones (`lib/devices_dialog.dart`)
+## Where it is opened
 
-`DevicesDialog(client:)` calls `devices()` when it opens and lists each phone (name and id) with a
-"Revoke" button. Revoke opens a confirmation ("Revoke <name>?", Cancel focused); on confirm it calls
-`revokeDevice(id)`, reloads the list and writes "<name> was revoked." in a live region. A daemon
-refusal (401, 404...) is written in the dialog with "Retry"; an empty list says "No phone is paired.".
-
-Accessibility: the title is a header; each Revoke button is named "Revoke <name>" (tooltip), uses
-`focusRing`, and the whole dialog works with Tab, Enter and Escape. Close is focused at start.
+The dialog is opened from the « Pair a phone » row of Settings, section « Devices and remote », where
+the paired phones are listed and revoked: see [settings.md](settings.md). The library screen has no
+pairing button any more, so there is one path only.

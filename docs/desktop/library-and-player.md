@@ -13,9 +13,9 @@ replace it (#115).
   scrolls it into view.
 - `_Details` shows the poster (if any), the label, the rating, the overview (or "No description
   available.") and the file path.
-- Three buttons at the top right (outlined, with the focus ring): "Sources" opens the
-  [sources page](sources.md) (the library is scanned again on return), "Paired phones" opens
-  `DevicesDialog`, "Pair a phone" opens `PairingDialog`.
+- A "Sources" button at the top right (outlined, with the focus ring) opens the
+  [sources page](sources.md) (the library is scanned again on return). Phones are paired and revoked
+  in Settings ([settings.md](settings.md)).
 - Every source is scanned, one after the other; the source of each item is kept to build the stream
   URL of the played item. A source whose scan fails is written out as a notice, the others are shown.
 
