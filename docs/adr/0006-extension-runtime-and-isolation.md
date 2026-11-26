@@ -42,8 +42,8 @@ on paper only.
 | Effort for the group | Low: launch flags built from the manifest | Medium: an HTTP broker and an SDK in the daemon, a Rust toolchain for authors | High: two sandboxes to build and to defend |
 
 Sources: the prototypes and their raw outputs
-([Deno](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md),
-[WebAssembly](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/wasm/README.md)),
+([Deno](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md),
+[WebAssembly](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/wasm/README.md)),
 the [Deno security and permissions page](https://docs.deno.com/runtime/fundamentals/security/), the
 [wasmtime CLI options](https://docs.wasmtime.dev/cli-options.html),
 [Windows AppContainer isolation](https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation)

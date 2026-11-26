@@ -14,7 +14,7 @@ the symbol.
 
 ## Files
 
-All in [`logo/`](https://github.com/comelemasnedechermont/EPIKODI-DVL/tree/dev/docs/design/logo).
+All in [`logo/`](https://github.com/Zarrock77/EPIKODI-DVL/tree/dev/docs/design/logo).
 « bright » files are for light backgrounds, « dark » files for dark backgrounds.
 
 | File | Content | Use |

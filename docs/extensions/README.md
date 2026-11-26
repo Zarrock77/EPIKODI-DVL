@@ -5,7 +5,7 @@
 How to write, package and install an extension for the media center: its manifest, the permissions
 it declares, the JSON-RPC calls it can make to the daemon and its lifecycle (see `CLAUDE.md`,
 Architecture). The extensions themselves live in the
-[`extensions/`](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/extensions/README.md)
+[`extensions/`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/extensions/README.md)
 folder of the repository, not here.
 
 ## Pages

@@ -112,6 +112,6 @@ First milestone (S0 prototype): the proof-of-concept checks of the brief.
 - Release year guess ignores video resolutions such as `2160p`.
 - Player token and orphan daemon issues found by the audit.
 
-[Unreleased]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/comelemasnedechermont/EPIKODI-DVL/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Zarrock77/EPIKODI-DVL/releases/tag/v0.1.0

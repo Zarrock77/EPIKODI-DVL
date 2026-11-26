@@ -32,7 +32,7 @@ dropped frame per run, at the start. Not tested: another Linux machine, NVIDIA o
 | Daemon started and stopped by the desktop app | Passed (Windows, Linux) | [daemon-connection.md](desktop/daemon-connection.md) |
 | `Range` streaming allows seeking | Passed: 18 seeks in a 1.4 GiB file, median 0.61 s, max 0.72 s (loopback, best case) | [seek-measurements.md](desktop/seek-measurements.md) |
 | Phone to player under 200 ms | **Not met at p95**: median 190.4 ms, p95 251.7 ms, max 338.8 ms, 0 failures in 50 runs | [latency-benchmark.md](mobile/latency-benchmark.md) |
-| Daemon packaged on both OS | Passed: PyInstaller, about 20 MB, Windows 11 and Ubuntu 24.04 (WSL); macOS not checked | [daemon/README.md](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/daemon/README.md) |
+| Daemon packaged on both OS | Passed: PyInstaller, about 20 MB, Windows 11 and Ubuntu 24.04 (WSL); macOS not checked | [daemon/README.md](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/daemon/README.md) |
 | Mobile app discovers the daemon over mDNS | Passed on a real phone | [discovery-and-pairing.md](mobile/discovery-and-pairing.md) |
 
 The latency figure is an upper bound (debug builds, one extra `GET /player` round trip included).
