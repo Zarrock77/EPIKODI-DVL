@@ -101,6 +101,7 @@ check that it exists before quoting it.
   **Merge type**: PRs of a story (to `dev`) are **squashed**; PRs from
   `dev` to `main` use a **merge commit**, never a squash. Link the issues in the PR's Development box
   (`Closes #` does nothing toward `dev`). Details in `CONTRIBUTING.md`.
+- **Reviews**: follow `REVIEW.md` (severity, checks specific to this repository, what to skip).
 - **Tests**: calls to external APIs are always mocked, tests pass offline. Cover at least: file name
   recognition (with hard cases), incremental scan, playback resume, parental control, extension
   lifecycle, control API, and the logic + UI of the mobile app.
