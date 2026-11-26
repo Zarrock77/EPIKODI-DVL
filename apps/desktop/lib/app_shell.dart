@@ -10,6 +10,7 @@ import 'focus_style.dart';
 import 'library_section.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'series_page.dart';
 import 'settings_section.dart';
 import 'speech.dart';
 
@@ -161,13 +162,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   /// Plays a movie full screen; the daemon is told which library media plays.
-  void _play(CatalogueItem movie) {
-    final media = NowPlaying(
-      title: movie.title,
-      kind: 'movie',
-      mediaId: '${movie.mediaId}',
-    );
-    final url = movie.streamUrl!;
+  void _playMovie(CatalogueItem movie) => _play(
+    NowPlaying(title: movie.title, kind: 'movie', mediaId: '${movie.mediaId}'),
+    movie.streamUrl!,
+  );
+
+  /// Plays [media] full screen, over the page it was started from.
+  void _play(NowPlaying media, String url) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
@@ -178,6 +179,20 @@ class _AppShellState extends State<AppShell> {
               headers: widget.client.authHeaders,
               link: widget.link,
             ),
+      ),
+    );
+  }
+
+  /// Opens the page of a series, over the shell; Back returns to its poster.
+  void _openSeries(CatalogueItem series) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SeriesPage(
+          client: widget.client,
+          series: series,
+          onPlay: _play,
+          speak: widget.speak,
+        ),
       ),
     );
   }
@@ -390,15 +405,15 @@ class _AppShellState extends State<AppShell> {
       kind: LibraryKind.movies,
       sourcesChanged: _sourcesChanged,
       onSourcesChanged: _sourcesChanged.notify,
-      onOpen: _play,
+      onOpen: _playMovie,
       speak: widget.speak,
     ),
-    // shortcut: Enter on a series opens its seasons and episodes with #287.
     ShellSection.series => LibrarySection(
       client: widget.client,
       kind: LibraryKind.series,
       sourcesChanged: _sourcesChanged,
       onSourcesChanged: _sourcesChanged.notify,
+      onOpen: _openSeries,
       speak: widget.speak,
     ),
     ShellSection.settings => SettingsSection(

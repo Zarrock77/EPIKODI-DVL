@@ -105,6 +105,79 @@ class CataloguePage {
   final int total;
 }
 
+/// A season of a series, in a [SeriesDetail].
+class SeasonSummary {
+  const SeasonSummary({
+    required this.id,
+    required this.number,
+    this.title,
+    required this.episodeCount,
+  });
+
+  final int id;
+
+  /// 0 holds the specials.
+  final int number;
+
+  /// From TMDB; null without one.
+  final String? title;
+  final int episodeCount;
+}
+
+/// A series with its seasons (`GET /series/{id}`).
+class SeriesDetail {
+  const SeriesDetail({
+    required this.id,
+    required this.title,
+    this.year,
+    this.overview,
+    required this.seasons,
+    this.attribution,
+  });
+
+  final int id;
+  final String title;
+  final int? year;
+
+  /// From TMDB; null without one.
+  final String? overview;
+
+  /// By number, as the daemon lists them: the specials (0) first.
+  final List<SeasonSummary> seasons;
+
+  /// The TMDB notice to show with the data, null when there is none.
+  final String? attribution;
+}
+
+/// An episode of a season (`GET /seasons/{id}/episodes`).
+class EpisodeItem {
+  const EpisodeItem({
+    required this.id,
+    required this.number,
+    this.title,
+    this.overview,
+    required this.mediaId,
+    required this.streamUrl,
+  });
+
+  final int id;
+  final int number;
+  final String? title;
+  final String? overview;
+  final int mediaId;
+
+  /// The absolute URL that streams the file.
+  final String streamUrl;
+}
+
+/// Every episode of a season, by number, and the TMDB notice when they carry TMDB data.
+class SeasonEpisodes {
+  const SeasonEpisodes(this.items, {this.attribution});
+
+  final List<EpisodeItem> items;
+  final String? attribution;
+}
+
 /// A single-use code a phone types to pair itself (`POST /pairing`, ADR 0004).
 class PairingCode {
   const PairingCode(this.code, this.expiresIn);
@@ -133,6 +206,12 @@ abstract class DaemonClient {
 
   /// The series by title, [limit] of them from [offset].
   Future<CataloguePage> series({required int offset, required int limit});
+
+  /// One series and its seasons.
+  Future<SeriesDetail> seriesDetail(int seriesId);
+
+  /// Every episode of a season.
+  Future<SeasonEpisodes> episodes(int seasonId);
 
   Future<List<Source>> sources();
 
@@ -234,6 +313,61 @@ class HttpDaemonClient implements DaemonClient {
       for (final s in page.items)
         CatalogueItem(id: s.id, title: s.title, year: s.year),
     ], page.total);
+  }
+
+  @override
+  Future<SeriesDetail> seriesDetail(int seriesId) async {
+    final s = await _send(() => _api.catalogue.getSeries(seriesId: seriesId));
+    return SeriesDetail(
+      id: s.id,
+      title: s.title,
+      year: s.year,
+      overview: s.overview,
+      seasons: [
+        for (final n in s.seasons)
+          SeasonSummary(
+            id: n.id,
+            number: n.number,
+            title: n.title,
+            episodeCount: n.episodeCount,
+          ),
+      ],
+      attribution: s.attribution,
+    );
+  }
+
+  /// The most the daemon gives in one page.
+  static const _episodesPage = 200;
+
+  @override
+  Future<SeasonEpisodes> episodes(int seasonId) async {
+    final items = <EpisodeItem>[];
+    String? attribution;
+    var more = true;
+    while (more) {
+      final page = await _send(
+        () => _api.catalogue.listEpisodes(
+          seasonId: seasonId,
+          offset: items.length,
+          limit: _episodesPage,
+        ),
+      );
+      attribution ??= page.attribution;
+      items.addAll([
+        for (final e in page.items)
+          EpisodeItem(
+            id: e.id,
+            number: e.number,
+            title: e.title,
+            overview: e.overview,
+            mediaId: e.mediaId,
+            streamUrl: Uri.parse(baseUrl).resolve(e.streamUrl).toString(),
+          ),
+      ]);
+      // An empty page ends it too: the season lost files since the first page.
+      more = page.items.isNotEmpty && items.length < page.total;
+    }
+    return SeasonEpisodes(items, attribution: attribution);
   }
 
   @override

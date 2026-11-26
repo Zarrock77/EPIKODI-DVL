@@ -5,8 +5,8 @@ Part of the [desktop app documentation](README.md).
 The app shell (`lib/app_shell.dart`, `AppShell`) is the frame around every screen, as drawn in the
 [interface specification](../design/ui-spec.md) (sections 3.2 and 6.3 to 6.5): the menu on the left,
 the header at the top, the content of the open section, and the key hint bar at the bottom.
-`SalonApp` opens it as its first page. Pages that cover the whole screen (the player, dialogs) are
-pushed over it.
+`SalonApp` opens it as its first page. Pages that cover the whole screen (the player, the page of a
+series, the sources page, dialogs) are pushed over it.
 
 ## Sections
 

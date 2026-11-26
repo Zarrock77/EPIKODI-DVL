@@ -29,10 +29,6 @@ enum LibraryKind {
 // shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class _StateMeasures {
   static const iconSize = 96.0;
-  static const alertIconSize = 28.0;
-  static const alertEdge = 3.0;
-  static const alertRadius = 18.0;
-  static const alertPadding = 28.0;
   static const gap = 24.0;
   static const skeletons = 14; // two rows on the canvas
 }
@@ -222,10 +218,23 @@ class _LibrarySectionState extends State<LibrarySection> {
             ),
             _Failed(:final message) => Align(
               alignment: Alignment.topLeft,
-              child: _Alert(
-                message: message,
-                onRetry: _load,
-                onSources: _openSources,
+              child: ErrorAlert(
+                title: 'The library cannot be shown',
+                message: '$message Retry, or check the sources.',
+                actions: [
+                  DvlButton(
+                    label: 'Retry',
+                    icon: Icons.refresh,
+                    primary: true,
+                    autofocus: true,
+                    onPressed: _load,
+                  ),
+                  DvlButton(
+                    label: 'Sources',
+                    icon: Icons.folder_open,
+                    onPressed: _openSources,
+                  ),
+                ],
               ),
             ),
             _Ready(:final first) => PosterGrid(
@@ -348,96 +357,6 @@ class _EmptyState extends StatelessWidget {
             primary: true,
             autofocus: true,
             onPressed: onAdd,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The library cannot be read (ui-spec 6.13, E03): what happened and what to do, announced at once;
-/// Retry has the focus.
-class _Alert extends StatelessWidget {
-  const _Alert({
-    required this.message,
-    required this.onRetry,
-    required this.onSources,
-  });
-
-  final String message;
-  final VoidCallback onRetry;
-  final VoidCallback onSources;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(_StateMeasures.alertPadding),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainer,
-        borderRadius: BorderRadius.circular(_StateMeasures.alertRadius),
-        border: Border.all(
-          color: colors.error,
-          width: _StateMeasures.alertEdge,
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            liveRegion: true,
-            container: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: _StateMeasures.alertIconSize,
-                      color: colors.error,
-                    ),
-                    const SizedBox(width: ScreenMeasures.buttonIconGap),
-                    Text(
-                      'The library cannot be shown',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.error,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: _StateMeasures.gap),
-                Text(
-                  '$message Retry, or check the sources.',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: _StateMeasures.gap),
-          Wrap(
-            spacing: _StateMeasures.gap,
-            runSpacing: _StateMeasures.gap,
-            children: [
-              DvlButton(
-                label: 'Retry',
-                icon: Icons.refresh,
-                primary: true,
-                autofocus: true,
-                onPressed: onRetry,
-              ),
-              DvlButton(
-                label: 'Sources',
-                icon: Icons.folder_open,
-                onPressed: onSources,
-              ),
-            ],
           ),
         ],
       ),

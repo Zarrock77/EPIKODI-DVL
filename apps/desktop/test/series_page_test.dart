@@ -1,0 +1,280 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/components.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/player_link.dart';
+import 'package:salon_desktop/player_page.dart';
+
+import 'fake_client.dart';
+
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+/// Starts the app, opens Series and presses Enter on its first poster.
+Future<void> openSeries(
+  WidgetTester tester,
+  FakeClient client, {
+  PlayerBuilder? playerBuilder,
+  List<String>? spoken,
+}) async {
+  useTvScreen(tester);
+  await tester.pumpWidget(
+    SalonApp(
+      client: client,
+      playerBuilder: playerBuilder,
+      speak: spoken == null ? null : (text) async => spoken.add(text),
+    ),
+  );
+  await tester.pumpAndSettle();
+  for (var i = 0; i < ShellSection.series.index; i++) {
+    await press(tester, LogicalKeyboardKey.arrowDown);
+  }
+  await press(tester, LogicalKeyboardKey.enter); // the section
+  await press(tester, LogicalKeyboardKey.enter); // its first poster
+}
+
+/// Whether the focused node is the one of the chip, row or poster that shows [text].
+bool focusedOn(WidgetTester tester, String text) {
+  final focus = FocusManager.instance.primaryFocus?.context;
+  final target = find.widgetWithText(FocusableActionDetector, text);
+  if (focus == null || target.evaluate().isEmpty) return false;
+  final element = tester.element(target);
+  var inside = focus == element;
+  focus.visitAncestorElements((ancestor) {
+    inside = inside || ancestor == element;
+    return !inside;
+  });
+  return inside;
+}
+
+/// A daemon with [demoShow] only, whose seasons are [seasons].
+FakeClient showWith(List<SeasonSummary> seasons) => libraryClient()
+  ..seriesDetails = {
+    1: SeriesDetail(id: 1, title: 'Demo Show', seasons: seasons),
+  };
+
+void main() {
+  testWidgets(
+    'a series shows its title, year, synopsis and seasons, the specials last, and focuses its first episode',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openSeries(tester, libraryClient());
+
+      expect(
+        tester.getSemantics(find.text('Demo Show')),
+        isSemantics(isHeader: true),
+      );
+      expect(find.text('2019 · 2 seasons'), findsOneWidget);
+      expect(find.text('Two friends film their street.'), findsOneWidget);
+      // The daemon lists the specials first: the page puts them after the seasons.
+      final x = [
+        for (final name in ['Season 1', 'Season 2', 'Specials'])
+          tester.getTopLeft(find.widgetWithText(DvlChip, name)).dx,
+      ];
+      expect(x, orderedEquals([...x]..sort()));
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Season 1')),
+        isSemantics(isButton: true, isSelected: true),
+      );
+
+      expect(find.text('Episode 1 · Pilot'), findsOneWidget);
+      expect(find.text('The camera arrives.'), findsOneWidget);
+      expect(find.text('Episode 2'), findsOneWidget); // no title from TMDB
+      expect(focusedOn(tester, 'Episode 1 · Pilot'), isTrue);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Episode 1, Pilot')),
+        isSemantics(isButton: true, isFocusable: true, isFocused: true),
+      );
+      expect(
+        find.textContaining('TMDB API'),
+        findsOneWidget,
+      ); // its data is shown
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Up reaches the seasons, and Enter on one lists its episodes, each season asked once',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = libraryClient();
+      await openSeries(tester, client);
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedOn(tester, 'Season 1'), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Episode 1 · Back again'), findsOneWidget);
+      expect(find.text('Episode 1 · Pilot'), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Season 2')),
+        isSemantics(isSelected: true, isFocused: true),
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Episode 1 · Behind the scenes'), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Episode 1 · Pilot'), findsOneWidget);
+      expect(client.askedSeasons, [10, 20, 30]);
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedOn(tester, 'Episode 1 · Pilot'), isTrue);
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a series with one season shows its episodes at once, without choosing a season',
+    (tester) async {
+      await openSeries(
+        tester,
+        showWith([const SeasonSummary(id: 10, number: 1, episodeCount: 2)]),
+      );
+
+      expect(find.byType(DvlChip), findsNothing);
+      expect(
+        find.text('2019 · 1 season'),
+        findsOneWidget,
+      ); // the year of the poster
+      expect(focusedOn(tester, 'Episode 1 · Pilot'), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets('a series of specials only lists them', (tester) async {
+    await openSeries(
+      tester,
+      showWith([const SeasonSummary(id: 30, number: 0, episodeCount: 1)]),
+    );
+
+    expect(find.byType(DvlChip), findsNothing);
+    expect(focusedOn(tester, 'Episode 1 · Behind the scenes'), isTrue);
+  }, variant: windows);
+
+  testWidgets('Back returns to the grid, on the poster it came from', (
+    tester,
+  ) async {
+    const other = CatalogueItem(id: 2, title: 'Other Show');
+    final client = libraryClient()
+      ..seriesItems = [demoShow, other]
+      ..seriesDetails = {
+        1: demoShowDetail,
+        2: const SeriesDetail(
+          id: 2,
+          title: 'Other Show',
+          seasons: [SeasonSummary(id: 10, number: 1, episodeCount: 2)],
+        ),
+      };
+    await openSeries(tester, client);
+    await press(tester, LogicalKeyboardKey.escape); // back on Demo Show
+    expect(focusedOn(tester, 'Demo Show'), isTrue);
+
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Episode 1 · Pilot'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.escape);
+
+    expect(find.text('Episode 1 · Pilot'), findsNothing);
+    expect(focusedOn(tester, 'Other Show'), isTrue);
+  }, variant: windows);
+
+  testWidgets(
+    'Enter on an episode plays it as a library media, and Back from the player returns to it',
+    (tester) async {
+      final played = <(NowPlaying, String)>[];
+      await openSeries(
+        tester,
+        libraryClient(),
+        playerBuilder: (media, url) {
+          played.add((media, url));
+          return TextButton(
+            autofocus: true,
+            onPressed: () {},
+            child: const Text('player'),
+          );
+        },
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('player'), findsOneWidget);
+      final (media, url) = played.single;
+      expect(
+        (media.title, media.kind, media.mediaId),
+        ('Demo Show · S1 E2', 'episode', '202'),
+      );
+      expect(url, 'http://daemon/sources/1/stream?path=/Series/Demo/2.mkv');
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(find.text('player'), findsNothing);
+      expect(focusedOn(tester, 'Episode 2'), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the built-in speech reads the episode or the season that gets the focus',
+    (tester) async {
+      final spoken = <String>[];
+      await openSeries(tester, libraryClient(), spoken: spoken);
+      expect(spoken.last, 'Episode 1, Pilot');
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(spoken.last, 'Episode 2');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(spoken.last, 'Season 1, selected');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(spoken.last, 'Season 2');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a series that cannot be read is an alert, and Retry works; so is a season',
+    (tester) async {
+      final client = libraryClient()
+        ..seasonEpisodes = {
+          10: demoShowSeasons[10]!,
+          30: demoShowSeasons[30]!,
+        }; // season 2 cannot be read
+      useTvScreen(tester);
+      await tester.pumpWidget(SalonApp(client: client));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < ShellSection.series.index; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await press(tester, LogicalKeyboardKey.enter);
+      client.unreachable = true;
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(find.text('The series cannot be shown'), findsOneWidget);
+      expect(
+        find.textContaining('Cannot reach the daemon at http://test.'),
+        findsOneWidget,
+      );
+      expect(focusedOn(tester, 'Retry'), isTrue);
+      client.unreachable = false;
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(focusedOn(tester, 'Episode 1 · Pilot'), isTrue);
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('The episodes cannot be shown'), findsOneWidget);
+      expect(find.textContaining('no such season'), findsOneWidget);
+    },
+    variant: windows,
+  );
+}

@@ -23,6 +23,41 @@ const spring = CatalogueItem(
 /// The series of [libraryClient].
 const demoShow = CatalogueItem(id: 1, title: 'Demo Show', year: 2019);
 
+/// An episode of [demoShowSeasons], streamed from its own path.
+EpisodeItem episode(int id, int number, {String? title, String? overview}) =>
+    EpisodeItem(
+      id: id,
+      number: number,
+      title: title,
+      overview: overview,
+      mediaId: 200 + id,
+      streamUrl: 'http://daemon/sources/1/stream?path=/Series/Demo/$id.mkv',
+    );
+
+/// [demoShow] as the daemon details it: the specials first (season 0), then seasons 1 and 2.
+const demoShowDetail = SeriesDetail(
+  id: 1,
+  title: 'Demo Show',
+  year: 2019,
+  overview: 'Two friends film their street.',
+  seasons: [
+    SeasonSummary(id: 30, number: 0, episodeCount: 1),
+    SeasonSummary(id: 10, number: 1, episodeCount: 2),
+    SeasonSummary(id: 20, number: 2, episodeCount: 1),
+  ],
+  attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+);
+
+/// The episodes of each season of [demoShowDetail], by season id.
+final demoShowSeasons = {
+  10: SeasonEpisodes([
+    episode(1, 1, title: 'Pilot', overview: 'The camera arrives.'),
+    episode(2, 2),
+  ]),
+  20: SeasonEpisodes([episode(3, 1, title: 'Back again')]),
+  30: SeasonEpisodes([episode(4, 1, title: 'Behind the scenes')]),
+};
+
 /// [count] movies named « Movie 1 » to « Movie [count] ».
 List<CatalogueItem> manyMovies(int count) => [
   for (var i = 1; i <= count; i++)
@@ -39,6 +74,8 @@ FakeClient libraryClient() => FakeClient(
   known: [const Source('s1', 'http://nas/m')],
   movieItems: [bunny, spring],
   seriesItems: [demoShow],
+  seriesDetails: {1: demoShowDetail},
+  seasonEpisodes: demoShowSeasons,
 );
 
 class FakeClient implements DaemonClient {
@@ -46,6 +83,8 @@ class FakeClient implements DaemonClient {
     this.known = const [],
     this.movieItems = const [],
     this.seriesItems = const [],
+    this.seriesDetails = const {},
+    this.seasonEpisodes = const {},
     this.unreachable = false,
     this.addError,
     this.pairingError,
@@ -54,6 +93,13 @@ class FakeClient implements DaemonClient {
   List<Source> known;
   List<CatalogueItem> movieItems;
   List<CatalogueItem> seriesItems;
+
+  /// The answers of `seriesDetail` by series id, and of `episodes` by season id.
+  Map<int, SeriesDetail> seriesDetails;
+  Map<int, SeasonEpisodes> seasonEpisodes;
+
+  /// The seasons whose episodes were asked, in order.
+  final askedSeasons = <int>[];
   bool unreachable;
   String? addError;
   String? pairingError;
@@ -111,6 +157,20 @@ class FakeClient implements DaemonClient {
     required int offset,
     required int limit,
   }) async => _page(seriesItems, offset, limit);
+
+  @override
+  Future<SeriesDetail> seriesDetail(int seriesId) async {
+    _reach();
+    return seriesDetails[seriesId] ?? (throw DaemonException('no such series'));
+  }
+
+  @override
+  Future<SeasonEpisodes> episodes(int seasonId) async {
+    _reach();
+    askedSeasons.add(seasonId);
+    return seasonEpisodes[seasonId] ??
+        (throw DaemonException('no such season'));
+  }
 
   @override
   Future<List<PairedDevice>> devices() async {

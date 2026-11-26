@@ -10,8 +10,10 @@ Notes written in the code (`shortcut:`):
 - `poster_grid.dart` (`_Poster`): a poster shows no image, since the daemon serves none yet (#102,
   #279); its gradient uses the colour roles of the current theme, and the item colour and the
   « motif » circle of ui-spec 6.6 wait for the image cache and the default theme (#174).
-- `app_shell.dart`: Enter on a series does nothing until its seasons and episodes (#287); its poster
-  is announced as unavailable.
+- `series_page.dart`: the episodes have no state yet (in progress, watched) and the focus starts on
+  the first one, not on the one to continue: both wait for the progress of the catalogue (#296,
+  #289). The runtime of an episode is not in the catalogue. The page covers the menu of the app
+  shell ([series-page.md](series-page.md)).
 - `settings_section.dart`: Settings is one list of three link rows; the tabs (T20 to T27) and the
   administration screens (T28 to T34) come with their stories.
 

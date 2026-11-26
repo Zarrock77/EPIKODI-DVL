@@ -44,6 +44,9 @@ Part of the [desktop app documentation](README.md).
   loaded yet is « Loading, 57 of 120 ». The library states say what happens in text: loading and
   indexing in a live region, an error in an alert with an icon and a title, never by colour alone
   ([library-and-player.md](library-and-player.md)).
+- Series page: each episode is a button named « Episode 2, The title »; each season chip a button
+  with its selected state, the chosen one also has a check icon and a bold label
+  ([series-page.md](series-page.md)).
 
 Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).
 On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the posters

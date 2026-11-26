@@ -65,6 +65,7 @@ posters are not loaded in them.
   change of the level or the mute; a play command gets the token only for a URL of the daemon. The
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
+- `series_page_test.dart` (8 tests): see [series-page.md](series-page.md#tests).
 - `settings_section_test.dart` (4 tests): the three rows, focused from the first, each a button; Pair
   a phone and Paired phones open their dialogs; Sources opens the sources page and the movies are
   read again when it closes.
@@ -77,8 +78,9 @@ posters are not loaded in them.
   refusal message; Close focused at start.
 - `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
   revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
-- `daemon_client_test.dart` also covers (4 more tests): the catalogue pages, with the stream URL made
-  absolute; the stream URL of the tools and the auth headers; `GET /devices`
+- `daemon_client_test.dart` also covers (6 more tests): the catalogue pages, with the stream URL made
+  absolute; a series and the episodes of a season read page after page, and an empty page that ends
+  them; the stream URL of the tools and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that

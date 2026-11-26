@@ -10,6 +10,8 @@ what the daemon is told in [player-channel.md](player-channel.md).
 
 - From the library: Enter on a movie pushes `PlayerPage` with its title, the kind `movie` and its
   library media id (`NowPlaying`), and its stream URL ([library-and-player.md](library-and-player.md)).
+  Enter on an episode of a series page does the same with the kind `episode` and a title such as
+  « Demo Show · S1 E2 · The title » ([series-page.md](series-page.md)).
 - From the daemon: a `play` command (sent by the phone through `POST /player/play`) makes `SalonApp`
   go back to the app shell (`popUntil` the first route) and push a `PlayerPage` for it, so a new
   command replaces the video that is playing. Such a media has no library id and the kind `video`.

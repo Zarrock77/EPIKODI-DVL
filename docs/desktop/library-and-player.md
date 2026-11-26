@@ -67,8 +67,9 @@ states.
 Enter on a movie pushes the `PlayerPage` with its `stream_url` (made absolute by the client) and a
 `NowPlaying` that carries its `media_id`, so the daemon knows which library media plays: the resume
 of user story #123 saves the position on it ([playback](playback.md),
-[player channel](../daemon/player-channel.md)). Enter on a series does
-nothing yet: its seasons and episodes come with #287 (`shortcut:` in `app_shell.dart`).
+[player channel](../daemon/player-channel.md)). Enter on a series opens
+its page: its seasons and its episodes ([series-page.md](series-page.md)); Back returns to its
+poster.
 
 The player has pages of its own: [playback](playback.md) (how a media is played, formats, the end
 and the errors), the [player overlay](player-overlay.md) (the controls and their automatic hiding)

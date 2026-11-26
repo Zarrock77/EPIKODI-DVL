@@ -14,6 +14,17 @@ abstract final class ScreenMeasures {
   static const buttonMinWidth = 200.0;
   static const buttonIconSize = 28.0;
   static const buttonIconGap = 12.0;
+  static const alertIconSize = 28.0;
+  static const alertEdge = 3.0;
+  static const alertRadius = 18.0;
+  static const alertPadding = 28.0;
+  static const alertGap = 24.0;
+  static const chipHeight = 52.0;
+  static const chipPadding = 18.0;
+  static const chipEdge = 2.0;
+  static const chipIconSize = 24.0;
+  static const chipIconGap = 8.0;
+  static const chipGap = 14.0;
 }
 
 /// The title of a screen, under the header: a heading of level 1 for the screen reader.
@@ -126,6 +137,190 @@ class _DvlButtonState extends State<DvlButton> {
                     style: theme.textTheme.titleLarge?.copyWith(
                       color: ink,
                       fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Something could not be done (ui-spec 6.13, E03): a box with an error edge, an icon and a title (never
+/// the colour alone), a [message] that says what happened and what to do, and its [actions]. The
+/// title and the message are announced at once; the first action should take the focus.
+class ErrorAlert extends StatelessWidget {
+  const ErrorAlert({
+    super.key,
+    required this.title,
+    required this.message,
+    required this.actions,
+  });
+
+  final String title;
+  final String message;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(ScreenMeasures.alertPadding),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(ScreenMeasures.alertRadius),
+        border: Border.all(
+          color: colors.error,
+          width: ScreenMeasures.alertEdge,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: true,
+            container: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      size: ScreenMeasures.alertIconSize,
+                      color: colors.error,
+                    ),
+                    const SizedBox(width: ScreenMeasures.buttonIconGap),
+                    Text(
+                      title,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: colors.error,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: ScreenMeasures.alertGap),
+                Text(
+                  message,
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: colors.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: ScreenMeasures.alertGap),
+          Wrap(
+            spacing: ScreenMeasures.alertGap,
+            runSpacing: ScreenMeasures.alertGap,
+            children: actions,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A chip of a group where one is chosen (ui-spec 6.7), such as the seasons of a series. The chosen
+/// one has a fill, a check icon and a bold label, so it is not shown by colour alone; Enter chooses.
+class DvlChip extends StatefulWidget {
+  const DvlChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+    this.focusNode,
+    this.onFocused,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
+
+  /// Lets the screen focus the chosen chip itself.
+  final FocusNode? focusNode;
+
+  /// Called when the chip gets the focus.
+  final VoidCallback? onFocused;
+
+  @override
+  State<DvlChip> createState() => _DvlChipState();
+}
+
+class _DvlChipState extends State<DvlChip> {
+  var _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final selected = widget.selected;
+    const radius = ScreenMeasures.chipHeight / 2;
+    return FocusableActionDetector(
+      focusNode: widget.focusNode,
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onSelected();
+            return null;
+          },
+        ),
+      },
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) widget.onFocused?.call();
+      },
+      // The Focus of the detector adds the focusable and focused states to this node.
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: widget.label,
+        onTap: widget.onSelected,
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: widget.onSelected,
+          child: FocusRing(
+            focused: _focused,
+            radius: radius,
+            child: Container(
+              height: ScreenMeasures.chipHeight,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ScreenMeasures.chipPadding,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? colors.surfaceContainerHighest : null,
+                border: selected
+                    ? null
+                    : Border.all(
+                        color: colors.outline,
+                        width: ScreenMeasures.chipEdge,
+                      ),
+                borderRadius: BorderRadius.circular(radius),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (selected) ...[
+                    Icon(
+                      Icons.check,
+                      size: ScreenMeasures.chipIconSize,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: ScreenMeasures.chipIconGap),
+                  ],
+                  Text(
+                    widget.label,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                     ),
                   ),
                 ],

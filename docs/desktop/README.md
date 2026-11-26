@@ -8,7 +8,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it opens on the app shell: a menu of the sections, a header with the clock, and the open section
   ([app-shell.md](app-shell.md));
 - it shows the movies and the series of the daemon's catalogue as poster grids, loaded page by page
-  ([library-and-player.md](library-and-player.md));
+  ([library-and-player.md](library-and-player.md)), and a series by season and episode
+  ([series-page.md](series-page.md));
 - its Settings section opens the sources and the paired phones ([app-shell.md](app-shell.md#settings));
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
@@ -38,6 +39,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/app_shell.dart` | `AppShell`: the menu, the header, the open section and the key hint bar; `ShellSection` |
 | `lib/library_section.dart` | `LibrarySection`: the Movies or Series section, its loading, indexing, empty and error states; `SourcesChanged` |
 | `lib/poster_grid.dart` | `PosterGrid`: the poster grid, its pages, its keys and the posters |
+| `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
 | `lib/settings_section.dart` | `SettingsSection`: the rows that open the sources and the paired phones |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `DvlButton` (ui-spec 6.2) |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
@@ -56,6 +58,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/fake_client.dart` | The fake daemon client of the widget tests, the TV canvas, a fake player link |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
+| `test/series_page_test.dart` | Widget tests of the series page |
 | `test/settings_section_test.dart` | Widget tests of the Settings section |
 | `test/salon_app_test.dart` | Widget tests of `SalonApp`: play commands, the volume report, the token of a play command |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker |
@@ -90,7 +93,8 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
    ([library-and-player.md](library-and-player.md)). The grid loads the next pages as the user
    moves.
 4. Enter (or a click) on a movie pushes `PlayerPage` with its stream URL, the Bearer header
-   (`authHeaders`) and its library media id.
+   (`authHeaders`) and its library media id. Enter on a series pushes its `SeriesPage`, where Enter
+   on an episode plays it the same way.
 5. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
    streams and are passed to `PlayerOverlay`, which `AutoHideOverlay` hides while the video plays.
@@ -109,6 +113,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [app-shell.md](app-shell.md) | The frame of every screen: menu, header, sections, keys, focus memory, key hint bar |
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [library-and-player.md](library-and-player.md) | The Movies and Series sections: states, the poster grid, its keys and labels, playing a movie |
+| [series-page.md](series-page.md) | The page of a series: its seasons, the episodes of the chosen one, keys, states, labels |
 | [playback.md](playback.md) | How a media is played: from the library or a command, through the stream route, formats, the end, the errors |
 | [player-overlay.md](player-overlay.md) | The controls over the video: layout, seek bar, volume, automatic hiding |
 | [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
