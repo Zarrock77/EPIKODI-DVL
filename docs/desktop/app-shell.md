@@ -13,9 +13,22 @@ pushed over it.
 The menu lists the sections of `ShellSection`, in this order: Home, Movies, Series, Music, Podcasts,
 Favourites, Extensions, then Search and Settings at the bottom. The app opens on Home.
 
-A section that is not built yet shows its title and an empty state that says so. Movies shows the POC
-library ([library-and-player.md](library-and-player.md)) until the movie and series grids replace it
-(#115). Home becomes the home screen of user story #114.
+A section that is not built yet shows its title and an empty state that says so. Movies and Series
+are poster grids ([library-and-player.md](library-and-player.md)); Settings is described below. Home
+becomes the home screen of user story #114.
+
+When a source is added or removed (from Settings, or from the empty or error state of a grid), the
+shell tells Movies and Series to read the library again (`SourcesChanged`).
+
+## Settings
+
+`SettingsSection` (`lib/settings_section.dart`) is, for now, one list of link rows (ui-spec 6.8):
+« Sources » opens the [sources page](sources.md), « Paired phones » the list of paired phones and
+« Pair a phone » the pairing dialog ([pairing.md](pairing.md)). Each row is a button with its name;
+the first one has the focus when the section opens, and the ring goes around the whole row.
+
+The tabs of the settings (screens T20 to T27) and the administration screens (T28 to T34) come with
+their stories (`shortcut:` in `settings_section.dart`).
 
 ## Keys
 
@@ -37,8 +50,8 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 - Every section opened once stays built, hidden (`Offstage`, `ExcludeFocus`, tickers off) while
   another one is shown. Its content sits in its own `FocusScope`, which remembers the focused element.
-  When a section opens for the first time, the element marked `autofocus` (the first tile of the
-  library) takes the focus once it is loaded.
+  When a section opens for the first time, the element marked `autofocus` (the first poster of a
+  grid, the first row of Settings) takes the focus once it is loaded.
 - That late autofocus never pulls the focus out of the menu (WCAG 3.2.1): it applies only while the
   user waits on the entry they opened (or after Right). A section whose content has not had the focus
   yet stays out of reach of the focus (`ExcludeFocus`) while the user moves on in the menu, so its
@@ -85,8 +98,9 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 ## Tests
 
-`test/app_shell_test.dart`, listed in [run-and-test.md](run-and-test.md). The tests run on the
-1920 × 1080 canvas (`useTvScreen` in `home_page_test.dart`).
+`test/app_shell_test.dart` and `test/settings_section_test.dart`, listed in
+[run-and-test.md](run-and-test.md). The tests run on the 1920 × 1080 canvas (`useTvScreen` in
+`test/fake_client.dart`).
 
 ## Limits
 

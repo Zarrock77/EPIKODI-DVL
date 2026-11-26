@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/devices_dialog.dart';
 
-import 'home_page_test.dart' show FakeClient;
+import 'fake_client.dart' show FakeClient;
 
 Future<void> openDialog(WidgetTester tester, FakeClient client) async {
   await tester.pumpWidget(MaterialApp(home: DevicesDialog(client: client)));

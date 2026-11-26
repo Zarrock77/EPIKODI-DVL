@@ -7,7 +7,6 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/folder_list.dart';
 import '../models/index_progress.dart';
-import '../models/scan_result.dart';
 import '../models/source_in.dart';
 import '../models/source_out.dart';
 
@@ -28,10 +27,6 @@ abstract class SourcesClient {
   /// Delete Source
   @DELETE('/sources/{source_id}')
   Future<void> deleteSource({@Path('source_id') required String sourceId});
-
-  /// Scan
-  @POST('/sources/{source_id}/scan')
-  Future<ScanResult> scan({@Path('source_id') required String sourceId});
 
   /// Start Index
   @POST('/sources/{source_id}/index')

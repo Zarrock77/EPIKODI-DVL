@@ -76,5 +76,3 @@ links (no developer mode).
   server without `Range`: it is not). Two identical files deleted and added together are taken for a rename.
 - A server without `Range` support costs one failed read per file at every scan.
 - A file reached through a link inside the root of a local source is indexed under both paths.
-- The old `POST /sources/{id}/scan` (list with TMDB metadata) is unchanged; enrichment will move
-  onto the indexed rows in its own story.

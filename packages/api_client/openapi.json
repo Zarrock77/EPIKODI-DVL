@@ -934,48 +934,6 @@
         }
       }
     },
-    "/sources/{source_id}/scan": {
-      "post": {
-        "tags": [
-          "sources"
-        ],
-        "summary": "Scan",
-        "operationId": "scan",
-        "parameters": [
-          {
-            "name": "source_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Source Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ScanResult"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/sources/{source_id}/index": {
       "post": {
         "tags": [
@@ -1661,78 +1619,6 @@
         ],
         "title": "MediaFile"
       },
-      "MediaItem": {
-        "properties": {
-          "path": {
-            "type": "string",
-            "title": "Path"
-          },
-          "size": {
-            "type": "integer",
-            "title": "Size"
-          },
-          "kind": {
-            "type": "string",
-            "title": "Kind"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Season"
-          },
-          "episode": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Episode"
-          },
-          "metadata": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Metadata"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "type": "object",
-        "required": [
-          "path",
-          "size",
-          "kind",
-          "title",
-          "metadata"
-        ],
-        "title": "MediaItem"
-      },
       "MediaPage": {
         "properties": {
           "items": {
@@ -1763,72 +1649,6 @@
           "offset"
         ],
         "title": "MediaPage"
-      },
-      "Metadata": {
-        "properties": {
-          "tmdb_id": {
-            "type": "integer",
-            "title": "Tmdb Id"
-          },
-          "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Title"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
-          },
-          "overview": {
-            "type": "string",
-            "title": "Overview"
-          },
-          "rating": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rating"
-          },
-          "poster_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Poster Url"
-          }
-        },
-        "type": "object",
-        "required": [
-          "tmdb_id",
-          "title",
-          "year",
-          "overview",
-          "rating",
-          "poster_url"
-        ],
-        "title": "Metadata"
       },
       "Movie": {
         "properties": {
@@ -2356,50 +2176,6 @@
           "title"
         ],
         "title": "QueueItem"
-      },
-      "ScanResult": {
-        "properties": {
-          "source": {
-            "type": "string",
-            "title": "Source"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/MediaItem"
-            },
-            "type": "array",
-            "title": "Items"
-          },
-          "errors": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Errors"
-          },
-          "tmdb": {
-            "type": "string",
-            "enum": [
-              "ok",
-              "no_token",
-              "unavailable"
-            ],
-            "title": "Tmdb"
-          },
-          "attribution": {
-            "type": "string",
-            "title": "Attribution"
-          }
-        },
-        "type": "object",
-        "required": [
-          "source",
-          "items",
-          "errors",
-          "tmdb",
-          "attribution"
-        ],
-        "title": "ScanResult"
       },
       "Season": {
         "properties": {

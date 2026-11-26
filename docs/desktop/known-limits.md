@@ -7,9 +7,13 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
-- `home_page.dart`: a library item is reported to the daemon with `media_id: null`, because the
-  scan results the library lists carry no library id. The id comes with the grids that read the
-  catalogue (#286); until then the daemon cannot tie a resume point to a library item.
+- `poster_grid.dart` (`_Poster`): a poster shows no image, since the daemon serves none yet (#102,
+  #279); its gradient uses the colour roles of the current theme, and the item colour and the
+  « motif » circle of ui-spec 6.6 wait for the image cache and the default theme (#174).
+- `app_shell.dart`: Enter on a series does nothing until its seasons and episodes (#287); its poster
+  is announced as unavailable.
+- `settings_section.dart`: Settings is one list of three link rows; the tabs (T20 to T27) and the
+  administration screens (T28 to T34) come with their stories.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -34,13 +38,12 @@ Limits found by reading the code (not marked in the code yet):
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
-- The pairing and paired-phones buttons are only on the library screen (not on the empty library).
-- `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the library,
-  not yet the "Sources" section of the administration settings, which need the app shell (#282).
+- `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from Settings and
+  from the error state of a grid, not yet the « Sources » screen of the administration (T30).
 - The sources page and the folder picker are in English, like the rest of the app, while
   `docs/design/ui-spec.md` asks for a French interface; their focus ring is the current 4 px one of
   `focus_style.dart`, not the 5 px ring 6 px away of the spec. The built-in speech synthesis
-  (`SPEECH=true`) reads only the library items, not the folder rows.
+  (`SPEECH=true`) reads only the menu entries and the posters, not the folder rows.
 - A local source is named after its folder; there is no field to rename it, nor to name a share
   (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
@@ -67,10 +70,10 @@ Limits found by reading the code (not marked in the code yet):
 - Commands other than `play` (pause, seek, volume, tracks) are not handled, and a command is not
   acknowledged: the daemon answers `200` once the message is sent, not once playback started.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
-  `DaemonException`: `_load` only catches that type, so the loading indicator can stay on screen.
-- The library is a live scan of every source (`POST /sources/{id}/scan`), not the index the daemon
-  keeps: it is scanned at start, after a source is added and on return from the sources page, one
-  source after the other, so a slow share delays the whole list. There is no refresh button.
+  `DaemonException`: a library section only catches that type, so it can stay in its loading state.
+- The grids read the catalogue when their section is first opened, after a source is added or removed
+  in the app, and when an index they saw running ends. An index started elsewhere (from the phone)
+  shows at the next of these; there is no refresh key.
 - Automatic hiding of the player overlay:
   - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
     animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
@@ -111,7 +114,9 @@ Notes written in `lib/app_shell.dart` (`shortcut:`):
   scrolls instead of shrinking.
 - The product name at the top of the menu is written in the theme font: the DVL symbol and wordmark
   (SVG files in `docs/design/logo/`) come with the default theme.
-- Movies shows the POC library until the movie and series grids (#115).
+- The grid, the posters, the states and the settings rows use the same canvas pixels, not scaled
+  either (`PosterMeasures`, `ScreenMeasures` and the measures of each file); the grid shows as many
+  columns as fit, so a wide window without the scale shows more than 7.
 
 Limits found by reading the code:
 
@@ -123,8 +128,7 @@ Limits found by reading the code:
 - The header has no profile entry yet (#130), and Up from the content does not reach the header.
 - A section left while it was still loading has not had the focus yet, so it stays out of reach of
   the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
-  of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element (for
-  the library, the Sources button rather than the first tile its own autofocus would pick).
+  of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element.
 - The `navigation` and `main` roles of the menu and of the content were checked in the semantics
   tree, not yet with NVDA or Orca: whether a screen reader announces the section on arrival is a
   hand check of task #282.

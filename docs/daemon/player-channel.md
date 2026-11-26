@@ -39,7 +39,7 @@ Python entry points:
   [settings](configuration.md) read by `mediad.config.load()`.
 - `mediad.library.webdav.list_dir()` and `walk()`: WebDAV listing and recursive walk.
 - `mediad.library.recognize.recognize()`, `is_video()`: file name recognition.
-- `mediad.library.tmdb.lookup()`: TMDB search; raises `TmdbUnavailable` on failure.
+- `mediad.library.tmdb.Tmdb`: the TMDB client of the enrichment; raises `TmdbUnavailable` on failure.
 - `mediad.playback.player.PlayerChannel`: the registered player, the commands sent to it, and the
   playback state, volume and queue built from its reports (`Playback`, `Volume`, `Queue`).
 - `mediad.playback.events.EventHub`: the `/ws/events` channel ([events.md](events.md)). `mediad.api.app.PlayRequest` is the body of `POST /player/play`.

@@ -87,6 +87,70 @@ void main() {
     expect(HttpDaemonClient('http://d').authHeaders, isEmpty);
   });
 
+  test('the movies and the series are read one page at a time, with the stream URL made absolute', () async {
+    final asked = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        asked.add('${request.path}?${request.uri.query}');
+        return switch (request.path) {
+          '/movies' => reply({
+            'items': [
+              {
+                'id': 4,
+                'title': 'Spring',
+                'year': null,
+                'media_id': 12,
+                'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
+                'added_at': '2026-11-20T10:00:00Z',
+              },
+            ],
+            'total': 120,
+            'limit': 50,
+            'offset': 50,
+          }, 200),
+          _ => reply({
+            'items': [
+              {
+                'id': 7,
+                'title': 'Demo Show',
+                'year': 2019,
+                'season_count': 2,
+                'episode_count': 9,
+              },
+            ],
+            'total': 1,
+            'limit': 50,
+            'offset': 0,
+          }, 200),
+        };
+      }),
+    );
+
+    final movies = await client.movies(offset: 50, limit: 50);
+    final movie = movies.items.single;
+    expect(movies.total, 120);
+    expect(
+      (movie.id, movie.title, movie.year, movie.mediaId),
+      (4, 'Spring', null, 12),
+    );
+    expect(
+      movie.streamUrl,
+      'http://d:8000/sources/1/stream?path=/Films/Spring.mp4',
+    );
+
+    final series = (await client.series(offset: 0, limit: 50)).items.single;
+    expect(
+      (series.id, series.title, series.year, series.mediaId),
+      (7, 'Demo Show', 2019, null),
+    );
+    expect(asked, [
+      '/movies?limit=50&offset=50&sort=title&order=asc',
+      '/series?limit=50&offset=0&sort=title&order=asc',
+    ]);
+  });
+
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
     final calls = <String>[];
     final client = HttpDaemonClient(

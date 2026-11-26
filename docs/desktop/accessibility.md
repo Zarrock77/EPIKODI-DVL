@@ -4,18 +4,19 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  app opens with the focus on the Home entry of the menu; in a section, the first item, the Retry
-  button and the first text field receive the focus when it opens, Play/Pause when the player opens,
+  app opens with the focus on the Home entry of the menu; in a section, the first poster or row, the
+  « Add a source » or Retry button and the first text field receive the focus when it opens, Play/Pause when the player opens,
   and « Back to the library » on a playback error; closing a page or a dialog gives the focus back to
   the control that opened it, and each section of the app shell keeps its last focused element
   ([app-shell.md](app-shell.md)).
-- Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
-  white otherwise) which also grows by 5 %, a 4 px white side on the focused buttons, and the 5 px
-  ring of the specification around the focused menu entry.
+- Visible focus without relying on color: the 5 px ring of the specification, 6 px outside the
+  element, around the focused menu entry, poster, settings row and `DvlButton`; the focused poster
+  also grows by 5 %. The older widgets keep a 4 px white outline (the sources of the sources page,
+  which also grow by 5 %) or a 4 px white side (their buttons).
 - Menu: a `navigation` region named « Main menu », each entry a link with its focused and selected
   states; the open entry also has a fill, a marker bar and a bold label (not colour alone). The open
   section is the `main` region, named after it.
-- Animations: the growth of the focused tile and the fade of the player overlay are instant when the
+- Animations: the growth of the focused poster or tile, the scroll of the grid and the fade of the player overlay are instant when the
   system turns animations off (reported on Linux only, see [known-limits.md](known-limits.md)).
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
   also carries the focused state (a screen reader follows the node flagged as focused) and the
@@ -39,10 +40,13 @@ Part of the [desktop app documentation](README.md).
   the box, and its error edge 3:1 against the black of the player, in the app theme (tested).
 - Warnings are written out as text next to an icon.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
-- Posters that fail to load are simply not shown, so the app works offline.
+- Posters: each one is a button named « title, year, position » (« Spring, 2 of 120 »); one not
+  loaded yet is « Loading, 57 of 120 ». The library states say what happens in text: loading and
+  indexing in a live region, an error in an alert with an icon and a title, never by colour alone
+  ([library-and-player.md](library-and-player.md)).
 
 Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).
-On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the library list
+On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the posters
 (for a person with no screen reader, see the same page).
 
 ## Rules for new widgets
@@ -56,8 +60,8 @@ Learnt from the NVDA check; a label alone is not enough.
 - A change that does not follow a key press (an error, a command from the phone) must be announced:
   `SemanticsService.sendAnnouncement`. A `liveRegion` alone is not read by Orca on Linux (checked
   on the pairing code), so announce explicitly.
-- A new list item or tile uses `FocusableCard`, a new button `style: focusRing`; a new screen needs
-  nothing more to get the keys ([keyboard-navigation.md](keyboard-navigation.md)).
+- A new button is a `DvlButton` (`lib/components.dart`), a new focusable element draws `FocusRing`;
+  a new screen needs nothing more to get the keys ([keyboard-navigation.md](keyboard-navigation.md)).
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 

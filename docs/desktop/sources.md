@@ -7,14 +7,17 @@ daemon ([its API](../daemon/api.md)); the app only shows them and sends the user
 
 ## Where it is
 
-- **Empty library**: the library (the Movies section of the [app shell](app-shell.md) until #115)
-  says "The library is empty." and its only button, "Add a source", has the focus.
-- **Library**: the "Sources" button, first of the buttons above the list (Up from the list reaches
-  it), opens the sources page (`SourcesPage`). Back returns to the library, which is scanned again,
-  so the media of a removed source leave it.
+- **Empty library**: Movies and Series say « The library is empty » and their only button, « Add a
+  source », has the focus ([library-and-player.md](library-and-player.md)). It runs the add steps
+  below, then the grids read the library again.
+- **Settings**: the « Sources » row, the first one, opens the sources page (`SourcesPage`)
+  ([app-shell.md](app-shell.md#settings)). Back returns to the row, and the grids read the library
+  again, so the media of a removed source leave them. The « Sources » button of the error state of a
+  grid opens the same page.
 
-The page is a page of its own for now; it moves under the administration part of the settings when
-the app shell exists (#282, see [known-limits.md](known-limits.md)).
+The page is a page of its own; it moves under the administration screens of the settings (T30) with
+their story (see [known-limits.md](known-limits.md)).
+
 
 ## Files
 
@@ -22,7 +25,7 @@ the app shell exists (#282, see [known-limits.md](known-limits.md)).
 |---|---|
 | `lib/sources_page.dart` | `SourcesPage` (list, progress, removal), `showAddSource` (the add steps), `FolderPicker`, the WebDAV form of the POC |
 | `lib/daemon_client.dart` | `sources()`, `addSource()`, `removeSource()`, `indexProgress()`, `folders()` and their models `Source`, `IndexProgress`, `FolderList`, `Folder` |
-| `lib/home_page.dart` | The empty library, the "Sources" button, the reload on return |
+| `lib/settings_section.dart`, `lib/library_section.dart` | Where the page and the add steps are opened from, and the library read again after |
 
 ## How it works
 
@@ -73,15 +76,15 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 
 ## Tests
 
-`test/sources_page_test.dart`, with the fake client of `home_page_test.dart`:
+`test/sources_page_test.dart`, with the fake client of `test/fake_client.dart`:
 
 - the folder picker and the content type: from the empty library, the keys only add a local folder,
-  with the content chosen, and the library is reloaded;
+  with the content chosen, and the movies are read again;
 - Back leaves the picker without adding anything;
 - an unreadable folder is written out and the folder shown stays;
 - a refusal by the daemon keeps the picker and says why;
 - the list shows the kind, the last scan and the scan progress, asked again while it runs;
-- the removal confirmation has the focus on Cancel, and the media leave the library;
+- the removal confirmation has the focus on Cancel, and Back returns to the « Sources » row;
 - a removal refused by the daemon is written out.
 
 `test/daemon_client_test.dart` checks the new calls against a fake HTTP adapter and the 422 reason.

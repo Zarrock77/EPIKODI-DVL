@@ -77,97 +77,32 @@ class FolderList {
   final List<Folder> folders;
 }
 
-class Metadata {
-  const Metadata({
+/// A movie or a series as a grid shows it (`GET /movies`, `GET /series`).
+class CatalogueItem {
+  const CatalogueItem({
+    required this.id,
     required this.title,
     this.year,
-    this.overview = '',
-    this.rating,
-    this.posterUrl,
+    this.mediaId,
+    this.streamUrl,
   });
 
-  factory Metadata.from(api.Metadata m) => Metadata(
-    title: m.title ?? '',
-    year: m.year,
-    overview: m.overview,
-    rating: m.rating?.toDouble(),
-    posterUrl: m.posterUrl,
-  );
-
+  /// The movie id or the series id.
+  final int id;
   final String title;
   final int? year;
-  final String overview;
-  final double? rating;
-  final String? posterUrl;
+
+  /// The file of a movie, and the absolute URL that streams it; null for a series.
+  final int? mediaId;
+  final String? streamUrl;
 }
 
-class MediaItem {
-  const MediaItem({
-    required this.path,
-    required this.kind,
-    required this.title,
-    this.year,
-    this.season,
-    this.episode,
-    this.metadata,
-  });
+/// One page of a catalogue list: [items] from the offset asked, out of [total].
+class CataloguePage {
+  const CataloguePage(this.items, this.total);
 
-  factory MediaItem.from(api.MediaItem i) => MediaItem(
-    path: i.path,
-    kind: i.kind,
-    title: i.title,
-    year: i.year,
-    season: i.season,
-    episode: i.episode,
-    metadata: i.metadata == null ? null : Metadata.from(i.metadata!),
-  );
-
-  final String path;
-  final String kind;
-  final String title;
-  final int? year;
-  final int? season;
-  final int? episode;
-  final Metadata? metadata;
-
-  bool get isEpisode => kind == 'episode';
-
-  /// Short text used in lists and read out by screen readers.
-  String get label {
-    final name = metadata?.title.isNotEmpty == true ? metadata!.title : title;
-    if (isEpisode) {
-      final s = (season ?? 0).toString().padLeft(2, '0');
-      final e = (episode ?? 0).toString().padLeft(2, '0');
-      return '$name, season $s episode $e';
-    }
-    final y = year ?? metadata?.year;
-    return y == null ? name : '$name ($y)';
-  }
-}
-
-class ScanResult {
-  const ScanResult({
-    required this.items,
-    required this.errors,
-    required this.tmdb,
-    required this.attribution,
-  });
-
-  factory ScanResult.from(api.ScanResult r) => ScanResult(
-    items: [for (final item in r.items) MediaItem.from(item)],
-    errors: r.errors,
-    tmdb: r.tmdb.json!,
-    attribution: r.attribution,
-  );
-
-  final List<MediaItem> items;
-
-  /// Folders that could not be read; the rest of the library is still listed.
-  final List<String> errors;
-
-  /// "ok", "no_token" or "unavailable": whether details could be fetched.
-  final String tmdb;
-  final String attribution;
+  final List<CatalogueItem> items;
+  final int total;
 }
 
 /// A single-use code a phone types to pair itself (`POST /pairing`, ADR 0004).
@@ -190,11 +125,14 @@ abstract class DaemonClient {
   /// Address of the daemon, `http(s)://host:port`.
   String get baseUrl;
 
-  /// Headers a player must send to fetch [streamUrl] (the daemon refuses anonymous streams).
+  /// Headers a player must send to fetch a stream URL (the daemon refuses anonymous streams).
   Map<String, String> get authHeaders;
 
-  /// The daemon route that streams [path] (as returned by the scan) from the source [sourceId].
-  String streamUrl(String sourceId, String path);
+  /// The movies by title, [limit] of them from [offset].
+  Future<CataloguePage> movies({required int offset, required int limit});
+
+  /// The series by title, [limit] of them from [offset].
+  Future<CataloguePage> series({required int offset, required int limit});
 
   Future<List<Source>> sources();
 
@@ -212,7 +150,6 @@ abstract class DaemonClient {
 
   /// The sub folders of the absolute [path] on the daemon's machine, or its roots when null.
   Future<FolderList> folders([String? path]);
-  Future<ScanResult> scan(String sourceId);
   Future<PairingCode> createPairingCode();
   Future<List<PairedDevice>> devices();
   Future<void> revokeDevice(String id);
@@ -255,13 +192,49 @@ class HttpDaemonClient implements DaemonClient {
     if (token != null) 'Authorization': 'Bearer $token',
   };
 
-  @override
+  /// The daemon route that streams [path] from the source [sourceId], for the measuring tools of
+  /// `tool/` that play one file by its path; the app uses the `stream_url` of the catalogue.
   String streamUrl(String sourceId, String path) => Uri.parse(baseUrl)
       .replace(
         pathSegments: ['sources', sourceId, 'stream'],
         queryParameters: {'path': path},
       )
       .toString();
+
+  @override
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+  }) async {
+    final page = await _send(
+      () => _api.catalogue.listMovies(offset: offset, limit: limit),
+    );
+    return CataloguePage([
+      for (final m in page.items)
+        CatalogueItem(
+          id: m.id,
+          title: m.title,
+          year: m.year,
+          mediaId: m.mediaId,
+          // The daemon gives a route of its own: the player needs the whole URL.
+          streamUrl: Uri.parse(baseUrl).resolve(m.streamUrl).toString(),
+        ),
+    ], page.total);
+  }
+
+  @override
+  Future<CataloguePage> series({
+    required int offset,
+    required int limit,
+  }) async {
+    final page = await _send(
+      () => _api.catalogue.listSeries(offset: offset, limit: limit),
+    );
+    return CataloguePage([
+      for (final s in page.items)
+        CatalogueItem(id: s.id, title: s.title, year: s.year),
+    ], page.total);
+  }
 
   @override
   Future<List<Source>> sources() async => [
@@ -309,10 +282,6 @@ class HttpDaemonClient implements DaemonClient {
       for (final f in l.folders) Folder(f.name, f.path),
     ]);
   }
-
-  @override
-  Future<ScanResult> scan(String sourceId) async =>
-      ScanResult.from(await _send(() => _api.sources.scan(sourceId: sourceId)));
 
   @override
   Future<PairingCode> createPairingCode() async {

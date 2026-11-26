@@ -26,8 +26,7 @@ before anything starts, with a message naming the variable and exit code 2.
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 
-Other values are fixed in the code: the HTTP timeout to WebDAV and TMDB is 10 seconds, and the TMDB
-poster size of the scan route is `w342`.
+Other values are fixed in the code: the HTTP timeout to WebDAV and TMDB is 10 seconds.
 
 ## Logging
 

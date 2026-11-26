@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/pairing_dialog.dart';
 
-import 'home_page_test.dart' show FakeClient;
+import 'fake_client.dart' show FakeClient;
 
 Future<void> openDialog(WidgetTester tester, FakeClient client) async {
   await tester.pumpWidget(MaterialApp(home: PairingDialog(client: client)));

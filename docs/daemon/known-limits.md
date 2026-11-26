@@ -21,8 +21,6 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   devices discover the daemon but cannot reach it. A machine reachable on several networks announces
   only one of them, and a VPN or a virtual adapter holding the default route would make it the wrong
   one. The address is resolved once, when the app is created, so it is stale if the PC changes network.
-- **No incremental scan.** Every scan walks the whole share and calls TMDB for every distinct title.
-  Nothing is cached between scans.
 - **The player channel is open and minimal.** Local token only, one player at a time, no ping: a player that vanishes without closing is only
   noticed when the next send fails (`409`). Only `play`, `pause` and `resume` go down. The desktop app
   still sends only `position` (#294 adds the other reports), so until then the events carry no title.

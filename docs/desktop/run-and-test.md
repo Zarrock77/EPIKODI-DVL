@@ -46,15 +46,13 @@ flutter test
 No network beyond the loopback interface is needed. The tests use a fake `DaemonClient`, and the
 posters are not loaded in them.
 
-- `home_page_test.dart` (7 widget tests): the list and the first details; arrow keys; spoken labels
-  with rating; notices; the empty library offers "Add a source" and the WebDAV form adds a share; a refused share
-  keeps the form; every source is scanned and a failing one is written out; an unreachable daemon shows a message and Retry works. The library tests run under the Windows
-  platform variant, on the 1920 × 1080 canvas (`useTvScreen`), and open the library through the
-  Movies entry of the menu (`openMovies`).
+- `library_section_test.dart` (14 widget tests): see [library-and-player.md](library-and-player.md#tests).
+  The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
+  (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `app_shell_test.dart` (15 tests): the app opens on Home with the focus on its entry; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
-  returns to Home; Back goes from the content to the menu, Right goes back to the focused item and
-  Left at the edge to the menu; a section keeps its focused element while another one is open; with
+  returns to Home (Movies, Series and Settings with the focus on their first element); Back goes from
+  the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
   entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
   stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
@@ -62,14 +60,14 @@ posters are not loaded in them.
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
   built-in speech reads the entries, the open one as selected; the clock shows 24 hours and follows
   the minutes.
-- `home_page_test.dart` also covers the screen reader list (2 more tests): the arrow keys reach the
-  last of 20 movies, which scrolls into view; the focused tile is flagged focused and selected in
-  the semantics tree, and the flags move with the focus.
-- `home_page_test.dart` also covers the play command (1 more test): a command opens the player
-  page, a second one replaces it, and one back reaches the library. The page is replaced by a
-  `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.
-- `home_page_test.dart` also checks (1 more test) that `SalonApp` reports the volume to the link at
-  start and on each change of the level or the mute.
+- `salon_app_test.dart` (3 tests): a play command opens the player page, a second one replaces it,
+  and one back reaches the app shell; `SalonApp` reports the volume to the link at start and on each
+  change of the level or the mute; a play command gets the token only for a URL of the daemon. The
+  player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
+  available in tests.
+- `settings_section_test.dart` (4 tests): the three rows, focused from the first, each a button; Pair
+  a phone and Paired phones open their dialogs; Sources opens the sources page and the movies are
+  read again when it closes.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
 - `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
@@ -77,10 +75,10 @@ posters are not loaded in them.
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
-- `home_page_test.dart` has two more tests: the "Pair a phone" and "Paired phones" buttons open their dialogs.
 - `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
   revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
-- `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
+- `daemon_client_test.dart` also covers (4 more tests): the catalogue pages, with the stream URL made
+  absolute; the stream URL of the tools and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
@@ -96,11 +94,10 @@ posters are not loaded in them.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
-- `focus_navigation_test.dart` (8 tests): Up goes from the list to the buttons, Right between them,
-  Down back to the list, and the focus stays where there is nothing; Tab follows the reading order
-  and goes on to the menu at the end of the library; Escape, Browser Back and Backspace close a
-  dialog and give the focus back to its button; Back leaves a player opened by a play command for
-  the item that had the focus, then goes from the library to the menu;
+- `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the menu at
+  the end of the grid; Escape, Browser Back and Backspace close a dialog and give the focus back to
+  its settings row; Back leaves a player opened by a play command for the poster that had the
+  focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see

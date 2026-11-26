@@ -6,9 +6,11 @@ Part of the [desktop app documentation](README.md).
 
 Public entry points:
 
-- `abstract class DaemonClient` with `sources()`, `addSource(url, {username, password})`,
-  `scan(sourceId)`, `createPairingCode()`, `devices()`, `revokeDevice(id)`, plus `baseUrl`,
-  `authHeaders` and `streamUrl(sourceId, path)`. Tests replace it with a fake.
+- `abstract class DaemonClient` with `movies(offset, limit)`, `series(offset, limit)`, `sources()`,
+  `addSource(url, {username, password})`, `createPairingCode()`, `devices()`, `revokeDevice(id)`,
+  plus `baseUrl` and `authHeaders`. Tests replace it with a fake (`test/fake_client.dart`).
+  `HttpDaemonClient` also has `streamUrl(sourceId, path)`, for the measuring tools of `tool/` that
+  play one file by its path.
 - `class HttpDaemonClient(baseUrl, {token, adapter})`: the implementation, built on the client
   generated from the OpenAPI schema ([`packages/api_client`](../daemon/api-client.md)) over a Dio
   that carries `Authorization: Bearer <token>` when `token` is not null and a 2-minute timeout.
@@ -18,7 +20,8 @@ Public entry points:
   "Cannot reach the daemon". `GET /sources/{id}/stream` is generated as `Future<void>`, so the
   player keeps using `streamUrl` and `authHeaders`.
 - `class DaemonException`: the only error the screens handle. Its `message` is meant for the user.
-- Models (app-level, built from the generated ones with `from`): `Source`, `ScanResult`, `MediaItem` (with `label` and `isEpisode`), `Metadata`,
+- Models (app-level, built from the generated ones): `Source`, `CatalogueItem` (`id`, `title`,
+  `year`, and for a movie `mediaId` and `streamUrl`), `CataloguePage` (`items`, `total`),
   `PairingCode` (`code`, `expiresIn`), `PairedDevice` (`id`, `name`).
 
 Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
@@ -27,11 +30,11 @@ Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
 |---|---|---|
 | `GET /sources` | `sources()` | Returns `id` and `url` of each source (the daemon also sends `kind`, `name`, `content`, `last_scan_at`) |
 | `POST /sources` | `addSource()` | Body: `kind` (default `webdav`), `url`, `name`, `content` (default `mixed`), and `username` / `password` only when not empty. Answers 201. The WebDAV form sends the host of the URL as the name |
-| `POST /sources/{id}/scan` | `scan()` | Returns `items`, `errors`, `tmdb` (`ok`, `no_token`, `unavailable`) and `attribution` |
+| `GET /movies`, `GET /series` | `movies()`, `series()` | `limit` and `offset`, sorted by title. The `stream_url` of a movie, a route of the daemon, is made absolute against `baseUrl` |
 | `POST /pairing` | `createPairingCode()` | Local token only. Returns `code` (6 digits) and `expires_in` (seconds) |
 | `GET /devices` | `devices()` | Local token only. Returns `id` and `name` of each paired phone |
 | `DELETE /devices/{id}` | `revokeDevice()` | Local token only. Answers 204; 404 for an unknown id |
-| `GET /sources/{id}/stream?path=...` | `streamUrl()` + `authHeaders` | Fetched by libmpv, not by the client. `path` is the scan path (starts with `/`), sent as an encoded query parameter. The daemon forwards `Range`, answers 200 or 206, 404 for an unknown source, 400 for an unclean path, 502 when the share fails |
+| `GET /sources/{id}/stream?path=...` | the `streamUrl` of a `CatalogueItem` + `authHeaders` | Fetched by libmpv, not by the client. `path` is the path in the source (starts with `/`), sent as an encoded query parameter. The daemon forwards `Range`, answers 200 or 206, 404 for an unknown source, 400 for an unclean path, 502 when the share fails |
 
 Error handling: a status 401 (missing or wrong token) becomes a message that says to let the app
 start the daemon, or to set `MEDIAD_LOCAL_TOKEN` to the token of the daemon that runs. A network failure becomes `Cannot reach the daemon at <base URL>.`. A status 400 or

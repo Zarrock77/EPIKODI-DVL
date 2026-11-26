@@ -127,8 +127,9 @@ class SalonApp extends StatefulWidget {
   /// standalone app.
   final PlayerLink? link;
 
-  /// Builds the page opened by a play command. Tests replace it: libmpv is not available there.
-  final Widget Function(PlayCommand command)? playerBuilder;
+  /// Builds the page that plays a media, from a play command or from the library. Null: the
+  /// [PlayerPage]. Tests replace it: libmpv is not available there.
+  final PlayerBuilder? playerBuilder;
 
   @override
   State<SalonApp> createState() => _SalonAppState();
@@ -163,13 +164,14 @@ class _SalonAppState extends State<SalonApp> {
     if (navigator == null) return;
     // Back to the app shell first, so a new command replaces the video that is playing.
     navigator.popUntil((route) => route.isFirst);
+    // A command carries a URL only: for the daemon it is a media outside the library.
+    final media = NowPlaying(title: command.title, kind: 'video');
     navigator.push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            widget.playerBuilder?.call(command) ??
+            widget.playerBuilder?.call(media, command.url) ??
             PlayerPage(
-              // A command carries a URL only: for the daemon it is a media outside the library.
-              media: NowPlaying(title: command.title, kind: 'video'),
+              media: media,
               url: command.url,
               headers: headersFor(widget.client, command.url),
               link: widget.link,
@@ -213,7 +215,12 @@ class _SalonAppState extends State<SalonApp> {
         ),
       ),
       home: _gate(
-        AppShell(client: widget.client, link: widget.link, speak: widget.speak),
+        AppShell(
+          client: widget.client,
+          link: widget.link,
+          playerBuilder: widget.playerBuilder,
+          speak: widget.speak,
+        ),
       ),
     );
   }

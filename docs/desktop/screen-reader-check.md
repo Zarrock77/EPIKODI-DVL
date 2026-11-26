@@ -45,7 +45,8 @@ movie goes to the next movie.
   their tooltip, and NVDA on Windows does not read a tooltip as the name of a button. Each icon now
   has the same text as its `semanticLabel`.
 
-Both are covered by widget tests (`home_page_test.dart`, `player_overlay_test.dart`). The rules that
+Both are covered by widget tests (`player_overlay_test.dart`, and for the focused state the posters
+that replaced the tiles, in `library_section_test.dart`). The rules that
 follow from them are in [accessibility.md](accessibility.md).
 
 ## Daemon restart notice (2026-11-24, #265)

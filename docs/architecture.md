@@ -88,15 +88,16 @@ Desktop app --POST /sources--> Daemon --PROPFIND--> WebDAV share
 
 1. The desktop app registers a WebDAV URL and its credentials (`POST /sources`, local token only:
    the password never reaches the phone).
-2. A scan (`POST /sources/{id}/scan`) walks the share, keeps the video files, recognizes each file
-   name (movie or episode) and asks TMDB for metadata, once per distinct title. If TMDB fails, the
-   files are still listed, without metadata.
-3. Indexing (`POST /sources/{id}/index`) runs in the background, writes the files to SQLite and on
-   the next run only applies what changed (added, modified, deleted, renamed).
+2. Indexing (`POST /sources/{id}/index`, started when the source is added) runs in the background:
+   it walks the share, keeps the video files, writes them to SQLite and on the next run only applies
+   what changed (added, modified, deleted, renamed).
+3. Each new file name is recognized (movie or episode) into the catalogue, then TMDB is asked for
+   its details, once per distinct title. If TMDB fails, the library is still listed, without
+   metadata.
 
-Today: sources are in the database, but a WebDAV login stays in memory (shortcut, #91), and the library screen shows the result of a scan,
-not yet the index. Planned: browsing from the database, with the image cache, so the library shows
-offline (ADR 0005). Details: [indexing](daemon/indexing.md), [data model](daemon/data-model.md).
+Today: sources are in the database, but a WebDAV login stays in memory (shortcut, #91). The desktop
+grids read the catalogue (`GET /movies`, `GET /series`), so the library shows offline; the images
+come with the image cache (ADR 0005). Details: [indexing](daemon/indexing.md), [data model](daemon/data-model.md).
 
 ### 4. Playing on the TV
 

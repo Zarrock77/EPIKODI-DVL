@@ -2,20 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
-import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
-import 'home_page_test.dart'
-    show FakeClient, FakeLink, openMovies, scan, useTvScreen, windows;
+import 'fake_client.dart' show FakeLink, libraryClient, useTvScreen, windows;
 
-/// The library tile showing [title] (the details pane may show the same text).
-Finder tile(String title) => find.widgetWithText(InkWell, title);
-
-Finder button(String label) => find.widgetWithText(OutlinedButton, label);
+/// The poster, or the settings row, named [title].
+Finder tile(String title) =>
+    find.widgetWithText(FocusableActionDetector, title);
 
 /// Whether the focused node belongs to the widget found: its own node is built below it.
 bool focused(WidgetTester tester, Finder finder) {
@@ -35,25 +32,29 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
-Future<FakeLink> openLibrary(WidgetTester tester) async {
+/// Starts the app and opens [section] (Movies by default) from the menu.
+Future<FakeLink> openLibrary(
+  WidgetTester tester, [
+  ShellSection section = ShellSection.movies,
+]) async {
   final link = FakeLink();
   useTvScreen(tester);
   await tester.pumpWidget(
     SalonApp(
-      client: FakeClient(
-        known: [const Source('s1', 'http://nas/m')],
-        result: scan(),
-      ),
+      client: libraryClient(),
       link: link,
-      playerBuilder: (command) => TextButton(
+      playerBuilder: (media, url) => TextButton(
         autofocus: true,
         onPressed: () {},
-        child: Text('playing ${command.title}'),
+        child: Text('playing ${media.title}'),
       ),
     ),
   );
   await tester.pumpAndSettle();
-  await openMovies(tester);
+  for (var i = 0; i < section.index; i++) {
+    await press(tester, LogicalKeyboardKey.arrowDown);
+  }
+  await press(tester, LogicalKeyboardKey.enter);
   return link;
 }
 
@@ -77,63 +78,35 @@ Future<void> openPushed(WidgetTester tester, Widget page) async {
 }
 
 void main() {
-  testWidgets('the arrows go from the list to the buttons and back', (
+  testWidgets(
+    'Tab follows the reading order: the posters, the menu, then the posters again',
+    (tester) async {
+      await openLibrary(tester);
+      expect(focused(tester, tile('Big Buck Bunny')), isTrue);
+
+      final order = <bool Function()>[
+        () => focused(tester, tile('Spring')),
+        // At the end of the grid Tab goes on to the menu, so it is no trap.
+        for (final section in ShellSection.values)
+          () =>
+              FocusManager.instance.primaryFocus?.debugLabel ==
+              'Menu: ${section.label}',
+        () => focused(tester, tile('Big Buck Bunny')),
+      ];
+      for (final isNext in order) {
+        await press(tester, LogicalKeyboardKey.tab);
+        expect(isNext(), isTrue);
+      }
+    },
+    variant: windows,
+  );
+
+  testWidgets('Back closes a dialog and gives the focus back to its row', (
     tester,
   ) async {
-    await openLibrary(tester);
-    expect(focused(tester, tile('Big Buck Bunny (2008)')), isTrue);
-
-    // The buttons are above the list, on the right: Up goes to the nearest one.
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(focused(tester, button('Sources')), isTrue);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, button('Paired phones')), isTrue);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, button('Pair a phone')), isTrue);
-    await press(
-      tester,
-      LogicalKeyboardKey.arrowRight,
-    ); // nothing on the right: the focus stays
-    expect(focused(tester, button('Pair a phone')), isTrue);
-
+    await openLibrary(tester, ShellSection.settings);
     await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(focused(tester, tile('Big Buck Bunny (2008)')), isTrue);
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(focused(tester, tile('Demo Show, season 01 episode 02')), isTrue);
-  }, variant: windows);
-
-  testWidgets('Tab follows the reading order: menu, buttons, then the list', (
-    tester,
-  ) async {
-    await openLibrary(tester);
-
-    final order = <bool Function()>[
-      () => focused(tester, tile('Spring')),
-      () => focused(tester, tile('Demo Show, season 01 episode 02')),
-      // At the end of the library Tab goes on to the menu, so it is no trap.
-      for (final section in ShellSection.values)
-        () =>
-            FocusManager.instance.primaryFocus?.debugLabel ==
-            'Menu: ${section.label}',
-      () => focused(tester, button('Sources')),
-      () => focused(tester, button('Paired phones')),
-      () => focused(tester, button('Pair a phone')),
-      () => focused(tester, tile('Big Buck Bunny (2008)')),
-    ];
-    for (final isNext in order) {
-      await press(tester, LogicalKeyboardKey.tab);
-      expect(isNext(), isTrue);
-    }
-  }, variant: windows);
-
-  testWidgets('Back closes a dialog and gives the focus back to its button', (
-    tester,
-  ) async {
-    await openLibrary(tester);
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, button('Paired phones')), isTrue);
+    expect(focused(tester, tile('Paired phones')), isTrue);
 
     for (final back in [
       LogicalKeyboardKey.escape,
@@ -146,15 +119,15 @@ void main() {
 
       await press(tester, back);
       expect(find.text('Pixel 8'), findsNothing, reason: '$back');
-      expect(focused(tester, button('Paired phones')), isTrue);
+      expect(focused(tester, tile('Paired phones')), isTrue);
     }
   }, variant: windows);
 
   testWidgets(
-    'Back leaves the player for the library, on the item that had the focus',
+    'Back leaves the player for the library, on the poster that had the focus',
     (tester) async {
       final link = await openLibrary(tester);
-      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(tester, tile('Spring')), isTrue);
 
       link.controller.add(const PlayCommand(url: 'http://nas/a', title: 'A'));
@@ -242,7 +215,27 @@ void main() {
   testWidgets('the focused card has a thick outline and is bigger', (
     tester,
   ) async {
-    await openLibrary(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => FocusNavigation(child: child!),
+        home: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final title in ['Big Buck Bunny', 'Spring'])
+                FocusableCard(
+                  label: title,
+                  autofocus: title == 'Big Buck Bunny',
+                  onPressed: () {},
+                  child: Text(title),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Finder tile(String title) => find.widgetWithText(InkWell, title);
     double outline(String title) {
       final box = tester.widget<Container>(
         find.descendant(of: tile(title), matching: find.byType(Container)),
@@ -264,9 +257,9 @@ void main() {
     );
     expect(
       tester.getRect(tile('Spring')).width, // what is drawn, after the scale
-      greaterThan(tester.getRect(tile('Big Buck Bunny (2008)')).width),
+      greaterThan(tester.getRect(tile('Big Buck Bunny')).width),
     );
-  }, variant: windows);
+  });
 
   testWidgets('the card grows at once when the system turns animations off', (
     tester,

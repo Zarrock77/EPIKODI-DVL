@@ -12,6 +12,9 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_link.dart';
 
+/// Builds the page that plays [media] from [url]: the [PlayerPage], or a stand-in in the tests.
+typedef PlayerBuilder = Widget Function(NowPlaying media, String url);
+
 /// Full-screen playback of [media] through libmpv (media_kit). [url] is an http URL or a file path,
 /// fetched with [headers] (the daemon's Bearer token). The volume is the one of [PlayerVolumeScope], so
 /// it is kept from one video to the next. A media that cannot be played shows [PlaybackErrorView]; one

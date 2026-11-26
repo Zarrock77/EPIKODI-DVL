@@ -97,33 +97,6 @@ class _SourcesClient implements SourcesClient {
   }
 
   @override
-  Future<ScanResult> scan({required String sourceId}) async {
-    final _extra = <String, dynamic>{};
-    final queryParameters = <String, dynamic>{};
-    final _headers = <String, dynamic>{};
-    const Map<String, dynamic>? _data = null;
-    final _options = _setStreamType<ScanResult>(
-      Options(method: 'POST', headers: _headers, extra: _extra)
-          .compose(
-            _dio.options,
-            '/sources/${sourceId}/scan',
-            queryParameters: queryParameters,
-            data: _data,
-          )
-          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
-    );
-    final _result = await _dio.fetch<Map<String, Object?>>(_options);
-    late ScanResult _value;
-    try {
-      _value = ScanResult.fromJson(_result.data!);
-    } on Object catch (e, s) {
-      errorLogger?.logError(e, s, _options, response: _result);
-      rethrow;
-    }
-    return _value;
-  }
-
-  @override
   Future<IndexProgress> startIndex({required String sourceId}) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
