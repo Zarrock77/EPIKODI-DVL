@@ -23,9 +23,22 @@ def test_every_migration_applies_on_an_empty_database():
     conn = db.open_database(None)
     assert _version(conn) == LATEST
     assert _tables(conn) == {
-        "devices", "source", "media", "movie", "series", "season", "episode",
-        "genre", "movie_genre", "series_genre", "movie_cast", "series_cast",
-    }  # fmt: skip
+        "devices",
+        "source",
+        "media",
+        "movie",
+        "series",
+        "season",
+        "episode",
+        "profile",
+        "profile_setting",
+        "active_profile",
+        "genre",
+        "movie_genre",
+        "series_genre",
+        "movie_cast",
+        "series_cast",
+    }
     assert [row[1] for row in conn.execute("PRAGMA table_info(devices)")] == ["id", "name", "token_hash"]
 
 

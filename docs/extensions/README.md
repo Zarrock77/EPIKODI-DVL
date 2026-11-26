@@ -10,5 +10,6 @@ folder of the repository, not here.
 
 ## Pages
 
-None yet: the pages come with the extension system, designed in issue #134 (ADR), then built in #135
-(package format) and #137 (isolated runtime).
+None yet. The design is decided in [ADR 0006](../adr/0006-extension-runtime-and-isolation.md)
+(Deno runtime, permissions, JSON-RPC protocol, widget format); the pages come with the stories that
+build it: #135 (package format) and #137 (isolated runtime).

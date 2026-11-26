@@ -40,9 +40,10 @@ chain with `cd apps/mobile; flutter build apk --debug`, which ends with `Built .
 Two terminals, from the repository root.
 
 ```powershell
-# terminal 1: a fake WebDAV library (empty files with realistic names) on http://127.0.0.1:8080/media
+# terminal 1: the free demo library (286 MB, about a minute), served on http://127.0.0.1:8080/media
 cd daemon
 uv sync
+uv run python scripts/install_demo_library.py --reduced
 uv run python scripts/demo_webdav.py
 ```
 
@@ -57,8 +58,10 @@ The first start compiles for a few minutes. Then, in the window:
 
 1. The app shows a form: add the source `http://127.0.0.1:8080/media` (the default value) and connect.
 2. The library lists the demo titles. Arrow keys move, Enter opens the details.
-3. The demo files are **empty**: to play something, put a real, legally free video in
-   `daemon/media-demo/Films/` (the folder is git-ignored), then scan the source again.
+3. Open a film and play it. The install step put free media with their `LICENCES.md` in
+   `daemon/media-demo/` (git-ignored); without `--reduced` it installs the whole library (2.9 GB).
+   Skipping it leaves empty files that list but do not play
+   ([install the demo library](demo-library/install.md)).
    Playing uses libmpv through `media_kit`, never a browser player.
 
 You should see: the daemon started by the app (its log lines appear in terminal 2), the list, and a

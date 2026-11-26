@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)) and the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)) exist; the metadata columns come with #99. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), and the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -107,7 +107,7 @@ erDiagram
 </details>
 
 The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
-many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
+many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album` and `podcast` point to `image`
 through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
 
 ### Profiles
@@ -259,7 +259,8 @@ erDiagram
 
 | Table | Field | Meaning |
 |---|---|---|
-| `profile` | `name`, `avatar_image_id` | Shown on the profile screen |
+| `profile` | `name` | Shown on the profile screen; unique whatever the case (`COLLATE NOCASE`) |
+| | `avatar` | Name of an avatar shipped with the daemon, `NULL` for the initial of the name ([profiles.md](profiles.md)); not an `image` row |
 | | `is_child`, `max_age_rating` | Parental control (#131) |
 | | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
 | | `created_at` | |
@@ -271,6 +272,7 @@ erDiagram
 | `playlist` | `profile_id`, `name`, `created_at` | |
 | `playlist_item` | `playlist_id`, `position`, `media_id` | Order inside the playlist |
 | `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitles language...), value as text |
+| `active_profile` | `profile_id` | The profile active for every client; one row (`id` = 1), `NULL` until the TV chooses one |
 
 ### Extensions and devices
 
@@ -279,7 +281,7 @@ erDiagram
 | `extension` | `id` | Text identifier from the manifest (primary key) |
 | | `name`, `version`, `type`, `api_version`, `author` | Copied from the validated manifest (#135) |
 | | `path` | Install folder |
-| | `state` | `enabled`, `disabled` or `failed` |
+| | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
