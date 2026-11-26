@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// The keys that go back ([BackIntent]): Escape, the Back key of a PC remote (Browser Back), and
+/// Backspace outside a text field.
+final backKeys = {
+  LogicalKeyboardKey.escape,
+  LogicalKeyboardKey.browserBack,
+  LogicalKeyboardKey.backspace,
+};
+
 /// Goes back to the previous screen: closes the dialog or the page on top. Nothing on the first one.
 class BackIntent extends Intent {
   const BackIntent({this.whileTyping = true});
@@ -54,17 +62,20 @@ class FocusNavigation extends StatelessWidget {
       data: MediaQuery.of(context)
           .copyWith(navigationMode: NavigationMode.directional),
       child: Shortcuts(
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.escape): BackIntent(),
-          SingleActivator(LogicalKeyboardKey.browserBack): BackIntent(),
-          SingleActivator(LogicalKeyboardKey.backspace): BackIntent(
-            whileTyping: false,
-          ),
-          SingleActivator(LogicalKeyboardKey.arrowUp): DirectionalFocusIntent(
+        shortcuts: {
+          for (final key in backKeys)
+            SingleActivator(key): BackIntent(
+              whileTyping: key != LogicalKeyboardKey.backspace,
+            ),
+          const SingleActivator(
+            LogicalKeyboardKey.arrowUp,
+          ): const DirectionalFocusIntent(
             TraversalDirection.up,
             ignoreTextFields: false,
           ),
-          SingleActivator(LogicalKeyboardKey.arrowDown): DirectionalFocusIntent(
+          const SingleActivator(
+            LogicalKeyboardKey.arrowDown,
+          ): const DirectionalFocusIntent(
             TraversalDirection.down,
             ignoreTextFields: false,
           ),

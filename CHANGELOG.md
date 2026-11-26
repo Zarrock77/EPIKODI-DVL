@@ -14,6 +14,16 @@ All notable changes are listed here, newest first. The format follows
 - Demo library install script (`daemon/scripts/install_demo_library.py`): downloads the free media of
   the manifest, checks each SHA-256, installs them under their planned names with a `LICENCES.md`,
   skips what is already installed, and has a `--reduced` version (286 MB) for CI and quick tests.
+- Desktop player controls driven by the keyboard: title, seek bar, back and forward 10 seconds,
+  play/pause, volume and mute, each announced to the screen reader. They hide 5 s after the last key
+  while the video plays, never with a screen reader on or animations turned off; the first key or
+  Back brings them back or hides them.
+- A clear message when a media cannot be played (unsupported or damaged file, missing file, share
+  out of reach, refused token), with what to do and « Back to the library » focused; a media that
+  ends goes back to the library.
+- The desktop app reports playback on the player channel: the media that starts, its position, its
+  pauses, its stop with the reason, errors and the volume, sent again after a reconnection.
+- MP4, MKV and WebM playback checked on Windows with `apps/desktop/tool/format_check.dart`.
 
 ## [0.2.0] - 2026-11-17
 

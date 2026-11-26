@@ -4,23 +4,39 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  app opens with the focus on the Home entry of the menu; in a section, the first item, the back
-  button, the Retry button and the first text field receive the focus when it opens; closing a page
-  or a dialog gives the focus back to the control that opened it, and each section of the app shell
-  keeps its last focused element ([app-shell.md](app-shell.md)).
+  app opens with the focus on the Home entry of the menu; in a section, the first item, the Retry
+  button and the first text field receive the focus when it opens, Play/Pause when the player opens,
+  and « Back to the library » on a playback error; closing a page or a dialog gives the focus back to
+  the control that opened it, and each section of the app shell keeps its last focused element
+  ([app-shell.md](app-shell.md)).
 - Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
   white otherwise) which also grows by 5 %, a 4 px white side on the focused buttons, and the 5 px
   ring of the specification around the focused menu entry.
 - Menu: a `navigation` region named « Main menu », each entry a link with its focused and selected
   states; the open entry also has a fill, a marker bar and a bold label (not colour alone). The open
   section is the `main` region, named after it.
-- Animations: the only one (the growth of the focused tile) is instant when the system turns
-  animations off.
+- Animations: the growth of the focused tile and the fade of the player overlay are instant when the
+  system turns animations off (reported on Linux only, see [known-limits.md](known-limits.md)).
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
   also carries the focused state (a screen reader follows the node flagged as focused) and the
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
   player is a header; icon buttons have a tooltip and the same text as the semantic label of their icon,
   which is their spoken name (NVDA on Windows does not read a tooltip).
+- Player: every control has a spoken name (« Back 10 seconds », « Volume up », « Mute »...); the seek
+  bar is a slider whose value is « 6:12 of 14:48 », with the values after Left and Right; a seek, a
+  volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
+  « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
+  level is written on screen, so muting does not rely on the icon alone.
+- Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
+  screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
+  animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to
+  show them. », and Play/Pause gets the focus each time it comes back. While it is shown, the arrows
+  and Tab only reach its controls, never the node that holds the focus while it is hidden (WCAG
+  2.4.7, visible focus).
+- Playback error: the view says what happened and what to do, its title has the alert icon and a
+  heading role, « Back to the library » gets the focus, and the whole message is announced at once
+  with an assertive announcement (it interrupts the screen reader). Its texts reach 4.5:1 against
+  the box, and its error edge 3:1 against the black of the player, in the app theme (tested).
 - Warnings are written out as text next to an icon.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters that fail to load are simply not shown, so the app works offline.
@@ -45,5 +61,6 @@ Learnt from the NVDA check; a label alone is not enough.
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 
-Not done yet: no contrast measurement against the 4.5:1 rule, no setting of the app itself to disable
+Not done yet: contrast is measured against the 4.5:1 rule only on the startup error screen and the
+playback error view (widget tests), no setting of the app itself to disable
 animations (the system setting is followed). The 48 dp touch target rule applies to the mobile app, not here.

@@ -63,9 +63,13 @@ nav:
           - desktop/daemon-connection.md
           - desktop/keyboard-navigation.md
           - desktop/library-and-player.md
+          - desktop/playback.md
+          - desktop/player-overlay.md
+          - desktop/player-channel.md
           - desktop/sources.md
           - desktop/pairing.md
           - desktop/playback-measurements.md
+          - desktop/format-checks.md
           - desktop/seek-measurements.md
           - desktop/screen-reader-check.md
           - desktop/run-and-test.md

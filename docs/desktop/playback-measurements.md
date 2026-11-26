@@ -13,7 +13,7 @@ than on Linux. mpv dropped one frame per run on both OS, at the start.
 ## How it is measured
 
 `apps/desktop/tool/playback_bench.dart` opens a local file in a `Player`, shows it with the same layout
-as `PlayerPage` (the `Video` widget, then `PlayerOverlay` at the bottom), and switches the window to full
+as `PlayerPage` (the `Video` widget, then `PlayerOverlay` over it), and switches the window to full
 screen. It prints:
 
 - `media_kit: VideoOutput: ...`: whether the video is drawn on the GPU (`H/W rendering`) or by the CPU

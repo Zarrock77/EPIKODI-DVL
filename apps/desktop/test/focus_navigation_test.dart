@@ -206,6 +206,10 @@ void main() {
     tester,
   ) async {
     final sought = <Duration>[];
+    // The overlay is laid out on the TV canvas.
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await openPushed(
       tester,
       PlayerOverlay(
@@ -213,24 +217,26 @@ void main() {
         playing: true,
         position: const Duration(minutes: 45),
         duration: const Duration(minutes: 90),
+        volume: 100,
+        muted: false,
         onPlayPause: () {},
         onSeek: sought.add,
+        onVolume: (_) {},
+        onMute: () {},
         onBack: () {},
       ),
     );
-    final back = find.widgetWithIcon(IconButton, Icons.arrow_back);
-    expect(focused(tester, back), isTrue);
+    final play = find.byTooltip('Pause');
+    expect(focused(tester, play), isTrue);
+
+    // The seek bar is above the controls.
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focused(tester, play), isFalse);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(sought, [const Duration(minutes: 45, seconds: 10)]);
 
     await press(tester, LogicalKeyboardKey.arrowDown);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, find.byType(Slider)), isTrue);
-
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(sought, isNotEmpty);
-    expect(sought.last, greaterThan(const Duration(minutes: 45)));
-
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(focused(tester, back), isTrue);
+    expect(focused(tester, play), isTrue);
   });
 
   testWidgets('the focused card has a thick outline and is bigger', (

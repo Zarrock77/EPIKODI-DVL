@@ -68,6 +68,8 @@ posters are not loaded in them.
 - `home_page_test.dart` also covers the play command (1 more test): a command opens the player
   page, a second one replaces it, and one back reaches the library. The page is replaced by a
   `Text` through `SalonApp(playerBuilder:)`, because libmpv is not available in tests.
+- `home_page_test.dart` also checks (1 more test) that `SalonApp` reports the volume to the link at
+  start and on each change of the level or the mute.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
 - `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
@@ -81,9 +83,16 @@ posters are not loaded in them.
 - `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (7 tests, one checks the `Authorization` header received by the server): registration on `/ws/player` and received commands; `pause` and `resume` commands; invalid
-  messages ignored; the report sent once per second and at once on pause; reconnection after the
-  daemon hangs up; reporting while disconnected does nothing.
+- `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
+  records what each connection receives): registration on `/ws/player` and received commands; the
+  `Authorization` header, and a new token after a restart; `pause` and `resume` commands; invalid
+  messages ignored; each report sent once (`started`, `position` once per second and after a seek,
+  `paused`, `resumed`, `error` with its detail cut to 500 characters, `stopped` with each reason,
+  `volume` only when it changes); nothing more from a
+  stopped session; a session replaced by a newer media is stopped at its exact last position, then
+  sends nothing more; nothing sent while disconnected, then the current state after the
+  reconnection (the server holds the second connection, so the test does not depend on timing);
+  closing the link reports the media as stopped; reconnection after the daemon hangs up.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
@@ -92,16 +101,53 @@ posters are not loaded in them.
   and goes on to the menu at the end of the library; Escape, Browser Back and Backspace close a
   dialog and give the focus back to its button; Back leaves a player opened by a play command for
   the item that had the focus, then goes from the library to the menu;
-  in a text field Backspace deletes, Up and Down leave, Escape still goes back; on the seek bar Left and
-  Right seek, Up leaves; the focused card has the 4 px outline and grows; its growth is instant with
+  in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
+  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
-- `player_overlay_test.dart` (5 tests): title, times and the action matching the state; buttons call
-  back and have their names; the back button has the focus and its ring; the seek bar reports the
-  chosen position; the seek bar is disabled without duration.
+- `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
+  times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
+  has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
+  move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
+  0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
+  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
+- `auto_hide_overlay_test.dart` (12 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+  « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
+  5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
+  shown, neither Up past the seek bar nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
+  key also plays or pauses; it stays while paused or loading and comes back on a pause; it never
+  hides by itself with `accessibleNavigation`, with semantics on, or with animations off; the first
+  Back hides it and the second one leaves; with animations off Back hides it at once, and the hidden
+  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it. The tests that
+  expect it to hide run with `semanticsEnabled: false` (on, it never hides).
+- `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
+  (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
+  library » focused, named as a button, and Enter leaves; the focus moves to it when the view
+  replaces the overlay; 4.5:1 for the texts and 3:1 for the error edge.
+- `playback_failure_test.dart` (9 tests, plain `test`s: the widget test binding would replace
+  `HttpClient` with one that answers 400): each status of the stream gives its cause; the request
+  asks for one byte with the same headers; no answer within the timeout, and a refused connection,
+  give « does not answer »; an answer slower than the connection timeout (the daemon's late `502`)
+  is still read; `http://` is not a valid address; a file path and a `file://` URI are looked up on
+  the disk; an error means « cannot be opened » only before the tracks or the duration are known (the
+  VP8 case and the WebM with no duration of [format-checks.md](format-checks.md), a song with one
+  audio track); the codes are distinct and short enough for the daemon.
+- `playback_monitor_test.dart` (7 tests, plain `test`s; the player state is set by the test, the
+  diagnosis is a fake except for `http://`, the link talks to a real WebSocket server on the loopback
+  interface): `started` once the player plays, then `position`, `paused` and `stopped` `ended`; an
+  error before the media opened stops the player, asks the cause once with the page's URL and headers,
+  and reports `error` then `stopped` `error`, then nothing more; errors once the tracks are listed (the
+  WebM with no duration) change nothing; `http://` reports `invalid_url`; leaving during the diagnosis
+  gives `stopped` `error` and drops the late cause; closing gives the exact position, then nothing
+  more; with no link, the failure is still shown.
 
-The player itself (libmpv) is not covered by tests: only the overlay is, and the reporting in
-`PlayerPage` is not (it only forwards the player streams to `PlayerLink.report`). The real
+MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
+([format-checks.md](format-checks.md)).
+
+The player itself (libmpv) is not covered by tests. What the page decides from it is
+(`PlaybackMonitor`), but not the page's own wiring: which player streams reach the monitor, the
+pause and resume commands applied to the player, and the return to the library at the end of a
+media. The real
 process kill (`taskkill`), the window close hook and the whole chain were checked by hand on
 Windows 11 with a debug build: the app started the daemon (through `uv run`), registered as the
 player, played a local WAV file started with `POST /player/play` (the daemon then reported
@@ -109,3 +155,40 @@ position and `playing: true` through `GET /player`), and closing the window stop
 its child processes; a daemon started beforehand was reused and still running after the close.
 On 2026-10-26, with a real 1080p film: `POST /player/pause` froze the reported position with
 `playing: false`, and `POST /player/resume` moved it on with `playing: true`.
+
+On 2026-11-25, with a windowed debug build on Windows 10 and the daemon of the real-time state pull
+request (#331) started beforehand with a known token: once registered, `GET /player` gave the volume
+(`100`, not muted) before anything played. `POST /player/play` with a demo film (a file path) gave
+`media_id: null`, the title, `kind: video` and the position moving by one second, with the duration
+once known (`634533`). Pause froze it with `playing: false`, resume moved it on. Muting in the app
+changed `volume.muted`; leaving the player, and a second play command, gave `playback.stopped` with
+the reason `stopped` on `/ws/events`. After the daemon was killed and started again, the link
+reconnected and sent the volume again; the video had been closed by the daemon stop
+([daemon-connection.md](daemon-connection.md#startup-and-error-screens-libdaemon_gatedart)), so
+nothing played any more. Not checked by hand: a
+library item (Enter on it), the end of a media (`ended`).
+
+Playback errors were measured on 2026-11-25 with a throwaway build that opened each failing case in
+a media_kit player and logged what it reported (table in
+[playback.md](playback.md#when-a-media-cannot-be-played)). Then, with
+the same windowed build and daemon as above, play commands for a text file renamed `.mkv`, a missing
+file and a missing path on the stream route each showed the error view (title, what to do, « Back
+to the library » focused, as seen on a screenshot for the first one), and `/ws/events` received
+`playback.started`, `playback.error` (`unsupported_format`, `not_found`, `not_found`, with libmpv's
+text) and `playback.stopped` with the reason `error`. Not checked by hand: the return to the library
+at the end of a media, the daemon stopped during a playback, NVDA reading the message, Linux.
+
+On 2026-11-26, after the review fixes and `PlaybackMonitor`, with a windowed debug build on Windows
+10 and the daemon of #331, play commands sent one after the other: `03 - Llamigos.webm` played, and
+pause and resume gave `playback.paused` and `playback.resumed`. Each command that replaced a video
+gave `playback.stopped` `stopped` at an exact position (`6757`, `4882`), and the WebM with no
+`Duration` element played (its duration estimated by libmpv, growing while it plays). A text file
+renamed `.mkv` and an empty file gave `unsupported_format`. `http://` gave `invalid_url` after
+about 5 s (libmpv's own connection error), then `GET /player` had no media. Not checked by hand: what
+the screen showed (the focus with the arrows and Tab, the error view), and the share that does not
+answer.
+
+The automatic hiding of the overlay relies on Flutter's semantics being off when no screen reader
+runs: on 2026-11-25 a throwaway Windows build (Windows 10, no screen reader process) printed
+`semanticsEnabled`, `accessibleNavigation` and `disableAnimations` all false 1, 3 and 6 s after
+start. The hiding itself was not checked by hand with a real video, nor with NVDA running.

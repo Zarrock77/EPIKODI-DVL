@@ -15,7 +15,32 @@ screen.
 | Tab, Shift+Tab | Next or previous control, in reading order (row by row, left to right); at the end of a section, on to the menu. |
 
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the
-field. On the seek bar of the player, Left and Right seek; Up and Down leave the bar.
+field.
+
+In the player, the focus starts on Play/Pause. On the seek bar, Left and Right move by 10 seconds;
+Up and Down leave the bar. These keys work wherever the focus is in the player:
+
+| Key | Effect |
+|---|---|
+| `+` (main keyboard or numpad) | Volume up by 5 |
+| `-` | Volume down by 5 |
+| `M` | Mute, or sound on again |
+| Play/Pause media key | Play or pause |
+
+They are matched by the character typed, so they also work on an AZERTY keyboard. The volume keys of a
+keyboard or of a PC remote are not used: Windows already changes the system volume with them, and the
+player volume would change twice.
+
+The overlay of the player hides 5 s after the last key while the video plays
+([player-overlay.md](player-overlay.md#automatic-hiding)). While it is hidden:
+
+| Key | Effect |
+|---|---|
+| Any key but Back and Play/Pause | Shows the overlay only, with the focus on Play/Pause |
+| Play/Pause media key | Plays or pauses, and shows the overlay |
+| Back | Leaves the player |
+
+While it is shown, the first Back hides it.
 
 ## How it works
 
@@ -25,9 +50,11 @@ already maps the arrows, Enter and Tab (`WidgetsApp` default shortcuts); `FocusN
 
 - **`BackIntent`**: its action (`BackAction`) calls `maybePop` on the navigator of the focused widget,
   which closes a dialog or a page (a page with a `PopScope` can refuse). Backspace maps to a
-  `BackIntent` that is disabled inside a text field, so the key goes on to the field and deletes. A
-  screen that goes back inside itself first puts a `BackAction(onBack)` in an `Actions` widget around
-  that part: the app shell does it to go from its content to its menu.
+  `BackIntent` that is disabled inside a text field, so the key goes on to the field and deletes. The
+  keys are listed once, in `backKeys`. A screen that goes back inside itself first puts an action of
+  its own for `BackIntent` in an `Actions` widget around that part, and Flutter uses the action
+  nearest to the focused widget: the app shell puts a `BackAction(onBack)` to go from its content to
+  its menu, and the player hides its overlay on the first Back.
 - **Up and Down out of a text field**: they map to `DirectionalFocusIntent(ignoreTextFields: false)`.
 - **The directional navigation mode** (`MediaQuery.navigationMode`, the mode meant for TVs): a slider
   then keeps only Left and Right (it takes the four arrows otherwise, a trap for arrow-only use), and a
