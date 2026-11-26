@@ -24,7 +24,11 @@ SPRING_QUEUE = {"items": [{"media_id": "42", "title": "Spring"}], "index": 0}
 
 @pytest.fixture
 def client():
-    return authed(create_app(LOCAL))
+    # Entered, the client runs every WebSocket session on one event loop, like uvicorn. Not entered, each
+    # session gets its own loop and thread: an event the player session publishes into the queue of an
+    # /ws/events session does not wake that other loop, and the test can wait forever (#341).
+    with authed(create_app(LOCAL)) as client:
+        yield client
 
 
 def _device_headers(client):
