@@ -49,7 +49,8 @@ format and lint the files of each commit and check its message. See
   **Development** box of the pull request: `Closes #<number>` only works toward the default branch
   (`main`), so it neither links nor closes anything in a pull request to `dev`. Close the issues by
   hand once the pull request is merged.
-- At least one approving review from another member before merging.
+- At least one approving review from another member before merging. Reviews follow
+  [REVIEW.md](REVIEW.md).
 - Pull requests of a story (to `dev`): **squash** the commits, one commit per story in `dev`.
 - Pull requests from `dev` to `main`: **merge commit**, never a squash, so `main` keeps the commits
   of `dev`.

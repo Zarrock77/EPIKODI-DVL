@@ -7,7 +7,9 @@ Requirements: `uv`. The WebSocket route needs the `websockets` package (a depend
 - Install the dependencies: `uv sync`.
 - Run the tests: `uv run pytest`. The suite has 191 tests. It needs no internet and no TMDB token:
   WebDAV is tested against a real local WebDAV server, and TMDB and the failure cases use mocked
-  HTTP transports. The only network used is the loopback interface.
+  HTTP transports. The only network used is the loopback interface. A test still running after
+  60 seconds prints the stack of every thread (`faulthandler_timeout` in `pyproject.toml`), which
+  shows where it waits; the run itself goes on until it ends or the CI job limit stops it.
 - Start with a demo library: `uv run python scripts/install_demo_library.py --reduced` installs free
   media in `daemon/media-demo/` (git-ignored, [details](../demo-library/install.md)), then
   `uv run python scripts/demo_webdav.py` serves that folder over WebDAV on
