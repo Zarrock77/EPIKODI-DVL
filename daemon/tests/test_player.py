@@ -12,7 +12,12 @@ def test_play_without_a_player_is_a_409():
     client = authed(create_app(LOCAL))
     response = client.post("/player/play", json=PLAY)
     assert response.status_code == 409
-    assert client.get("/player").json() == {"connected": False, "state": None}
+    assert client.get("/player").json() == {
+        "connected": False,
+        "state": None,
+        "volume": None,
+        "queue": {"items": [], "index": None},
+    }
 
 
 def test_play_is_forwarded_to_the_registered_player():
@@ -43,7 +48,7 @@ def test_position_reports_are_kept_and_garbage_is_ignored():
     with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws:
         ws.send_text("not json")
         ws.send_json({"type": "position", "position_ms": -1, "duration_ms": 1, "playing": True})
-        ws.send_json({"type": "volume"})
+        ws.send_json({"type": "volume"})  # no level
         ws.send_json(REPORT)
         ws.send_json({**REPORT, "position_ms": 13000})
         # Reports are handled in order, so once the last one is visible the garbage was skipped.
@@ -51,9 +56,12 @@ def test_position_reports_are_kept_and_garbage_is_ignored():
             state = client.get("/player").json()["state"]
             if state and state["position_ms"] == 13000:
                 break
+        unknown_media = {"media_id": None, "title": None, "kind": None}
         assert client.get("/player").json() == {
             "connected": True,
-            "state": {"position_ms": 13000, "duration_ms": 90000, "playing": True},
+            "state": {**unknown_media, "position_ms": 13000, "duration_ms": 90000, "playing": True},
+            "volume": None,
+            "queue": {"items": [{"media_id": None, "title": None}], "index": 0},
         }
 
 
@@ -61,7 +69,8 @@ def test_the_player_is_forgotten_when_it_disconnects():
     client = authed(create_app(LOCAL))
     with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws:
         ws.send_json(REPORT)
-    assert client.get("/player").json() == {"connected": False, "state": None}
+    assert client.get("/player").json()["connected"] is False
+    assert client.get("/player").json()["state"] is None
     assert client.post("/player/play", json=PLAY).status_code == 409
 
 

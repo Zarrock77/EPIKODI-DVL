@@ -157,12 +157,17 @@ void main() {
     final playing = _client(
       (_) => _reply(
         '{"connected": true, "state": {"position_ms": 1, "duration_ms": 2, '
-        '"playing": true}}',
+        '"playing": true}, "volume": null, '
+        '"queue": {"items": [], "index": null}}',
         200,
       ),
     );
     final none = _client(
-      (_) => _reply('{"connected": false, "state": null}', 200),
+      (_) => _reply(
+        '{"connected": false, "state": null, "volume": null, '
+        '"queue": {"items": [], "index": null}}',
+        200,
+      ),
     );
 
     expect(await playing.isPlaying(salon, 't'), isTrue);

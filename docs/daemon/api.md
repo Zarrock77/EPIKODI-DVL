@@ -23,7 +23,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
 | POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
 | POST | `/player/pause`, `/player/resume` | Pause or resume the video of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
-| GET | `/player` | `{"connected": bool, "state": ...}`: whether a player is registered, and its last report (`null` before the first one). |
+| GET | `/player` | `{"connected": bool, "state": ..., "volume": ..., "queue": ...}`: whether a player is registered, what it plays (`null` when nothing plays), its last volume (`null` before the first report) and the queue. The same state as the snapshot of `/ws/events`. |
 | GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
 | GET | `/movies/{movie_id}` | One movie, same fields; `404` `not_found`. |
 | GET | `/series` | The series with at least one present episode, paginated: `id`, `title`, `year`, `season_count`, `episode_count`. Same `sort` values (`added_at`: newest episode). |
@@ -39,6 +39,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | GET | `/avatars` | The avatars shipped with the daemon: `name`, `label`, `url`. Any token. |
 | GET | `/avatars/{name}` | One avatar image (SVG). Any token. Rules and licences: [profiles.md](profiles.md). |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
+| WebSocket | `/ws/events` | Real-time state for any client (local or device token): a snapshot, then every event. See [events.md](events.md). |
 
 Source body (`POST /sources`): `kind` (`local` or `webdav`), `url` (the share URL, or the folder of
 a local source), `name` (1 to 64 characters, shown to the user), `content` (`movies`, `series` or
