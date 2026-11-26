@@ -74,6 +74,7 @@ def test_scan_stops_asking_tmdb_after_the_first_failure():
         )
     )
     source = _add_source(client, "http://nas/m")
+    calls.clear()  # adding the source indexed it, and the enrichment asked TMDB too (#99)
 
     body = client.post(f"/sources/{source}/scan").json()
 
@@ -86,6 +87,7 @@ def test_scan_looks_up_each_distinct_title_once():
     names = ("show.S01E01.mkv", "show.S01E02.mkv", "show.S01E03.mkv", "Film.2008.mkv")
     client = authed(create_app(LOCAL, tmdb_token="T", tmdb_transport=transport, webdav_transport=flat_share(*names)))
     source = _add_source(client, "http://nas/m")
+    calls.clear()  # adding the source indexed it, and the enrichment asked TMDB too (#99)
 
     body = client.post(f"/sources/{source}/scan").json()
 

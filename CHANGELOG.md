@@ -21,6 +21,10 @@ Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboa
 
 ### Added
 
+- TMDB enrichment after each index run: synopsis, runtime, genres, main cast, rating, age rating and
+  image references of movies and series, one call per season for the episodes, asked once per title
+  and never again once found or not found; `MEDIAD_TMDB_LANGUAGE` setting; the metadata and the TMDB
+  attribution in the catalogue answers.
 - Real-time events on `/ws/events` for every authenticated client: a snapshot of the state on
   connection, then the player, playback, volume and queue events of ADR 0003, numbered by `seq`; a
   client that does not read is dropped without blocking the others. The player reports what starts,

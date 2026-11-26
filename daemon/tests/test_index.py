@@ -132,6 +132,8 @@ def test_index_route_reports_progress_and_result():
         "renamed": 0,
         "to_review": 0,
         "error": None,
+        # no TMDB token in this test: nothing is asked, the two movies wait for one
+        "enrichment": {"state": "no_token", "matched": 0, "not_found": 0, "left": 2},
     }
     started = client.post(f"/sources/{source}/index")
     assert started.status_code == 202 and started.json()["state"] == "running"

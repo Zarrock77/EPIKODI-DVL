@@ -35,11 +35,13 @@ def test_every_variable_is_read():
             "MEDIAD_DB": "~/elsewhere/media.db",
             "MEDIAD_LOG_LEVEL": "debug",
             "MEDIAD_EXIT_WITH_PARENT": "1",
+            "MEDIAD_TMDB_LANGUAGE": "fr-FR",
         }
     )
     assert settings == config.Settings(
         local_token="local",
         tmdb_token="tmdb",
+        tmdb_language="fr-FR",
         host="0.0.0.0",
         port=9123,
         mdns=False,
@@ -69,6 +71,8 @@ def test_the_process_environment_is_the_default(monkeypatch):
         ("MEDIAD_PORT", "-1"),
         ("MEDIAD_LOG_LEVEL", "LOUD"),
         ("MEDIAD_MDNS", "yes"),
+        ("MEDIAD_TMDB_LANGUAGE", "french"),
+        ("MEDIAD_TMDB_LANGUAGE", "fr_FR"),
     ],
 )
 def test_a_wrong_value_is_refused_with_the_name_of_the_variable(name, value):

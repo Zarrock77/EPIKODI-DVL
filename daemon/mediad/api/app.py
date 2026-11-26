@@ -33,6 +33,7 @@ from ..config import Settings
 from ..db import open_database
 from ..library import local, tmdb
 from ..library.catalogue import update_catalogue
+from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
@@ -154,6 +155,15 @@ class ScanResult(BaseModel):
     attribution: str
 
 
+class EnrichmentProgress(BaseModel):
+    """The TMDB enrichment that follows each index run (docs/daemon/enrichment.md)."""
+
+    state: Literal["idle", "running", "done", "no_token", "unavailable", "failed"] = "idle"
+    matched: int = 0  # lookups of this run that found the item on TMDB
+    not_found: int = 0
+    left: int = 0  # lookups still to do: the next run asks them
+
+
 class IndexProgress(BaseModel):
     state: Literal["idle", "running", "done", "failed"] = "idle"
     found: int = 0  # video files seen so far by the walk
@@ -163,6 +173,7 @@ class IndexProgress(BaseModel):
     renamed: int = 0
     to_review: int = 0  # files of the source that no rule recognised (flag media.to_review)
     error: str | None = None
+    enrichment: EnrichmentProgress = Field(default_factory=EnrichmentProgress)
 
 
 class Folder(BaseModel):
@@ -192,6 +203,7 @@ def create_app(
     tmdb_token: str | None = None,
     webdav_transport: httpx.BaseTransport | None = None,
     tmdb_transport: httpx.BaseTransport | None = None,
+    tmdb_language: str = tmdb.LANGUAGE,
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
     db_path: Path | None = None,
@@ -237,6 +249,38 @@ def create_app(
     events = EventHub(lambda: player.snapshot())
     player = PlayerChannel(events.publish)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
+    enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
+
+    async def run_enrichment(source_id: str) -> None:
+        """Ask TMDB for what the index run found; a run that is already going takes it in turn."""
+        progress = indexing[source_id].enrichment
+        if progress.state == "running":
+            enrich_again.add(source_id)
+            return
+        if not tmdb_token:  # the library stays usable without metadata
+            progress.state, progress.left = "no_token", count_pending(db, source_id)
+            return
+        with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as http:
+            api = tmdb.Tmdb(http, tmdb_token, tmdb_language)
+            while (current := indexing.get(source_id)) is not None:  # None: the source was removed
+                progress = current.enrichment = EnrichmentProgress(state="running")
+                try:
+                    await enrich_source(db, source_id, api, progress)
+                    progress.state = "done"
+                except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
+                    progress.state = "unavailable"
+                    log.warning("enrichment %s stopped: %s", source_id, exc)
+                except Exception:
+                    log.exception("enrichment %s failed", source_id)
+                    progress.state = "failed"
+                log.info(
+                    "enrichment %s: %d matched, %d not found, %d left, %s",
+                    source_id, progress.matched, progress.not_found, progress.left, progress.state,
+                )  # fmt: skip
+                if source_id not in enrich_again:
+                    return
+                enrich_again.discard(source_id)
+
     # The routes that touch `db` are async: the database stays on the event loop thread.
 
     def get_source(source_id: str) -> SourceOut:
@@ -262,7 +306,8 @@ def create_app(
     def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
         if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is already being indexed")
-        indexing[source.id] = IndexProgress(state="running")
+        previous = indexing.get(source.id, IndexProgress())
+        indexing[source.id] = IndexProgress(state="running", enrichment=previous.enrichment)
         background.add_task(run_index, source)
         return indexing[source.id]
 
@@ -315,6 +360,7 @@ def create_app(
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
         log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
+        await run_enrichment(source_id)  # after the index is done: a client never waits for TMDB
 
     @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(any_token)])
     def openapi_schema() -> dict:
@@ -550,6 +596,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
     return create_app(
         local_token,
         tmdb_token=settings.tmdb_token,
+        tmdb_language=settings.tmdb_language,
         # Off in a container: it cannot see the host network, so it would advertise a wrong address.
         registrar=ZeroconfRegistrar(settings.mdns_name, settings.host, settings.port) if settings.mdns else None,
         db_path=settings.db_path,
