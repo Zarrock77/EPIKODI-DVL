@@ -51,6 +51,7 @@ nav:
           - daemon/enrichment.md
           - daemon/profiles.md
           - daemon/player-channel.md
+          - daemon/events.md
           - daemon/streaming.md
           - daemon/run-and-test.md
           - daemon/known-limits.md

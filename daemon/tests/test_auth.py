@@ -119,6 +119,7 @@ def test_every_route_is_listed_here_or_open(anon):
         path = re.sub(r"\{[^}]+\}", "x", route.path)
         assert path in open_routes | known | {
             "/ws/player",
+            "/ws/events",  # its handshake is tested in test_events.py
             "/sources/x/stream",
             "/player/pause",
             "/player/resume",

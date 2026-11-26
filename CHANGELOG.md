@@ -25,6 +25,10 @@ Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboa
   image references of movies and series, one call per season for the episodes, asked once per title
   and never again once found or not found; `MEDIAD_TMDB_LANGUAGE` setting; the metadata and the TMDB
   attribution in the catalogue answers.
+- Real-time events on `/ws/events` for every authenticated client: a snapshot of the state on
+  connection, then the player, playback, volume and queue events of ADR 0003, numbered by `seq`; a
+  client that does not read is dropped without blocking the others. The player reports what starts,
+  pauses, resumes, stops, fails and its volume, and `GET /player` gives the same state as the snapshot.
 - Daemon foundations: `api`, `library`, `playback`, `profiles` and `extensions` packages, SQLite opened
   through numbered migrations (backup before migrating, a database newer than the code is refused),
   settings read once and checked, one readable log line per event.

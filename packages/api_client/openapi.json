@@ -2119,6 +2119,60 @@
         ],
         "title": "PlayRequest"
       },
+      "Playback": {
+        "properties": {
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "position_ms": {
+            "type": "integer",
+            "title": "Position Ms",
+            "default": 0
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms",
+            "default": 0
+          },
+          "playing": {
+            "type": "boolean",
+            "title": "Playing",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "Playback"
+      },
       "PlayerStatus": {
         "properties": {
           "connected": {
@@ -2128,12 +2182,25 @@
           "state": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PositionState"
+                "$ref": "#/components/schemas/Playback"
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Volume"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queue": {
+            "$ref": "#/components/schemas/Queue"
           }
         },
         "type": "object",
@@ -2142,31 +2209,6 @@
           "state"
         ],
         "title": "PlayerStatus"
-      },
-      "PositionState": {
-        "properties": {
-          "position_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Position Ms"
-          },
-          "duration_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Duration Ms"
-          },
-          "playing": {
-            "type": "boolean",
-            "title": "Playing"
-          }
-        },
-        "type": "object",
-        "required": [
-          "position_ms",
-          "duration_ms",
-          "playing"
-        ],
-        "title": "PositionState"
       },
       "Profile": {
         "properties": {
@@ -2257,6 +2299,63 @@
           "items"
         ],
         "title": "ProfileList"
+      },
+      "Queue": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/QueueItem"
+            },
+            "type": "array",
+            "title": "Items",
+            "default": []
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          }
+        },
+        "type": "object",
+        "title": "Queue"
+      },
+      "QueueItem": {
+        "properties": {
+          "media_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "media_id",
+          "title"
+        ],
+        "title": "QueueItem"
       },
       "ScanResult": {
         "properties": {
@@ -2706,6 +2805,26 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Volume": {
+        "properties": {
+          "level": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Level"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "muted"
+        ],
+        "title": "Volume"
       }
     }
   }

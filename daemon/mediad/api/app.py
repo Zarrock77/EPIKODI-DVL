@@ -39,7 +39,8 @@ from ..library.local import LocalError
 from ..library.paths import clean_relative_path
 from ..library.recognize import is_video, recognize
 from ..library.webdav import Entry, WebDavError, fingerprint, walk
-from ..playback.player import PlayerChannel, PositionState
+from ..playback.events import EventHub
+from ..playback.player import Playback, PlayerChannel, Queue, Volume
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
 from .errors import install_error_codes
@@ -192,7 +193,9 @@ class Sent(BaseModel):
 
 class PlayerStatus(BaseModel):
     connected: bool
-    state: PositionState | None
+    state: Playback | None
+    volume: Volume | None = None  # defaults: a client built later can read an older daemon
+    queue: Queue = Field(default_factory=Queue)
 
 
 def create_app(
@@ -243,7 +246,8 @@ def create_app(
     add_catalogue_routes(app, db, any_token)
     add_profile_routes(app, db, any_token, local_only)
     logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
-    player = PlayerChannel()
+    events = EventHub(lambda: player.snapshot())
+    player = PlayerChannel(events.publish)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
 
@@ -560,6 +564,10 @@ def create_app(
     @app.websocket("/ws/player", dependencies=[Depends(local_only)])
     async def register_player(ws: WebSocket) -> None:
         await player.serve(ws)
+
+    @app.websocket("/ws/events", dependencies=[Depends(any_token)])
+    async def listen_events(ws: WebSocket) -> None:
+        await events.serve(ws)
 
     @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
     async def play(request: PlayRequest) -> Sent:
