@@ -60,6 +60,10 @@ DEVICE_OK = [
     ("GET", "/series/1", None),
     ("GET", "/seasons/1/episodes", None),
     ("GET", "/media", None),
+    ("GET", "/profiles", None),
+    ("GET", "/profiles/active", None),
+    ("GET", "/avatars", None),
+    ("GET", "/avatars/x", None),
 ]
 LOCAL_ONLY = [
     # A local folder: the index that adding starts stays offline (a share URL would be resolved).
@@ -69,6 +73,10 @@ LOCAL_ONLY = [
     ("POST", "/pairing", None),
     ("GET", "/devices", None),
     ("DELETE", "/devices/x", None),
+    ("POST", "/profiles", {"name": "Guest"}),
+    ("PATCH", "/profiles/1", {"name": "Renamed"}),
+    ("DELETE", "/profiles/1", None),
+    ("POST", "/profiles/1/activate", None),
 ]
 
 

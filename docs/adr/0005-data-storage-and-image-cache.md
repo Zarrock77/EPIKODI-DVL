@@ -79,11 +79,13 @@ The full entity diagram and the field dictionary are in
 
 ### 4. Image cache
 
-- Images (posters, backdrops, album covers, podcast art, profile avatars) are downloaded **once**,
+- Images (posters, backdrops, album covers, podcast art) are downloaded **once**,
   when an item is enriched, into `~/.mediad/cache/images/`. The file name is the SHA-256 of the
   source URL plus its extension, so the same image is never stored twice.
 - Each image row (`image`) keeps the provider URL, the local file of each size, the byte size and
   `last_used_at`.
+- Profile avatars are not in this cache: they are images shipped with the daemon (changed by #299,
+  see `docs/daemon/profiles.md`).
 - **Two sizes, no resizing in the daemon**: a thumbnail for lists and a large one for detail screens.
   They are fetched in the sizes the providers already offer (TMDB `w185` and `w780`, replacing the
   single `w342` of the prototype; Cover Art Archive `250` and `1200`), so no imaging library is added. Cover art embedded in audio files is

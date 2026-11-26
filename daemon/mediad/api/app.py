@@ -43,6 +43,7 @@ from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
 from .errors import install_error_codes
 from .mdns import Registrar, ZeroconfRegistrar
+from .profiles import add_profile_routes
 
 TIMEOUT = httpx.Timeout(10.0)
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
@@ -228,6 +229,7 @@ def create_app(
     )
     install_error_codes(app)
     add_catalogue_routes(app, db, any_token)
+    add_profile_routes(app, db, any_token, local_only)
     logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     player = PlayerChannel()
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
