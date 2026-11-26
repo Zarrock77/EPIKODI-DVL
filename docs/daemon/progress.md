@@ -92,8 +92,17 @@ Before the TV chose a profile, it answers `409` `no_active_profile`, like every 
   progress of the active profile for a page of the catalogue. `create_app` passes every event of the
   player channel to the recorder, with the injected `clock` (`mediad/api/app.py`).
 - Routes: the `progress` field and `GET /continue-watching` in `mediad/api/catalogue.py`.
-- Tests: the resume tests of #298 (`daemon/tests/`), with a fake player on `/ws/player` and the
-  injected clock.
+- Tests: `uv run pytest tests/test_progress.py` (#298), offline. A fake player on `/ws/player`
+  drives the daemon with the injected clock, over a local folder holding a movie, an episode and a
+  file to review; each report returns once its event is read on `/ws/events`, so the save is done.
+  They cover every rule of this page: the saves every 10 seconds, on pause and on each kind of stop,
+  and across a restart; nothing saved outside the library, for a player that never sends `started`,
+  or before a profile is chosen; two profiles, a profile switch during a playback, and a profile or
+  a file deleted during one; the 90 % mark, `ended`, the first 30 seconds, an unknown duration, a
+  media watched again; a renamed, missing then found again file; a failed save; and the `progress`
+  field and `GET /continue-watching`.
+- The test client is entered (`with`), so the player and `/ws/events` share one event loop as under
+  uvicorn: with a loop per WebSocket, an event can stay unread and the test hangs.
 
 ## Known limits
 
