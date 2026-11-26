@@ -15,8 +15,8 @@ class PlayerStatus {
   const PlayerStatus({
     required this.connected,
     required this.state,
-    required this.volume,
-    required this.queue,
+    this.volume,
+    this.queue,
   });
 
   factory PlayerStatus.fromJson(Map<String, Object?> json) =>
@@ -25,7 +25,7 @@ class PlayerStatus {
   final bool connected;
   final Playback? state;
   final Volume? volume;
-  final Queue queue;
+  final Queue? queue;
 
   Map<String, Object?> toJson() => _$PlayerStatusToJson(this);
 }

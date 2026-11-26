@@ -45,10 +45,12 @@ Permissions:
 |---|---|---|---|
 | `GET /health`, `POST /pair` | yes | yes | yes |
 | `GET /sources`, `POST /sources/{id}/scan`, `GET /player`, `POST /player/play` | no | yes | yes |
+| `GET /profiles`, `GET /profiles/active`, `GET /avatars`, `GET /avatars/{name}` (#299, #300) | no | yes | yes |
 | `POST /sources`, `POST /pairing`, `GET /devices`, `DELETE /devices/{id}`, `WS /ws/player` | no | no | yes |
+| `POST /profiles`, `PATCH /profiles/{id}`, `DELETE /profiles/{id}`, `POST /profiles/{id}/activate` (#299, #300) | no | no | yes |
 
 A phone can browse and drive playback; it cannot add sources (which carry passwords), pair other
-devices or register as the player.
+devices or register as the player. It can read the profiles but not create, change or delete them.
 
 Rules for the implementation:
 - Compare tokens in constant time (`secrets.compare_digest`).

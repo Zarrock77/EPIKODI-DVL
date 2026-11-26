@@ -14,7 +14,9 @@ PlayerStatus _$PlayerStatusFromJson(Map<String, dynamic> json) => PlayerStatus(
   volume: json['volume'] == null
       ? null
       : Volume.fromJson(json['volume'] as Map<String, dynamic>),
-  queue: Queue.fromJson(json['queue'] as Map<String, dynamic>),
+  queue: json['queue'] == null
+      ? null
+      : Queue.fromJson(json['queue'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$PlayerStatusToJson(PlayerStatus instance) =>

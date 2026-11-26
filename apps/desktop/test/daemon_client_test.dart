@@ -67,6 +67,12 @@ void main() {
     );
     expect(code.code, '123456');
     expect(code.expiresIn, const Duration(seconds: 120));
+
+    client.token = 'new'; // the daemon was started again
+    await client.sources();
+
+    expect(seen['GET /sources'], 'Bearer new');
+    expect(client.authHeaders, {'Authorization': 'Bearer new'});
   });
 
   test('the stream URL targets the daemon route with the path encoded, and the headers carry the token', () {

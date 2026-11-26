@@ -7,8 +7,8 @@ daemon ([its API](../daemon/api.md)); the app only shows them and sends the user
 
 ## Where it is
 
-- **Empty library**: the home screen says "The library is empty." and its only button, "Add a
-  source", has the focus.
+- **Empty library**: the library (the Movies section of the [app shell](app-shell.md) until #115)
+  says "The library is empty." and its only button, "Add a source", has the focus.
 - **Library**: the "Sources" button, first of the buttons above the list (Up from the list reaches
   it), opens the sources page (`SourcesPage`). Back returns to the library, which is scanned again,
   so the media of a removed source leave it.

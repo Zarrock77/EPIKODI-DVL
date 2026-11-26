@@ -2,10 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
-import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'home_page_test.dart' show FakeClient, scan, windows;
+import 'home_page_test.dart' show FakeClient, open, scan, windows;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -29,8 +28,7 @@ const tree = <String?, FolderList>{
 
 /// From the library, with the keys only: Up reaches the buttons above the list, Sources is the first.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
-  await tester.pumpWidget(SalonApp(client: client));
-  await tester.pumpAndSettle();
+  await open(tester, client);
   await press(tester, LogicalKeyboardKey.arrowUp);
   expect(focused(tester, find.text('Sources')), isTrue);
   await press(tester, LogicalKeyboardKey.enter);
@@ -42,8 +40,7 @@ void main() {
     (tester) async {
       final semantics = tester.ensureSemantics();
       final client = FakeClient(result: scan())..tree = tree;
-      await tester.pumpWidget(SalonApp(client: client));
-      await tester.pumpAndSettle();
+      await open(tester, client);
 
       await press(
         tester,
@@ -54,7 +51,13 @@ void main() {
 
       expect(find.text('What does this folder hold?'), findsOneWidget);
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(focused(tester, find.text('Series')), isTrue);
+      final series = find.descendant(
+        of: find.byType(
+          AlertDialog,
+        ), // the menu of the app shell has a Series entry too
+        matching: find.text('Series'),
+      );
+      expect(focused(tester, series), isTrue);
       await press(tester, LogicalKeyboardKey.enter);
 
       // The roots, then C:\ : each row is a button named after its folder.
@@ -97,8 +100,7 @@ void main() {
     tester,
   ) async {
     final client = FakeClient(result: scan())..tree = tree;
-    await tester.pumpWidget(SalonApp(client: client));
-    await tester.pumpAndSettle();
+    await open(tester, client);
     await press(tester, LogicalKeyboardKey.enter);
     await press(tester, LogicalKeyboardKey.enter);
     await press(tester, LogicalKeyboardKey.enter);

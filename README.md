@@ -33,15 +33,17 @@ Requirements: [uv](https://docs.astral.sh/uv/) and [Flutter](https://docs.flutte
 Optional: Docker, Android Studio (for the mobile app).
 
 ```bash
-# 1. A fake WebDAV library (empty files with realistic names), served on http://127.0.0.1:8080/media
-cd daemon && uv sync && uv run python scripts/demo_webdav.py
+# 1. The free demo library (286 MB, drop --reduced for the full 2.9 GB), served on http://127.0.0.1:8080/media
+cd daemon && uv sync && uv run python scripts/install_demo_library.py --reduced
+uv run python scripts/demo_webdav.py
 
 # 2. In another terminal, the desktop app (it starts the daemon itself)
 cd apps/desktop && flutter run -d windows
 ```
 
-In the app, add the source `http://127.0.0.1:8080/media` and scan it. The demo files are empty: to
-see a video play, put a real one (a legally free film) in `daemon/media-demo/Films/`. Metadata from
+In the app, add the source `http://127.0.0.1:8080/media` and scan it, then play a film. Without the
+install step, the server serves empty files with realistic names instead, which list but do not play
+([details](docs/demo-library/install.md)). Metadata from
 TMDB needs a free token, see [`daemon/README.md`](daemon/README.md).
 
 Tests:

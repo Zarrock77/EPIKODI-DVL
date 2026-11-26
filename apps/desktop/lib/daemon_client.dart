@@ -224,10 +224,18 @@ class HttpDaemonClient implements DaemonClient {
     final dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        headers: authHeaders,
         connectTimeout: timeout,
         sendTimeout: timeout,
         receiveTimeout: timeout,
+      ),
+    );
+    // Read on every call: the token changes when the daemon is started again.
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.headers.addAll(authHeaders);
+          handler.next(options);
+        },
       ),
     );
     if (adapter != null) dio.httpClientAdapter = adapter;
@@ -238,7 +246,8 @@ class HttpDaemonClient implements DaemonClient {
   final String baseUrl;
 
   /// Local token sent as `Authorization: Bearer` on every call; null when the app does not know it.
-  final String? token;
+  /// Set it again when the daemon was started with a new one.
+  String? token;
   late final api.RestClient _api;
 
   @override

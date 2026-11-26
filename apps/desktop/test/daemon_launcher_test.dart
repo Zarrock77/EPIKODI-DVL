@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,21 @@ import 'package:salon_desktop/daemon_launcher.dart';
 
 class FakeProcess implements Process {
   final exit = Completer<int>();
+  final errors = StreamController<List<int>>();
+
+  /// Writes [line] on the error output, closes it and exits with [code].
+  void die(int code, [String? line]) {
+    if (exit.isCompleted) return;
+    if (line != null) errors.add(utf8.encode('$line\n'));
+    errors.close();
+    exit.complete(code);
+  }
+
+  @override
+  Stream<List<int>> get stderr => errors.stream;
+
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
 
   @override
   int get pid => 4242;
@@ -26,12 +42,30 @@ class FakeProcess implements Process {
 /// A daemon that answers /health once [up], and a starter that brings it up after a short delay.
 class Harness {
   bool up = false;
+
+  /// The processes started from now on stop at once.
+  bool diesAtOnce = false;
+
+  /// Status of the authenticated route `GET /sources`.
+  int sourcesStatus = 200;
   final started = <List<Object>>[];
   final killed = <Process>[];
+
+  /// The first process started; [processes] holds all of them.
   final process = FakeProcess();
+  final processes = <FakeProcess>[];
+
+  /// The daemon stops by itself, as after a crash.
+  void crash() {
+    up = false;
+    processes.last.die(1);
+  }
 
   late final http.Client client = MockClient((request) async {
     if (!up) throw http.ClientException('connection refused');
+    if (request.url.path == '/sources') {
+      return http.Response('[]', sourcesStatus);
+    }
     return http.Response('{"status":"ok"}', 200);
   });
 
@@ -42,19 +76,36 @@ class Harness {
     Duration timeout = const Duration(seconds: 5),
     bool comesUp = true,
     Object? startError,
+    int maxRestarts = 3,
+    Duration watchInterval = const Duration(seconds: 5),
+    Duration restartDelay = const Duration(milliseconds: 10),
+    Duration stableAfter = const Duration(minutes: 1),
   }) => DaemonLauncher(
     url,
     command: command,
     environment: environment,
     startupTimeout: timeout,
+    maxRestarts: maxRestarts,
+    restartDelay: restartDelay,
+    stableAfter: stableAfter,
+    watchInterval: watchInterval,
     client: client,
     start: (exe, args, env) async {
       started.add([exe, args, env]);
       if (startError != null) throw startError;
-      if (comesUp) Timer(const Duration(milliseconds: 300), () => up = true);
-      return process;
+      final p = processes.isEmpty ? process : FakeProcess();
+      processes.add(p);
+      if (diesAtOnce) {
+        p.die(1, 'boom');
+      } else if (comesUp) {
+        Timer(const Duration(milliseconds: 300), () => up = true);
+      }
+      return p;
     },
-    kill: (p) async => killed.add(p),
+    kill: (p) async {
+      killed.add(p);
+      (p as FakeProcess).die(-1);
+    },
   );
 }
 
@@ -132,18 +183,92 @@ void main() {
     expect(h.started, isEmpty);
   });
 
-  test('fails with a message when the daemon exits right away', () async {
-    final h = Harness();
-    final launcher = h.launcher(comesUp: false);
-    h.process.exit.complete(1);
+  test('a daemon already running that refuses our token is an error, without the token', () async {
+    final h = Harness()
+      ..up = true
+      ..sourcesStatus = 401;
+    final launcher = h.launcher(environment: {'MEDIAD_LOCAL_TOKEN': 'secret'});
 
     await expectLater(
       launcher.ensureRunning(),
-      throwsA(isA<DaemonException>()),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('refuses the local token'), isNot(contains('secret'))),
+        ),
+      ),
+    );
+    expect(h.started, isEmpty);
+  });
+
+  test('fails with a message when the daemon exits right away', () async {
+    final h = Harness();
+    final launcher = h.launcher(comesUp: false);
+    h.process.die(3);
+
+    await expectLater(
+      launcher.ensureRunning(),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          contains('exit code 3'),
+        ),
+      ),
     );
     await launcher.stop();
 
     expect(h.killed, isEmpty); // nothing left to stop
+  });
+
+  test(
+    'a wrong setting (exit code 2) is told apart, with the last error line',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher(comesUp: false);
+      h.process.die(2, 'mediad: MEDIAD_PORT must be a port number, not "x"');
+
+      await expectLater(
+        launcher.ensureRunning(),
+        throwsA(
+          isA<DaemonException>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+              contains('refused one of its settings'),
+              contains('MEDIAD_PORT must be a port number'),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('a database it cannot open (exit code 1) is told apart, and the token is hidden', () async {
+    final h = Harness();
+    late String token;
+    final launcher = DaemonLauncher(
+      'http://127.0.0.1:8000',
+      environment: const {},
+      client: h.client,
+      start: (exe, args, env) async {
+        token = env['MEDIAD_LOCAL_TOKEN']!;
+        h.process.die(1, 'cannot start: database is locked ($token)');
+        return h.process;
+      },
+    );
+
+    final error = await launcher.ensureRunning().then<Object?>(
+      (_) => null,
+      onError: (Object e) => e,
+    );
+
+    expect(error, isA<DaemonException>());
+    final message = (error! as DaemonException).message;
+    expect(message, contains('database'));
+    expect(message, contains('database is locked'));
+    expect(message, isNot(contains(token)));
   });
 
   test('fails and stops the process when the daemon never answers', () async {
@@ -179,11 +304,198 @@ void main() {
         isA<DaemonException>().having(
           (e) => e.message,
           'message',
-          contains('Cannot start the daemon'),
+          contains('cannot be found or run'),
         ),
       ),
     );
   });
+
+  test(
+    'restarts the daemon it started after a crash, with a new token',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher();
+      await launcher.ensureRunning();
+      final first = launcher.token;
+      final restarted = launcher.events.first;
+
+      h.crash();
+
+      expect(await restarted.timeout(const Duration(seconds: 5)), isNull);
+      expect(h.started, hasLength(2));
+      final env = h.started.last[2] as Map<String, String>;
+      expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']);
+      expect(launcher.token, isNot(first));
+
+      await launcher.stop(); // an exit we asked for is not a crash
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(h.killed, [h.processes.last]);
+      expect(h.started, hasLength(2));
+    },
+  );
+
+  test('gives up when the restarts fail, with the reason', () async {
+    final h = Harness();
+    final launcher = h.launcher(maxRestarts: 2);
+    await launcher.ensureRunning();
+    final stopped = launcher.events.first;
+
+    h.diesAtOnce = true;
+    h.crash();
+
+    final error = await stopped.timeout(const Duration(seconds: 5));
+    expect(
+      error?.message,
+      allOf(contains('could not be started again'), contains('boom')),
+    );
+    expect(h.started, hasLength(3)); // the first start and 2 restarts
+  });
+
+  test('gives up when the daemon keeps crashing after its restarts', () async {
+    final h = Harness();
+    final launcher = h.launcher(maxRestarts: 2);
+    await launcher.ensureRunning();
+    final events = <DaemonException?>[];
+    final done = Completer<void>();
+    launcher.events.listen((e) {
+      events.add(e);
+      e == null ? h.crash() : done.complete();
+    });
+
+    h.crash();
+    await done.future.timeout(const Duration(seconds: 5));
+
+    expect(events.take(2), [null, null]);
+    expect(events.last?.message, contains('keeps stopping'));
+  });
+
+  test(
+    'a daemon that ran long enough starts a new series of restarts',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher(
+        maxRestarts: 1,
+        stableAfter: const Duration(milliseconds: 100),
+      );
+      await launcher.ensureRunning();
+
+      var restarted = launcher.events.first;
+      h.crash();
+      expect(await restarted.timeout(const Duration(seconds: 5)), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      restarted = launcher.events.first;
+      h.crash(); // a second crash, but after stableAfter: restarted again
+
+      expect(await restarted.timeout(const Duration(seconds: 5)), isNull);
+      expect(h.started, hasLength(3));
+      await launcher.stop();
+    },
+  );
+
+  test('stop() during the delay before a restart starts nothing', () async {
+    final h = Harness();
+    final launcher = h.launcher(
+      restartDelay: const Duration(milliseconds: 200),
+    );
+    await launcher.ensureRunning();
+    final events = <DaemonException?>[];
+    launcher.events.listen(events.add);
+
+    h.crash();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await launcher.stop();
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+
+    expect(h.started, hasLength(1));
+    expect(events, isEmpty);
+  });
+
+  test(
+    'stop() while a restart is starting kills it and tries no more',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher();
+      await launcher.ensureRunning();
+      final events = <DaemonException?>[];
+      launcher.events.listen(events.add);
+
+      h.crash();
+      while (h.started.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      await launcher.stop(); // the restarted daemon has not answered yet
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      expect(h.started, hasLength(2));
+      expect(h.killed, [h.processes.last]);
+      expect(events, isEmpty);
+    },
+  );
+
+  test(
+    'ensureRunning() while a restart is starting stops it and starts over',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher();
+      await launcher.ensureRunning();
+      final events = <DaemonException?>[];
+      launcher.events.listen(events.add);
+
+      h.crash();
+      while (h.started.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final restarting = h.processes.last;
+      await launcher
+          .ensureRunning(); // the restarted daemon has not answered yet
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+
+      expect(h.started, hasLength(3));
+      expect(h.killed, [restarting]); // no daemon left untracked
+      final env = h.started.last[2] as Map<String, String>;
+      expect(launcher.token, env['MEDIAD_LOCAL_TOKEN']);
+      expect(events, isEmpty);
+      await launcher.stop();
+    },
+  );
+
+  test(
+    'a restart answered by an older daemon that refuses the new token fails',
+    () async {
+      final h = Harness();
+      final launcher = h.launcher(maxRestarts: 2);
+      await launcher.ensureRunning();
+      final stopped = launcher.events.first;
+
+      // Our process dies, but a child left behind keeps the port with the old token.
+      h.sourcesStatus = 401;
+      h.processes.last.die(1);
+
+      final error = await stopped.timeout(const Duration(seconds: 5));
+      expect(error?.message, contains('holds port 8000'));
+      expect(h.started, hasLength(3));
+      expect(h.killed, h.processes.skip(1)); // each new process is stopped
+    },
+  );
+
+  test(
+    'a daemon it did not start is not restarted: its stop is reported',
+    () async {
+      final h = Harness()..up = true;
+      final launcher = h.launcher(
+        watchInterval: const Duration(milliseconds: 20),
+      );
+      await launcher.ensureRunning();
+      final stopped = launcher.events.first;
+
+      h.up = false;
+
+      final error = await stopped.timeout(const Duration(seconds: 5));
+      expect(error?.message, contains('did not start it'));
+      expect(h.started, isEmpty);
+      await launcher.stop();
+    },
+  );
 
   group('resolveCommand', () {
     test('uses the configured command line as is', () {
