@@ -114,11 +114,14 @@ class PlayerLink {
   }
 
   /// Tells the daemon that [media] starts playing, [duration] long (zero until known). The returned
-  /// session reports the rest of its playback; it replaces the session that was playing.
+  /// session reports the rest of its playback; it replaces the session that was playing, which is
+  /// reported as stopped by the user at its last known position (a play command replaced it: the
+  /// new page usually starts before the old one is closed, so the old one's own stop comes too late).
   PlaybackSession started(
     NowPlaying media, {
     Duration duration = Duration.zero,
   }) {
+    _stopSession();
     final session = PlaybackSession._(this, media, duration);
     _session = session;
     _send(session._startedMessage());
@@ -136,15 +139,20 @@ class PlayerLink {
   /// at its last known position.
   Future<void> close() async {
     _closed = true;
-    if (_session case final session?) {
-      session.stop(StopReason.stopped, session._position);
-    }
+    _stopSession();
     // Nothing may be added to a socket we closed (dart:io throws), so it is forgotten first.
     final socket = _socket;
     _socket = null;
     await socket?.close();
     await _commands.close();
     await _pauses.close();
+  }
+
+  /// The media that plays, if any, is over: stopped by the user at its last known position.
+  void _stopSession() {
+    if (_session case final session?) {
+      session.stop(StopReason.stopped, session._position);
+    }
   }
 }
 

@@ -35,8 +35,11 @@ page ([playback.md](playback.md#starting-a-playback)); `pauses` is a broadcast s
   - `stop(reason, position)`: `stopped` with the reason (`StopReason.stopped`, `ended`, `error`) and
     the exact position, the resume point. A session that stopped sends nothing more.
 
-  A newer `started` replaces the session: the reports of the old one are dropped, so a page that is
-  still closing (its player plays during the route transition) cannot overwrite the new media.
+  A newer `started` replaces the session. It first reports the old one as stopped by the user, at
+  its last known position: a play command pushes the new page before the old one is closed, so the
+  old page's own stop would come too late. The reports of the old session are then dropped, so a page
+  that is still closing (its player plays during the route transition) cannot overwrite the new
+  media.
 - `NowPlaying` is what `started` says: `mediaId` (null for a play command, and for now for library
   items too, see [known-limits.md](known-limits.md)), `title` and `kind` (`movie`, `episode` or
   `unknown` from the library, `video` for a play command).
@@ -58,7 +61,7 @@ page ([playback.md](playback.md#starting-a-playback)); `pauses` is a broadcast s
   carry it once known.
 - The end of the media (`completed`) gives `stopped` with the reason `ended`. Closing the page gives
   `stopped` with the reason `stopped` and the exact position; it is ignored when the media ended or
-  another one started.
+  another one started (that `started` already stopped it).
 - A media that cannot be opened gives `error`, then `stopped` with the reason `error`
   ([playback.md](playback.md#when-a-media-cannot-be-played)); leaving while its cause is being looked
   for gives that `stopped` alone.

@@ -45,7 +45,9 @@ turned off.
 
 - Hidden, its controls can be neither focused nor clicked: a node of its own holds the focus, so the
   first key only shows the overlay, and a click or a mouse move only shows it. The Play/Pause key
-  also plays or pauses. Each time it shows, Play/Pause gets the focus (`playFocus`).
+  also plays or pauses. Each time it shows, Play/Pause gets the focus (`playFocus`). Only hiding
+  gives that node the focus: the arrows and Tab skip it (`skipTraversal`), so while the overlay is
+  shown they cannot move the focus to it, where nothing would show it.
 - Every key restarts the delay, also the ones a control takes itself (the seek bar takes Left and
   Right): a global `HardwareKeyboard` handler sees them all and lets them through.
 - Back: while it is shown, `AutoHideOverlay` gives `BackIntent` an action that hides it; hidden, it

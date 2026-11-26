@@ -8,7 +8,8 @@ on Linux?
 
 Answer on Windows: yes for the four files checked, MKV with two audio tracks and eight subtitle
 tracks included. H.264 is decoded by the GPU, VP8 (WebM) in software. The check found one defect in
-our code, fixed (see [below](#defect-found-and-fixed)). **Linux is not checked yet.**
+our code, and the review a second one in the same rule; both are fixed (see
+[below](#defects-found-and-fixed)). **Linux is not checked yet.**
 
 ## How it is checked
 
@@ -67,7 +68,7 @@ device, 44.1 kHz here (Opus is decoded at 48 kHz).
 The accented name (`Épisode`) checks the URL encoding of the stream route. Linux: not checked yet,
 to run with the same command on a Linux machine.
 
-## Defect found and fixed
+## Defects found and fixed
 
 On Windows, libmpv tries the hardware decoders (CUDA, then Intel Quick Sync) before decoding VP8 in
 software, and logs « Could not open codec. » on the way. The first version of the playback error
@@ -76,6 +77,22 @@ file showed « This media cannot be played »**. A throwaway build showed that t
 libmpv has opened the file (its duration is known), while every failure measured for #293 comes
 before. `cannotOpen` (`lib/playback_failure.dart`) now holds that rule, shared by `PlayerPage` and
 this check.
+
+The review of the pull request found that the duration alone is not enough: **a WebM with no
+`Duration` element** (as a browser's `MediaRecorder` writes it; here `03 - Llamigos.webm` with that
+element blanked) plays, but has no duration when its errors come. It was stopped with « This media
+cannot be played » on « Could not open/initialize audio device -> no sound. » (a computer with no
+usable sound device), and on Windows on « Could not open codec. » too. A second throwaway build
+(2026-11-26, Windows 10) logged libmpv's state at each error, over HTTP and from the disk:
+
+| Case | When the error comes | Duration | Tracks listed |
+|---|---|---|---|
+| The WebM, with or without `Duration`, with or without a sound device (recovered) | 125 to 250 ms | known, or zero without `Duration` | yes, from 10 to 110 ms on |
+| Text renamed `.mkv`, missing file, `404`, `401`, `502` after 2 s, refused connection | at once, 2 s for the `502`, 5 s for the refused connection | zero | none, for 7 s |
+
+libmpv lists the tracks as soon as its demuxer opened the file, so `cannotOpen` now needs both signs
+to be missing: no track listed and no duration. The unit test of `cannotOpen` covers the WebM with
+no duration.
 
 ## Not checked
 

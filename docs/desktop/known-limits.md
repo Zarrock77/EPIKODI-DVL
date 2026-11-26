@@ -26,8 +26,9 @@ Limits found by reading the code (not marked in the code yet):
   middle, ends as if the media ended (back to the library, reported `ended`), without a message. A
   file libmpv can open but whose codec it cannot decode at all gives no message either (the sound
   without the picture, or nothing). The cause is
-  found by asking the URL again, so the message can come up to 5 s after libmpv gave up (a share that
-  does not answer: about 10 s for the daemon's `502`, then those 5 s). The texts are in English, like
+  found by asking the URL again, so the message can come up to 5 s after libmpv gave up when the
+  server takes no connection, and about 10 s after it for a share that does not answer (the daemon
+  waits 10 s for it before its `502`; the app waits up to 15 s for an answer). The texts are in English, like
   the rest of the app, not in French as the specification asks. An error that came before the media
   started playing (never seen) is shown but not reported to the daemon.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the

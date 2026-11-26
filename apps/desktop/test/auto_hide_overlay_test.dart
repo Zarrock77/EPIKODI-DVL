@@ -138,6 +138,26 @@ void main() {
     expect(shown(tester), isFalse);
   }, semanticsEnabled: false);
 
+  testWidgets('visible, neither the arrows nor Tab reach the hidden node', (
+    tester,
+  ) async {
+    final player = Player(playing: false); // paused: it stays visible
+    await player.open(tester);
+
+    await press(tester, LogicalKeyboardKey.arrowUp); // to the seek bar
+    await press(tester, LogicalKeyboardKey.arrowUp); // nothing above it
+    expect(focused(), isNot(hidden));
+    await press(tester, LogicalKeyboardKey.arrowRight);
+    expect(player.calls.list, ['seek 1:15']); // the bar still has the focus
+
+    // Round the eight controls and back, from the seek bar.
+    for (var i = 0; i < 9; i++) {
+      await press(tester, LogicalKeyboardKey.tab);
+      expect(focused(), isNot(hidden), reason: 'Tab ${i + 1}');
+    }
+    expect(shown(tester), isTrue);
+  }, semanticsEnabled: false);
+
   testWidgets(
     'hidden, the first key only shows it, and Play/Pause gets the focus back',
     (tester) async {

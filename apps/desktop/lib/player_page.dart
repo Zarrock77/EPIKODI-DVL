@@ -268,8 +268,12 @@ class AutoHideOverlay extends StatefulWidget {
 
 class _AutoHideOverlayState extends State<AutoHideOverlay> {
   final _playFocus = FocusNode(debugLabel: 'Play/Pause');
-  // Holds the focus while the overlay is hidden, so that the first key comes here.
-  final _hiddenFocus = FocusNode(debugLabel: 'Hidden overlay');
+  // Holds the focus while the overlay is hidden, so that the first key comes here. Only [_hide] gives
+  // it the focus: the arrows and Tab skip it, or they would reach it, invisible, from the controls.
+  final _hiddenFocus = FocusNode(
+    debugLabel: 'Hidden overlay',
+    skipTraversal: true,
+  );
   late final _hideAction = CallbackAction<BackIntent>(
     onInvoke: (_) {
       _hide();

@@ -297,14 +297,14 @@ void main() {
     );
   });
 
-  test('a session replaced by a newer media reports nothing more', () async {
+  test('a session replaced by a newer media is stopped at its last position, then reports nothing more', () async {
     await connect();
 
-    final first = link.started(spring);
+    final first = link.started(spring)..report(ms(5382), minute, true);
     final second = link.started(const NowPlaying(title: 'Cast', kind: 'video'));
     first
-      ..report(ms(5000), minute, true) // the page that is closing
-      ..stop(StopReason.stopped, ms(5000));
+      ..report(ms(5400), minute, true) // the page that is closing
+      ..stop(StopReason.stopped, ms(5400));
     second.report(ms(1000), minute, true);
 
     final sent = await daemon.sentUntil({
@@ -316,9 +316,17 @@ void main() {
 
     expect(sent.map((m) => (m! as Map)['type']), [
       'started',
+      'position',
+      'stopped',
       'started',
       'position',
     ]);
+    // Its exact position, not a whole second made up by the daemon.
+    expect(sent[2], {
+      'type': 'stopped',
+      'reason': 'stopped',
+      'position_ms': 5382,
+    });
   });
 
   test('sends nothing while disconnected, then the current state after the reconnection', () async {

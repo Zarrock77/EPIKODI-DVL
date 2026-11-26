@@ -5,10 +5,19 @@ import 'package:media_kit/media_kit.dart' show PlayerState;
 
 /// Whether an error libmpv reports in this [state] means the media cannot be opened. libmpv reports
 /// its errors through its log only, and also the ones it recovers from: on Windows a VP8 video logs
-/// « Could not open codec. » while libmpv tries the hardware decoders, then plays in software. Its
-/// demuxer gives the duration once it opened the file, so only an error before that means the media
-/// cannot be opened (unreadable, missing, refused or unreachable).
-bool cannotOpen(PlayerState state) => state.duration == Duration.zero;
+/// « Could not open codec. » while libmpv tries the hardware decoders, then plays in software, and a
+/// computer with no usable sound device logs « Could not open/initialize audio device -> no sound. »,
+/// then plays without sound. Once its demuxer opened the file, libmpv lists its tracks, then gives
+/// its duration; a file may have no duration (a WebM recorded by a browser), never no track. Only an
+/// error before both means the media cannot be opened (unreadable, missing, refused or unreachable).
+bool cannotOpen(PlayerState state) =>
+    state.duration == Duration.zero &&
+    // media_kit puts the choices `auto` and `no` before the tracks of the file.
+    [
+      for (final track in state.tracks.video) track.id,
+      for (final track in state.tracks.audio) track.id,
+      for (final track in state.tracks.subtitle) track.id,
+    ].every((id) => id == 'auto' || id == 'no');
 
 /// Why a media cannot be played: what the player shows (what happened, what to do) and the `code` of
 /// the `error` it reports to the daemon (the daemon's own error codes where one matches).
@@ -46,6 +55,13 @@ enum PlaybackFailure {
     'failed',
     'This media cannot be played',
     'The server that holds it answered with an error. Try again later, or choose another media.',
+  ),
+
+  /// A play command whose URL names no server, such as `http://`.
+  invalidAddress(
+    'invalid_url',
+    'This media cannot be played',
+    'Its address is not valid. Choose another media.',
   );
 
   const PlaybackFailure(this.code, this.title, this.advice);
@@ -59,12 +75,14 @@ enum PlaybackFailure {
 
 /// Why [url] could not be opened, once libmpv failed to: its errors are log lines that do not say
 /// why (a 401 and a 404 read the same). A file path is looked up on the disk; an http URL is asked
-/// again, for one byte, with the same [headers]. No answer within [timeout] is a server that does not
-/// answer.
+/// again, for one byte, with the same [headers]. No connection within [connectTimeout], or no answer
+/// within [answerTimeout], is a server that does not answer. The daemon waits up to 10 s for a share
+/// before it answers `502` (`TIMEOUT` in `daemon/mediad/api/app.py`), so [answerTimeout] is longer.
 Future<PlaybackFailure> diagnosePlaybackFailure(
   String url, {
   Map<String, String>? headers,
-  Duration timeout = const Duration(seconds: 5),
+  Duration connectTimeout = const Duration(seconds: 5),
+  Duration answerTimeout = const Duration(seconds: 15),
 }) async {
   final uri = Uri.tryParse(url);
   if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
@@ -73,12 +91,12 @@ Future<PlaybackFailure> diagnosePlaybackFailure(
         ? PlaybackFailure.unsupported
         : PlaybackFailure.notFound;
   }
-  final client = HttpClient()..connectionTimeout = timeout;
+  final client = HttpClient()..connectionTimeout = connectTimeout;
   try {
-    final request = await client.getUrl(uri).timeout(timeout);
+    final request = await client.getUrl(uri).timeout(connectTimeout);
     headers?.forEach(request.headers.set);
     request.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
-    final response = await request.close().timeout(timeout);
+    final response = await request.close().timeout(answerTimeout);
     return switch (response.statusCode) {
       // The server sends it: the file itself is the problem.
       < 300 => PlaybackFailure.unsupported,
@@ -88,6 +106,9 @@ Future<PlaybackFailure> diagnosePlaybackFailure(
       502 || 503 || 504 => PlaybackFailure.shareUnreachable,
       _ => PlaybackFailure.failed,
     };
+  } on ArgumentError {
+    // HttpClient refuses a URL with no host: otherwise the player would stay stuck, said playing.
+    return PlaybackFailure.invalidAddress;
   } on IOException {
     return PlaybackFailure.serverUnreachable;
   } on TimeoutException {

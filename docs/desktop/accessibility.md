@@ -24,7 +24,9 @@ Part of the [desktop app documentation](README.md).
 - Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
   screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
   animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to
-  show them. », and Play/Pause gets the focus each time it comes back.
+  show them. », and Play/Pause gets the focus each time it comes back. While it is shown, the arrows
+  and Tab only reach its controls, never the node that holds the focus while it is hidden (WCAG
+  2.4.7, visible focus).
 - Playback error: the view says what happened and what to do, its title has the alert icon and a
   heading role, « Back to the library » gets the focus, and the whole message is announced at once
   with an assertive announcement (it interrupts the screen reader). Its texts reach 4.5:1 against

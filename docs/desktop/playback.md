@@ -63,27 +63,34 @@ measured on Windows for each case:
 | Share out of reach (the daemon answers `502`) | « Failed to open http://… » after about 2 s |
 | Server that refuses the connection | « tcp: Connection to … failed », after about 5 s |
 | Truncated file | No error: it plays what it has, then reaches the end |
-| VP8 video (WebM), which plays | « Could not open codec. » once the file is open (duration known), while libmpv tries the hardware decoders; then it plays in software ([format-checks.md](format-checks.md)) |
+| VP8 video (WebM), which plays | « Could not open codec. » once the file is open (tracks listed), while libmpv tries the hardware decoders; then it plays in software ([format-checks.md](format-checks.md)) |
+| WebM with no `Duration` element (as a browser records it), which plays | The same, with the duration still zero (libmpv estimates one later) |
+| No usable sound device, the media plays | « Could not open/initialize audio device -> no sound. » once the file is open (tracks listed), then it plays without sound |
 
-In every failing case the player still says it is playing and buffering, and the duration stays
-unknown, so `PlayerPage` relies on the error and on the duration:
+In every failing case the player still says it is playing and buffering, and neither the tracks nor
+the duration ever come, so `PlayerPage` relies on the error and on those two:
 
-- An error that comes **before libmpv opened the media** (duration still zero, `cannotOpen` in
-  `lib/playback_failure.dart`) means it cannot be opened. The page stops the player, then
+- An error that comes **before libmpv opened the media** (no track listed and the duration still
+  zero, `cannotOpen` in `lib/playback_failure.dart`) means it cannot be opened. libmpv lists the
+  tracks as soon as its demuxer opened the file, before any decoder or the sound device starts, so
+  every error it recovers from comes after them. The page stops the player, then
   `diagnosePlaybackFailure` finds the cause: a file path is looked up on the disk (missing, or there
   but unplayable); an http URL is asked again for one byte with the same headers, and its status
   gives the cause (`401`/`403`, `404`, `502`/`503`/`504`, a success meaning the file itself cannot be
-  played, no answer within 5 s).
+  played, no connection within 5 s or no answer within 15 s, longer than the 10 s the daemon waits
+  for a share before its `502`). A URL that names no server (`http://`, from a play command) is not
+  a valid address.
 - The cause is a `PlaybackFailure`: a title, what to do, and the `code` reported to the daemon
-  (`unsupported_format`, `not_found`, `unauthorized`, `source_unreachable`, `unreachable`, `failed`;
-  the daemon's own codes where one matches). The page reports `error` (that code, and libmpv's text as
-  the detail) and `stopped` with the reason `error`.
+  (`unsupported_format`, `not_found`, `unauthorized`, `source_unreachable`, `unreachable`, `failed`,
+  `invalid_url`; the daemon's own codes where one matches). The page reports `error` (that code, and
+  libmpv's text as the detail) and `stopped` with the reason `error`.
 - `PlaybackErrorView` then replaces the overlay (ui-spec 6.13, E05, on the alert pattern of E03): a
   box with the error edge, the alert icon and the title in the error colour, what happened and what
   to do, and « Back to the library », which has the focus. The message is announced at once
   (assertive). Back, like the button, leaves the player.
 - Errors once the media is open are not shown: libmpv gives up a decoder for another (VP8 on
-  Windows), plays through a damaged frame, and a stream that breaks reaches the end of the media.
+  Windows), plays without sound when no sound device works, plays through a damaged frame, and a
+  stream that breaks reaches the end of the media.
 
 Limits are in [known-limits.md](known-limits.md); tests and hand checks in
 [run-and-test.md](run-and-test.md).

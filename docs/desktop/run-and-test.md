@@ -77,7 +77,8 @@ posters are not loaded in them.
   messages ignored; each report sent once (`started`, `position` once per second and after a seek,
   `paused`, `resumed`, `error` with its detail cut to 500 characters, `stopped` with each reason,
   `volume` only when it changes); nothing more from a
-  stopped or replaced session; nothing sent while disconnected, then the current state after the
+  stopped session; a session replaced by a newer media is stopped at its exact last position, then
+  sends nothing more; nothing sent while disconnected, then the current state after the
   reconnection (the server holds the second connection, so the test does not depend on timing);
   closing the link reports the media as stopped; reconnection after the daemon hangs up.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
@@ -97,10 +98,10 @@ posters are not loaded in them.
   move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
   happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
-- `auto_hide_overlay_test.dart` (11 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+- `auto_hide_overlay_test.dart` (12 tests, the overlay in `AutoHideOverlay` on a page pushed over a
   « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
   5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
-  hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
+  shown, neither Up past the seek bar nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
   key also plays or pauses; it stays while paused or loading and comes back on a pause; it never
   hides by itself with `accessibleNavigation`, with semantics on, or with animations off; the first
   Back hides it and the second one leaves; with animations off Back hides it at once, and the hidden
@@ -110,12 +111,14 @@ posters are not loaded in them.
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view
   replaces the overlay; 4.5:1 for the texts and 3:1 for the error edge.
-- `playback_failure_test.dart` (7 tests, plain `test`s: the widget test binding would replace
+- `playback_failure_test.dart` (9 tests, plain `test`s: the widget test binding would replace
   `HttpClient` with one that answers 400): each status of the stream gives its cause; the request
   asks for one byte with the same headers; no answer within the timeout, and a refused connection,
-  give « does not answer »; a file path and a `file://` URI are looked up on the disk; an error means
-  « cannot be opened » only before the duration is known (the VP8 case of
-  [format-checks.md](format-checks.md)); the codes are distinct and short enough for the daemon.
+  give « does not answer »; an answer slower than the connection timeout (the daemon's late `502`)
+  is still read; `http://` is not a valid address; a file path and a `file://` URI are looked up on
+  the disk; an error means « cannot be opened » only before the tracks or the duration are known (the
+  VP8 case and the WebM with no duration of [format-checks.md](format-checks.md), a song with one
+  audio track); the codes are distinct and short enough for the daemon.
 
 MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
 ([format-checks.md](format-checks.md)).
