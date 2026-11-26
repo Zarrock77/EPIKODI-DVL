@@ -31,6 +31,8 @@ packages = ["mediad"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# A test still running after 60 s prints the stack of every thread (#341); the CI job limit then stops it.
+faulthandler_timeout = 60
 
 [tool.ruff]
 # 120 matches how the code was written: the formatter changes the fewest lines at this width.
