@@ -1,8 +1,10 @@
-"""Catalogue routes (ADR 0003, sections 2 to 4): movies, series, seasons, episodes, files to review.
+"""Catalogue routes (ADR 0003, sections 2 to 4): movies, series, seasons, episodes, files to review,
+and what the active profile can continue watching.
 
 Lists are paginated (`items`, `total`, `limit`, `offset`) and only hold files that are present
 (`media.status = 'ok'`). Every playable item carries its `media_id` and the daemon URL that streams
-it, so a client never builds a path or an id itself.
+it, so a client never builds a path or an id itself, and the `progress` of the active profile in it
+(docs/daemon/progress.md).
 """
 
 import sqlite3
@@ -14,6 +16,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from ..library.tmdb import ATTRIBUTION
+from ..profiles.progress import Progress, as_progress, progress_of
+from .profiles import active_profile_id
 
 Limit = Query(50, ge=1, le=200)
 Offset = Query(0, ge=0)
@@ -28,6 +32,7 @@ class Movie(BaseModel):
     media_id: int
     stream_url: str
     added_at: str
+    progress: Progress
 
 
 class CastMember(BaseModel):
@@ -96,6 +101,7 @@ class Episode(BaseModel):
     air_date: str | None  # YYYY-MM-DD, from TMDB
     media_id: int
     stream_url: str
+    progress: Progress
 
 
 class EpisodePage(BaseModel):
@@ -115,6 +121,30 @@ class MediaFile(BaseModel):
 
 class MediaPage(BaseModel):
     items: list[MediaFile]
+    total: int
+    limit: int
+    offset: int
+
+
+class ResumeItem(BaseModel):
+    """A movie or an episode the active profile stopped in the middle of."""
+
+    kind: Literal["movie", "episode"]
+    id: int  # the movie id (GET /movies/{id}) or the episode id
+    title: str  # the movie title, or the title of the series of the episode
+    year: int | None  # of the movie or of the series
+    series_id: int | None  # null for a movie
+    season_number: int | None
+    episode_number: int | None
+    episode_title: str | None
+    media_id: int
+    stream_url: str
+    progress: Progress  # its resume_position_ms is never null here
+    updated_at: str  # last save, ISO 8601 UTC
+
+
+class ResumePage(BaseModel):
+    items: list[ResumeItem]
     total: int
     limit: int
     offset: int
@@ -149,7 +179,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             limit,
             offset,
         )
-        return {"items": [_movie(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+        progress = progress_of(db, [r[3] for r in rows])
+        return {"items": [_movie(r, progress) for r in rows], "total": total, "limit": limit, "offset": offset}
 
     @app.get("/movies/{movie_id}", **read)
     def get_movie(movie_id: int) -> MovieDetail:
@@ -161,7 +192,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         ).fetchone()
         if row is None:
             raise HTTPException(404, "no such movie")
-        return {**_movie(row), "runtime_ms": row[7], **_metadata(db, "movie", movie_id, *row[8:])}
+        movie = _movie(row, progress_of(db, [row[3]]))
+        return {**movie, "runtime_ms": row[7], **_metadata(db, "movie", movie_id, *row[8:])}
 
     # A series is listed while one of its episode files is present.
     series_select = (
@@ -230,6 +262,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             limit,
             offset,
         )
+        progress = progress_of(db, [mid for *_, mid, _, _ in rows])
         items = [
             {
                 "id": i,
@@ -239,6 +272,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
                 "air_date": a,
                 "media_id": mid,
                 "stream_url": stream_url(src, p),
+                "progress": progress.get(mid, Progress()),
             }
             for i, n, t, o, a, _, mid, src, p in rows
         ]
@@ -266,8 +300,34 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         ]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
+    # The present movies and episodes the active profile has a resume point in. A file to review has
+    # no catalogue row, so it is not listed.
+    resume_select = (
+        "SELECT * FROM (SELECT v.id AS movie_id, e.id AS episode_id, coalesce(v.title, s.title) AS title, "
+        "coalesce(v.year, s.year) AS year, s.id AS series_id, n.number AS season_number, "
+        "e.number AS episode_number, e.title AS episode_title, m.id AS media_id, m.source_id, m.path, "
+        "p.position_ms, p.duration_ms, p.watched, p.updated_at FROM progress p "
+        "JOIN media m ON m.id = p.media_id AND m.status = 'ok' "
+        "LEFT JOIN movie v ON v.media_id = m.id LEFT JOIN episode e ON e.media_id = m.id "
+        "LEFT JOIN season n ON n.id = e.season_id LEFT JOIN series s ON s.id = n.series_id "
+        "WHERE p.profile_id = ? AND p.position_ms > 0 AND (v.id IS NOT NULL OR e.id IS NOT NULL))"
+    )
 
-def _movie(row: tuple) -> dict:
+    @app.get("/continue-watching", **read)
+    def continue_watching(limit: int = Limit, offset: int = Offset) -> ResumePage:
+        """What the active profile stopped in the middle of, last saved first; `409` without an active profile."""
+        rows, total = page(
+            resume_select,
+            f"SELECT count(*) FROM ({resume_select})",
+            (active_profile_id(db),),
+            "updated_at DESC, media_id DESC",
+            limit,
+            offset,
+        )
+        return {"items": [_resume_item(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+
+
+def _movie(row: tuple, progress: dict[int, Progress]) -> dict:
     movie_id, title, year, media_id, source_id, path, added_at, *_ = row
     return {
         "id": movie_id,
@@ -276,6 +336,26 @@ def _movie(row: tuple) -> dict:
         "media_id": media_id,
         "stream_url": stream_url(source_id, path),
         "added_at": added_at,
+        "progress": progress.get(media_id, Progress()),
+    }
+
+
+def _resume_item(row: tuple) -> dict:
+    movie_id, episode_id, title, year, series_id, season_number, episode_number, episode_title, *file = row
+    media_id, source_id, path, position_ms, duration_ms, watched, updated_at = file
+    return {
+        "kind": "movie" if movie_id is not None else "episode",
+        "id": movie_id if movie_id is not None else episode_id,
+        "title": title,
+        "year": year,
+        "series_id": series_id,
+        "season_number": season_number,
+        "episode_number": episode_number,
+        "episode_title": episode_title,
+        "media_id": media_id,
+        "stream_url": stream_url(source_id, path),
+        "progress": as_progress(position_ms, duration_ms, watched),
+        "updated_at": updated_at,
     }
 
 

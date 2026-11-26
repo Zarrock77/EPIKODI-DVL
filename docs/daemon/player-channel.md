@@ -29,12 +29,17 @@ a `position` while nothing plays is a late one (sent before its `stopped`) and i
 newer one registers, while something plays, the daemon publishes `playback.stopped` with the reason
 `error`.
 
+From the same reports, the daemon saves the position of a library media (`media_id` given) for the
+active profile, about every 10 seconds and on pause and stop, so it can be resumed: see
+[progress.md](progress.md). For that the `media_id` of `started` must be the `media_id` the
+catalogue returned, as text.
+
 Python entry points:
 
 - `mediad.api.app.create_app(local_token, ...)`: builds the application and opens its database
   (in memory unless `db_path` is given). The local token is required (and must not be empty). Other
   parameters let tests inject a TMDB token, HTTP transports for WebDAV and TMDB, a registrar and a
-  clock (for the code expiry).
+  clock (for the code expiry and the interval between two progress saves).
 - `mediad.api.app.create_app_from_settings(settings)`: used in production, from the
   [settings](configuration.md) read by `mediad.config.load()`.
 - `mediad.library.webdav.list_dir()` and `walk()`: WebDAV listing and recursive walk.
@@ -42,6 +47,8 @@ Python entry points:
 - `mediad.library.tmdb.lookup()`: TMDB search; raises `TmdbUnavailable` on failure.
 - `mediad.playback.player.PlayerChannel`: the registered player, the commands sent to it, and the
   playback state, volume and queue built from its reports (`Playback`, `Volume`, `Queue`).
+- `mediad.profiles.progress.ProgressRecorder`: saves the position of what plays from the events of
+  the channel ([progress.md](progress.md)).
 - `mediad.playback.events.EventHub`: the `/ws/events` channel ([events.md](events.md)). `mediad.api.app.PlayRequest` is the body of `POST /player/play`.
 - `mediad.api.mdns.ZeroconfRegistrar`: mDNS registration; `Registrar` is the protocol it implements.
 - `mediad/__main__.py`: reads the settings, sets up the log, builds the app and runs uvicorn

@@ -24,7 +24,11 @@ SPRING_QUEUE = {"items": [{"media_id": "42", "title": "Spring"}], "index": 0}
 
 @pytest.fixture
 def client():
-    return authed(create_app(LOCAL))
+    # Entered, so every connection runs on one event loop, as under uvicorn. Otherwise each WebSocket
+    # gets its own loop, and an event the player's loop puts in the asyncio queue of /ws/events may
+    # not wake the loop that reads it: the test then hangs.
+    with authed(create_app(LOCAL)) as client:
+        yield client
 
 
 def _device_headers(client):
