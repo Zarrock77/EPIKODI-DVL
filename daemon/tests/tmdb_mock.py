@@ -9,6 +9,8 @@ MOVIES = {
         {"id": 348, "title": "Alien", "release_date": "1979-05-25"},
     ],
     "Big Buck Bunny": [{"id": 10378, "title": "Big Buck Bunny", "release_date": "2008-04-10"}],
+    "Heat": [{"id": 949, "title": "Heat", "release_date": "1995-12-15"}],
+    "Broken": [{"title": "no id"}, "not an object", {"id": 666, "release_date": "2001-01-01"}],
 }
 MOVIE_DETAILS = {
     348: {
@@ -34,6 +36,8 @@ MOVIE_DETAILS = {
         },
     },
     2001: {"id": 2001, "overview": "Another Alien.", "genres": []},
+    949: {"id": 949, "overview": "A heist.", "genres": []},
+    666: {"overview": "A details answer without its id."},
     10378: {"id": 10378, "overview": "A rabbit.", "runtime": 10, "vote_average": 0, "vote_count": 0, "genres": []},
 }
 SERIES = {"Show": [{"id": 77, "name": "Show", "first_air_date": "2020-01-10"}]}

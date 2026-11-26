@@ -50,12 +50,18 @@ source just indexed. Each catalogue row has a `match`:
   episode is added to it. An episode TMDB does not know (a special, a wrong number) keeps the title
   read from its file name.
 
+The search keeps the first result when the file name gave no year. With a year it takes the first
+result of that year, else of the year before or after (release dates differ by country), and
+otherwise nothing: a result of another year is a remake or another film, and a wrong match would be
+kept for good. A result or a details answer without its id is skipped.
+
 Calls go one after the other: a search, then the details (with the credits and the age ratings in
 the same call) for a movie or a series, and one call per season.
 
 ## Failures
 
-When TMDB cannot be reached, times out (10 seconds) or answers an error, the job stops asking for
+A `429` (rate limited) whose `Retry-After` is at most 10 seconds is waited once and retried. When
+TMDB cannot be reached, times out (10 seconds) or answers another error, the job stops asking for
 this run: the items asked so far are kept, the others stay `NULL` and are asked at the next index
 run. The index result is never lost, and nothing crashes. The state then says `unavailable`.
 
@@ -101,6 +107,8 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 - shortcut: the images are stored as TMDB file paths (`poster_path`, `backdrop_path`). The image
   cache (#279) downloads them and serves them as `GET /images/{id}`; until then the API returns no
   image.
-- No retry inside a run, and no rate limiting beyond calls one after the other: the next index run
-  asks what is left.
+- No retry inside a run beyond one short `429` wait, and no rate limiting beyond calls one after the
+  other: the next index run asks what is left.
+- shortcut: `none` is never asked again on its own, even if TMDB adds the title later: only a rename
+  to another title, or a user correction (#104), asks again.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.

@@ -6,6 +6,9 @@ short transaction per item, like the index (the database is only used from that 
 
 An item is asked while its `match` is NULL: a new file, or a file whose recognised title changed.
 `auto` (found) and `none` (not found) are not asked again. A `locked` row is never written.
+
+shortcut: `none` is never retried on its own (a title TMDB adds later stays unknown until a rename or a
+user correction, #104).
 """
 
 import asyncio

@@ -75,6 +75,30 @@ def test_the_year_decides_between_several_results_and_every_field_is_read():
     assert _api(fake, "fr-FR").movie("Alien", 1979).age_rating == 12  # the French certification
 
 
+def test_a_year_that_matches_no_result_is_not_found_rather_than_another_movie():
+    fake = FakeTmdb()
+    assert _api(fake).movie("Heat", 1986) is None  # only the 1995 film: not that one
+    assert _api(fake).movie("Heat", 1996).tmdb_id == 949  # a year off (release dates differ by country)
+    assert _api(fake).movie("Heat", None).tmdb_id == 949
+
+
+def test_malformed_answers_are_skipped():
+    fake = FakeTmdb()
+    assert _api(fake).movie("Broken", 2001) is None  # results without an id, then details without one
+
+
+def test_a_short_rate_limit_is_waited_once():
+    answers = iter([httpx.Response(429, headers={"Retry-After": "2"}), httpx.Response(200, json={"results": []})])
+    slept = []
+    api = tmdb.Tmdb(httpx.Client(transport=httpx.MockTransport(lambda r: next(answers))), TOKEN, sleep=slept.append)
+    assert api.movie("Alien", 1979) is None
+    assert slept == [2]
+    long_wait = httpx.MockTransport(lambda r: httpx.Response(429, headers={"Retry-After": "60"}))
+    with pytest.raises(tmdb.TmdbUnavailable, match="429"):
+        tmdb.Tmdb(httpx.Client(transport=long_wait), TOKEN, sleep=slept.append).movie("Alien", 1979)
+    assert slept == [2]  # a long wait stops the run: the next index run asks again
+
+
 def test_the_token_travels_in_a_header_and_the_language_is_asked():
     fake = FakeTmdb()
     _api(fake, "fr-FR").movie("Alien", 1979)

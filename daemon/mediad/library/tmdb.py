@@ -5,6 +5,7 @@ search of the POC scan route (`POST /sources/{id}/scan`), kept until the desktop
 the catalogue instead.
 """
 
+import time
 from dataclasses import dataclass, field
 
 import httpx
@@ -16,6 +17,7 @@ IMAGE = "https://image.tmdb.org/t/p/w342"
 ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB."
 LANGUAGE = "en-US"  # default of MEDIAD_TMDB_LANGUAGE
 CAST_SIZE = 10  # main cast members kept per movie or series
+RETRY_AFTER_MAX = 10  # seconds: a 429 asking to wait longer stops the run instead
 AGES = (0, 10, 12, 16, 18)  # the age ratings of the data model
 # Certifications that are not an age (United States, and the "U" of France and the United Kingdom).
 _NAMED_AGES = {
@@ -111,21 +113,21 @@ class Tmdb:
     a message that holds neither the token nor the URL.
     """
 
-    def __init__(self, http: httpx.Client, token: str, language: str = LANGUAGE) -> None:
-        self._http, self._token, self.language = http, token, language
+    def __init__(self, http: httpx.Client, token: str, language: str = LANGUAGE, sleep=time.sleep) -> None:
+        self._http, self._token, self.language, self._sleep = http, token, language, sleep
         # The country of the age ratings: the region of the language, else the United States.
         self._country = language.partition("-")[2].upper() or "US"
 
     def _get(self, path: str, **params) -> dict | None:
-        """The JSON answer, or None for a 404 (TMDB has no such item)."""
-        try:
-            response = self._http.get(
-                API + path,
-                params={"language": self.language, **params},
-                headers={"Authorization": f"Bearer {self._token}"},
-            )
-        except httpx.HTTPError as exc:
-            raise TmdbUnavailable(f"TMDB cannot be reached ({type(exc).__name__})") from None
+        """The JSON answer, or None for a 404 (TMDB has no such item).
+
+        A 429 (rate limited) is retried once after its short Retry-After; otherwise the run stops.
+        """
+        response = self._send(path, params)
+        wait = response.headers.get("retry-after", "")
+        if response.status_code == 429 and wait.isdigit() and int(wait) <= RETRY_AFTER_MAX:
+            self._sleep(int(wait))
+            response = self._send(path, params)
         if response.status_code == 404:
             return None
         if response.status_code != 200:
@@ -138,21 +140,43 @@ class Tmdb:
             raise TmdbUnavailable("TMDB answered something that is not a JSON object")
         return body
 
+    def _send(self, path: str, params: dict) -> httpx.Response:
+        try:
+            return self._http.get(
+                API + path,
+                params={"language": self.language, **params},
+                headers={"Authorization": f"Bearer {self._token}"},
+            )
+        except httpx.HTTPError as exc:
+            raise TmdbUnavailable(f"TMDB cannot be reached ({type(exc).__name__})") from None
+
     def _search(self, kind: str, title: str, year: int | None) -> int | None:
-        """The id of the best result: the first one of `year` when given, else the first one."""
-        results = (self._get(f"/search/{kind}", query=title) or {}).get("results") or []
+        """The id of the best result, None when there is no good one.
+
+        Without a year: the first result. With a year: the first result of that year, else of the year
+        before or after (a release date that differs by country); never a result of another year, since
+        a wrong match is stored as found and not asked again (a remake, a wrong year in the file name).
+        """
+        found = (self._get(f"/search/{kind}", query=title) or {}).get("results")
+        results = (
+            [r for r in found if isinstance(r, dict) and isinstance(r.get("id"), int)]
+            if isinstance(found, list)
+            else []
+        )
+        if year is None:
+            return results[0]["id"] if results else None
         date = "release_date" if kind == "movie" else "first_air_date"
-        if year is not None:
+        for near in (year, year - 1, year + 1):
             for result in results:
-                if str(result.get(date) or "")[:4] == str(year):
+                if str(result.get(date) or "")[:4] == str(near):
                     return result["id"]
-        return results[0]["id"] if results else None
+        return None
 
     def movie(self, title: str, year: int | None) -> Details | None:
         """Search then details (two calls); None when TMDB has no such movie."""
         movie_id = self._search("movie", title, year)
         body = None if movie_id is None else self._get(f"/movie/{movie_id}", append_to_response="credits,release_dates")
-        if body is None:
+        if body is None or not isinstance(body.get("id"), int):  # a details answer without its id: skip it
             return None
         certifications = {
             country.get("iso_3166_1"): next(
@@ -168,7 +192,7 @@ class Tmdb:
         series_id = self._search("tv", title, year)
         extra = "credits,content_ratings"
         body = None if series_id is None else self._get(f"/tv/{series_id}", append_to_response=extra)
-        if body is None:
+        if body is None or not isinstance(body.get("id"), int):
             return None
         certifications = {
             country.get("iso_3166_1"): country.get("rating") or ""
