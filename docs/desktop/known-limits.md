@@ -67,6 +67,36 @@ Limits found by reading the code (not marked in the code yet):
 - Only the cards grow on focus: the buttons get the thick outline without growing.
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
-- Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
+- Back on the Home entry of the menu does nothing: the « Quit DVL? » dialog of the specification is
+  not built, so the app is closed with Alt+F4 or the window.
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
+
+## App shell
+
+Notes written in `lib/app_shell.dart` (`shortcut:`):
+
+- The measures of the frame are canvas pixels of the specification, not scaled to the screen height
+  (ui-spec 3.1) and not read from the theme: both come with the default theme (#174). On a window
+  too short for the menu (under 892 logical pixels, a 1080p screen at 125 % for example) the menu
+  scrolls instead of shrinking.
+- The product name at the top of the menu is written in the theme font: the DVL symbol and wordmark
+  (SVG files in `docs/design/logo/`) come with the default theme.
+- Movies shows the POC library until the movie and series grids (#115).
+
+Limits found by reading the code:
+
+- The interface text is in English, like the rest of the app, while the specification asks for
+  French (ui-spec, rule 5); translating the whole interface is a separate decision.
+- The icons are Material icons standing in for the icon set of the specification.
+- Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
+  roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
+- The header has no profile entry yet (#130), and Up from the content does not reach the header.
+- A section left while it was still loading has not had the focus yet, so it stays out of reach of
+  the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
+  of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element (for
+  the library, the Sources button rather than the first tile its own autofocus would pick).
+- The `navigation` and `main` roles of the menu and of the content were checked in the semantics
+  tree, not yet with NVDA or Orca: whether a screen reader announces the section on arrival is a
+  hand check of task #282.
+- The key hint bar is not read out: the spoken help (« Aide » key) of the specification is not built.
