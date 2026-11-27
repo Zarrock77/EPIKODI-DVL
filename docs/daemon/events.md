@@ -100,3 +100,6 @@ gets a new snapshot.
 - `daemon/tests/test_events.py`: the handshake, the snapshot in each state, a whole playback (order
   and `seq` without a gap), several clients, a reconnection during a playback, a client that does not
   read, and messages from a client ignored. Offline, with a fake player on `/ws/player`.
+  The test client is opened with `with`, so that every WebSocket session runs on one event loop,
+  as under uvicorn: `EventHub` queues are `asyncio` queues, which do not wake a loop running in
+  another thread, so a client not entered could wait forever for an event (#341).
