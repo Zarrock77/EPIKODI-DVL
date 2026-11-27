@@ -306,7 +306,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         responses={200: {"content": {"image/*": {}}, "description": "The image file"}},
         **read,
     )
-    def get_image(image_id: int, size: images.Size) -> FileResponse:
+    async def get_image(image_id: int, size: images.Size) -> FileResponse:  # async: it writes last_used_at
         """One cached image; 404 when it was never downloaded or was evicted (the UI shows a placeholder)."""
         path = images.file_for(db, image_folder, image_id, size) if image_folder else None
         if path is None:

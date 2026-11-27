@@ -2,10 +2,12 @@
 
 import asyncio
 import hashlib
+import inspect
 import shutil
 import sqlite3
 
 import httpx
+import pytest
 from authed import LOCAL, authed, webdav
 from dav_mock import flat_share
 from tmdb_mock import FakeTmdb, image_bytes
@@ -93,6 +95,45 @@ def test_nothing_outside_cache_images_can_be_read(tmp_path):
     assert client.get("/images/1?size=large").status_code == 404
     for bad in ("/images/..%2F..%2Fmediad.db?size=thumb", "/images/1?size=../../mediad.db", "/images/1"):
         assert client.get(bad).status_code in (404, 422), bad  # the id is an integer, the size a word
+
+
+def test_the_image_route_runs_on_the_event_loop(tmp_path):
+    # It writes last_used_at: from the threadpool it could join, and lose with, a transaction of the enrichment.
+    client, _ = _app(tmp_path, FakeTmdb())
+    route = next(r for r in client.app.routes if getattr(r, "path", "") == "/images/{image_id}")
+    assert inspect.iscoroutinefunction(route.endpoint)
+
+
+def _fetch_from(tmp_path, answer):
+    """`images._fetch` of one URL against a host that gives `answer`; also returns what the folder holds."""
+    with httpx.Client(transport=httpx.MockTransport(lambda request: answer)) as http:
+        result = images._fetch(http, tmdb.image_url("/a.jpg"), tmp_path)
+    return result, sorted(p.name for p in tmp_path.iterdir())
+
+
+def test_a_body_that_is_not_an_image_is_not_kept(tmp_path):
+    page = httpx.Response(200, html="<html>Service unavailable</html>")  # an error page sent with a 200
+    assert _fetch_from(tmp_path, page) == (None, [])
+
+
+def test_a_body_above_the_limit_is_not_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(images, "MAX_IMAGE_BYTES", 10)
+    big = httpx.Response(200, content=iter([b"x" * 8, b"x" * 8]), headers={"content-type": "image/jpeg"})
+    assert _fetch_from(tmp_path, big) == (None, [])  # stopped while streaming, the .part removed
+    small = httpx.Response(200, content=b"x" * 10, headers={"content-type": "image/jpeg"})
+    (name, size), files = _fetch_from(tmp_path, small)
+    assert size == 10 and files == [name]
+
+
+def test_a_download_cut_halfway_leaves_no_part_file(tmp_path):
+    def body():
+        yield b"half an image"
+        raise httpx.ReadError("the connection was cut")
+
+    cut = httpx.Response(200, content=body(), headers={"content-type": "image/jpeg"})
+    with pytest.raises(images.ImageHostDown):  # like an unreachable host: the other downloads stop too
+        _fetch_from(tmp_path, cut)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_request_updates_last_used_at(tmp_path):
@@ -184,6 +225,28 @@ def test_above_the_cap_the_oldest_files_go_first_and_their_rows_stay(tmp_path):
 
     fake.images.clear()  # b was not asked again: it is not fetched only to be evicted again
     assert _download(conn, fake, folder, cap=2 * size) and fake.images == []
+
+
+def test_a_size_whose_file_was_deleted_is_fetched_again_when_the_other_could_not_be(tmp_path, monkeypatch):
+    fake = FakeTmdb()
+    conn, folder = _cache(tmp_path, "/a.jpg")
+    assert _download(conn, fake, folder, cap=10**6)
+    thumb, large = conn.execute("SELECT thumb_file, large_file FROM image").fetchone()
+    unlink = type(folder).unlink
+
+    def busy(path, missing_ok=False):  # the large file is being sent on Windows: it cannot go yet
+        if path.name == large:
+            raise PermissionError("in use")
+        unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(type(folder), "unlink", busy)
+    assert images.evict(conn, folder, cap=0) == 0
+    assert conn.execute("SELECT thumb_file, large_file FROM image").fetchone() == (None, large)
+    monkeypatch.undo()
+
+    fake.images.clear()  # the thumbnail is gone: the next download fetches it, the large file is still there
+    assert _download(conn, fake, folder, cap=10**6) and fake.images == ["/t/p/w185/a.jpg"]
+    assert conn.execute("SELECT thumb_file FROM image").fetchone() == (thumb,)
 
 
 def test_an_evicted_image_answers_404_and_comes_back_at_the_next_enrichment(tmp_path):

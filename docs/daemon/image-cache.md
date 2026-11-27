@@ -23,7 +23,9 @@ metadata itself is in the [database](database.md) (see [enrichment.md](enrichmen
 4. **Evict.** Above the cap, the least recently used images lose their files (see below).
 
 Downloads run one after the other in a worker thread; the rows are written on the event loop thread,
-like the rest of the library. A download never runs inside a request.
+like the rest of the library, and so is the route, which updates `last_used_at` (an `async` route).
+A download never runs inside a request. Each body is streamed to a `.part` file that is renamed once
+complete and removed in every other case, so a partial file is never served nor left behind.
 
 ## Folder
 
@@ -63,6 +65,9 @@ the id is an integer and the size one of two words, so no request can read anoth
   warning in the log, the enrichment state says `unavailable`, and the rows without a file are
   tried again at the next run. The metadata of the run is kept.
 - An image the host does not have (`404`, any other `4xx`) is skipped; its row stays without a file.
+- An answer that is not an image is not kept: a type other than `image/*` (an HTML error page sent
+  with a `200`), or a body above 5 MB (`MAX_IMAGE_BYTES`; a TMDB `w780` image is a few hundred KB),
+  stopped while it streams. One warning; the row stays without a file and is tried at the next run.
 - When TMDB itself is unavailable, no image is asked in that run.
 - Browsing never calls a provider: the catalogue routes and `GET /images` answer from the database
   and the files. `daemon/tests/test_offline.py` checks this for no connection, a timeout, HTTP 500,
@@ -77,7 +82,8 @@ the id is an integer and the size one of two words, so no request can read anoth
 - `daemon/tests/test_images.py`: two sizes stored, bytes served as downloaded, one row and one
   download per URL, `404` for a missing file, no read outside the folder, the folder next to the
   database, the migration, the eviction order, the rows that stay, an evicted image that comes back,
-  the eviction at startup.
+  the eviction at startup, the route on the event loop, a body that is not an image or is too large,
+  a download cut halfway (no `.part` left), and one size deleted while the other could not be.
 
 ## Known limits
 
@@ -89,5 +95,6 @@ the id is an integer and the size one of two words, so no request can read anoth
 - The cap counts the image files only, not the file system blocks they use; it can be exceeded by
   the images of the current run until the next eviction, which follows right after the downloads.
 - A file being sent while it is evicted cannot be deleted on Windows: it stays until the next
-  eviction (one warning).
+  eviction (one warning). Each file column is emptied as its file goes, so when only the thumbnail
+  could be deleted, the next download fetches the thumbnail again.
 - Images evicted while offline stay missing until the network is back.

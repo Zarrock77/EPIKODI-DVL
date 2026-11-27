@@ -104,7 +104,7 @@ class FakeTmdb:
             self.images.append(request.url.path)
             if self.images_down:
                 raise httpx.ConnectError("no route to the image host", request=request)
-            return httpx.Response(200, content=image_bytes(request.url.path))
+            return httpx.Response(200, content=image_bytes(request.url.path), headers={"content-type": "image/jpeg"})
         path = request.url.path.removeprefix("/3")
         self.calls.append(path)
         self.requests.append(request)

@@ -30,6 +30,7 @@ Size = Literal["thumb", "large"]
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"  # ISO 8601 in UTC, sorted as text
 _SUFFIX = re.compile(r"\.[a-z0-9]{1,5}")
 _FILE = re.compile(r"[0-9a-f]{64}(\.[a-z0-9]{1,5})?")  # the only names `file_for` serves
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # a TMDB w780 image is a few hundred KB: a bigger body is not one of them
 
 
 class ImageHostDown(Exception):
@@ -55,20 +56,36 @@ def file_name(url: str) -> str:
 
 
 def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None:
-    """(file name, size) of `url` in `folder`, downloaded unless already there; None when the host has no such image."""
+    """(file name, size) of `url` in `folder`, downloaded unless already there.
+
+    None when the host has no such image, or answers something that is not one: another type (an HTML
+    error page sent with a 200) or a body above MAX_IMAGE_BYTES. The body is streamed to a `.part`
+    file, never held whole in memory, and the `.part` never stays behind.
+    """
     path = folder / file_name(url)
-    if not path.is_file():
-        try:
-            response = http.get(url)
-        except httpx.HTTPError as exc:
-            raise ImageHostDown(f"the image host cannot be reached ({type(exc).__name__})") from None
-        if response.status_code >= 500:
-            raise ImageHostDown(f"the image host answered {response.status_code}")
-        if response.status_code != 200:
-            return None
-        part = path.with_name(path.name + ".part")  # a partial file is never served
-        part.write_bytes(response.content)
+    if path.is_file():
+        return path.name, path.stat().st_size
+    part = path.with_name(path.name + ".part")  # a partial file is never served
+    try:
+        with http.stream("GET", url) as response:
+            if response.status_code >= 500:
+                raise ImageHostDown(f"the image host answered {response.status_code}")
+            if response.status_code != 200:
+                return None
+            if not response.headers.get("content-type", "").startswith("image/"):
+                log.warning("image refused: the host answered %s", response.headers.get("content-type", "no type"))
+                return None
+            with part.open("wb") as out:
+                for chunk in response.iter_bytes():
+                    if out.tell() + len(chunk) > MAX_IMAGE_BYTES:
+                        log.warning("image refused: larger than %d bytes", MAX_IMAGE_BYTES)
+                        return None
+                    out.write(chunk)
         os.replace(part, path)
+    except httpx.HTTPError as exc:
+        raise ImageHostDown(f"the image host cannot be reached ({type(exc).__name__})") from None
+    finally:
+        part.unlink(missing_ok=True)  # refused, cut, or the disk full: after os.replace there is none
     return path.name, path.stat().st_size
 
 
@@ -123,13 +140,15 @@ def evict(db: sqlite3.Connection, folder: Path, cap: int) -> int:
         if total <= cap:
             break
         try:
-            for name in (thumb, large):
+            for column, name in (("thumb_file", thumb), ("large_file", large)):
                 if name and _FILE.fullmatch(name):
                     (folder / name).unlink(missing_ok=True)
+                # Each column empties with its file: a size whose file is gone is fetched again by `download`.
+                db.execute(f"UPDATE image SET {column} = NULL WHERE id = ?", (image_id,))
         except OSError as exc:  # e.g. a file being sent on Windows: it goes at the next eviction
             log.warning("image %d not evicted: %s", image_id, type(exc).__name__)
             continue
-        db.execute("UPDATE image SET thumb_file = NULL, large_file = NULL, bytes = 0 WHERE id = ?", (image_id,))
+        db.execute("UPDATE image SET bytes = 0 WHERE id = ?", (image_id,))
         total, evicted = total - size, evicted + 1
     if evicted:
         log.info("image cache: %d images evicted, %d bytes kept", evicted, total)
