@@ -59,6 +59,19 @@ bool focusedOn(WidgetTester tester, String text) {
   return inside;
 }
 
+/// The title of the row [row] of the home screen (the menu has entries of the same names).
+Finder rowTitle(String row) =>
+    find.descendant(of: find.byType(HomeSection), matching: find.text(row));
+
+/// The count written next to the title of [row], or null when it has none.
+String? countOf(WidgetTester tester, String row) {
+  final count = find.descendant(
+    of: find.ancestor(of: rowTitle(row), matching: find.byType(Row)).first,
+    matching: find.textContaining(RegExp(r'^\d+ items?$')),
+  );
+  return count.evaluate().isEmpty ? null : tester.widget<Text>(count).data;
+}
+
 /// An episode stopped at 30 min out of 2 h 2 min, and a movie at 2 min out of 11 min.
 const pilot = ResumeEntry(
   title: 'Demo Show',
@@ -105,11 +118,9 @@ void main() {
       final client = homeClient();
       await openHome(tester, client);
 
-      expect(find.text('Continue watching'), findsOneWidget);
-      expect(find.text('2 items'), findsOneWidget);
+      expect(countOf(tester, 'Continue watching'), '2 items');
       expect(find.text('Demo Show · S1 E1 · Pilot'), findsOneWidget);
-      expect(find.text('Recently added'), findsOneWidget);
-      expect(find.text('3 items'), findsOneWidget);
+      expect(countOf(tester, 'Recently added'), '3 items');
       double left(String label) =>
           tester.getRect(find.bySemanticsLabel(label)).left;
       expect(
@@ -127,8 +138,8 @@ void main() {
             .map((bar) => bar.widthFactor),
         [30 / 122, 2 / 11],
       );
-      // The home screen asks the lists newest first only, not the pages of the grids.
-      expect(client.asked, isEmpty);
+      // The first items by title for the rows of Movies and Series, not the pages of the grids.
+      expect(client.asked, [(0, homeRowLimit), (0, homeRowLimit)]);
       expect((client.askedNewest, client.askedResume), (2, 1));
     },
     variant: windows,
@@ -214,7 +225,15 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('0 items'), findsNothing);
+      expect(countOf(tester, 'Recently added'), isNull);
+      expect(
+        find.text(
+          'No movies yet: add a source that holds some in Settings, and they show here.',
+        ),
+        findsOneWidget,
+      );
+      // The entries to the sections do not take the initial focus: there is no poster.
+      expect(find.text('Open Movies'), findsOneWidget);
       expect(focusedLabel(), 'Menu: Home');
     },
     variant: windows,
@@ -252,8 +271,6 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowDown);
       expect(focusedLabel(), 'Recently added: poster 0');
       await pressTimes(tester, LogicalKeyboardKey.arrowRight, 2);
-      expect(focusedLabel(), 'Recently added: poster 2');
-      await press(tester, LogicalKeyboardKey.arrowDown); // the last row
       expect(focusedLabel(), 'Recently added: poster 2');
 
       await press(tester, LogicalKeyboardKey.arrowUp);
@@ -400,7 +417,7 @@ void main() {
         ],
       );
       await openHome(tester, client);
-      expect(find.text('$homeRowLimit items'), findsOneWidget);
+      expect(countOf(tester, 'Recently added'), '$homeRowLimit items');
       expect(focusedLabel(), 'Recently added: poster 0');
 
       final strip = tester.getRect(
@@ -437,4 +454,131 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     expect(spoken, ['Spring, movie, 1 of 3']);
   }, variant: windows);
+
+  testWidgets(
+    'the seven rows come in order; a section row shows its first items, its total and its entry',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openHome(
+        tester,
+        homeClient()
+          ..movieItems = [
+            for (final (i, movie) in manyMovies(25).indexed)
+              added(movie, DateTime.utc(2026, 11, 1).add(Duration(hours: i))),
+          ],
+      );
+
+      const rows = [
+        'Continue watching',
+        'Recently added',
+        'Movies',
+        'Series',
+        'Music',
+        'Podcasts',
+        'Extensions',
+      ];
+      final tops = [for (final row in rows) tester.getRect(rowTitle(row)).top];
+      expect(tops, orderedEquals([...tops]..sort()));
+
+      // The first ones by title, as in the section, with the total of the section.
+      expect(countOf(tester, 'Movies'), '25 items');
+      expect(
+        find.bySemanticsLabel('Movie 1, 1 of $homeRowLimit'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Movie 21, 21 of $homeRowLimit'),
+        findsNothing,
+      );
+      expect(countOf(tester, 'Series'), '1 item');
+      expect(find.bySemanticsLabel('Demo Show, 2019, 1 of 1'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('All movies')),
+        isSemantics(
+          isButton: true,
+          isEnabled: true,
+          hasEnabledState: true,
+          isFocusable: true,
+        ),
+      );
+      expect(find.bySemanticsLabel('All series'), findsOneWidget);
+
+      // The sections not built yet: what they will hold, and their entry.
+      for (final (section, text) in [
+        (
+          'Music',
+          'No music yet: the albums and artists of your sources show here once DVL plays music.',
+        ),
+        (
+          'Podcasts',
+          'No podcasts yet: the podcasts you follow show here once DVL has podcasts.',
+        ),
+        (
+          'Extensions',
+          'No extensions yet: the extensions you install show here once DVL takes extensions.',
+        ),
+      ]) {
+        expect(find.text(text), findsOneWidget, reason: section);
+        expect(find.text('Open $section'), findsOneWidget, reason: section);
+        expect(countOf(tester, section), isNull, reason: section);
+      }
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Up and Down go across the filled and the empty rows, down to the last one',
+    (tester) async {
+      await openHome(tester, homeClient());
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Recently added: poster 0');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Movies: poster 0');
+      // The entry of the section comes after the last poster.
+      await pressTimes(tester, LogicalKeyboardKey.arrowRight, 3);
+      expect(focusedLabel(), 'Movies: all');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Series: poster 0');
+      for (final section in ['Music', 'Podcasts', 'Extensions']) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focusedOn(tester, 'Open $section'), isTrue, reason: section);
+      }
+      await press(tester, LogicalKeyboardKey.arrowDown); // the last row
+      expect(focusedOn(tester, 'Open Extensions'), isTrue);
+
+      await pressTimes(tester, LogicalKeyboardKey.arrowUp, 4);
+      expect(focusedLabel(), 'Movies: all');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the entry of a row opens its section, as its menu entry does, and Back returns to it',
+    (tester) async {
+      await openHome(tester, homeClient());
+
+      await pressTimes(tester, LogicalKeyboardKey.arrowDown, 2);
+      await pressTimes(tester, LogicalKeyboardKey.arrowRight, 2);
+      expect(focusedLabel(), 'Movies: all');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(focusedLabel(), 'Poster 0'); // the first poster of the Movies grid
+
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focusedLabel(), 'Menu: Movies');
+      await press(
+        tester,
+        LogicalKeyboardKey.escape,
+      ); // Home, on the element focused last
+      expect(focusedLabel(), 'Movies: all');
+
+      await pressTimes(tester, LogicalKeyboardKey.arrowDown, 2);
+      expect(focusedOn(tester, 'Open Music'), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Not available yet'), findsOneWidget);
+      expect(focusedLabel(), 'Menu: Music'); // nothing to focus in it
+    },
+    variant: windows,
+  );
 }

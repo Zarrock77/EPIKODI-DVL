@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_shell.dart' show ShellSection;
 import 'components.dart';
 import 'daemon_client.dart';
 import 'player_link.dart';
@@ -16,7 +17,8 @@ typedef PlayFrom = void Function(NowPlaying media, String url, Duration start);
 const _rowGap = 24.0;
 
 /// The home screen (screen T04): « Continue watching », what the active profile stopped in the middle
-/// of, and « Recently added », the movies and series that entered the library last.
+/// of, « Recently added », the movies and series that entered the library last, then a row per
+/// section, each with the entry that opens it.
 ///
 /// The arrows stay in the rows: Left and Right move in a row (Left from its first poster goes to the
 /// menu), Up and Down go to the row above or below that has something to focus, on the element it
@@ -29,6 +31,7 @@ class HomeSection extends StatefulWidget {
     required this.onPlay,
     required this.onOpenMovie,
     required this.onOpenSeries,
+    required this.onOpenSection,
     required this.onLeftEdge,
     this.speak,
   });
@@ -41,9 +44,12 @@ class HomeSection extends StatefulWidget {
   /// Enter on « Continue watching »: plays from the resume point.
   final PlayFrom onPlay;
 
-  /// Enter on a movie or a series of « Recently added ».
+  /// Enter on a movie or a series of a row.
   final ValueChanged<CatalogueItem> onOpenMovie;
   final ValueChanged<CatalogueItem> onOpenSeries;
+
+  /// Enter on the entry of a section row: opens it, as its menu entry does.
+  final ValueChanged<ShellSection> onOpenSection;
 
   /// Left from the first element of a row.
   final VoidCallback onLeftEdge;
@@ -53,13 +59,18 @@ class HomeSection extends StatefulWidget {
   State<HomeSection> createState() => _HomeSectionState();
 }
 
-/// The rows, from top to bottom.
-enum _Row { resume, recent }
+/// The rows, from top to bottom. The slot of the extension widgets goes between [recent] and
+/// [movies] (`docs/desktop/home-screen.md`): while no extension draws a widget, it is empty, so it is
+/// neither drawn nor focused.
+// shortcut: no widget can be installed yet; the slot is drawn with the first widget (#153).
+enum _Row { resume, recent, movies, series, music, podcasts, extensions }
 
 class _HomeSectionState extends State<HomeSection> {
   final _content = <_Row, RowContent>{
     _Row.resume: const RowLoading('Loading what you were watching…'),
     _Row.recent: const RowLoading('Loading the latest additions…'),
+    _Row.movies: const RowLoading('Loading the movies…'),
+    _Row.series: const RowLoading('Loading the series…'),
   };
 
   /// One node around each row, to know which row has the focus.
@@ -74,6 +85,10 @@ class _HomeSectionState extends State<HomeSection> {
 
   /// The element each row had focused when Up or Down left it.
   final _left = <_Row, FocusNode>{};
+
+  /// Every row was read once. Until then nothing here takes the focus: the entries of the sections
+  /// that are there from the start would take it before the first poster (the initial focus).
+  var _read = false;
 
   @override
   void initState() {
@@ -96,12 +111,17 @@ class _HomeSectionState extends State<HomeSection> {
   void _loadAll() {
     _loadResume();
     _loadRecent();
+    _loadSection(_Row.movies);
+    _loadSection(_Row.series);
   }
 
   void _show(_Row row, RowContent content) {
     if (!mounted) return;
     final hadFocus = _rows[row]!.hasFocus;
-    setState(() => _content[row] = content);
+    setState(() {
+      _content[row] = content;
+      _read = _read || _content.values.every((c) => c is! RowLoading);
+    });
     if (!hadFocus) return;
     // The focused element may go with the old content (« Retry » once the row is read). Flutter
     // would then focus the element focused before it, in another row: it is asked for this row
@@ -156,13 +176,79 @@ class _HomeSectionState extends State<HomeSection> {
               )
             : RowPosters([
                 for (final (item, isSeries) in recent)
-                  _recentPoster(item, isSeries: isSeries),
+                  _cataloguePoster(item, isSeries: isSeries, sayKind: true),
               ]),
       );
     } on DaemonException catch (e) {
       _show(_Row.recent, RowFailed(e.message, () => _loadRecent(again: true)));
     }
   }
+
+  /// The first movies or series by title, as in their section, and the entry to the section.
+  Future<void> _loadSection(_Row row, {bool again = false}) async {
+    final isSeries = row == _Row.series;
+    final (noun, section) = isSeries
+        ? ('series', ShellSection.series)
+        : ('movies', ShellSection.movies);
+    if (!again) _show(row, RowLoading('Loading the $noun…'));
+    final all = RowLink(
+      'All $noun',
+      section.icon,
+      () => widget.onOpenSection(section),
+    );
+    try {
+      final list = isSeries ? widget.client.series : widget.client.movies;
+      final page = await list(offset: 0, limit: homeRowLimit);
+      _show(
+        row,
+        page.items.isEmpty
+            ? RowEmpty(
+                'No $noun yet: add a source that holds some in Settings, and they show here.',
+                link: RowLink(
+                  'Open ${section.label}',
+                  section.icon,
+                  all.onOpen,
+                ),
+              )
+            : RowPosters(
+                [
+                  for (final item in page.items)
+                    _cataloguePoster(item, isSeries: isSeries, sayKind: false),
+                ],
+                total: page.total,
+                link: all,
+              ),
+      );
+    } on DaemonException catch (e) {
+      _show(row, RowFailed(e.message, () => _loadSection(row, again: true)));
+    }
+  }
+
+  /// The rows of the sections that are not built yet: what they will hold, and the entry to them.
+  RowContent _comingSoon(ShellSection section, String text) => RowEmpty(
+    text,
+    link: RowLink(
+      'Open ${section.label}',
+      section.icon,
+      () => widget.onOpenSection(section),
+    ),
+  );
+
+  RowContent _contentOf(_Row row) => switch (row) {
+    _Row.music => _comingSoon(
+      ShellSection.music,
+      'No music yet: the albums and artists of your sources show here once DVL plays music.',
+    ),
+    _Row.podcasts => _comingSoon(
+      ShellSection.podcasts,
+      'No podcasts yet: the podcasts you follow show here once DVL has podcasts.',
+    ),
+    _Row.extensions => _comingSoon(
+      ShellSection.extensions,
+      'No extensions yet: the extensions you install show here once DVL takes extensions.',
+    ),
+    _ => _content[row]!,
+  };
 
   /// The movies and the series, each newest first, as one list newest first, [homeRowLimit] long.
   static List<(CatalogueItem, bool)> _newestFirst(
@@ -220,18 +306,22 @@ class _HomeSectionState extends State<HomeSection> {
     );
   }
 
-  RowPoster _recentPoster(CatalogueItem item, {required bool isSeries}) =>
-      RowPoster(
-        title: item.title,
-        label: [
-          item.title,
-          if (item.year != null) '${item.year}',
-          isSeries ? 'series' : 'movie',
-        ].join(', '),
-        icon: isSeries ? Icons.tv_outlined : Icons.movie_outlined,
-        onOpen: () =>
-            isSeries ? widget.onOpenSeries(item) : widget.onOpenMovie(item),
-      );
+  /// [sayKind] in a row that mixes movies and series, whose icon shows the kind on screen.
+  RowPoster _cataloguePoster(
+    CatalogueItem item, {
+    required bool isSeries,
+    required bool sayKind,
+  }) => RowPoster(
+    title: item.title,
+    label: [
+      item.title,
+      if (item.year != null) '${item.year}',
+      if (sayKind) isSeries ? 'series' : 'movie',
+    ].join(', '),
+    icon: isSeries ? Icons.tv_outlined : Icons.movie_outlined,
+    onOpen: () =>
+        isSeries ? widget.onOpenSeries(item) : widget.onOpenMovie(item),
+  );
 
   /// The arrows inside the rows; see [HomeSection].
   void _move(DirectionalFocusIntent intent) {
@@ -281,13 +371,15 @@ class _HomeSectionState extends State<HomeSection> {
 
   @override
   Widget build(BuildContext context) {
-    // The initial focus, once every row is read: the first row that has something to focus.
-    final settled = _content.values.every((content) => content is! RowLoading);
-    final first = settled
+    // The initial focus, once every row is read: the first row that has a poster, or « Retry ». An
+    // entry to a section does not count: with no poster at all, the focus stays on the menu.
+    final first = _read
         ? _Row.values
               .where(
-                (row) =>
-                    _content[row] is RowPosters || _content[row] is RowFailed,
+                (row) => switch (_contentOf(row)) {
+                  RowPosters() || RowFailed() => true,
+                  _ => false,
+                },
               )
               .firstOrNull
         : null;
@@ -306,28 +398,36 @@ class _HomeSectionState extends State<HomeSection> {
                 },
               ),
             },
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final row in _Row.values) ...[
-                    const SizedBox(height: _rowGap),
-                    Focus(
-                      focusNode: _rows[row],
-                      // Never focused itself: the title, the count and the posters keep their nodes.
-                      includeSemantics: false,
-                      child: PosterRow(
-                        title: switch (row) {
-                          _Row.resume => 'Continue watching',
-                          _Row.recent => 'Recently added',
-                        },
-                        content: _content[row]!,
-                        autofocus: row == first,
-                        speak: widget.speak,
+            child: ExcludeFocus(
+              excluding: !_read,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final row in _Row.values) ...[
+                      const SizedBox(height: _rowGap),
+                      Focus(
+                        focusNode: _rows[row],
+                        // Never focused itself: the title, the count and the posters keep their nodes.
+                        includeSemantics: false,
+                        child: PosterRow(
+                          title: switch (row) {
+                            _Row.resume => 'Continue watching',
+                            _Row.recent => 'Recently added',
+                            _Row.movies => 'Movies',
+                            _Row.series => 'Series',
+                            _Row.music => 'Music',
+                            _Row.podcasts => 'Podcasts',
+                            _Row.extensions => 'Extensions',
+                          },
+                          content: _contentOf(row),
+                          autofocus: row == first,
+                          speak: widget.speak,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),

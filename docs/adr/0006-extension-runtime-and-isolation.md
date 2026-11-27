@@ -179,7 +179,8 @@ script. The desktop app draws it with its own components, colours and focus ring
   form by the client and stored by the daemon; they come back in the parameters of `widget.render`.
   They are stored in clear, so the first version has **no secret setting** (an API key, a password):
   that waits for the credential storage decision (#91, ADR 0005).
-- **Size**: at most 16 KB per answer. The slot measures come from #284.
+- **Size**: at most 16 KB per answer. The slot measures, and how this format fits them, are in the
+  [home screen page](../desktop/home-screen.md#the-widget-slot) (#284).
 
 Example, the weather widget of #153:
 

@@ -408,6 +408,7 @@ class _AppShellState extends State<AppShell> {
       onPlay: _play,
       onOpenMovie: _playMovie,
       onOpenSeries: _openSeries,
+      onOpenSection: _open,
       onLeftEdge: _focusMenu,
       speak: widget.speak,
     ),

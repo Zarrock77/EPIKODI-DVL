@@ -7,8 +7,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it opens on the app shell: a menu of the sections, a header with the clock, and the open section
   ([app-shell.md](app-shell.md));
-- its home screen shows what the active profile can continue watching, resumed where it stopped, and
-  what entered the library last ([home-screen.md](home-screen.md));
+- its home screen shows what the active profile can continue watching, resumed where it stopped,
+  what entered the library last, and a row per section that opens it ([home-screen.md](home-screen.md));
 - it shows the movies and the series of the daemon's catalogue as poster grids, loaded page by page
   ([library-and-player.md](library-and-player.md)), and a series by season and episode
   ([series-page.md](series-page.md));
@@ -40,7 +40,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/app_shell.dart` | `AppShell`: the menu, the header, the open section and the key hint bar; `ShellSection` |
 | `lib/home_section.dart` | `HomeSection`: the home screen, its rows, how they are read, and the arrows between them |
-| `lib/poster_row.dart` | `PosterRow`: a row of posters with its title and count, or its loading, empty or error state (`RowContent`) |
+| `lib/poster_row.dart` | `PosterRow`: a row of posters with its title, count and the entry to its section (`RowLink`), or its loading, empty or error state (`RowContent`) |
 | `lib/library_section.dart` | `LibrarySection`: the Movies or Series section, its loading, indexing, empty and error states; `SourcesChanged` |
 | `lib/poster_grid.dart` | `PosterGrid`: the poster grid, its pages and its keys; the posters (`Poster`, `PosterCell`), also used by the rows |
 | `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
@@ -117,7 +117,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | Page | What is in it |
 |---|---|
 | [app-shell.md](app-shell.md) | The frame of every screen: menu, header, sections, keys, focus memory, key hint bar |
-| [home-screen.md](home-screen.md) | The home screen: « Continue watching » and « Recently added », their states, keys and labels |
+| [home-screen.md](home-screen.md) | The home screen: its seven rows, their states, keys and labels, and the slot of the extension widgets |
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [library-and-player.md](library-and-player.md) | The Movies and Series sections: states, the poster grid, its keys and labels, playing a movie |
 | [series-page.md](series-page.md) | The page of a series: its seasons, the episodes of the chosen one, keys, states, labels |

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/player_link.dart';
+import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
 
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(
@@ -128,8 +129,14 @@ class FakeClient implements DaemonClient {
   final removed = <String>[];
   String? removeError;
 
-  /// The pages asked by title (the grids), as `(offset, limit)`, movies and series together.
+  /// The pages asked by title, as `(offset, limit)`, movies and series together.
   final asked = <(int, int)>[];
+
+  /// The pages of the grids only: the rows of the home screen ask for their first items by title too.
+  List<(int, int)> get gridPages => [
+    for (final page in asked)
+      if (page.$2 == gridPageSize) page,
+  ];
 
   /// How many times the lists newest first and `continueWatching` were asked (the home screen).
   int askedNewest = 0, askedResume = 0;

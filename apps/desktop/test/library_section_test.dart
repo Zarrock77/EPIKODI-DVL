@@ -133,7 +133,7 @@ void main() {
         movieItems: manyMovies(120),
       );
       await openLibrary(tester, client);
-      expect(client.asked, [(0, 50)]);
+      expect(client.gridPages, [(0, 50)]);
 
       final grid = tester.getRect(find.byType(Scrollable).last);
       for (var row = 1; row <= 8; row++) {
@@ -153,7 +153,7 @@ void main() {
         );
       }
       // Poster 57 is on the second page: it was asked before the focus got there.
-      expect(client.asked, [(0, 50), (50, 50)]);
+      expect(client.gridPages, [(0, 50), (50, 50)]);
       expect(find.bySemanticsLabel('Movie 57, 57 of 120'), findsOneWidget);
     },
     variant: windows,

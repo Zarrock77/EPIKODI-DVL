@@ -97,7 +97,7 @@ void main() {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }
       await press(tester, LogicalKeyboardKey.enter); // Settings
-      final before = client.asked.length;
+      final before = client.gridPages.length;
       expect(before, 1);
 
       await press(tester, LogicalKeyboardKey.enter);
@@ -105,9 +105,9 @@ void main() {
       await press(tester, LogicalKeyboardKey.escape);
 
       expect(hasFocus(tester, 'Sources'), isTrue);
-      expect(client.asked.length, greaterThan(before));
+      expect(client.gridPages.length, greaterThan(before));
       expect(
-        client.asked.skip(before),
+        client.gridPages.skip(before),
         everyElement((0, 50)),
       ); // first pages only: the grids start again
     },

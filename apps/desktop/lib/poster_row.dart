@@ -39,11 +39,12 @@ class RowLoading extends RowContent {
   final String text;
 }
 
-/// Nothing to show: [text] says what will appear there, and how to get it.
+/// Nothing to show: [text] says what will appear there, and how to get it; [link] opens the section.
 class RowEmpty extends RowContent {
-  const RowEmpty(this.text);
+  const RowEmpty(this.text, {this.link});
 
   final String text;
+  final RowLink? link;
 }
 
 /// The daemon could not give the row: [message] says why, and [onRetry] asks again.
@@ -54,10 +55,23 @@ class RowFailed extends RowContent {
   final VoidCallback onRetry;
 }
 
+/// The [posters], out of [total] when the row shows only the first ones; [link] opens the section,
+/// after the last poster.
 class RowPosters extends RowContent {
-  const RowPosters(this.posters);
+  const RowPosters(this.posters, {this.total, this.link});
 
   final List<RowPoster> posters;
+  final int? total;
+  final RowLink? link;
+}
+
+/// The entry of a row that opens its whole section: « All movies », « Open Music ».
+class RowLink {
+  const RowLink(this.label, this.icon, this.onOpen);
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onOpen;
 }
 
 /// One poster of a [PosterRow].
@@ -113,10 +127,11 @@ class _PosterRowState extends State<PosterRow> {
   /// One focus node per poster, kept while the row lives: the screen gives the focus back to the
   /// poster focused last.
   final _nodes = <int, FocusNode>{};
+  late final _linkNode = FocusNode(debugLabel: '${widget.title}: all');
 
   @override
   void dispose() {
-    for (final node in _nodes.values) {
+    for (final node in [..._nodes.values, _linkNode]) {
       node.dispose();
     }
     super.dispose();
@@ -170,6 +185,49 @@ class _PosterRowState extends State<PosterRow> {
     );
   }
 
+  /// The tile after the last poster: the size of a poster, its icon and its label.
+  Widget _linkTile(RowLink link) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return PosterCell(
+      node: _linkNode,
+      autofocus: false,
+      label: link.label,
+      onFocused: (cell) => _focused(link.label, cell),
+      onOpen: link.onOpen,
+      child: Container(
+        width: PosterMeasures.rowWidth,
+        height: PosterMeasures.rowHeight,
+        padding: const EdgeInsets.all(PosterMeasures.titleInset),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(PosterMeasures.radius),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              link.icon,
+              size: PosterMeasures.iconSize,
+              color: colors.onSurface,
+            ),
+            const SizedBox(height: RowMeasures.textGap),
+            Text(
+              link.label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: colors.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -195,12 +253,12 @@ class _PosterRowState extends State<PosterRow> {
                 ),
               ),
             ),
-            if (content case RowPosters(:final posters)) ...[
+            if (content case RowPosters(:final posters, :final total)) ...[
               const SizedBox(width: RowMeasures.countGap),
-              Text(
-                '${posters.length} ${posters.length == 1 ? 'item' : 'items'}',
-                style: textStyle?.copyWith(color: colors.onSurfaceVariant),
-              ),
+              Text(switch (total ?? posters.length) {
+                1 => '1 item',
+                final count => '$count items',
+              }, style: textStyle?.copyWith(color: colors.onSurfaceVariant)),
             ],
           ],
         ),
@@ -236,12 +294,22 @@ class _PosterRowState extends State<PosterRow> {
               ),
             ],
           ),
-          RowEmpty(:final text) => Padding(
-            padding: const EdgeInsets.only(top: RowMeasures.textGap),
-            child: Text(
-              text,
-              style: textStyle?.copyWith(color: colors.onSurface),
-            ),
+          RowEmpty(:final text, :final link) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: RowMeasures.textGap),
+              Text(text, style: textStyle?.copyWith(color: colors.onSurface)),
+              if (link != null)
+                // Room around it for its ring, as around the posters.
+                Padding(
+                  padding: const EdgeInsets.all(PosterMeasures.margin),
+                  child: DvlButton(
+                    label: link.label,
+                    icon: link.icon,
+                    onPressed: link.onOpen,
+                  ),
+                ),
+            ],
           ),
           RowFailed(:final message, :final onRetry) => Padding(
             padding: const EdgeInsets.only(top: PosterMeasures.margin),
@@ -259,10 +327,11 @@ class _PosterRowState extends State<PosterRow> {
               ],
             ),
           ),
-          RowPosters(:final posters) => _Strip(
+          RowPosters(:final posters, :final link) => _Strip(
             children: [
               for (final (i, poster) in posters.indexed)
                 _cell(i, poster, posters.length),
+              if (link != null) _linkTile(link),
             ],
           ),
         },

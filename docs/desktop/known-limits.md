@@ -127,10 +127,14 @@ Notes written in the code (`shortcut:`):
 - `poster_grid.dart` (`Poster`): the « In progress » and « Watched » marks of ui-spec 6.6 come with
   #289; in English, « In progress » does not fit a poster at the size of the spec. Only « Continue
   watching » has the progress bar; its state and the time left are in the spoken label.
+- `home_section.dart` (`_Row`): the slot of the extension widgets is only a place and measures in
+  [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
 
 Limits found by reading the code:
 
-- The count of a row is the number of its posters (20 at most), not the total the daemon knows.
+- The count of « Continue watching » and « Recently added » is the number of their posters (20 at
+  most), not the total the daemon knows; Movies and Series show the total of the section.
+- The rows of Music, Podcasts and Extensions lead to sections that only say « Not available yet ».
 - The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
   grid does.
 - The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
