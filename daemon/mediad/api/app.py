@@ -210,7 +210,7 @@ def create_app(
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
     db_path: Path | None = None,
-    host: str = "127.0.0.1",
+    host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
     port: int = 8000,
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None)."""
@@ -378,10 +378,15 @@ def create_app(
     @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
     async def start_pairing() -> PairingCode:
         code = auth.new_code()
-        address = mdns.advertised_address(host)  # per request: the network may change while the daemon runs
-        reachable = not ipaddress.ip_address(address).is_loopback
-        uri = f"mediad://pair?{urlencode({'v': 1, 'host': address, 'port': port, 'code': code})}" if reachable else None
-        log.info("pairing code issued, valid %d s, %s", CODE_TTL, "with a QR code" if reachable else "loopback only")
+        uri = None
+        if host is not None:
+            try:  # per request (the network may change), off the event loop: a name lookup can be slow
+                address = await asyncio.to_thread(mdns.advertised_address, host)
+            except OSError:  # an IPv6 bind such as "::" (the lookup is IPv4 only) or an unknown name
+                address = None
+            if address and not ipaddress.ip_address(address).is_loopback:
+                uri = f"mediad://pair?{urlencode({'v': 1, 'host': address, 'port': port, 'code': code})}"
+        log.info("pairing code issued, valid %d s, %s", CODE_TTL, "with a QR code" if uri else "no QR code")
         return {"code": code, "expires_in": CODE_TTL, "pairing_uri": uri}
 
     @app.post("/pair", tags=["pairing"])
@@ -613,6 +618,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # Off in a container: it cannot see the host network, so it would advertise a wrong address.
         registrar=ZeroconfRegistrar(settings.mdns_name, settings.host, settings.port) if settings.mdns else None,
         db_path=settings.db_path,
-        host=settings.host,
+        # mDNS off (a container): its own address is not the one phones reach, so no QR code.
+        host=settings.host if settings.mdns else None,
         port=settings.port,
     )

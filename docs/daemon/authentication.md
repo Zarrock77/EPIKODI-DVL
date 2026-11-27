@@ -36,7 +36,9 @@ right permission answers `403`. On `/ws/player` both cases close the handshake b
    `mediad://pair?v=1&host=<address>&port=<port>&code=<code>`. `host` is the address the daemon
    advertises over mDNS (`advertised_address` in `mediad/api/mdns.py`), computed again at each call.
    When that address is loopback (default `MEDIAD_HOST=127.0.0.1`, or `0.0.0.0` on a machine with no
-   network), no phone can reach the daemon and `pairing_uri` is `null`; the code still works from the
+   network), no phone can reach the daemon and `pairing_uri` is `null`. It is `null` too when mDNS is off
+   (`MEDIAD_MDNS=off`, as in the Docker image: a container's own address is not the one phones reach)
+   or when the address cannot be found (an IPv6 bind such as `::`); the code still works from the
    same machine. Format and security rules of the URI: [ADR 0004, QR code](../adr/0004-pairing-and-authentication.md#qr-code).
 2. The phone sends `POST /pair` with `code` and `device_name` (1 to 64 characters). On success it
    gets `device_id` and `token`, and the code is burnt.

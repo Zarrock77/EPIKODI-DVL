@@ -56,7 +56,8 @@ mediad://pair?v=1&host=192.168.1.20&port=8000&code=123456
 The **daemon builds the URI**, because it is the only part that knows its advertised address. When that
 address is a loopback one (the default `MEDIAD_HOST=127.0.0.1`, or a daemon bound to every interface on a
 machine with no network), no phone can reach it: `pairing_uri` is `null` and the desktop app explains how to
-make the daemon reachable instead of showing a QR code.
+make the daemon reachable instead of showing a QR code. It is `null` too when mDNS is off (`MEDIAD_MDNS=off`,
+as in the Docker image), because a container's own address is not the one phones reach.
 
 A URI rather than a JSON object: shorter, so the QR code has fewer modules and reads from farther away, and
 Dart parses it with `Uri.parse`. The `mediad` scheme would also let Android open the app from the system

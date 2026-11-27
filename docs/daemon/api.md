@@ -9,7 +9,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Liveness check, returns `{"status": "ok"}`. Open, no authentication. |
-| POST | `/pairing` | Start a pairing: `{"code": "123456", "expires_in": 120, "pairing_uri": "mediad://pair?v=1&host=...&port=...&code=123456"}`. `pairing_uri` (the QR code content) is `null` when the daemon only listens on loopback. Local token only, see [authentication.md](authentication.md#pairing-a-phone). |
+| POST | `/pairing` | Start a pairing: `{"code": "123456", "expires_in": 120, "pairing_uri": "mediad://pair?v=1&host=...&port=...&code=123456"}`. `pairing_uri` (the QR code content) is `null` when the daemon only listens on loopback, when mDNS is off (a container) or when its address cannot be found. Local token only, see [authentication.md](authentication.md#pairing-a-phone). |
 | POST | `/pair` | Body `code`, `device_name` (1 to 64 characters). Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code, `429` for a blocked address. |
 | GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
 | DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |

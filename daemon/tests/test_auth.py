@@ -1,5 +1,6 @@
 import hashlib
 import re
+import socket
 from pathlib import Path
 
 import pytest
@@ -173,6 +174,25 @@ def test_no_pairing_uri_when_no_phone_can_reach_the_daemon(monkeypatch, host):
     pairing = authed(create_app(LOCAL, host=host)).post("/pairing").json()
     assert pairing["pairing_uri"] is None
     assert re.fullmatch(r"\d{6}", pairing["code"])  # the code still works on the same machine
+
+
+def test_no_pairing_uri_when_mdns_is_off_as_in_a_container(monkeypatch):
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
+    monkeypatch.setenv("MEDIAD_HOST", "0.0.0.0")
+    monkeypatch.setenv("MEDIAD_MDNS", "off")
+    monkeypatch.setattr(mdns, "advertised_address", lambda _: "172.17.0.2")  # the container's own address
+    pairing = authed(create_app_from_settings(config.load())).post("/pairing").json()
+    assert pairing["pairing_uri"] is None and re.fullmatch(r"\d{6}", pairing["code"])
+
+
+def test_a_failed_address_lookup_gives_the_code_without_a_qr_code(monkeypatch):
+    def ipv6_bind(_):
+        raise socket.gaierror("IPv4 only")
+
+    monkeypatch.setattr(mdns, "advertised_address", ipv6_bind)
+    response = authed(create_app(LOCAL, host="::")).post("/pairing")
+    assert response.status_code == 200
+    assert response.json()["pairing_uri"] is None
 
 
 def test_a_code_is_single_use(anon, local):
