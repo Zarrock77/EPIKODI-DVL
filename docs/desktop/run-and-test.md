@@ -49,9 +49,11 @@ posters are not loaded in them.
 - `library_section_test.dart` (16 widget tests): see [library-and-player.md](library-and-player.md#tests).
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
-- `app_shell_test.dart` (15 tests): the app opens on Home with the focus on its entry; Up and Down
+- `home_section_test.dart` (13 widget tests): see [home-screen.md](home-screen.md#tests).
+- `app_shell_test.dart` (16 tests): the app opens on Home with the focus on its entry, then on its
+  first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
-  returns to Home (Movies, Series and Settings with the focus on their first element); Back goes from
+  returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
   the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
   entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
@@ -78,8 +80,9 @@ posters are not loaded in them.
   refusal message; Close focused at start.
 - `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
   revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
-- `daemon_client_test.dart` also covers (6 more tests): the catalogue pages, with the stream URL made
-  absolute; a series and the episodes of a season read page after page, and an empty page that ends
+- `daemon_client_test.dart` also covers (8 more tests): the catalogue pages, with the stream URL made
+  absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
+  episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.

@@ -290,6 +290,7 @@ class _MemoryClient implements DaemonClient {
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
+    bool newestFirst = false, // the grid lists by title
   }) async {
     asked.add(offset);
     return CataloguePage([

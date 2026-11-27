@@ -7,6 +7,7 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
+import 'home_section.dart';
 import 'library_section.dart';
 import 'player_link.dart';
 import 'player_page.dart';
@@ -167,15 +168,16 @@ class _AppShellState extends State<AppShell> {
     movie.streamUrl!,
   );
 
-  /// Plays [media] full screen, over the page it was started from.
-  void _play(NowPlaying media, String url) {
+  /// Plays [media] full screen from [start], over the page it was started from.
+  void _play(NowPlaying media, String url, [Duration start = Duration.zero]) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            widget.playerBuilder?.call(media, url) ??
+            widget.playerBuilder?.call(media, url, start) ??
             PlayerPage(
               media: media,
               url: url,
+              start: start,
               headers: widget.client.authHeaders,
               link: widget.link,
             ),
@@ -400,6 +402,15 @@ class _AppShellState extends State<AppShell> {
 
   /// The content of [section], or null while the section is not built yet.
   Widget? _sectionContent(ShellSection section) => switch (section) {
+    ShellSection.home => HomeSection(
+      client: widget.client,
+      sourcesChanged: _sourcesChanged,
+      onPlay: _play,
+      onOpenMovie: _playMovie,
+      onOpenSeries: _openSeries,
+      onLeftEdge: _focusMenu,
+      speak: widget.speak,
+    ),
     ShellSection.movies => LibrarySection(
       client: widget.client,
       kind: LibraryKind.movies,

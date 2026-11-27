@@ -31,6 +31,7 @@ Future<void> openSeries(
     ),
   );
   await tester.pumpAndSettle();
+  await backToMenu(tester);
   for (var i = 0; i < ShellSection.series.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -196,7 +197,7 @@ void main() {
       await openSeries(
         tester,
         libraryClient(),
-        playerBuilder: (media, url) {
+        playerBuilder: (media, url, _) {
           played.add((media, url));
           return TextButton(
             autofocus: true,
@@ -252,6 +253,7 @@ void main() {
       useTvScreen(tester);
       await tester.pumpWidget(SalonApp(client: client));
       await tester.pumpAndSettle();
+      await backToMenu(tester);
       for (var i = 0; i < ShellSection.series.index; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }

@@ -2506,6 +2506,10 @@
           "episode_count": {
             "type": "integer",
             "title": "Episode Count"
+          },
+          "added_at": {
+            "type": "string",
+            "title": "Added At"
           }
         },
         "type": "object",
@@ -2514,7 +2518,8 @@
           "title",
           "year",
           "season_count",
-          "episode_count"
+          "episode_count",
+          "added_at"
         ],
         "title": "Series"
       },

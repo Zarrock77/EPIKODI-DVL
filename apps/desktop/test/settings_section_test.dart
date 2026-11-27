@@ -16,6 +16,7 @@ Future<void> openSettings(WidgetTester tester, FakeClient client) async {
   useTvScreen(tester);
   await tester.pumpWidget(SalonApp(client: client));
   await tester.pumpAndSettle();
+  await backToMenu(tester);
   for (var i = 0; i < ShellSection.settings.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -81,6 +82,7 @@ void main() {
       useTvScreen(tester);
       await tester.pumpWidget(SalonApp(client: client));
       await tester.pumpAndSettle();
+      await backToMenu(tester);
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(
         tester,

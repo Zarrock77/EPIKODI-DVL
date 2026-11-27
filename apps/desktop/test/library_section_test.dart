@@ -33,6 +33,7 @@ Future<void> openLibrary(
     ),
   );
   await tester.pumpAndSettle();
+  await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -388,7 +389,7 @@ void main() {
       await openLibrary(
         tester,
         libraryClient(),
-        playerBuilder: (media, url) {
+        playerBuilder: (media, url, _) {
           played.add((media, url));
           return const Text('player');
         },
@@ -477,12 +478,13 @@ class _FailsOnce extends FakeClient {
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
-    if (offset == 50 && !_failed) {
+    if (offset == 50 && !newestFirst && !_failed) {
       _failed = true;
       asked.add((offset, limit));
       throw DaemonException('the daemon is busy');
     }
-    return super.movies(offset: offset, limit: limit);
+    return super.movies(offset: offset, limit: limit, newestFirst: newestFirst);
   }
 }

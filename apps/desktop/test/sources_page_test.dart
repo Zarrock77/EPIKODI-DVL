@@ -6,7 +6,8 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'fake_client.dart' show FakeClient, spring, useTvScreen, windows;
+import 'fake_client.dart'
+    show FakeClient, backToMenu, spring, useTvScreen, windows;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -37,6 +38,7 @@ Future<void> open(
   useTvScreen(tester);
   await tester.pumpWidget(SalonApp(client: client));
   await tester.pumpAndSettle();
+  await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }

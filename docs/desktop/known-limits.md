@@ -112,6 +112,29 @@ Limits found by reading the code (not marked in the code yet):
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
 
+## Home screen
+
+Notes written in the code (`shortcut:`):
+
+- `home_section.dart`: the rows are read again when a source is added or removed only; once an index
+  ends, when the profile changes and back from the player, they come with #285. Until then, a media
+  watched to its end stays in « Continue watching » until the app reads the rows again.
+- `home_section.dart`: Enter on « Continue watching » resumes without asking; the choice « Resume »
+  or « Start over » comes with #297. Enter on an in-progress movie of « Recently added » starts it from
+  the beginning, as in the Movies grid.
+- `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
+  « Resume » and « Start over »); no task builds the hero yet.
+- `poster_grid.dart` (`Poster`): the « In progress » and « Watched » marks of ui-spec 6.6 come with
+  #289; in English, « In progress » does not fit a poster at the size of the spec. Only « Continue
+  watching » has the progress bar; its state and the time left are in the spoken label.
+
+Limits found by reading the code:
+
+- The count of a row is the number of its posters (20 at most), not the total the daemon knows.
+- The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
+  grid does.
+- The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
+
 ## App shell
 
 Notes written in `lib/app_shell.dart` (`shortcut:`):

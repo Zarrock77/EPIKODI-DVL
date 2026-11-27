@@ -3,9 +3,13 @@ import 'package:dio/dio.dart';
 
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
-  DaemonException(this.message);
+  DaemonException(this.message, {this.code});
 
   final String message;
+
+  /// The stable `code` of the daemon's answer (ADR 0003, `no_active_profile` for example); null when
+  /// the daemon could not be reached or gave none.
+  final String? code;
 
   @override
   String toString() => message;
@@ -85,6 +89,7 @@ class CatalogueItem {
     this.year,
     this.mediaId,
     this.streamUrl,
+    this.addedAt,
   });
 
   /// The movie id or the series id.
@@ -95,6 +100,61 @@ class CatalogueItem {
   /// The file of a movie, and the absolute URL that streams it; null for a series.
   final int? mediaId;
   final String? streamUrl;
+
+  /// When the file of a movie, or the newest episode of a series, entered the library.
+  final DateTime? addedAt;
+}
+
+/// A movie or an episode the active profile stopped in the middle of (`GET /continue-watching`).
+class ResumeEntry {
+  const ResumeEntry({
+    required this.title,
+    this.year,
+    this.season,
+    this.episode,
+    this.episodeTitle,
+    required this.mediaId,
+    required this.streamUrl,
+    required this.resumeAt,
+    this.duration,
+  });
+
+  /// The title of the movie, or of the series of the episode.
+  final String title;
+
+  /// Of the movie, or of the series of the episode.
+  final int? year;
+
+  /// The season and episode numbers of an episode; null for a movie.
+  final int? season;
+  final int? episode;
+  final String? episodeTitle;
+  final int mediaId;
+
+  /// The absolute URL that streams the file.
+  final String streamUrl;
+
+  /// Where playback resumes.
+  final Duration resumeAt;
+
+  /// The duration the player reported; null when it reported none.
+  final Duration? duration;
+
+  bool get isEpisode => episode != null;
+
+  /// What is left after [resumeAt]; null without a duration.
+  Duration? get timeLeft {
+    final total = duration;
+    if (total == null || total <= Duration.zero) return null;
+    return resumeAt < total ? total - resumeAt : Duration.zero;
+  }
+
+  /// The part watched, from 0 to 1; null without a duration.
+  double? get progress {
+    final total = duration;
+    if (total == null || total <= Duration.zero) return null;
+    return (resumeAt.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+  }
 }
 
 /// One page of a catalogue list: [items] from the offset asked, out of [total].
@@ -201,11 +261,24 @@ abstract class DaemonClient {
   /// Headers a player must send to fetch a stream URL (the daemon refuses anonymous streams).
   Map<String, String> get authHeaders;
 
-  /// The movies by title, [limit] of them from [offset].
-  Future<CataloguePage> movies({required int offset, required int limit});
+  /// The movies by title, or the last added first, [limit] of them from [offset].
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  });
 
-  /// The series by title, [limit] of them from [offset].
-  Future<CataloguePage> series({required int offset, required int limit});
+  /// The series by title, or the one with the last added episode first, [limit] of them from
+  /// [offset].
+  Future<CataloguePage> series({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  });
+
+  /// What the active profile stopped in the middle of, the last saved first, [limit] at most. Before
+  /// the TV chose a profile: a [DaemonException] with the code `no_active_profile`.
+  Future<List<ResumeEntry>> continueWatching({required int limit});
 
   /// One series and its seasons.
   Future<SeriesDetail> seriesDetail(int seriesId);
@@ -280,13 +353,23 @@ class HttpDaemonClient implements DaemonClient {
       )
       .toString();
 
+  /// The daemon gives routes of its own: the player needs the whole URL.
+  String _absolute(String route) =>
+      Uri.parse(baseUrl).resolve(route).toString();
+
   @override
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
     final page = await _send(
-      () => _api.catalogue.listMovies(offset: offset, limit: limit),
+      () => _api.catalogue.listMovies(
+        offset: offset,
+        limit: limit,
+        sort: newestFirst ? api.Sort.addedAt : api.Sort.title,
+        order: newestFirst ? api.Order.desc : api.Order.asc,
+      ),
     );
     return CataloguePage([
       for (final m in page.items)
@@ -295,8 +378,8 @@ class HttpDaemonClient implements DaemonClient {
           title: m.title,
           year: m.year,
           mediaId: m.mediaId,
-          // The daemon gives a route of its own: the player needs the whole URL.
-          streamUrl: Uri.parse(baseUrl).resolve(m.streamUrl).toString(),
+          streamUrl: _absolute(m.streamUrl),
+          addedAt: DateTime.parse(m.addedAt),
         ),
     ], page.total);
   }
@@ -305,14 +388,50 @@ class HttpDaemonClient implements DaemonClient {
   Future<CataloguePage> series({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
     final page = await _send(
-      () => _api.catalogue.listSeries(offset: offset, limit: limit),
+      () => _api.catalogue.listSeries(
+        offset: offset,
+        limit: limit,
+        sort: newestFirst ? api.Sort.addedAt : api.Sort.title,
+        order: newestFirst ? api.Order.desc : api.Order.asc,
+      ),
     );
     return CataloguePage([
       for (final s in page.items)
-        CatalogueItem(id: s.id, title: s.title, year: s.year),
+        CatalogueItem(
+          id: s.id,
+          title: s.title,
+          year: s.year,
+          addedAt: DateTime.parse(s.addedAt),
+        ),
     ], page.total);
+  }
+
+  @override
+  Future<List<ResumeEntry>> continueWatching({required int limit}) async {
+    final page = await _send(
+      () => _api.catalogue.continueWatching(limit: limit),
+    );
+    return [
+      for (final r in page.items)
+        ResumeEntry(
+          title: r.title,
+          year: r.year,
+          season: r.seasonNumber,
+          episode: r.episodeNumber,
+          episodeTitle: r.episodeTitle,
+          mediaId: r.mediaId,
+          streamUrl: _absolute(r.streamUrl),
+          // Never null in this list: the daemon lists only the media with a resume point.
+          resumeAt: Duration(milliseconds: r.progress.resumePositionMs ?? 0),
+          duration: switch (r.progress.durationMs) {
+            final ms? => Duration(milliseconds: ms),
+            null => null,
+          },
+        ),
+    ];
   }
 
   @override
@@ -361,7 +480,7 @@ class HttpDaemonClient implements DaemonClient {
             title: e.title,
             overview: e.overview,
             mediaId: e.mediaId,
-            streamUrl: Uri.parse(baseUrl).resolve(e.streamUrl).toString(),
+            streamUrl: _absolute(e.streamUrl),
           ),
       ]);
       // An empty page ends it too: the season lost files since the first page.
@@ -448,7 +567,9 @@ class HttpDaemonClient implements DaemonClient {
         );
       }
       final data = e.response?.data;
-      final detail = data is Map<String, dynamic> ? data['detail'] : null;
+      final (detail, code) = data is Map<String, dynamic>
+          ? (data['detail'], data['code'])
+          : (null, null);
       throw DaemonException(switch (detail) {
         String reason => reason,
         // A refused body (422) lists its errors; the first one is the reason to show.
@@ -457,7 +578,7 @@ class HttpDaemonClient implements DaemonClient {
           '',
         ),
         _ => 'The daemon refused the request ($status).',
-      });
+      }, code: code is String ? code : null);
     }
   }
 }

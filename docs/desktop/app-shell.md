@@ -14,8 +14,8 @@ The menu lists the sections of `ShellSection`, in this order: Home, Movies, Seri
 Favourites, Extensions, then Search and Settings at the bottom. The app opens on Home.
 
 A section that is not built yet shows its title and an empty state that says so. Movies and Series
-are poster grids ([library-and-player.md](library-and-player.md)); Settings is described below. Home
-becomes the home screen of user story #114.
+are poster grids ([library-and-player.md](library-and-player.md)); Settings is described below. Home is the
+[home screen](home-screen.md).
 
 When a source is added or removed (from Settings, or from the empty or error state of a grid), the
 shell tells Movies and Series to read the library again (`SourcesChanged`).
@@ -37,7 +37,7 @@ their stories (`shortcut:` in `settings_section.dart`).
 | Menu | Up, Down | Previous or next entry. At the first and last entry, the focus stays. |
 | Menu | Right | Goes into the open section: to the element focused there last, or its first one. |
 | Menu | Enter (or a click) | Opens the section of the entry and puts the focus in it. A section with nothing to focus keeps the focus on its entry; a section still loading takes it once loaded, unless the user moved to another entry meanwhile. |
-| Menu | Back | Opens Home. On Home it does nothing (the « Quit DVL? » dialog is not built). |
+| Menu | Back | Opens Home, with the focus in it as Enter does. On Home it does nothing (the « Quit DVL? » dialog is not built). |
 | Content | Arrows | Move in the content. Left at its left edge goes to the menu. |
 | Content | Back | Goes to the menu, on the entry of the open section. |
 | Anywhere | Tab | Reading order: the content, then the menu entries, then the content again. |

@@ -1,0 +1,440 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/focus_style.dart';
+import 'package:salon_desktop/home_section.dart';
+import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/player_page.dart';
+
+import 'fake_client.dart';
+
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+Future<void> pressTimes(
+  WidgetTester tester,
+  LogicalKeyboardKey key,
+  int times,
+) async {
+  for (var i = 0; i < times; i++) {
+    await press(tester, key);
+  }
+}
+
+/// Starts the app on the TV canvas: it opens on Home.
+Future<void> openHome(
+  WidgetTester tester,
+  FakeClient client, {
+  PlayerBuilder? playerBuilder,
+  List<String>? spoken,
+}) async {
+  useTvScreen(tester);
+  await tester.pumpWidget(
+    SalonApp(
+      client: client,
+      playerBuilder: playerBuilder,
+      speak: spoken == null ? null : (text) async => spoken.add(text),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// The debug label of the focused node: `<row>: poster <index>` for a poster of the home screen.
+String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
+
+/// Whether the focused node is the one of the button that shows [text].
+bool focusedOn(WidgetTester tester, String text) {
+  final focus = FocusManager.instance.primaryFocus?.context;
+  final target = find.widgetWithText(FocusableActionDetector, text);
+  if (focus == null || target.evaluate().isEmpty) return false;
+  final button = tester.element(target);
+  var inside = focus == button;
+  focus.visitAncestorElements((element) {
+    inside = inside || element == button;
+    return !inside;
+  });
+  return inside;
+}
+
+/// An episode stopped at 30 min out of 2 h 2 min, and a movie at 2 min out of 11 min.
+const pilot = ResumeEntry(
+  title: 'Demo Show',
+  year: 2019,
+  season: 1,
+  episode: 1,
+  episodeTitle: 'Pilot',
+  mediaId: 201,
+  streamUrl: 'http://daemon/sources/1/stream?path=/Series/Demo/1.mkv',
+  resumeAt: Duration(minutes: 30),
+  duration: Duration(hours: 2, minutes: 2),
+);
+const springResume = ResumeEntry(
+  title: 'Spring',
+  mediaId: 12,
+  streamUrl: 'http://daemon/sources/1/stream?path=/Films/Spring.mp4',
+  resumeAt: Duration(minutes: 2),
+  duration: Duration(minutes: 11),
+);
+
+/// [item], added to the library at [at].
+CatalogueItem added(CatalogueItem item, DateTime at) => CatalogueItem(
+  id: item.id,
+  title: item.title,
+  year: item.year,
+  mediaId: item.mediaId,
+  streamUrl: item.streamUrl,
+  addedAt: at,
+);
+
+/// Two media to continue; Spring added last, then Demo Show, then Big Buck Bunny.
+FakeClient homeClient() => libraryClient()
+  ..movieItems = [
+    added(bunny, DateTime.utc(2026, 11, 1)),
+    added(spring, DateTime.utc(2026, 11, 20)),
+  ]
+  ..seriesItems = [added(demoShow, DateTime.utc(2026, 11, 10))]
+  ..resumeEntries = [pilot, springResume];
+
+void main() {
+  testWidgets(
+    'Continue watching and Recently added show their posters and counts, the movies and series newest first',
+    (tester) async {
+      final client = homeClient();
+      await openHome(tester, client);
+
+      expect(find.text('Continue watching'), findsOneWidget);
+      expect(find.text('2 items'), findsOneWidget);
+      expect(find.text('Demo Show · S1 E1 · Pilot'), findsOneWidget);
+      expect(find.text('Recently added'), findsOneWidget);
+      expect(find.text('3 items'), findsOneWidget);
+      double left(String label) =>
+          tester.getRect(find.bySemanticsLabel(label)).left;
+      expect(
+        left('Spring, movie, 1 of 3'),
+        lessThan(left('Demo Show, 2019, series, 2 of 3')),
+      );
+      expect(
+        left('Demo Show, 2019, series, 2 of 3'),
+        lessThan(left('Big Buck Bunny, 2008, movie, 3 of 3')),
+      );
+      // A bar on each poster to continue, at the part watched; none on the others.
+      expect(
+        tester
+            .widgetList<FractionallySizedBox>(find.byType(FractionallySizedBox))
+            .map((bar) => bar.widthFactor),
+        [30 / 122, 2 / 11],
+      );
+      // The home screen asks the lists newest first only, not the pages of the grids.
+      expect(client.asked, isEmpty);
+      expect((client.askedNewest, client.askedResume), (2, 1));
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the first poster to continue has the initial focus, and each poster says its state and position',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openHome(tester, homeClient());
+
+      expect(focusedLabel(), 'Continue watching: poster 0');
+      expect(
+        tester.getSemantics(
+          find.bySemanticsLabel(
+            'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2',
+          ),
+        ),
+        isSemantics(
+          isButton: true,
+          isEnabled: true,
+          hasEnabledState: true,
+          isFocusable: true,
+          isFocused: true,
+        ),
+      );
+      expect(
+        find.bySemanticsLabel(
+          'Spring, movie, in progress, 9 minutes left, 2 of 2',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(find.text('Continue watching')),
+        isSemantics(label: 'Continue watching', isHeader: true),
+      );
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'with nothing to continue, Recently added has the initial focus, and the empty row says why',
+    (tester) async {
+      await openHome(tester, homeClient()..resumeEntries = []);
+
+      expect(
+        find.text(
+          'Nothing to continue yet: a movie or an episode stopped before its end shows here.',
+        ),
+        findsOneWidget,
+      );
+      expect(focusedLabel(), 'Recently added: poster 0');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'before a profile is chosen, Continue watching says so instead of an error',
+    (tester) async {
+      await openHome(tester, homeClient()..noActiveProfile = true);
+
+      expect(
+        find.text(
+          'No profile is chosen yet: once one is, what it stopped in the middle shows here.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
+      expect(focusedLabel(), 'Recently added: poster 0');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'an empty library says how to fill it, and the focus stays on the menu',
+    (tester) async {
+      await openHome(tester, FakeClient());
+
+      expect(
+        find.text(
+          'The library is empty: add a source in Settings, and its movies and series show here.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('0 items'), findsNothing);
+      expect(focusedLabel(), 'Menu: Home');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the rows wait for each other before giving the initial focus, with a text while they load',
+    (tester) async {
+      final client = SlowClient()..resumeEntries = [pilot];
+      await openHome(tester, client);
+
+      // Continue watching is read, Recently added is not: no focus in Home yet.
+      expect(find.text('Loading the latest additions…'), findsOneWidget);
+      expect(find.text('Demo Show · S1 E1 · Pilot'), findsOneWidget);
+      expect(focusedLabel(), 'Menu: Home');
+
+      client.answer();
+      await tester.pumpAndSettle();
+      expect(find.text('Loading the latest additions…'), findsNothing);
+      expect(focusedLabel(), 'Continue watching: poster 0');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Left and Right move in a row, Up and Down go between the rows, each back on its poster focused last',
+    (tester) async {
+      await openHome(tester, homeClient());
+
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedLabel(), 'Continue watching: poster 1');
+      await press(tester, LogicalKeyboardKey.arrowRight); // the last one
+      expect(focusedLabel(), 'Continue watching: poster 1');
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Recently added: poster 0');
+      await pressTimes(tester, LogicalKeyboardKey.arrowRight, 2);
+      expect(focusedLabel(), 'Recently added: poster 2');
+      await press(tester, LogicalKeyboardKey.arrowDown); // the last row
+      expect(focusedLabel(), 'Recently added: poster 2');
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedLabel(), 'Continue watching: poster 1');
+      await press(tester, LogicalKeyboardKey.arrowUp); // the first row
+      expect(focusedLabel(), 'Continue watching: poster 1');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Recently added: poster 2');
+
+      // Left from the first poster of a row goes to the menu, and Right comes back to the poster.
+      await pressTimes(tester, LogicalKeyboardKey.arrowLeft, 2);
+      expect(focusedLabel(), 'Recently added: poster 0');
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(focusedLabel(), 'Menu: Home');
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(focusedLabel(), 'Recently added: poster 0');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'in a short window, Up and Down scroll the screen to show the whole row, its title included',
+    (tester) async {
+      await openHome(tester, homeClient());
+      tester.view.physicalSize = const Size(1920, 700);
+      await tester.pumpAndSettle();
+
+      /// Whether the title of [row] and the ring of the focused poster are on the screen.
+      void expectInView(String row) {
+        final screen = tester.getRect(
+          find
+              .ancestor(of: find.text(row), matching: find.byType(Scrollable))
+              .first,
+        );
+        final ring = FocusManager.instance.primaryFocus!.rect.inflate(
+          FocusRing.extent,
+        );
+        expect(
+          tester.getRect(find.text(row)).top,
+          greaterThanOrEqualTo(screen.top),
+          reason: row,
+        );
+        expect(ring.bottom, lessThanOrEqualTo(screen.bottom), reason: row);
+      }
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expectInView('Recently added');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expectInView('Continue watching');
+    },
+    variant: windows,
+  );
+
+  testWidgets('Up and Down skip an empty row', (tester) async {
+    await openHome(tester, homeClient()..resumeEntries = []);
+
+    expect(focusedLabel(), 'Recently added: poster 0');
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    expect(focusedLabel(), 'Recently added: poster 0');
+  }, variant: windows);
+
+  testWidgets(
+    'a row that cannot be read is an alert whose Retry is reached with Up and Down, and reads it again',
+    (tester) async {
+      final client = homeClient()
+        ..resumeError = 'The daemon refused the request (500).';
+      final spoken = <String>[];
+      await openHome(tester, client, spoken: spoken);
+
+      expect(find.text('Continue watching cannot be shown'), findsOneWidget);
+      expect(
+        find.text(
+          'The daemon refused the request (500). Retry, or restart DVL if it keeps failing.',
+        ),
+        findsOneWidget,
+      );
+      // The first row that has something to focus: its Retry.
+      expect(focusedOn(tester, 'Retry'), isTrue);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Recently added: poster 0');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedOn(tester, 'Retry'), isTrue);
+
+      client.resumeError = null;
+      spoken.clear();
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(client.askedResume, 2);
+      expect(find.text('Continue watching cannot be shown'), findsNothing);
+      expect(find.text('Demo Show · S1 E1 · Pilot'), findsOneWidget);
+      // Retry left with the alert: the focus is back in the row, without passing by another one.
+      expect(focusedLabel(), 'Continue watching: poster 0');
+      expect(spoken, [
+        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2',
+      ]);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Enter resumes a media to continue, plays a recent movie from the start, and opens a recent series',
+    (tester) async {
+      await openHome(
+        tester,
+        homeClient(),
+        playerBuilder: (media, url, start) => Text(
+          'playing ${media.title} (${media.kind} ${media.mediaId}) from $url at ${start.inSeconds} s',
+        ),
+      );
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(
+        find.text(
+          'playing Demo Show · S1 E1 · Pilot (episode 201) from http://daemon/sources/1/stream?path=/Series/Demo/1.mkv at 1800 s',
+        ),
+        findsOneWidget,
+      );
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focusedLabel(), 'Continue watching: poster 0');
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(
+        find.text(
+          'playing Spring (movie 12) from http://daemon/sources/1/stream?path=/Films/Spring.mp4 at 0 s',
+        ),
+        findsOneWidget,
+      );
+      await press(tester, LogicalKeyboardKey.escape);
+
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Two friends film their street.'), findsOneWidget);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a row shows $homeRowLimit posters at most, and scrolls so that the focused one stays fully visible with its ring',
+    (tester) async {
+      final client = FakeClient(
+        movieItems: [
+          for (final (i, movie) in manyMovies(25).indexed)
+            added(movie, DateTime.utc(2026, 11, 1).add(Duration(hours: i))),
+        ],
+      );
+      await openHome(tester, client);
+      expect(find.text('$homeRowLimit items'), findsOneWidget);
+      expect(focusedLabel(), 'Recently added: poster 0');
+
+      final strip = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Movie 25'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      for (var i = 1; i < homeRowLimit; i++) {
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        final ring = FocusManager.instance.primaryFocus!.rect.inflate(
+          FocusRing.extent,
+        );
+        expect(
+          ring.left >= strip.left && ring.right <= strip.right,
+          isTrue,
+          reason: 'poster $i: ring $ring, row $strip',
+        );
+      }
+      expect(focusedLabel(), 'Recently added: poster ${homeRowLimit - 1}');
+    },
+    variant: windows,
+  );
+
+  testWidgets('the built-in speech reads the poster that gets the focus', (
+    tester,
+  ) async {
+    final spoken = <String>[];
+    await openHome(tester, homeClient(), spoken: spoken);
+
+    spoken.clear();
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(spoken, ['Spring, movie, 1 of 3']);
+  }, variant: windows);
+}

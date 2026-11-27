@@ -90,6 +90,22 @@ def test_series_with_seasons_and_episodes(client):
     assert client.get("/seasons/999/episodes").status_code == 404
 
 
+def test_series_added_at_is_the_one_of_its_newest_episode():
+    files = ["Series/Show/Season 1/Show.S01E01.mkv", "Series/Other/Season 1/Other.S01E01.mkv"]
+    # read on every request: a file added to the list is found by the next index
+    share = httpx.MockTransport(lambda request: flat_share(*files).handle_request(request))
+    client = authed(create_app(LOCAL, webdav_transport=share))
+    source = client.post("/sources", json=webdav("http://nas/m")).json()["id"]
+    client.post(f"/sources/{source}/index")
+    time.sleep(0.02)  # a later timestamp, even with a coarse clock
+    files.append("Series/Show/Season 1/Show.S01E02.mkv")
+    client.post(f"/sources/{source}/index")
+    newest = client.get("/series", params={"sort": "added_at", "order": "desc"}).json()["items"]
+    # by title, Other comes first; on a tie, the higher id (Other) would too
+    assert [s["title"] for s in newest] == ["Show", "Other"]
+    assert newest[0]["added_at"] > newest[1]["added_at"]
+
+
 def test_files_to_review(client):
     body = client.get("/media", params={"to_review": True}).json()
     assert [(m["path"], m["to_review"]) for m in body["items"]] == [("/Films/test5.mkv", True)]

@@ -69,6 +69,7 @@ class Series(BaseModel):
     year: int | None
     season_count: int
     episode_count: int
+    added_at: str  # of its newest present episode file
 
 
 class SeriesPage(BaseModel):
@@ -213,7 +214,10 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             limit,
             offset,
         )
-        items = [{"id": i, "title": t, "year": y, "season_count": n, "episode_count": e} for i, t, y, n, e, *_ in rows]
+        items = [
+            {"id": i, "title": t, "year": y, "season_count": n, "episode_count": e, "added_at": a}
+            for i, t, y, n, e, a, _ in rows
+        ]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     @app.get("/series/{series_id}", **read)

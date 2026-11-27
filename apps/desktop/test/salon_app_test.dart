@@ -16,7 +16,7 @@ void main() {
         SalonApp(
           client: libraryClient(),
           link: link,
-          playerBuilder: (media, url) =>
+          playerBuilder: (media, url, _) =>
               Text('playing ${media.title} (${media.kind}) from $url'),
         ),
       );
