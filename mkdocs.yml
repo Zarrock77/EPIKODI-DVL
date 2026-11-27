@@ -72,6 +72,7 @@ nav:
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md
+          - desktop/grid-measurements.md
           - desktop/screen-reader-check.md
           - desktop/run-and-test.md
           - desktop/known-limits.md

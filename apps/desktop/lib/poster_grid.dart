@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
@@ -166,23 +167,41 @@ class _PosterGridState extends State<PosterGrid> {
       }
       return;
     }
+    // Where the focus goes from now on: a key held down moves one poster per press, even while the
+    // focus of the previous press is still on its way.
+    _current = target;
     final node = _node(target);
-    if (node.context != null) {
+    // A node keeps the context of a poster scrolled out of the grid: only a mounted one is built.
+    if (node.context?.mounted ?? false) {
       node.requestFocus();
       return;
     }
-    // Not built: bring its row into view first. The row next to the focused one is always built
-    // (cacheExtent), so this only happens when the window is shorter than a poster.
-    final row = target ~/ _columns;
-    _scroll.jumpTo(
-      math.min(
-        row * (PosterMeasures.height + PosterMeasures.rowGap),
-        _scroll.position.maxScrollExtent,
-      ),
-    );
+    // Not built: the scroll of the previous presses is still running behind a key held down. Jump
+    // just enough to show its row, and focus it once the row is built.
+    _jumpToRow(target ~/ _columns);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) node.requestFocus();
     });
+  }
+
+  /// The ring of a focused poster, grown or not, reaches this far outside the poster.
+  static const _reach =
+      FocusRing.extent +
+      PosterMeasures.height * (PosterMeasures.focusedScale - 1) / 2;
+
+  void _jumpToRow(int row) {
+    final position = _scroll.position;
+    final top =
+        PosterMeasures.margin +
+        row * (PosterMeasures.height + PosterMeasures.rowGap) -
+        _reach;
+    final bottom = top + PosterMeasures.height + 2 * _reach;
+    final offset = bottom > position.pixels + position.viewportDimension
+        ? bottom - position.viewportDimension
+        : math.min(top, position.pixels);
+    _scroll.jumpTo(
+      offset.clamp(position.minScrollExtent, position.maxScrollExtent),
+    );
   }
 
   void _focused(int index, BuildContext cell) {
@@ -193,11 +212,8 @@ class _PosterGridState extends State<PosterGrid> {
     widget.speak?.call(_label(index, item));
     // Just enough scroll to show the poster with its ring, grown or not.
     final box = cell.findRenderObject()! as RenderBox;
-    final reach =
-        FocusRing.extent +
-        PosterMeasures.height * (PosterMeasures.focusedScale - 1) / 2;
     box.showOnScreen(
-      rect: (Offset.zero & box.size).inflate(reach),
+      rect: (Offset.zero & box.size).inflate(_reach),
       duration: MediaQuery.disableAnimationsOf(cell)
           ? Duration.zero
           : PosterMeasures.scrollDuration,
@@ -376,70 +392,142 @@ class _Poster extends StatelessWidget {
   final CatalogueItem item;
   final IconData icon;
 
+  static const _radius = Radius.circular(PosterMeasures.radius);
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(PosterMeasures.radius),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [colors.primaryContainer, colors.surfaceContainerLowest],
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _Gradient(
+          colors: [colors.primaryContainer, colors.surfaceContainerLowest],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          size: const Size(PosterMeasures.width, PosterMeasures.height),
+          borderRadius: const BorderRadius.all(_radius),
+        ),
+        Positioned(
+          left: PosterMeasures.titleInset,
+          top: PosterMeasures.titleInset,
+          child: Icon(icon, size: PosterMeasures.iconSize, color: Colors.white),
+        ),
+        // The title always sits on the dark veil, never on the bare picture.
+        const Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: PosterMeasures.height * PosterMeasures.veilHeight,
+          child: _Gradient(
+            colors: [
+              Colors.transparent,
+              Color.fromRGBO(0, 0, 0, PosterMeasures.veilOpacity),
+            ],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            size: Size(
+              PosterMeasures.width,
+              PosterMeasures.height * PosterMeasures.veilHeight,
+            ),
+            borderRadius: BorderRadius.vertical(bottom: _radius),
           ),
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned(
-              left: PosterMeasures.titleInset,
-              top: PosterMeasures.titleInset,
-              child: Icon(
-                icon,
-                size: PosterMeasures.iconSize,
-                color: Colors.white,
-              ),
+        Positioned(
+          left: PosterMeasures.titleInset,
+          right: PosterMeasures.titleInset,
+          bottom: PosterMeasures.titleInset,
+          child: Text(
+            item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
             ),
-            // The title always sits on the dark veil, never on the bare picture.
-            const Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: PosterMeasures.height * PosterMeasures.veilHeight,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Color.fromRGBO(0, 0, 0, PosterMeasures.veilOpacity),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: PosterMeasures.titleInset,
-              right: PosterMeasures.titleInset,
-              bottom: PosterMeasures.titleInset,
-              child: Text(
-                item.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
+}
+
+/// A linear gradient painted from an image made once, with rounded corners. Impeller on OpenGL ES
+/// (the renderer of the Windows app) is slow to fill a shape with a shader: two gradients per
+/// poster took most of each frame while the grid scrolled. The gradient is drawn once into an
+/// image, which each poster draws as a textured rectangle (`docs/desktop/grid-measurements.md`).
+class _Gradient extends StatelessWidget {
+  const _Gradient({
+    required this.colors,
+    required this.begin,
+    required this.end,
+    required this.size,
+    required this.borderRadius,
+  });
+
+  final List<Color> colors;
+  final Alignment begin;
+  final Alignment end;
+
+  /// The size the image is made at; it is stretched to the size laid out.
+  final Size size;
+  final BorderRadius borderRadius;
+
+  /// One image per gradient: a few, as there are a few themes and posters of one size.
+  static final _images = <Object, ui.Image>{};
+
+  ui.Image _image() => _images.putIfAbsent(
+    (colors.map((color) => color.toARGB32()).join(','), begin, end, size),
+    () {
+      final rect = Offset.zero & size;
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: begin,
+            end: end,
+            colors: colors,
+          ).createShader(rect),
+      );
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(size.width.ceil(), size.height.ceil());
+      picture.dispose();
+      return image;
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _ImagePainter(_image(), borderRadius), size: size);
+}
+
+class _ImagePainter extends CustomPainter {
+  _ImagePainter(this.image, this.borderRadius);
+
+  final ui.Image image;
+  final BorderRadius borderRadius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // A textured rectangle inside a rounded clip: filling the rounded shape with an image shader
+    // instead cost about as much as the gradient itself.
+    canvas
+      ..save()
+      ..clipRRect(borderRadius.toRRect(rect))
+      ..drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        rect,
+        Paint()..filterQuality = FilterQuality.low,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_ImagePainter old) =>
+      old.image != image || old.borderRadius != borderRadius;
 }
 
 /// A poster whose page is not loaded yet (ui-spec 6.13): a plain shape, no shimmer.

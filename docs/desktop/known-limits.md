@@ -10,6 +10,12 @@ Notes written in the code (`shortcut:`):
 - `poster_grid.dart` (`_Poster`): a poster shows no image, since the daemon serves none yet (#102,
   #279); its gradient uses the colour roles of the current theme, and the item colour and the
   « motif » circle of ui-spec 6.6 wait for the image cache and the default theme (#174).
+- `poster_grid.dart` (`_Gradient`): the gradients of a poster are images made at the size of the
+  canvas and stretched with the layout, so on a screen at pixel ratio 2 (a 4K TV scaled) they are
+  drawn from a half-size image; a gradient that smooth shows no difference, not checked on such a
+  screen. The scrolling of 1000 posters was measured on Windows only, without images
+  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux and with the images of
+  the daemon (#279).
 - `series_page.dart`: the episodes have no state yet (in progress, watched) and the focus starts on
   the first one, not on the one to continue: both wait for the progress of the catalogue (#296,
   #289). The runtime of an episode is not in the catalogue. The page covers the menu of the app

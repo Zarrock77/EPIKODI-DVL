@@ -54,6 +54,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
+| `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/fake_client.dart` | The fake daemon client of the widget tests, the TV canvas, a fake player link |
@@ -123,6 +124,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |
 | [run-and-test.md](run-and-test.md) | How to run the app and how to test it |
+| [grid-measurements.md](grid-measurements.md) | A key held through a grid of 1000 movies: frame times and memory, the two defects found and fixed |
 | [seek-measurements.md](seek-measurements.md) | Seek benchmark of `media_kit` over the daemon stream route: method, numbers, how to reproduce |
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
 | [format-checks.md](format-checks.md) | MP4, MKV and WebM through the stream route: start, seeks, pause, end, per file and OS; the defect it found |

@@ -46,7 +46,7 @@ flutter test
 No network beyond the loopback interface is needed. The tests use a fake `DaemonClient`, and the
 posters are not loaded in them.
 
-- `library_section_test.dart` (14 widget tests): see [library-and-player.md](library-and-player.md#tests).
+- `library_section_test.dart` (16 widget tests): see [library-and-player.md](library-and-player.md#tests).
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `app_shell_test.dart` (15 tests): the app opens on Home with the focus on its entry; Up and Down
@@ -141,7 +141,8 @@ posters are not loaded in them.
   more; with no link, the failure is still shown.
 
 MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
-([format-checks.md](format-checks.md)).
+([format-checks.md](format-checks.md)), and the scrolling of a grid of 1000 movies with
+`tool/grid_bench.dart` ([grid-measurements.md](grid-measurements.md)).
 
 The player itself (libmpv) is not covered by tests. What the page decides from it is
 (`PlaybackMonitor`), but not the page's own wiring: which player streams reach the monitor, the

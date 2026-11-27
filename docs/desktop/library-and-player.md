@@ -42,7 +42,8 @@ states.
   Down always has a poster to go to.
 - **A page that fails** leaves its posters as « Not loaded » skeletons; it is asked again when one
   of them gets the focus, never in a loop.
-- **Keys** (ui-spec 8): the arrows move cell by cell. Down from the row above an incomplete last row
+- **Keys** (ui-spec 8): the arrows move cell by cell, one cell per press even when a held key
+  presses faster than the frames (the grid remembers the poster it sent the focus to). Down from the row above an incomplete last row
   goes to the last item. Left in the first column goes to the menu (the action of the app shell).
   The other edges keep the focus where it is. Enter on a movie plays it.
 - **Scrolling**: the focused poster is scrolled just enough to be fully visible with its ring, in
@@ -57,6 +58,9 @@ states.
 
 - The title (2 lines at most) sits on a dark veil at the bottom, the type icon (a film, a series)
   at the top left, over a gradient: the daemon serves no image yet (`shortcut:` in `_Poster`).
+- The background gradient and the veil are each drawn once into an image (`_Gradient`), which every
+  poster draws inside its rounded corners: filling the shapes with a gradient took most of each
+  frame with the renderer of the Windows app ([grid-measurements.md](grid-measurements.md)).
 - **Screen reader**: each poster is a button named « title, year, position »: « Big Buck Bunny,
   2008, 1 of 120 », « Spring, 2 of 120 » without a year. A poster not loaded yet is « Loading, 57 of
   120 », or « Not loaded, 57 of 120 » after a failure. The built-in speech synthesis reads the same
@@ -78,7 +82,8 @@ and the [player channel](player-channel.md) (what the daemon is told).
 ## Tests
 
 `test/library_section_test.dart`, with the fake client of `test/fake_client.dart` on the TV canvas:
-the posters and their spoken labels, the moves (the edges and the incomplete last row), the next page
+the posters and their spoken labels, the moves (the edges and the incomplete last row), a held key
+that moves one row per press down and back up, and presses faster than the frames, the next page
 asked while moving down with the focused poster in view, a failed page asked again, the focus given
 back, the loading, indexing, empty and error states, Enter on a movie, the speech synthesis, the
 Series section, and the growth at once without animations.

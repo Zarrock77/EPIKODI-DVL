@@ -159,6 +159,62 @@ void main() {
   );
 
   testWidgets(
+    'a key held down moves one row per press, even when the presses come faster than the frames',
+    (tester) async {
+      await openLibrary(
+        tester,
+        FakeClient(
+          known: [const Source('s1', 'http://nas/m')],
+          movieItems: manyMovies(120),
+        ),
+      );
+
+      // No frame between the presses: the rows below the third one are not built yet when their
+      // press comes, so their focus lands a frame later.
+      for (var i = 0; i < 5; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      }
+      await tester.pumpAndSettle();
+
+      expect(focused(), 5 * 7);
+      expect(find.text('Movie 36'), findsOneWidget);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a key held down crosses the grid one row per press, down and back up',
+    (tester) async {
+      // 300 movies: 43 rows of 7. The scroll animation lags behind a held key, so the posters it
+      // reaches are often not built yet, and on the way back they were built and dropped before.
+      await openLibrary(
+        tester,
+        FakeClient(
+          known: [const Source('s1', 'http://nas/m')],
+          movieItems: manyMovies(300),
+        ),
+      );
+      Future<int> hold(LogicalKeyboardKey key, int lastIndex) async {
+        var presses = 0;
+        while (focused() != lastIndex && presses < 100) {
+          await tester.sendKeyEvent(key);
+          presses++;
+          await tester.pump(
+            const Duration(milliseconds: 33),
+          ); // Windows repeats 30 times a second
+        }
+        await tester.pumpAndSettle();
+        return presses;
+      }
+
+      expect(await hold(LogicalKeyboardKey.arrowDown, 42 * 7), 42);
+      expect(await hold(LogicalKeyboardKey.arrowUp, 0), 42);
+      expect(await hold(LogicalKeyboardKey.arrowDown, 42 * 7), 42);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'a page that failed says so, and is asked again when one of its posters gets the focus',
     (tester) async {
       final semantics = tester.ensureSemantics();
