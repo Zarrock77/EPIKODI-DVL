@@ -33,13 +33,16 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   log then holds the path ([streaming.md](streaming.md#local-sources)). The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
 - **No SMB.** Only WebDAV shares and local folders are implemented.
-- **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue
-  and the profiles are; share logins, the index progress and the player state are still in memory.
+- **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue,
+  the profiles and the playback progress are; share logins, the index progress and the player state are still in memory.
   Each story adds its tables as a migration ([database.md](database.md)). The `extensions` package
   is empty until its story starts (`shortcut:` in its `__init__.py`).
 - **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the
   `snapshot` has no `profile_id`, until `/ws/events` exists (#261; `shortcut:` in
   `mediad/api/profiles.py`). A phone reads `GET /profiles/active` instead ([profiles.md](profiles.md)).
+- **A saved progress publishes no event.** A client reads the catalogue or `GET /continue-watching`
+  again after `playback.stopped`, and the desktop app saves nothing until it sends a `media_id`
+  (#286). See [progress.md](progress.md#known-limits).
 - **Profile names ignore the case of ASCII letters only.** SQLite `NOCASE` folds A to Z, so
   « Élodie » and « élodie » can both exist (`shortcut:` in `mediad/migrations/0006_profiles.sql`).
 - **Migrations go forward only.** A newer database stops an older daemon; the way back is the

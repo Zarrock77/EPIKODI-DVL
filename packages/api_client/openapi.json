@@ -425,6 +425,63 @@
         }
       }
     },
+    "/continue-watching": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "Continue Watching",
+        "description": "What the active profile stopped in the middle of, last saved first; `409` without an active profile.",
+        "operationId": "continue_watching",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResumePage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/profiles": {
       "get": {
         "tags": [
@@ -1389,6 +1446,9 @@
           "stream_url": {
             "type": "string",
             "title": "Stream Url"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
           }
         },
         "type": "object",
@@ -1399,7 +1459,8 @@
           "overview",
           "air_date",
           "media_id",
-          "stream_url"
+          "stream_url",
+          "progress"
         ],
         "title": "Episode"
       },
@@ -1682,6 +1743,9 @@
           "added_at": {
             "type": "string",
             "title": "Added At"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
           }
         },
         "type": "object",
@@ -1691,7 +1755,8 @@
           "year",
           "media_id",
           "stream_url",
-          "added_at"
+          "added_at",
+          "progress"
         ],
         "title": "Movie"
       },
@@ -1802,6 +1867,9 @@
             "type": "string",
             "title": "Added At"
           },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          },
           "runtime_ms": {
             "anyOf": [
               {
@@ -1829,6 +1897,7 @@
           "media_id",
           "stream_url",
           "added_at",
+          "progress",
           "runtime_ms"
         ],
         "title": "MovieDetail"
@@ -2120,6 +2189,40 @@
         ],
         "title": "ProfileList"
       },
+      "Progress": {
+        "properties": {
+          "resume_position_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Position Ms"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "watched": {
+            "type": "boolean",
+            "title": "Watched",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "Progress",
+        "description": "Where the active profile is in one media; the default is a media it never played."
+      },
       "Queue": {
         "properties": {
           "items": {
@@ -2176,6 +2279,144 @@
           "title"
         ],
         "title": "QueueItem"
+      },
+      "ResumeItem": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "movie",
+              "episode"
+            ],
+            "title": "Kind"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          },
+          "series_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Series Id"
+          },
+          "season_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Season Number"
+          },
+          "episode_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Number"
+          },
+          "episode_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Episode Title"
+          },
+          "media_id": {
+            "type": "integer",
+            "title": "Media Id"
+          },
+          "stream_url": {
+            "type": "string",
+            "title": "Stream Url"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "year",
+          "series_id",
+          "season_number",
+          "episode_number",
+          "episode_title",
+          "media_id",
+          "stream_url",
+          "progress",
+          "updated_at"
+        ],
+        "title": "ResumeItem",
+        "description": "A movie or an episode the active profile stopped in the middle of."
+      },
+      "ResumePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ResumeItem"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ResumePage"
       },
       "Season": {
         "properties": {

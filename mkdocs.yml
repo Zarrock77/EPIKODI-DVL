@@ -50,6 +50,7 @@ nav:
           - daemon/catalogue.md
           - daemon/enrichment.md
           - daemon/profiles.md
+          - daemon/progress.md
           - daemon/player-channel.md
           - daemon/events.md
           - daemon/streaming.md

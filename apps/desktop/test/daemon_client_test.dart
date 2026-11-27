@@ -103,6 +103,7 @@ void main() {
                 'year': null,
                 'media_id': 12,
                 'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
+                'progress': <String, Object?>{},
                 'added_at': '2026-11-20T10:00:00Z',
               },
             ],
@@ -161,6 +162,7 @@ void main() {
       'air_date': null,
       'media_id': 100 + id,
       'stream_url': '/sources/1/stream?path=/S/$id.mkv',
+      'progress': <String, Object?>{},
     };
     final client = HttpDaemonClient(
       'http://d:8000',
@@ -252,6 +254,7 @@ void main() {
                     'air_date': null,
                     'media_id': 9,
                     'stream_url': '/sources/1/stream?path=/a.mkv',
+                    'progress': <String, Object?>{},
                   },
                 ]
               : <Object>[],

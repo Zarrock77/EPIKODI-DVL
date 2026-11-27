@@ -14,6 +14,7 @@ Episode _$EpisodeFromJson(Map<String, dynamic> json) => Episode(
   airDate: json['air_date'] as String?,
   mediaId: (json['media_id'] as num).toInt(),
   streamUrl: json['stream_url'] as String,
+  progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$EpisodeToJson(Episode instance) => <String, dynamic>{
@@ -24,4 +25,5 @@ Map<String, dynamic> _$EpisodeToJson(Episode instance) => <String, dynamic>{
   'air_date': instance.airDate,
   'media_id': instance.mediaId,
   'stream_url': instance.streamUrl,
+  'progress': instance.progress,
 };

@@ -10,6 +10,7 @@ import '../models/media_page.dart';
 import '../models/movie_detail.dart';
 import '../models/movie_page.dart';
 import '../models/order.dart';
+import '../models/resume_page.dart';
 import '../models/series_detail.dart';
 import '../models/series_page.dart';
 import '../models/sort.dart';
@@ -64,5 +65,14 @@ abstract class CatalogueClient {
     @Query('offset') int? offset = 0,
     @Query('order') Order? order = Order.asc,
     @Query('to_review') bool? toReview,
+  });
+
+  /// Continue Watching.
+  ///
+  /// What the active profile stopped in the middle of, last saved first; `409` without an active profile.
+  @GET('/continue-watching')
+  Future<ResumePage> continueWatching({
+    @Query('limit') int? limit = 50,
+    @Query('offset') int? offset = 0,
   });
 }

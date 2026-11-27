@@ -4,6 +4,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'progress.dart';
+
 part 'episode.g.dart';
 
 @JsonSerializable()
@@ -16,6 +18,7 @@ class Episode {
     required this.airDate,
     required this.mediaId,
     required this.streamUrl,
+    required this.progress,
   });
 
   factory Episode.fromJson(Map<String, Object?> json) =>
@@ -31,6 +34,7 @@ class Episode {
   final int mediaId;
   @JsonKey(name: 'stream_url')
   final String streamUrl;
+  final Progress progress;
 
   Map<String, Object?> toJson() => _$EpisodeToJson(this);
 }
