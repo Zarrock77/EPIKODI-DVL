@@ -17,9 +17,11 @@ QR code: left of the digits, `PairingQr` draws the `pairing_uri` of the daemon a
 with the [`qr_flutter`](https://pub.dev/packages/qr_flutter) package (4.1.0, BSD-3-Clause, pure
 Dart). It does the same job as the code and lives as long: "New code" renews both, and the QR code
 disappears when the code expires. To be read by a phone camera from a sofa it is black modules on a
-white square with a 4-module quiet zone, in every theme, and 45 % of the shortest screen side (200 to
-480 px). When `pairing_uri` is null (the daemon only listens on loopback, the default
-`MEDIAD_HOST=127.0.0.1`), a sentence takes its place: phones cannot reach the media center; quit the
+white square with a 4-module quiet zone, in every theme (the fixed QR colours of the ui-spec), 400
+wide in a dialog 980 wide with a gap of 48 before the code (D4, ui-spec 6.11). The `QrCode` is encoded
+once per code, not on every tick of the countdown. When `pairing_uri` is null (the daemon only listens
+on loopback, the default `MEDIAD_HOST=127.0.0.1`, or mDNS is off as in a container), a sentence takes
+its place: phones cannot reach the media center; quit the
 app and start it again with `MEDIAD_HOST=0.0.0.0` (the daemon it starts inherits its environment, see
 [configuration.md](configuration.md)), or restart a daemon started by hand with it. The 6 digits are
 shown in every case.

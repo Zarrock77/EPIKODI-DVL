@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/pairing_dialog.dart';
 
-import 'home_page_test.dart' show FakeClient;
+import 'home_page_test.dart' show FakeClient, useTvScreen;
 
 Future<void> openDialog(WidgetTester tester, FakeClient client) async {
+  useTvScreen(
+    tester,
+  ); // the dialog has the measures of the TV canvas (ui-spec D4)
   await tester.pumpWidget(MaterialApp(home: PairingDialog(client: client)));
   await tester.pump();
 }
@@ -136,6 +139,7 @@ void main() {
   testWidgets('Close has the focus at start and closes the dialog', (
     tester,
   ) async {
+    useTvScreen(tester);
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(

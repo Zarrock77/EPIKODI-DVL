@@ -13,10 +13,13 @@ There is one section for now, **Devices and remote** (T26). Its panel holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
   is reloaded when the dialog closes, so a phone paired meanwhile shows up.
-- **Paired phones**: one row per phone of `DaemonClient.devices()` (`GET /devices`), its name and
-  « Revoke » at the right. Enter opens a confirmation (« Revoke <name>? », « This phone will lose
-  access and will have to pair again. ») with the focus on **Cancel**, the safe action
-  (ui-spec 6.11). Revoke calls `revokeDevice(id)` (`DELETE /devices/{id}`) and reloads the list.
+- **Paired phones**: one row per phone of `DaemonClient.devices()` (`GET /devices`), its name, its id
+  below (« ID 3f9a1c2b », also spoken as the row's hint, so two phones with the same name are told
+  apart) and « Revoke » at the right. Enter opens a confirmation (« Revoke <name>? », « This phone
+  (ID <id>) will lose access and will have to pair again. ») with the focus on **Cancel**, the safe
+  action (ui-spec 6.11). Revoke calls `revokeDevice(id)` (`DELETE /devices/{id}`), takes the phone out
+  of the list at once and reloads it. The focus goes to the row that takes its place, to « Pair a
+  phone » when none is left, or to **Retry** when the reload fails: it is never lost (ui-spec 8).
 - « No phone is paired. » when the list is empty; while it loads, a progress indicator named
   « Loading the paired phones ».
 - A daemon refusal is written in text with an icon: for the list, its message and a **Retry** row; for
@@ -87,6 +90,8 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - the empty list;
 - the confirmation: Cancel focused, Cancel keeps the phone and the focus on its row;
 - Revoke removes the phone, writes and announces it, and focuses the next row;
+- a reload that fails after a revocation: the phone is gone and Retry has the focus;
+- two phones with the same name show their ids, spoken as the hint, and the confirmation names the id;
 - a refused revocation is written and announced, the phone stays;
 - a refused list is written, Retry asks again;
 - the whole path from Home with the arrows, Enter and Back only: open Settings, pair (the code

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 
 import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
@@ -104,6 +105,47 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'when the reload after a revocation fails, the phone is gone and Retry has the focus',
+    (tester) async {
+      final client = FakeClient();
+      await openSettings(tester, client);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      client.devicesError = 'The daemon is restarting.';
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(client.revoked, ['d1']);
+      expect(find.text('Pixel 8'), findsNothing);
+      expect(find.text('The daemon is restarting.'), findsOneWidget);
+      expect(focused(tester, row('Retry')), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets('two phones with the same name are told apart by their id', (
+    tester,
+  ) async {
+    final client = FakeClient()
+      ..paired = [
+        const PairedDevice('a1', 'Pixel 7'),
+        const PairedDevice('b2', 'Pixel 7'),
+      ];
+    final semantics = tester.ensureSemantics();
+    await openSettings(tester, client);
+
+    expect(find.text('ID a1'), findsOneWidget);
+    expect(find.text('ID b2'), findsOneWidget);
+    final rows = tester.getSemantics(row('ID b2'));
+    expect(rows.hint, 'ID b2');
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.textContaining('(ID a1)'), findsOneWidget);
+    semantics.dispose();
+  }, variant: windows);
 
   testWidgets(
     'a refused revocation is written and announced, the phone stays',

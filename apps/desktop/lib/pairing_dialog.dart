@@ -7,6 +7,16 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 
+/// Measures of the pairing dialog (D4 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
+// shortcut: not scaled to the screen yet, like the settings screen; comes with the default theme (#174).
+abstract final class _Measures {
+  static const contentWidth =
+      884.0; // the dialog width 980 minus its padding 48 on each side
+  static const qr =
+      400.0; // the white square of the QR code, quiet zone included
+  static const gap = 48.0; // between the QR code and the code
+}
+
 /// Asks the daemon for a pairing code and shows it with the time left (ADR 0004). The phone scans the
 /// QR code or types the code.
 class PairingDialog extends StatefulWidget {
@@ -74,16 +84,11 @@ class _PairingDialogState extends State<PairingDialog> {
     final code = _code;
     final expired = code != null && _left <= 0;
     final theme = Theme.of(context);
-    // Read from a sofa: as large as the screen allows, leaving room for the code beside it.
-    final qrSize = (MediaQuery.sizeOf(context).shortestSide * 0.45).clamp(
-      200.0,
-      480.0,
-    );
     return AlertDialog(
       scrollable: true,
       title: Semantics(header: true, child: const Text('Pair a phone')),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
+        constraints: const BoxConstraints(maxWidth: _Measures.contentWidth),
         child: _error != null
             ? Row(
                 children: [
@@ -102,7 +107,7 @@ class _PairingDialogState extends State<PairingDialog> {
                 children: [
                   if (code.pairingUri == null)
                     SizedBox(
-                      width: qrSize,
+                      width: _Measures.qr,
                       child: const Text(
                         'Phones cannot reach the media center: it only listens on this computer. '
                         'Quit this app and start it again with the environment variable '
@@ -111,8 +116,8 @@ class _PairingDialogState extends State<PairingDialog> {
                       ),
                     )
                   else if (!expired)
-                    PairingQr(data: code.pairingUri!, size: qrSize),
-                  const SizedBox(width: 32),
+                    PairingQr(data: code.pairingUri!, size: _Measures.qr),
+                  const SizedBox(width: _Measures.gap),
                   Flexible(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -188,7 +193,7 @@ class _PairingDialogState extends State<PairingDialog> {
 
 /// The QR code of [data] (`mediad://pair?...`, ADR 0004): dark modules on a white square with its
 /// 4-module quiet zone, whatever the theme, so a phone camera reads it from a sofa.
-class PairingQr extends StatelessWidget {
+class PairingQr extends StatefulWidget {
   const PairingQr({super.key, required this.data, required this.size});
 
   final String data;
@@ -197,11 +202,27 @@ class PairingQr extends StatelessWidget {
   final double size;
 
   @override
+  State<PairingQr> createState() => _PairingQrState();
+}
+
+class _PairingQrState extends State<PairingQr> {
+  // Encoded once per code, not on every tick of the countdown that rebuilds the dialog.
+  late QrCode _qr = _encode();
+
+  QrCode _encode() => QrCode.fromData(
+    data: widget.data,
+    errorCorrectLevel: QrErrorCorrectLevel.L,
+  );
+
+  @override
+  void didUpdateWidget(PairingQr old) {
+    super.didUpdateWidget(old);
+    if (old.data != widget.data) _qr = _encode();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final qr = QrCode.fromData(
-      data: data,
-      errorCorrectLevel: QrErrorCorrectLevel.L,
-    );
+    final size = widget.size;
     // A plain painter, not QrImageView: AlertDialog measures intrinsic sizes, which its LayoutBuilder refuses.
     return Semantics(
       image: true,
@@ -209,11 +230,12 @@ class PairingQr extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
+        // Fixed QR colours of the ui-spec (`qrBackground` white, `qrModule` black, the package default),
+        // the same in every theme: cameras read dark modules on a light square.
         color: Colors.white,
         // size = modules + 2 × 4 quiet modules, all of the same width.
-        padding: EdgeInsets.all(4 * size / (qr.moduleCount + 8)),
-        // The package draws the modules black by default.
-        child: CustomPaint(painter: QrPainter.withQr(qr: qr, gapless: true)),
+        padding: EdgeInsets.all(4 * size / (_qr.moduleCount + 8)),
+        child: CustomPaint(painter: QrPainter.withQr(qr: _qr, gapless: true)),
       ),
     );
   }

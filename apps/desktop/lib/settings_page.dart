@@ -1,5 +1,3 @@
-import 'dart:math' show min;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
@@ -56,6 +54,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   final _tab = FocusNode(debugLabel: 'Settings tab: Devices and remote');
   final _pair = FocusNode(debugLabel: 'Pair a phone');
+  final _retryNode = FocusNode(debugLabel: 'Retry');
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
@@ -77,7 +76,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
-    for (final node in [_tab, _pair, ..._rows.values]) {
+    for (final node in [_tab, _pair, _retryNode, ..._rows.values]) {
       node.dispose();
     }
     super.dispose();
@@ -86,19 +85,35 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _load() async {
     try {
       final devices = await widget.client.devices();
-      if (mounted) {
-        setState(() {
-          _devices = devices;
-          _loadError = null;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _devices = devices;
+        _loadError = null;
+      });
+      _dropRowsNotIn(devices);
     } on DaemonException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     }
   }
 
+  /// Forgets the focus nodes of the phones no longer listed: the page lives as long as the shell.
+  void _dropRowsNotIn(List<PairedDevice> devices) {
+    final listed = {for (final d in devices) d.id};
+    final gone = [
+      for (final id in _rows.keys.toList())
+        if (!listed.contains(id)) _rows.remove(id)!,
+    ];
+    // Disposed after the frame that removes their rows.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final node in gone) {
+        node.dispose();
+      }
+    });
+  }
+
   Future<void> _retry() async {
     await _load();
+    if (!mounted) return;
     // The Retry row is gone once the list is loaded.
     if (_loadError == null) _pair.requestFocus();
   }
@@ -114,10 +129,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _revoke(PairedDevice device) async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (_) => _ConfirmRevoke(name: device.name),
+      builder: (_) => _ConfirmRevoke(device: device),
     );
     if (confirmed != true || !mounted) return;
-    final index = _devices!.indexOf(device);
+    // By id: a reload meanwhile replaces the objects of the list.
+    final index = _devices!.indexWhere((d) => d.id == device.id);
     try {
       await widget.client.revokeDevice(device.id);
     } on DaemonException catch (e) {
@@ -128,17 +144,27 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     // The person may have left the screen while the daemon answered.
     if (!mounted) return;
+    // The phone leaves the list now, even if the reload below fails.
+    final left = [
+      for (final d in _devices!)
+        if (d.id != device.id) d,
+    ];
+    setState(() => _devices = left);
+    _dropRowsNotIn(left);
     _announce('${device.name} was revoked.', false);
     await _load();
     if (!mounted) return;
-    // The revoked row is gone: the focus goes to the row that takes its place, or to « Pair a phone ».
-    final devices = _devices!;
+    // The revoked row is gone: the focus goes to the row that takes its place, to « Pair a phone »
+    // when no phone is left, or to Retry when the list could not be reloaded. It is never lost.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      (devices.isEmpty
-              ? _pair
-              : _rows[devices[min(index, devices.length - 1)].id]!)
-          .requestFocus();
+      final devices = _devices ?? const <PairedDevice>[];
+      final target = _loadError != null
+          ? _retryNode
+          : devices.isEmpty
+          ? _pair
+          : _rows[devices[index.clamp(0, devices.length - 1)].id] ?? _pair;
+      target.requestFocus();
     });
   }
 
@@ -246,6 +272,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _Status(icon: Icons.error_outline, text: _loadError!, style: body),
           const SizedBox(height: _Measures.rowGap),
           _SettingRow(
+            node: _retryNode,
             label: 'Retry',
             icon: Icons.refresh,
             name: 'Retry',
@@ -274,9 +301,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 device.id,
                 () => FocusNode(debugLabel: 'Phone: ${device.name}'),
               ),
+              // Two phones may share a name: the id tells them apart, on screen and spoken (hint).
               label: 'Revoke ${device.name}',
               icon: Icons.smartphone,
               name: device.name,
+              description: 'ID ${device.id}',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -582,16 +611,16 @@ class _TabState extends State<_Tab> {
 /// A revoked phone must pair again: the person confirms first. Cancel, the safe action, has the focus
 /// (ui-spec 6.11).
 class _ConfirmRevoke extends StatelessWidget {
-  const _ConfirmRevoke({required this.name});
+  const _ConfirmRevoke({required this.device});
 
-  final String name;
+  final PairedDevice device;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text('Revoke $name?')),
-      content: const Text(
-        'This phone will lose access and will have to pair again.',
+      title: Semantics(header: true, child: Text('Revoke ${device.name}?')),
+      content: Text(
+        'This phone (ID ${device.id}) will lose access and will have to pair again.',
       ),
       actions: [
         TextButton(

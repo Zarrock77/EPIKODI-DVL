@@ -55,6 +55,7 @@ literally by a developer or by an AI agent. The short version for people is the
 | `success` / `warning` / `error` | `#7BD88F` / `#FFB38A` / `#FF9A93` | Status icons, short labels, alert edge |
 | `scrim` | `#000000` at 78 % | Badges on posters, subtitle box |
 | Player overlay | white `#FFFFFF`; round controls white 18 %; seek track white 30 % | Only on top of video, always over the player veils |
+| QR code | modules `qrModule` `#000000` on `qrBackground` `#FFFFFF`, quiet zone of 4 modules | Pairing QR code only (D4), the same in every theme: cameras read dark modules on a light square |
 
 The high-contrast theme replaces every role with the Repère values in the tokens file. Its player
 values (`scrim` 90 %, controls 25 %, track 40 %) are proposals, to check on screen.
@@ -281,7 +282,7 @@ listed. Sizes are canvas pixels.
 ### 6.11 Dialogs and menus
 
 - Centred over a `background` 70 % scrim. Box `surface`, radius 18, 2 px `border` edge, padding 48
-  (32 for the profile menu). Width 980 (D2, D3) or 560 (D1).
+  (32 for the profile menu). Width 980 (D2, D3, D4) or 560 (D1).
 - Header: optional icon tile 96, then Dialog title 36 and a Body small `textSecondary` line.
 - Lists inside use Eyebrow section titles, items Label small 24 with a 24 icon (`success` check for
   « pourra », `textSecondary` cross for « ne pourra pas »).
@@ -292,6 +293,10 @@ listed. Sizes are canvas pixels.
   installer »: keep that only because the dialog lists the permissions just above.
 - Focus is trapped in the dialog; Back closes it and returns the focus to the element that opened
   it. Semantics: `scopesRoute`, `namesRoute` with the title, the title is read first.
+- Pairing dialog (D4): the QR code square 400 (quiet zone included) at the left, a gap of 48, then the
+  code column (address, the 6 digits in Display, the time left). When phones cannot reach the daemon,
+  a sentence that says why takes the 400 width of the QR code. Initial focus on Close, or on « New
+  code » once the code has expired.
 - Profile menu (D1): avatar 72, name Label 30, role Body small; option rows 528 × 68 radius 14,
   icon 32 + Label small; « Fermer » secondary at the bottom.
 
@@ -353,6 +358,7 @@ Back behaviour second.
 | T20 to T27 | Réglages (accessibilité, sous-titres, affichage et thèmes, lecture, profil, contrôle parental, appareils et télécommande, système) | First row of the panel | Tab list, then menu |
 | T28 to T34 | Administration (tableau de bord, profils, sources, ajouter une source, corriger une identification, extensions et sécurité, journal) | First action | Previous screen |
 | D1 to D3 | Menu du profil, permissions d'installation, ajouter un podcast | See 6.11 | Close |
+| D4 | Appairer un téléphone (code and QR code) | Close, or « New code » once expired | Close |
 | E01 to E06 | States, see 6.13 | The fixing action | Previous screen |
 
 ## 8. Focus and navigation rules

@@ -32,7 +32,9 @@
         "scrim": "#000000C7",
         "playerText": "#FFFFFF",
         "playerControl": "#FFFFFF2E",
-        "playerTrack": "#FFFFFF4D"
+        "playerTrack": "#FFFFFF4D",
+        "qrModule": "#000000",
+        "qrBackground": "#FFFFFF"
       },
       "gradient": {
         "heroVeilLeft": { "direction": "toRight", "stops": [["#12141CEB", 0], ["#12141C00", 1]], "width": 1300 },
@@ -68,7 +70,9 @@
         "scrim": "#000000E6",
         "playerText": "#FFFFFF",
         "playerControl": "#FFFFFF40",
-        "playerTrack": "#FFFFFF66"
+        "playerTrack": "#FFFFFF66",
+        "qrModule": "#000000",
+        "qrBackground": "#FFFFFF"
       },
       "font": {
         "title": { "family": "Atkinson Hyperlegible Next", "weight": 800 },
