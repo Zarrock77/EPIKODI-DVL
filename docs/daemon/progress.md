@@ -42,7 +42,7 @@ finds nothing to attach to and the playback is no longer followed.
 | Rule | Value | Effect |
 |---|---|---|
 | Watched | position at 90 % of the duration or more, or the player reports the reason `ended` | `watched` becomes `1` and the resume point is cleared, so the next start begins at 0 |
-| First seconds | position under 30 seconds | No resume point: the position is saved as 0. Stopping early also clears an older resume point |
+| First seconds | position under 30 seconds | No resume point: the position is saved as 0. Only the viewer stopping early (the reason `stopped`, or another media started) clears an older resume point; a pause, a regular save or an error (a source that is down, a file that does not open, a player that crashed or left) keeps it, so a failure never loses the place |
 | Duration | as the player reports it | An unknown duration (0) keeps the last known one; the 90 % rule waits for a known duration |
 | Watched stays | once watched | Watching it again does not clear `watched`; stopping in the middle gives it a resume point again, so it is offered as « Resume » |
 
@@ -98,9 +98,10 @@ Before the TV chose a profile, it answers `409` `no_active_profile`, like every 
   They cover every rule of this page: the saves every 10 seconds, on pause and on each kind of stop,
   and across a restart; nothing saved outside the library, for a player that never sends `started`,
   or before a profile is chosen; two profiles, a profile switch during a playback, and a profile or
-  a file deleted during one; the 90 % mark, `ended`, the first 30 seconds, an unknown duration, a
-  media watched again; a renamed, missing then found again file; a failed save; and the `progress`
-  field and `GET /continue-watching`.
+  a file deleted during one; the 90 % mark, `ended`, the first 30 seconds (an older resume point
+  cleared by a stop, kept by an error, a pause or a regular save), an unknown duration, a media
+  watched again; a renamed, missing then found again file; a failed save; a time too large to store;
+  and the `progress` field and `GET /continue-watching`.
 - The test client is entered (`with`), so the player and `/ws/events` share one event loop as under
   uvicorn: with a loop per WebSocket, an event can stay unread and the test hangs.
 

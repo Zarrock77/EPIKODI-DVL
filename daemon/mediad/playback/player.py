@@ -48,35 +48,40 @@ class Queue(BaseModel):
 
 
 # What the player sends back over /ws/player.
+
+# A time from the player: at most what an SQLite integer holds, so the progress can always save it.
+Milliseconds = Annotated[int, Field(ge=0, le=2**63 - 1)]
+
+
 class Started(BaseModel):
     type: Literal["started"]
     media_id: str | None = None
     title: str = Field(max_length=500)
     kind: str = Field(min_length=1, max_length=32)
-    duration_ms: int = Field(ge=0)
+    duration_ms: Milliseconds
 
 
 class Paused(BaseModel):
     type: Literal["paused"]
-    position_ms: int = Field(ge=0)
+    position_ms: Milliseconds
 
 
 class Resumed(BaseModel):
     type: Literal["resumed"]
-    position_ms: int = Field(ge=0)
+    position_ms: Milliseconds
 
 
 class PositionReport(BaseModel):
     type: Literal["position"]
-    position_ms: int = Field(ge=0)
-    duration_ms: int = Field(ge=0)
+    position_ms: Milliseconds
+    duration_ms: Milliseconds
     playing: bool
 
 
 class Stopped(BaseModel):
     type: Literal["stopped"]
     reason: Literal["stopped", "ended", "error"]
-    position_ms: int = Field(ge=0)
+    position_ms: Milliseconds
 
 
 class ErrorReport(BaseModel):

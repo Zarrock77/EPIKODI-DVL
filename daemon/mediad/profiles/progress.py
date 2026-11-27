@@ -53,24 +53,43 @@ def progress_of(db: sqlite3.Connection, media_ids: list[int]) -> dict[int, Progr
 
 
 def save_progress(
-    db: sqlite3.Connection, profile_id: int, media_id: int, position_ms: int, duration_ms: int, ended: bool = False
+    db: sqlite3.Connection,
+    profile_id: int,
+    media_id: int,
+    position_ms: int,
+    duration_ms: int,
+    stop: str | None = None,
 ) -> None:
     """Save where `profile_id` is in `media_id`, applying the watched and first-seconds rules.
 
-    `ended` is a player that reached the end, which is watched even when the duration is unknown.
+    `stop` is the reason of a `playback.stopped` (`stopped`, `ended` or `error`), None for a save while
+    the media plays or is paused. `ended` is a player that reached the end, which is watched even when
+    the duration is unknown.
     """
-    watched = ended or (duration_ms > 0 and position_ms * 100 >= duration_ms * WATCHED_PERCENT)
-    resume_ms = 0 if watched or position_ms < NO_RESUME_BEFORE_MS else position_ms
+    watched = stop == "ended" or (duration_ms > 0 and position_ms * 100 >= duration_ms * WATCHED_PERCENT)
+    early = not watched and position_ms < NO_RESUME_BEFORE_MS
+    # In the first seconds, only the viewer stopping clears an older resume point: a pause, a regular
+    # save or an error (a source that is down, a player that crashed or left) keeps it.
+    keep_resume = early and stop != "stopped"
     now = datetime.now(UTC).isoformat(timespec="milliseconds")  # two saves in one second keep their order
     db.execute(
         "INSERT INTO progress (profile_id, media_id, position_ms, duration_ms, watched, watched_at, updated_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (profile_id, media_id) DO UPDATE SET "
-        "position_ms = excluded.position_ms, "
+        "position_ms = CASE WHEN ? THEN position_ms ELSE excluded.position_ms END, "
         "duration_ms = coalesce(nullif(excluded.duration_ms, 0), duration_ms), "  # an unknown one keeps the last
         "watched = max(watched, excluded.watched), "  # a media seen once stays watched
         "watched_at = coalesce(excluded.watched_at, watched_at), "
         "updated_at = excluded.updated_at",
-        (profile_id, media_id, resume_ms, duration_ms, int(watched), now if watched else None, now),
+        (
+            profile_id,
+            media_id,
+            0 if watched or early else position_ms,
+            duration_ms,
+            int(watched),
+            now if watched else None,
+            now,
+            keep_resume,
+        ),
     )
 
 
@@ -117,7 +136,7 @@ class ProgressRecorder:
                 self._save(session)
             case "playback.stopped":
                 self._session = None
-                self._save(session, ended=fields["reason"] == "ended")
+                self._save(session, stop=fields["reason"])
 
     def _begin(self, media_id: str | None, duration_ms: int) -> _Session | None:
         """The session of a library media for the active profile, or None when there is nothing to save."""
@@ -137,11 +156,11 @@ class ProgressRecorder:
         # The profile is chosen once: a profile switch during the playback does not move its progress.
         return _Session(profile_id=row[0], media_id=int(media_id), duration_ms=duration_ms, saved_at=self._clock())
 
-    def _save(self, session: _Session, ended: bool = False) -> None:
+    def _save(self, session: _Session, stop: str | None = None) -> None:
         session.saved_at = self._clock()
         try:
             save_progress(
-                self._db, session.profile_id, session.media_id, session.position_ms, session.duration_ms, ended
+                self._db, session.profile_id, session.media_id, session.position_ms, session.duration_ms, stop
             )
         except sqlite3.IntegrityError:  # its profile or its file was deleted during the playback
             if self._session is session:

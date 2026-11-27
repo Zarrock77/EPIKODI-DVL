@@ -30,7 +30,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/docs` a
 | GET | `/series/{series_id}` | One series with its metadata (`overview`, `age_rating`, `rating`, `genres`, `cast`, `match`, `attribution`) and its `seasons` (`id`, `number`, `title`, `overview`, `episode_count`; season `0` is the specials). |
 | GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `overview`, `air_date`, `media_id`, `stream_url`, `progress`, and the page's `attribution`. |
 | GET | `/media` | The present files by path, paginated: `media_id`, `path`, `stream_url`, `to_review`. `to_review=true` keeps the files no rule recognised (#104). |
-| GET | `/continue-watching` | The movies and episodes the active profile stopped in the middle of, last saved first, paginated; `409` `no_active_profile` before the TV chose a profile. Fields in [progress.md](progress.md#what-the-api-shows). |
+| GET | `/continue-watching` | The movies and episodes the active profile stopped in the middle of, last saved first, paginated; `409` `no_active_profile` before the TV chose a profile. Fields in [progress.md](progress.md#what-the-api-shows). Not a plural noun on purpose (exception to ADR 0003, section 2): it is named after the home screen row; keep the name. |
 | GET | `/profiles` | The profiles, in creation order: `id`, `name`, `avatar` (`null`: the initial), `avatar_url`, `created_at`. Any token. |
 | POST | `/profiles` | Create a profile. Body: `name`, optional `avatar`. `201` with the profile. Local token only. |
 | PATCH | `/profiles/{profile_id}` | Change a profile. Body: `name` and `avatar` (a missing `avatar` is `null`). Local token only. |

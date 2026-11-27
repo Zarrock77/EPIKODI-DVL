@@ -346,6 +346,28 @@ def test_stopping_in_the_first_seconds_clears_an_older_resume_point(client, movi
     assert _continue(client) == []
 
 
+@pytest.mark.parametrize("early", ["error", "player left", "pause", "regular save"])
+def test_an_error_a_pause_or_a_regular_save_in_the_first_seconds_keeps_an_older_resume_point(
+    client, clock, movie, early
+):
+    # A source that is down, a file that does not open or a player that crashes right after `started`
+    # is a failure, not a choice: the profile keeps its place.
+    with _player(client) as player:
+        player.start(movie)
+        player.pause(300_000)
+        player.start(movie)
+        if early == "error":
+            player.stop(0, reason="error")
+        elif early == "pause":
+            player.pause(10_000)
+        elif early == "regular save":
+            clock.now += 10
+            player.position(10_000)
+        assert _movie(client)["progress"] == _resume(300_000)
+    assert _movie(client)["progress"] == _resume(300_000)  # a player that leaves stops with an error too
+    assert _continue(client) == [movie]
+
+
 def test_an_unknown_duration_keeps_the_last_one_and_delays_the_watched_mark(client, movie):
     with _player(client) as player:
         player.start(movie)
@@ -403,6 +425,18 @@ def test_a_failed_save_is_logged_and_tried_again_at_the_next_one(caplog):
     db.execute("PRAGMA query_only = OFF")
     recorder.listen("playback.paused", {"position_ms": 50_000})
     assert db.execute("SELECT position_ms FROM progress").fetchall() == [(50_000,)]
+
+
+def test_a_time_too_large_to_save_is_ignored_and_the_events_go_on(client, movie):
+    too_large = 2**63  # SQLite holds at most 2**63 - 1
+    with _player(client) as player:
+        started = {"type": "started", "media_id": str(movie), "title": "x", "kind": "movie"}
+        player.ws.send_json({**started, "duration_ms": too_large})
+        player.start(movie)
+        player.ws.send_json({"type": "paused", "position_ms": too_large})
+        player.pause(60_000)  # reports are handled in order: the two above were ignored
+        assert _movie(client)["progress"] == _resume(60_000)
+    # Leaving the block read `player.disconnected`: the stream of events was not broken.
 
 
 # What the API shows

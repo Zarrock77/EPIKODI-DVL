@@ -17,7 +17,7 @@ there is no hello message; the handshake needs the local token (see [authenticat
 | player to daemon | `{"type": "volume", "level": 70, "muted": false}` | The volume (0 to 100) or the mute changed, and once after connecting. |
 
 The daemon ignores a message that is not JSON or does not match this shape (wrong `type`, negative
-value) and keeps the connection. The desktop app does the same with commands it does not know.
+value, a time of 2^63 ms or more, which SQLite cannot store) and keeps the connection. The desktop app does the same with commands it does not know.
 A report of a player that was replaced by a newer one is ignored. Later commands from
 the ADR (`seek`, `volume`, tracks) are not defined yet.
 
