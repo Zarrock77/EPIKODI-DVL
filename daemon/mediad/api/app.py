@@ -7,6 +7,7 @@ itself is in the database); the encrypted storage issue (#91) replaces this with
 """
 
 import asyncio
+import ipaddress
 import logging
 import mimetypes
 import os
@@ -20,7 +21,7 @@ from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from typing import Literal
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
@@ -42,6 +43,7 @@ from ..library.webdav import Entry, WebDavError, fingerprint, walk
 from ..playback.events import EventHub
 from ..playback.player import Playback, PlayerChannel, Queue, Volume
 from ..profiles.progress import ProgressRecorder
+from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
 from .errors import install_error_codes
@@ -107,6 +109,7 @@ class Health(BaseModel):
 class PairingCode(BaseModel):
     code: str
     expires_in: int
+    pairing_uri: str | None  # content of the QR code (ADR 0004); None when no phone can reach the daemon
 
 
 class Paired(BaseModel):
@@ -208,6 +211,8 @@ def create_app(
     registrar: Registrar | None = None,
     clock: Callable[[], float] = time.monotonic,
     db_path: Path | None = None,
+    host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
+    port: int = 8000,
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None)."""
     db = open_database(db_path)
@@ -380,8 +385,17 @@ def create_app(
 
     @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
     async def start_pairing() -> PairingCode:
-        log.info("pairing code issued, valid %d s", CODE_TTL)
-        return {"code": auth.new_code(), "expires_in": CODE_TTL}
+        code = auth.new_code()
+        uri = None
+        if host is not None:
+            try:  # per request (the network may change), off the event loop: a name lookup can be slow
+                address = await asyncio.to_thread(mdns.advertised_address, host)
+            except OSError:  # an IPv6 bind such as "::" (the lookup is IPv4 only) or an unknown name
+                address = None
+            if address and not ipaddress.ip_address(address).is_loopback:
+                uri = f"mediad://pair?{urlencode({'v': 1, 'host': address, 'port': port, 'code': code})}"
+        log.info("pairing code issued, valid %d s, %s", CODE_TTL, "with a QR code" if uri else "no QR code")
+        return {"code": code, "expires_in": CODE_TTL, "pairing_uri": uri}
 
     @app.post("/pair", tags=["pairing"])
     async def pair(request: PairRequest, conn: HTTPConnection) -> Paired:
@@ -407,6 +421,7 @@ def create_app(
         device = auth.revoke(device_id)
         if device is None:
             raise HTTPException(404, "unknown device")
+        events.close_device(device.id)
         log.info("device revoked: %s %r", device.id, device.name)
         return Response(status_code=204)
 
@@ -575,7 +590,10 @@ def create_app(
 
     @app.websocket("/ws/events", dependencies=[Depends(any_token)])
     async def listen_events(ws: WebSocket) -> None:
-        await events.serve(ws)
+        role, device = auth.identify(ws)
+        if role is None:  # revoked after any_token: it must not be served as the local client
+            raise refuse(ws, 401)
+        await events.serve(ws, device.id if device else None)
 
     @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
     async def play(request: PlayRequest) -> Sent:
@@ -608,4 +626,7 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # Off in a container: it cannot see the host network, so it would advertise a wrong address.
         registrar=ZeroconfRegistrar(settings.mdns_name, settings.host, settings.port) if settings.mdns else None,
         db_path=settings.db_path,
+        # mDNS off (a container): its own address is not the one phones reach, so no QR code.
+        host=settings.host if settings.mdns else None,
+        port=settings.port,
     )

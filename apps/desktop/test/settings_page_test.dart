@@ -1,0 +1,253 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/main.dart';
+
+import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
+import 'home_page_test.dart' show FakeClient, useTvScreen, windows;
+
+/// The focusable row (or tab) showing [text].
+Finder row(String text) => find.widgetWithText(FocusableActionDetector, text);
+
+/// Whether the focused node is the one of the widget found, or below it.
+bool focused(WidgetTester tester, Finder finder) {
+  final focus = FocusManager.instance.primaryFocus?.context;
+  if (focus == null) return false;
+  final target = tester.element(finder);
+  var inside = focus == target;
+  focus.visitAncestorElements((element) {
+    inside = inside || element == target;
+    return !inside;
+  });
+  return inside;
+}
+
+Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyEvent(key);
+  await tester.pumpAndSettle();
+}
+
+/// Starts the app and opens Settings from the Home entry, with the arrows and Enter only.
+Future<void> openSettings(WidgetTester tester, FakeClient client) async {
+  useTvScreen(tester);
+  await tester.pumpWidget(SalonApp(client: client));
+  await tester.pumpAndSettle();
+  for (var i = 0; i < ShellSection.settings.index; i++) {
+    await press(tester, LogicalKeyboardKey.arrowDown);
+  }
+  await press(tester, LogicalKeyboardKey.enter);
+}
+
+void main() {
+  testWidgets(
+    'lists the paired phones, each named « Revoke <name> », focus on Pair',
+    (tester) async {
+      await openSettings(tester, FakeClient());
+
+      expect(find.text('DEVICES AND REMOTE'), findsOneWidget);
+      expect(find.text('Pixel 8'), findsOneWidget);
+      expect(find.text('Galaxy'), findsOneWidget);
+      expect(find.bySemanticsLabel('Revoke Pixel 8'), findsOneWidget);
+      expect(find.bySemanticsLabel('Revoke Galaxy'), findsOneWidget);
+      expect(focused(tester, row('Pair a phone')), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets('says when no phone is paired', (tester) async {
+    await openSettings(tester, FakeClient()..paired = []);
+
+    expect(find.text('No phone is paired.'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets(
+    'a revocation needs a confirmation: Cancel is focused and keeps the phone',
+    (tester) async {
+      final client = FakeClient();
+      await openSettings(tester, client);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, row('Pixel 8')), isTrue);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Revoke Pixel 8?'), findsOneWidget);
+      expect(
+        focused(tester, find.widgetWithText(TextButton, 'Cancel')),
+        isTrue,
+      );
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(client.revoked, isEmpty);
+      expect(find.text('Pixel 8'), findsOneWidget);
+      expect(focused(tester, row('Pixel 8')), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Revoke removes the phone, announces it and focuses the next row',
+    (tester) async {
+      final announced = recordAnnouncements(tester);
+      final client = FakeClient();
+      await openSettings(tester, client);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(client.revoked, ['d1']);
+      expect(find.text('Pixel 8'), findsNothing);
+      expect(find.text('Pixel 8 was revoked.'), findsOneWidget);
+      expect(announced, ['Pixel 8 was revoked.']);
+      expect(focused(tester, row('Galaxy')), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'when the reload after a revocation fails, the phone is gone and Retry has the focus',
+    (tester) async {
+      final client = FakeClient();
+      await openSettings(tester, client);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      client.devicesError = 'The daemon is restarting.';
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      expect(client.revoked, ['d1']);
+      expect(find.text('Pixel 8'), findsNothing);
+      expect(find.text('The daemon is restarting.'), findsOneWidget);
+      expect(focused(tester, row('Retry')), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets('two phones with the same name are told apart by their id', (
+    tester,
+  ) async {
+    final client = FakeClient()
+      ..paired = [
+        const PairedDevice('a1', 'Pixel 7'),
+        const PairedDevice('b2', 'Pixel 7'),
+      ];
+    final semantics = tester.ensureSemantics();
+    await openSettings(tester, client);
+
+    expect(find.text('ID a1'), findsOneWidget);
+    expect(find.text('ID b2'), findsOneWidget);
+    final rows = tester.getSemantics(row('ID b2'));
+    expect(rows.hint, 'ID b2');
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.textContaining('(ID a1)'), findsOneWidget);
+    semantics.dispose();
+  }, variant: windows);
+
+  testWidgets(
+    'a refused revocation is written and announced, the phone stays',
+    (tester) async {
+      final announced = recordAnnouncements(tester);
+      final client = FakeClient()..revokeError = 'This device is not paired.';
+      await openSettings(tester, client);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+      await tester.pumpAndSettle();
+
+      const message =
+          'Pixel 8 could not be revoked: This device is not paired.';
+      expect(find.text(message), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+      expect(announced, [message]);
+      expect(find.text('Pixel 8'), findsOneWidget);
+      expect(focused(tester, row('Pixel 8')), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets('a refused list is written, and Retry asks again', (
+    tester,
+  ) async {
+    final client = FakeClient()
+      ..devicesError = 'The daemon refused the local token.';
+    await openSettings(tester, client);
+
+    expect(find.text('The daemon refused the local token.'), findsOneWidget);
+    expect(find.text('Pixel 8'), findsNothing);
+
+    client.devicesError = null;
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    expect(focused(tester, row('Retry')), isTrue);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('Pixel 8'), findsOneWidget);
+    expect(focused(tester, row('Pair a phone')), isTrue);
+  }, variant: windows);
+
+  testWidgets(
+    'from Home with the arrows, Enter and Back: pair, revoke, back to the menu',
+    (tester) async {
+      final client = FakeClient();
+      await openSettings(tester, client);
+
+      // Pair a phone: the code shows; Back closes the dialog, on its row.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('1 2 3 4 5 1'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focused(tester, row('Pair a phone')), isTrue);
+
+      // Revoke the second phone: Right goes from Cancel to Revoke in the confirmation.
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, row('Galaxy')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(client.revoked, ['d2']);
+      expect(focused(tester, row('Pixel 8')), isTrue); // the row before it
+
+      // Back: to the section list, then to the menu, then Home.
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focused(tester, row('Devices and remote')), isTrue);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Menu: Settings');
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Menu: Home');
+    },
+    variant: windows,
+  );
+
+  testWidgets('Enter on the section goes into its panel, Left goes back', (
+    tester,
+  ) async {
+    await openSettings(tester, FakeClient());
+
+    await press(tester, LogicalKeyboardKey.arrowLeft);
+    expect(focused(tester, row('Devices and remote')), isTrue);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(focused(tester, row('Pair a phone')), isTrue);
+  }, variant: windows);
+
+  testWidgets('the text of the screen has a contrast of 4.5:1 at least', (
+    tester,
+  ) async {
+    await openSettings(tester, FakeClient());
+    final colors = Theme.of(tester.element(row('Pair a phone'))).colorScheme;
+
+    for (final (text, fill) in [
+      (colors.onSurface, colors.surfaceContainer), // row names
+      (colors.onSurfaceVariant, colors.surfaceContainer), // descriptions
+      (colors.onSurface, colors.surfaceContainerHighest), // the open section
+      (colors.primary, colors.surface), // section titles
+      (colors.onSurface, colors.surface), // status lines
+    ]) {
+      expect(contrast(text, fill), greaterThanOrEqualTo(4.5));
+    }
+  });
+}

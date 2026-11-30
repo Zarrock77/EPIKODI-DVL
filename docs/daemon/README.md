@@ -73,7 +73,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 |---|---|
 | [api.md](api.md) | The routes, who may call them, and the error format |
 | [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
-| [authentication.md](authentication.md) | Local token, device tokens, pairing code, lockout |
+| [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [events.md](events.md) | `/ws/events`: the snapshot and the real-time events every client receives |

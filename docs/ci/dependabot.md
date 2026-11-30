@@ -25,7 +25,7 @@ The daemon uses the `uv` ecosystem, not `pip`: only `uv` updates `uv.lock`, whic
 - The minor and patch updates of a part come together in one pull request (the `minor-and-patch`
   group). A major update comes alone, since it may need code changes: read its changelog.
 - The titles are Conventional Commits with the scopes of
-  [CONTRIBUTING.md](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/CONTRIBUTING.md),
+  [CONTRIBUTING.md](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md),
   so they pass the title check of the [lint job](pipeline.md) and become the squash commit as they
   are.
 
@@ -49,7 +49,7 @@ In *Settings*, *Advanced Security* (admin only):
 |---|---|---|
 | Dependency graph | Enabled | Lists the dependencies; the alerts rely on it |
 | Dependabot alerts | Enabled | Warns when a dependency has a known vulnerability |
-| Dependabot security updates | Disabled | Its pull requests always target `main` and ignore the options of `dependabot.yml`, which breaks the [branch rules](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/CONTRIBUTING.md) |
+| Dependabot security updates | Disabled | Its pull requests always target `main` and ignore the options of `dependabot.yml`, which breaks the [branch rules](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md) |
 
 The version updates need no setting: committing `dependabot.yml` is enough. To check them, open
 *Insights*, *Dependency graph*, *Dependabot*: each of the four entries shows its last run, its

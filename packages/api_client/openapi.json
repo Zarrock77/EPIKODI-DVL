@@ -2160,12 +2160,24 @@
           "expires_in": {
             "type": "integer",
             "title": "Expires In"
+          },
+          "pairing_uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pairing Uri"
           }
         },
         "type": "object",
         "required": [
           "code",
-          "expires_in"
+          "expires_in",
+          "pairing_uri"
         ],
         "title": "PairingCode"
       },
