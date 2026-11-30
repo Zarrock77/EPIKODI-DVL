@@ -26,6 +26,9 @@ states.
 - When a source is added or removed anywhere (« Add a source » here, the sources page from
   Settings or from the error), the app shell notifies every built section (`SourcesChanged`) and
   they read the library again. A section is built the first time it is opened.
+- Only the latest read counts: a read, or a check of the index progress, that a newer read
+  replaced (a source added while the library was being read) writes no state and polls no
+  more, so an older answer never replaces a newer one and a single poll runs.
 - « Add a source » runs the steps of the [sources page](sources.md) (`showAddSource`); « Sources »
   opens the sources page itself.
 
@@ -40,8 +43,12 @@ states.
 - **Lazy**: a `GridView.builder` of `total` cells. A cell whose page is not loaded is a skeleton
   and asks for its page. The row below the last visible one is built too (`scrollCacheExtent`), so
   Down always has a poster to go to.
-- **A page that fails** leaves its posters as « Not loaded » skeletons; it is asked again when one
-  of them gets the focus, never in a loop.
+- **A page that fails** shows its posters as « Not loaded »: an alert icon, the text « Not
+  loaded » and « Focus it to try again » (ui-spec 6.13), so it never looks like a page still
+  loading. It is asked again when one of them gets the focus, never in a loop.
+- **The library read again**: the loaded pages are dropped, and so are the answers still on
+  their way (a counter of the reads, `_generation`): a page answered for the old library is
+  never written into the new one, nor does it end a request for the same page made since.
 - **Keys** (ui-spec 8): the arrows move cell by cell, one cell per press even when a held key
   presses faster than the frames (the grid remembers the poster it sent the focus to). Down from the row above an incomplete last row
   goes to the last item. Left in the first column goes to the menu (the action of the app shell).
@@ -50,7 +57,8 @@ states.
   200 ms, at once when animations are off.
 - **Focus memory**: one focus node per index, kept while the grid lives, so the app shell gives the
   focus back to the last poster when the user comes back to the section. After the library is read
-  again the focus stays on the same index.
+  again the focus stays on the same index, or goes to the last poster when the list got shorter
+  than it.
 - **Focus look**: the ring of 6.1 (5 px, 6 px away) and a growth to 1.05 in 150 ms; both appear at
   once when animations are off.
 
@@ -84,6 +92,9 @@ and the [player channel](player-channel.md) (what the daemon is told).
 `test/library_section_test.dart`, with the fake client of `test/fake_client.dart` on the TV canvas:
 the posters and their spoken labels, the moves (the edges and the incomplete last row), a held key
 that moves one row per press down and back up, and presses faster than the frames, the next page
-asked while moving down with the focused poster in view, a failed page asked again, the focus given
-back, the loading, indexing, empty and error states, Enter on a movie, the speech synthesis, the
-Series section, and the growth at once without animations.
+asked while moving down with the focused poster in view, a failed page written and asked again, the
+focus given back, the loading, indexing, empty and error states, a read that ends after a newer one
+and a check of the index it replaced, Enter on a movie, the speech synthesis, the Series section,
+and the growth at once without animations. `test/poster_grid_test.dart` checks the grid alone: a
+page answered after the library was read again, the focus when the list gets shorter, and the
+« Not loaded » poster and its contrast.

@@ -46,7 +46,8 @@ flutter test
 No network beyond the loopback interface is needed. The tests use a fake `DaemonClient`, and the
 posters are not loaded in them.
 
-- `library_section_test.dart` (16 widget tests): see [library-and-player.md](library-and-player.md#tests).
+- `library_section_test.dart` (18 widget tests) and `poster_grid_test.dart` (3 widget tests): see
+  [library-and-player.md](library-and-player.md#tests).
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `app_shell_test.dart` (15 tests): the app opens on Home with the focus on its entry; Up and Down
@@ -65,7 +66,7 @@ posters are not loaded in them.
   change of the level or the mute; a play command gets the token only for a URL of the daemon. The
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
-- `series_page_test.dart` (8 tests): see [series-page.md](series-page.md#tests).
+- `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
 - `settings_section_test.dart` (4 tests): the three rows, focused from the first, each a button; Pair
   a phone and Paired phones open their dialogs; Sources opens the sources page and the movies are
   read again when it closes.

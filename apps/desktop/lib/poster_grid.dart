@@ -84,6 +84,9 @@ class _PosterGridState extends State<PosterGrid> {
   /// One focus node per index, kept while the grid lives: the shell remembers the last focused one.
   final _nodes = <int, FocusNode>{};
 
+  /// Bumped when the library is read again: an answer to an older read is dropped.
+  var _generation = 0;
+
   late int _total;
   var _columns = 1;
   var _current = 0;
@@ -98,11 +101,22 @@ class _PosterGridState extends State<PosterGrid> {
   void didUpdateWidget(PosterGrid old) {
     super.didUpdateWidget(old);
     if (widget.first != old.first) {
-      // The library was read again: the old pages are stale. The focus stays on its index.
+      // The library was read again: the old pages are stale, and so are the answers on their way.
+      // The focus stays on its index, or on the last poster when the list got shorter.
+      _generation++;
       _items.clear();
       _asked.clear();
       _failed.clear();
       _take(0, widget.first);
+      if (_current >= _total && _total > 0) {
+        final hadFocus = _node(_current).hasFocus;
+        _current = _total - 1;
+        if (hadFocus) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _focus(_current);
+          });
+        }
+      }
     }
   }
 
@@ -125,16 +139,19 @@ class _PosterGridState extends State<PosterGrid> {
   Future<void> _ask(int page) async {
     if (!_asked.add(page)) return;
     _failed.remove(page);
+    final generation = _generation;
+    bool current() => mounted && generation == _generation;
     try {
       final answer = await widget.load(
         offset: page * gridPageSize,
         limit: gridPageSize,
       );
-      if (mounted) setState(() => _take(page, answer));
+      if (current()) setState(() => _take(page, answer));
     } on DaemonException {
-      if (mounted) setState(() => _failed.add(page));
+      if (current()) setState(() => _failed.add(page));
     } finally {
-      _asked.remove(page);
+      // After a new read, the same page may be asked again: that request is not this one's.
+      if (generation == _generation) _asked.remove(page);
     }
   }
 
@@ -170,7 +187,12 @@ class _PosterGridState extends State<PosterGrid> {
     // Where the focus goes from now on: a key held down moves one poster per press, even while the
     // focus of the previous press is still on its way.
     _current = target;
-    final node = _node(target);
+    _focus(target);
+  }
+
+  /// Focuses the poster at [index], once its row is built if it is not.
+  void _focus(int index) {
+    final node = _node(index);
     // A node keeps the context of a poster scrolled out of the grid: only a mounted one is built.
     if (node.context?.mounted ?? false) {
       node.requestFocus();
@@ -178,7 +200,7 @@ class _PosterGridState extends State<PosterGrid> {
     }
     // Not built: the scroll of the previous presses is still running behind a key held down. Jump
     // just enough to show its row, and focus it once the row is built.
-    _jumpToRow(target ~/ _columns);
+    _jumpToRow(index ~/ _columns);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) node.requestFocus();
     });
@@ -207,7 +229,12 @@ class _PosterGridState extends State<PosterGrid> {
   void _focused(int index, BuildContext cell) {
     _current = index;
     final page = index ~/ gridPageSize;
-    if (_failed.contains(page)) _ask(page);
+    if (_failed.contains(page)) {
+      _ask(page);
+      setState(
+        () {},
+      ); // its posters are loading again, no longer « Not loaded »
+    }
     final item = _items[index];
     widget.speak?.call(_label(index, item));
     // Just enough scroll to show the poster with its ring, grown or not.
@@ -283,9 +310,11 @@ class _PosterGridState extends State<PosterGrid> {
                     onOpen: item == null || onOpen == null
                         ? null
                         : () => onOpen(item),
-                    child: item == null
-                        ? const _Skeleton()
-                        : _Poster(item: item, icon: widget.icon),
+                    child: item != null
+                        ? _Poster(item: item, icon: widget.icon)
+                        : _failed.contains(page)
+                        ? const _NotLoaded()
+                        : const _Skeleton(),
                   );
                 },
               ),
@@ -540,6 +569,61 @@ class _Skeleton extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(PosterMeasures.radius),
+      ),
+    );
+  }
+}
+
+/// A poster whose page could not be loaded (ui-spec 6.13): an alert icon and a short text, so a
+/// sighted user does not wait for it. Its page is asked again when one of its posters is focused.
+class _NotLoaded extends StatelessWidget {
+  const _NotLoaded();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(PosterMeasures.radius),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(PosterMeasures.titleInset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Icon(
+              Icons.error_outline,
+              size: PosterMeasures.iconSize,
+              color: colors.error,
+            ),
+            const SizedBox(height: PosterMeasures.titleInset),
+            // Each text gives way to the other in a narrow poster, as the title of [_Poster] does.
+            Flexible(
+              child: Text(
+                'Not loaded',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: colors.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Flexible(
+              child: Text(
+                'Focus it to try again',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

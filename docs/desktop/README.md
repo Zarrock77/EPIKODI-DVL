@@ -59,6 +59,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/fake_client.dart` | The fake daemon client of the widget tests, the TV canvas, a fake player link |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
+| `test/poster_grid_test.dart` | Widget tests of the poster grid alone: answers after a new read, the focus, the failed page |
 | `test/series_page_test.dart` | Widget tests of the series page |
 | `test/settings_section_test.dart` | Widget tests of the Settings section |
 | `test/salon_app_test.dart` | Widget tests of `SalonApp`: play commands, the volume report, the token of a play command |
