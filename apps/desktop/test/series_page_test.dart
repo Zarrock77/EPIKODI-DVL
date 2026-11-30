@@ -23,15 +23,14 @@ Future<void> openSeries(
   PlayerBuilder? playerBuilder,
   List<String>? spoken,
 }) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
-  await tester.pumpAndSettle();
   for (var i = 0; i < ShellSection.series.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -271,9 +270,7 @@ void main() {
           10: demoShowSeasons[10]!,
           30: demoShowSeasons[30]!,
         }; // season 2 cannot be read
-      useTvScreen(tester);
-      await tester.pumpWidget(SalonApp(client: client));
-      await tester.pumpAndSettle();
+      await pumpApp(tester, SalonApp(client: client));
       for (var i = 0; i < ShellSection.series.index; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }

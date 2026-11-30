@@ -6,7 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 
 import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
-import 'fake_client.dart' show FakeClient, libraryClient, useTvScreen, windows;
+import 'fake_client.dart' show FakeClient, libraryClient, pumpApp, windows;
 
 /// The focusable row (or tab) showing [text].
 Finder row(String text) => find.widgetWithText(FocusableActionDetector, text);
@@ -29,11 +29,10 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
-/// Starts the app and opens Settings from the Home entry, with the arrows and Enter only.
+/// Starts the app, chooses the active profile, then opens Settings from the Home entry, with the
+/// arrows and Enter only.
 Future<void> openSettings(WidgetTester tester, FakeClient client) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(SalonApp(client: client));
-  await tester.pumpAndSettle();
+  await pumpApp(tester, SalonApp(client: client));
   for (var i = 0; i < ShellSection.settings.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -88,9 +87,10 @@ void main() {
   testWidgets(
     'Revoke removes the phone, announces it and focuses the next row',
     (tester) async {
-      final announced = recordAnnouncements(tester);
       final client = FakeClient();
       await openSettings(tester, client);
+      // Recorded from here: the profile screen announces « Who is watching? » on the way in.
+      final announced = recordAnnouncements(tester);
       await press(tester, LogicalKeyboardKey.arrowDown);
 
       await press(tester, LogicalKeyboardKey.enter);
@@ -150,9 +150,10 @@ void main() {
   testWidgets(
     'a refused revocation is written and announced, the phone stays',
     (tester) async {
-      final announced = recordAnnouncements(tester);
       final client = FakeClient()..revokeError = 'This device is not paired.';
       await openSettings(tester, client);
+      // Recorded from here: the profile screen announces « Who is watching? » on the way in.
+      final announced = recordAnnouncements(tester);
       await press(tester, LogicalKeyboardKey.arrowDown);
 
       await press(tester, LogicalKeyboardKey.enter);
@@ -279,9 +280,7 @@ void main() {
     'Manage the sources opens the sources page, and the movies are read again when it closes',
     (tester) async {
       final client = libraryClient();
-      useTvScreen(tester);
-      await tester.pumpWidget(SalonApp(client: client));
-      await tester.pumpAndSettle();
+      await pumpApp(tester, SalonApp(client: client));
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(
         tester,

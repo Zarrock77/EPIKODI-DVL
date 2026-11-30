@@ -27,15 +27,14 @@ Future<void> openLibrary(
   List<String>? spoken,
   bool settle = true,
 }) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
-  await tester.pumpAndSettle();
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }

@@ -8,7 +8,7 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
-import 'fake_client.dart' show FakeLink, libraryClient, useTvScreen, windows;
+import 'fake_client.dart' show FakeLink, libraryClient, pumpApp, windows;
 
 /// The poster, or the settings row, named [title].
 Finder tile(String title) =>
@@ -38,8 +38,8 @@ Future<FakeLink> openLibrary(
   ShellSection section = ShellSection.movies,
 ]) async {
   final link = FakeLink();
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: libraryClient(),
       link: link,
@@ -50,7 +50,6 @@ Future<FakeLink> openLibrary(
       ),
     ),
   );
-  await tester.pumpAndSettle();
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }

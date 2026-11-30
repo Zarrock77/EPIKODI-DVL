@@ -6,6 +6,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 import 'cast_member.dart';
 import 'movie_detail_match.dart';
+import 'progress.dart';
 
 part 'movie_detail.g.dart';
 
@@ -25,6 +26,7 @@ class MovieDetail {
     required this.mediaId,
     required this.streamUrl,
     required this.addedAt,
+    required this.progress,
     required this.runtimeMs,
   });
 
@@ -48,6 +50,7 @@ class MovieDetail {
   final String streamUrl;
   @JsonKey(name: 'added_at')
   final String addedAt;
+  final Progress progress;
   @JsonKey(name: 'runtime_ms')
   final int? runtimeMs;
 

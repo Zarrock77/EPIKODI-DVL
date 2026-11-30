@@ -61,6 +61,7 @@ DEVICE_OK = [
     ("GET", "/series/1", None),
     ("GET", "/seasons/1/episodes", None),
     ("GET", "/media", None),
+    ("GET", "/continue-watching", None),
     ("GET", "/profiles", None),
     ("GET", "/profiles/active", None),
     ("GET", "/avatars", None),

@@ -13,6 +13,7 @@ Movie _$MovieFromJson(Map<String, dynamic> json) => Movie(
   mediaId: (json['media_id'] as num).toInt(),
   streamUrl: json['stream_url'] as String,
   addedAt: json['added_at'] as String,
+  progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$MovieToJson(Movie instance) => <String, dynamic>{
@@ -22,4 +23,5 @@ Map<String, dynamic> _$MovieToJson(Movie instance) => <String, dynamic>{
   'media_id': instance.mediaId,
   'stream_url': instance.streamUrl,
   'added_at': instance.addedAt,
+  'progress': instance.progress,
 };

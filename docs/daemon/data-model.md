@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), and the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)) exist. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), and `progress` (`0008_progress.sql`, see [progress.md](progress.md)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -264,9 +264,10 @@ erDiagram
 | | `is_child`, `max_age_rating` | Parental control (#131) |
 | | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
 | | `created_at` | |
-| `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file) |
-| | `position_ms`, `duration_ms` | Where to resume (#123) |
-| | `watched`, `watched_at` | Marked as seen, by the user or past 90 % |
+| `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file); deleted with either |
+| | `position_ms` | Where to resume; `0` for none (under 30 s, or watched). Rules in [progress.md](progress.md) |
+| | `duration_ms` | Length as the player reported it; `0` when unknown |
+| | `watched`, `watched_at` | Seen to the end (past 90 %, or the player reported `ended`), and the last time; marking by the user comes later |
 | | `updated_at` | Last save; also gives the history and "continue watching" |
 | `favourite` | `profile_id`, `item_kind`, `item_id` | `item_kind` is `movie`, `series`, `album`, `artist`, `track` or `podcast`; primary key of the three |
 | `playlist` | `profile_id`, `name`, `created_at` | |
@@ -289,8 +290,8 @@ erDiagram
 ## Cleaning rules
 
 - Deleting a source deletes its `media`, then their `movie`, `episode` and `track` rows (cascade);
-  `progress` rows of those files go too. Today the `source` to `media` cascade (`0005_source.sql`) and the `media` to `movie` and `episode`
-  cascades (`0004_catalogue.sql`) exist.
+  `progress` rows of those files go too. Today the `source` to `media` cascade (`0005_source.sql`), the `media` to `movie` and `episode`
+  cascades (`0004_catalogue.sql`) and the `media` and `profile` to `progress` cascades (`0008_progress.sql`) exist.
 - `favourite` and `playlist_item` cannot be foreign keys to several tables: the daemon deletes the
   rows that point to a deleted item in the same transaction.
 - A file not seen by a scan is marked `missing`, not deleted, until the user removes the source or a

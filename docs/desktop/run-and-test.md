@@ -67,6 +67,20 @@ posters are not loaded in them.
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
 - `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
+- `profiles_page_test.dart` (8 tests): the cards, the title announced and the focus on the profile
+  used last; an avatar fetched from the daemon with the token, the initial without one; the first
+  profile focused on a fresh install; the arrows, the focus look and Enter that opens the home screen
+  of that profile; Back that asks « Quit DVL? » with Cancel focused; a refused choice written out and
+  announced; Retry when the profiles cannot be read; the speech synthesis of the cards.
+- `profile_form_test.dart` (9 tests): a creation with the keys (name, avatar chosen with the arrows,
+  « Chosen » written, the credit, the new profile focused); a name refused by the daemon, under the
+  field and announced; an empty name; Cancel; the manage mode, a rename with a new avatar and Back out
+  of the manage mode; a refused change; a deletion confirmed after a first Cancel; the last profile
+  refused; the form without the avatar list.
+- The tests that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile on
+  « Who is watching? » first. A profile of the fake client has an avatar: its image request goes to
+  the test binding, which answers 400 without any network, so the initial is drawn and Flutter
+  prints a warning about `HttpClient`.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
 - `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
@@ -79,6 +93,9 @@ posters are not loaded in them.
   them; the stream URL of the tools and the auth headers; `GET /devices`
 - `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
+  first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
+  a change that sends both fields, deletion and the avatars.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the

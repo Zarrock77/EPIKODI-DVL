@@ -18,7 +18,7 @@ favourites and settings are kept per profile (ADR 0005), and clients only show w
 - **Avatar**: `null` shows the initial of the name (the default), or the name of an image shipped
   with the daemon (see below). Another value is refused (`400`, `unknown_avatar`).
 - **Deleting a profile deletes its data**: every per-profile table refers to `profile` with
-  `ON DELETE CASCADE` (today `profile_setting`; `progress`, `favourite` and `playlist` come with
+  `ON DELETE CASCADE` (today `profile_setting` and `progress`; `favourite` and `playlist` come with
   their stories).
 - **Who may do what**: any token reads the profiles, the active profile and the avatars, so the
   phone can show who is watching; creating, changing, deleting and activating a profile needs the
@@ -33,7 +33,8 @@ There is one TV, so one active profile, and it applies to every client.
   last profile is still active and the profile screen can preselect it (#301).
 - **Per-profile routes use the active profile on the daemon side**, whichever client calls: a phone
   never sends a profile id (ADR 0003, section 4). They read it with `active_profile_id`
-  (`mediad/api/profiles.py`); resume (#296) is the first one.
+  (`mediad/api/profiles.py`); `GET /continue-watching` is the first one. The progress shown in the
+  catalogue and saved from the player is the one of the active profile too ([progress.md](progress.md)).
 - **Before the TV chose a profile** (a fresh install), there is no active profile: `GET
   /profiles/active` and every per-profile route answer `409` `no_active_profile`. A client then asks
   the user to choose a profile on the TV.
@@ -72,10 +73,10 @@ packaged daemon ships the folder (`scripts/build_exe.py`).
 | `fox`, `owl`, `cat`, `dog`, `panda`, `tiger`, `koala`, `frog`, `rabbit`, `lion`, `bear`, `penguin` | Animal faces from Twemoji 17.0.3 (`assets/svg/`, drawings unchanged) | Twemoji, copyright Twitter, Inc and other contributors, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from [jdecked/twemoji](https://github.com/jdecked/twemoji) |
 
 CC BY 4.0 asks for credit: a screen that lets the user choose an avatar shows « Animal avatars:
-Twemoji, CC BY 4.0 » (#302), as this page does.
+Twemoji, CC BY 4.0 » (#302), as this page and the profile form of the desktop app do.
 
-The images are SVG: a client draws them with an SVG renderer (`flutter_svg` in the apps, added by
-the task that first shows an avatar).
+The images are SVG: a client draws them with an SVG renderer. The desktop app uses `flutter_svg`
+([desktop profiles](../desktop/profiles.md)); the mobile app does not show avatars yet.
 
 ## Code and tests
 

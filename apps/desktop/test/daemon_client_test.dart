@@ -30,6 +30,13 @@ ResponseBody reply(Object? body, int status) => ResponseBody.fromString(
   },
 );
 
+/// The progress of a media the active profile never played (`progress` of a movie or an episode).
+const unwatched = {
+  'watched': false,
+  'resume_position_ms': null,
+  'duration_ms': null,
+};
+
 void main() {
   test('every call carries the local token, and the pairing code is read from the answer', () async {
     final seen = <String, String?>{};
@@ -113,6 +120,7 @@ void main() {
                 'media_id': 12,
                 'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
                 'added_at': '2026-11-20T10:00:00Z',
+                'progress': unwatched,
               },
             ],
             'total': 120,
@@ -170,6 +178,7 @@ void main() {
       'air_date': null,
       'media_id': 100 + id,
       'stream_url': '/sources/1/stream?path=/S/$id.mkv',
+      'progress': unwatched,
     };
     final client = HttpDaemonClient(
       'http://d:8000',
@@ -261,6 +270,7 @@ void main() {
                     'air_date': null,
                     'media_id': 9,
                     'stream_url': '/sources/1/stream?path=/a.mkv',
+                    'progress': unwatched,
                   },
                 ]
               : <Object>[],
@@ -419,5 +429,91 @@ void main() {
       ),
     );
     expect(header, isNull);
+  });
+
+  test('profiles: list, the active one (none at first), activate, create, change, delete, avatars', () async {
+    final seen = <String>[];
+    Object? body;
+    var active = false;
+    const sam = {
+      'id': 2,
+      'name': 'Sam',
+      'avatar': 'fox',
+      'avatar_url': '/avatars/fox',
+      'created_at': '2026-11-25T10:00:00+00:00',
+    };
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        seen.add('${request.method} ${request.path}');
+        body = request.data;
+        return switch ((request.method, request.path)) {
+          ('GET', '/profiles') => reply({
+            'items': [sam],
+          }, 200),
+          ('GET', '/profiles/active') when !active => reply({
+            'detail': 'no profile is active yet: choose one on the TV',
+            'code': 'no_active_profile',
+          }, 409),
+          ('GET', '/profiles/active') => reply(sam, 200),
+          ('POST', '/profiles/2/activate') => (() {
+            active = true;
+            return reply(sam, 200);
+          })(),
+          ('POST', '/profiles') => reply({
+            'detail': 'another profile already has this name',
+            'code': 'name_taken',
+          }, 409),
+          ('PATCH', '/profiles/2') => reply({
+            ...sam,
+            'avatar': null,
+            'avatar_url': null,
+          }, 200),
+          ('DELETE', '/profiles/2') => ResponseBody.fromString('', 204),
+          ('GET', '/avatars') => reply({
+            'items': [
+              {'name': 'fox', 'label': 'Fox', 'url': '/avatars/fox'},
+            ],
+          }, 200),
+          _ => reply({'detail': 'Not Found', 'code': 'not_found'}, 404),
+        };
+      }),
+    );
+
+    final profile = (await client.profiles()).single;
+    expect(
+      [profile.id, profile.name, profile.avatar, profile.avatarUrl],
+      [2, 'Sam', 'fox', '/avatars/fox'],
+    );
+    expect(await client.activeProfile(), isNull);
+    expect((await client.activateProfile(2)).name, 'Sam');
+    expect((await client.activeProfile())!.id, 2);
+
+    await expectLater(
+      client.createProfile('Sam', avatar: 'fox'),
+      throwsA(
+        isA<DaemonException>()
+            .having((e) => e.code, 'code', 'name_taken')
+            .having(
+              (e) => e.message,
+              'message',
+              'another profile already has this name',
+            ),
+      ),
+    );
+    expect(body, {'name': 'Sam', 'avatar': 'fox'});
+
+    // A change sends both fields: a null avatar goes back to the initial.
+    expect((await client.changeProfile(2, name: 'Sam')).avatarUrl, isNull);
+    expect(body, {'name': 'Sam', 'avatar': null});
+
+    await client.deleteProfile(2);
+    final avatar = (await client.avatars()).single;
+    expect(
+      [avatar.name, avatar.label, avatar.url],
+      ['fox', 'Fox', '/avatars/fox'],
+    );
+    expect(seen, contains('DELETE /profiles/2'));
   });
 }
