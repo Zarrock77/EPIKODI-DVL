@@ -16,6 +16,7 @@ import logging
 import os
 import re
 import sqlite3
+import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import urlparse
@@ -60,22 +61,24 @@ def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None
 
     None when the host has no such image, or answers something that is not one: another type (an HTML
     error page sent with a 200) or a body above MAX_IMAGE_BYTES. The body is streamed to a `.part`
-    file, never held whole in memory, and the `.part` never stays behind.
+    file of its own (a name no other download uses), never held whole in memory, and the `.part`
+    never stays behind.
     """
     path = folder / file_name(url)
     if path.is_file():
         return path.name, path.stat().st_size
-    part = path.with_name(path.name + ".part")  # a partial file is never served
+    part: Path | None = None
     try:
-        with http.stream("GET", url) as response:
-            if response.status_code >= 500:
-                raise ImageHostDown(f"the image host answered {response.status_code}")
-            if response.status_code != 200:
-                return None
-            if not response.headers.get("content-type", "").startswith("image/"):
-                log.warning("image refused: the host answered %s", response.headers.get("content-type", "no type"))
-                return None
-            with part.open("wb") as out:
+        with tempfile.NamedTemporaryFile(dir=folder, prefix=path.name + ".", suffix=".part", delete=False) as out:
+            part = Path(out.name)  # a partial file is never served: `file_for` only opens `_FILE` names
+            with http.stream("GET", url) as response:
+                if response.status_code >= 500:
+                    raise ImageHostDown(f"the image host answered {response.status_code}")
+                if response.status_code != 200:
+                    return None
+                if not response.headers.get("content-type", "").startswith("image/"):
+                    log.warning("image refused: the host answered %s", response.headers.get("content-type", "no type"))
+                    return None
                 for chunk in response.iter_bytes():
                     if out.tell() + len(chunk) > MAX_IMAGE_BYTES:
                         log.warning("image refused: larger than %d bytes", MAX_IMAGE_BYTES)
@@ -85,7 +88,8 @@ def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None
     except httpx.HTTPError as exc:
         raise ImageHostDown(f"the image host cannot be reached ({type(exc).__name__})") from None
     finally:
-        part.unlink(missing_ok=True)  # refused, cut, or the disk full: after os.replace there is none
+        if part is not None:  # refused, cut, or the disk full: after os.replace there is none
+            part.unlink(missing_ok=True)
     return path.name, path.stat().st_size
 
 
@@ -112,6 +116,8 @@ async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path, cap
     An evicted image comes back once it was asked again (`file_for`); without that, it would be
     evicted again right after. False when the host is down: the rest waits for the next run.
     """
+    # shortcut: a size the host refused (404, not an image, above MAX_IMAGE_BYTES) keeps its column
+    # empty, so it is asked again at every run; mark refused images in the table if it costs too much.
     rows = db.execute(
         "SELECT id, url, last_used_at FROM image WHERE thumb_file IS NULL OR large_file IS NULL "
         "ORDER BY last_used_at DESC, id"
@@ -147,6 +153,10 @@ def evict(db: sqlite3.Connection, folder: Path, cap: int) -> int:
                 db.execute(f"UPDATE image SET {column} = NULL WHERE id = ?", (image_id,))
         except OSError as exc:  # e.g. a file being sent on Windows: it goes at the next eviction
             log.warning("image %d not evicted: %s", image_id, type(exc).__name__)
+            # A size already deleted no longer counts, so that the next images are not evicted for it.
+            left = sum((folder / n).stat().st_size for n in (thumb, large) if n and (folder / n).is_file())
+            db.execute("UPDATE image SET bytes = ? WHERE id = ?", (left, image_id))
+            total -= size - left
             continue
         db.execute("UPDATE image SET bytes = 0 WHERE id = ?", (image_id,))
         total, evicted = total - size, evicted + 1

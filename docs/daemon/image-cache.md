@@ -24,8 +24,14 @@ metadata itself is in the [database](database.md) (see [enrichment.md](enrichmen
 
 Downloads run one after the other in a worker thread; the rows are written on the event loop thread,
 like the rest of the library, and so is the route, which updates `last_used_at` (an `async` route).
-A download never runs inside a request. Each body is streamed to a `.part` file that is renamed once
-complete and removed in every other case, so a partial file is never served nor left behind.
+A download never runs inside a request. Each body is streamed to a `.part` file of its own (a unique
+name) that is renamed once complete and removed in every other case, so a partial file is never
+served nor left behind.
+
+The downloads and the eviction work on the whole `image` table, not on the images of one source, so
+only one enrichment runs them at a time (an `asyncio.Lock` in `app.py`). When two sources are indexed
+together, the second one waits, then finds the files the first one fetched. Without it, two runs
+fetched the same images at once and, on Windows, both failed on renaming the same file.
 
 ## Folder
 
@@ -83,7 +89,8 @@ the id is an integer and the size one of two words, so no request can read anoth
   download per URL, `404` for a missing file, no read outside the folder, the folder next to the
   database, the migration, the eviction order, the rows that stay, an evicted image that comes back,
   the eviction at startup, the route on the event loop, a body that is not an image or is too large,
-  a download cut halfway (no `.part` left), and one size deleted while the other could not be.
+  a download cut halfway (no `.part` left), one size deleted while the other could not be, and two
+  sources enriched at the same time.
 
 ## Known limits
 
@@ -96,5 +103,9 @@ the id is an integer and the size one of two words, so no request can read anoth
   the images of the current run until the next eviction, which follows right after the downloads.
 - A file being sent while it is evicted cannot be deleted on Windows: it stays until the next
   eviction (one warning). Each file column is emptied as its file goes, so when only the thumbnail
-  could be deleted, the next download fetches the thumbnail again.
+  could be deleted, the next download fetches the thumbnail again, and `bytes` keeps only the size of
+  the file left, so the eviction does not delete more images than the cap needs.
+- shortcut: a size the host refused (`404`, not an image, above 5 MB) keeps its column empty, so it
+  is asked again at every run. Marking refused images in the table would stop that, at the cost of a
+  migration.
 - Images evicted while offline stay missing until the network is back.

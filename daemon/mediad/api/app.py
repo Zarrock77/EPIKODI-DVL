@@ -272,6 +272,8 @@ def create_app(
     player = PlayerChannel(publish)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
+    # Downloads and eviction work on the whole image table, not on one source: one run at a time.
+    image_lock = asyncio.Lock()
 
     async def run_enrichment(source_id: str) -> None:
         """Ask TMDB for what the index run found; a run that is already going takes it in turn."""
@@ -297,11 +299,13 @@ def create_app(
                     progress.state = "failed"
                 if image_folder:
                     # Images are asked only from a provider that answered; a failed download fails nothing.
-                    if progress.state == "done" and not await images.download(
-                        db, http, image_folder, image_cache_bytes
-                    ):
-                        progress.state = "unavailable"
-                    images.evict(db, image_folder, image_cache_bytes)
+                    # A second source waits here, then finds the files the first one fetched.
+                    async with image_lock:
+                        if progress.state == "done" and not await images.download(
+                            db, http, image_folder, image_cache_bytes
+                        ):
+                            progress.state = "unavailable"
+                        images.evict(db, image_folder, image_cache_bytes)
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",
                     source_id, progress.matched, progress.not_found, progress.left, progress.state,

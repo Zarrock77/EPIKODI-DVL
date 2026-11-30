@@ -5,6 +5,8 @@ import hashlib
 import inspect
 import shutil
 import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -136,6 +138,29 @@ def test_a_download_cut_halfway_leaves_no_part_file(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_two_sources_enriched_at_the_same_time_cache_every_image(tmp_path):
+    fake = FakeTmdb()
+
+    def slow_images(request):  # the two runs ask the same images while the first answers are on their way
+        if request.url.host == "image.tmdb.org":
+            time.sleep(0.2)
+        return fake.transport.handle_request(request)
+
+    app = create_app(LOCAL, tmdb_token="t", webdav_transport=flat_share(*FILES),
+                     tmdb_transport=httpx.MockTransport(slow_images), db_path=tmp_path / "mediad.db")  # fmt: skip
+    with authed(app) as client:  # entered: one event loop, so the two enrichments really run together
+        with ThreadPoolExecutor(2) as pool:
+            added = pool.map(lambda host: client.post("/sources", json=webdav(f"http://{host}/m")), ("nas", "nas2"))
+            sources = [response.json()["id"] for response in added]
+        states = [client.get(f"/sources/{source}/index").json()["enrichment"]["state"] for source in sources]
+    assert states == ["done", "done"]
+    with sqlite3.connect(tmp_path / "mediad.db") as other:
+        assert other.execute(
+            "SELECT count(*) FROM image WHERE thumb_file IS NULL OR large_file IS NULL"
+        ).fetchone() == (0,)
+    assert not list((tmp_path / "cache" / "images").glob("*.part"))
+
+
 def test_a_request_updates_last_used_at(tmp_path):
     client, _ = _app(tmp_path, FakeTmdb())
     with sqlite3.connect(tmp_path / "mediad.db") as other:
@@ -241,7 +266,9 @@ def test_a_size_whose_file_was_deleted_is_fetched_again_when_the_other_could_not
 
     monkeypatch.setattr(type(folder), "unlink", busy)
     assert images.evict(conn, folder, cap=0) == 0
-    assert conn.execute("SELECT thumb_file, large_file FROM image").fetchone() == (None, large)
+    # Only the large file still counts: the eviction must not go on deleting for the thumbnail that is gone.
+    left = (folder / large).stat().st_size
+    assert conn.execute("SELECT thumb_file, large_file, bytes FROM image").fetchone() == (None, large, left)
     monkeypatch.undo()
 
     fake.images.clear()  # the thumbnail is gone: the next download fetches it, the large file is still there
