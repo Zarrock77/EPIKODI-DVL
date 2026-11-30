@@ -10,7 +10,7 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
 import 'home_page_test.dart'
-    show FakeClient, FakeLink, openMovies, scan, useTvScreen, windows;
+    show FakeClient, FakeLink, openMovies, pumpApp, scan, windows;
 
 /// The library tile showing [title] (the details pane may show the same text).
 Finder tile(String title) => find.widgetWithText(InkWell, title);
@@ -37,8 +37,8 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 
 Future<FakeLink> openLibrary(WidgetTester tester) async {
   final link = FakeLink();
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: FakeClient(
         known: [const Source('s1', 'http://nas/m')],
@@ -52,7 +52,6 @@ Future<FakeLink> openLibrary(WidgetTester tester) async {
       ),
     ),
   );
-  await tester.pumpAndSettle();
   await openMovies(tester);
   return link;
 }
@@ -124,9 +123,7 @@ void main() {
   testWidgets('Back closes a dialog and gives the focus back to its row', (
     tester,
   ) async {
-    useTvScreen(tester);
-    await tester.pumpWidget(SalonApp(client: FakeClient()));
-    await tester.pumpAndSettle();
+    await pumpApp(tester, SalonApp(client: FakeClient()));
     for (var i = 0; i < ShellSection.settings.index; i++) {
       await press(tester, LogicalKeyboardKey.arrowDown);
     }

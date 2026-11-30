@@ -48,6 +48,89 @@ class FakeClient implements DaemonClient {
     null: FolderList(null, null, [Folder(r'C:\', r'C:\')]),
   };
 
+  /// The profiles of the daemon, in creation order.
+  List<Profile> household = [
+    const Profile(1, 'Camille'),
+    const Profile(2, 'Sam', avatar: 'fox', avatarUrl: '/avatars/fox'),
+  ];
+
+  /// The active profile; null before the TV chose one.
+  int? activeId = 1;
+  String? profilesError;
+
+  /// The reasons the daemon gives to refuse an activation, a creation or change, a deletion.
+  String? activateError;
+  String? saveError;
+  String? deleteError;
+  final activated = <int>[];
+
+  /// The name and avatar of each profile created, in order.
+  final created = <(String, String?)>[];
+
+  /// The id, name and avatar of each change, in order.
+  final changed = <(int, String, String?)>[];
+  final deleted = <int>[];
+  List<AvatarChoice> avatarChoices = const [
+    AvatarChoice('dvl', 'DVL logo', '/avatars/dvl'),
+    AvatarChoice('fox', 'Fox', '/avatars/fox'),
+    AvatarChoice('owl', 'Owl', '/avatars/owl'),
+  ];
+  String? avatarsError;
+
+  @override
+  Future<List<Profile>> profiles() async {
+    if (profilesError != null) throw DaemonException(profilesError!);
+    return List.of(household);
+  }
+
+  @override
+  Future<Profile?> activeProfile() async =>
+      household.where((p) => p.id == activeId).firstOrNull;
+
+  @override
+  Future<Profile> activateProfile(int id) async {
+    if (activateError != null) throw DaemonException(activateError!);
+    activated.add(id);
+    activeId = id;
+    return household.firstWhere((p) => p.id == id);
+  }
+
+  @override
+  Future<Profile> createProfile(String name, {String? avatar}) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    created.add((name, avatar));
+    final id = household.map((p) => p.id).fold(0, (a, b) => a > b ? a : b) + 1;
+    final profile = Profile(id, name, avatar: avatar);
+    household = [...household, profile];
+    return profile;
+  }
+
+  @override
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+  }) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    changed.add((id, name, avatar));
+    final profile = Profile(id, name, avatar: avatar);
+    household = [for (final p in household) p.id == id ? profile : p];
+    return profile;
+  }
+
+  @override
+  Future<void> deleteProfile(int id) async {
+    if (deleteError != null) throw DaemonException(deleteError!);
+    deleted.add(id);
+    household = [...household.where((p) => p.id != id)];
+  }
+
+  @override
+  Future<List<AvatarChoice>> avatars() async {
+    if (avatarsError != null) throw DaemonException(avatarsError!);
+    return avatarChoices;
+  }
+
   @override
   String get baseUrl => 'http://192.168.1.10:8000';
 
@@ -178,10 +261,19 @@ Future<void> openMovies(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> open(WidgetTester tester, FakeClient client) async {
+/// Pumps the whole app on the TV canvas, then chooses the profile that has the focus on « Who is
+/// watching? » (the active one), as a user would, to reach the app shell.
+Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
   useTvScreen(tester);
-  await tester.pumpWidget(SalonApp(client: client));
+  await tester.pumpWidget(app);
   await tester.pumpAndSettle();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
+/// Opens the app, chooses the active profile, then opens Movies.
+Future<void> open(WidgetTester tester, FakeClient client) async {
+  await pumpApp(tester, SalonApp(client: client));
   await openMovies(tester);
 }
 
@@ -311,8 +403,8 @@ void main() {
     'the built-in speech synthesis reads each item that gets the focus',
     (tester) async {
       final spoken = <String>[];
-      useTvScreen(tester);
-      await tester.pumpWidget(
+      await pumpApp(
+        tester,
         SalonApp(
           client: FakeClient(
             known: [const Source('s1', 'http://nas/m')],
@@ -321,9 +413,13 @@ void main() {
           speak: (text) async => spoken.add(text),
         ),
       );
-      await tester.pumpAndSettle();
       await openMovies(tester);
-      expect(spoken, ['Home, selected', 'Movies', 'Big Buck Bunny (2008)']);
+      expect(spoken, [
+        'Camille, profile',
+        'Home, selected',
+        'Movies',
+        'Big Buck Bunny (2008)',
+      ]);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pumpAndSettle();
@@ -498,8 +594,8 @@ void main() {
     'a play command from the daemon opens the player, and a new one replaces it',
     (tester) async {
       final link = FakeLink();
-      useTvScreen(tester);
-      await tester.pumpWidget(
+      await pumpApp(
+        tester,
         SalonApp(
           client: FakeClient(
             known: [const Source('s1', 'http://nas/m')],
@@ -510,7 +606,6 @@ void main() {
               Text('playing ${command.title} from ${command.url}'),
         ),
       );
-      await tester.pumpAndSettle();
       await openMovies(tester);
 
       link.controller.add(
@@ -541,8 +636,8 @@ void main() {
     tester,
   ) async {
     final link = FakeLink();
-    useTvScreen(tester);
-    await tester.pumpWidget(
+    await pumpApp(
+      tester,
       SalonApp(
         client: FakeClient(
           known: [const Source('s1', 'http://nas/m')],
@@ -551,7 +646,6 @@ void main() {
         link: link,
       ),
     );
-    await tester.pumpAndSettle();
     expect(link.volumes, [(100, false)]);
     await openMovies(tester);
 

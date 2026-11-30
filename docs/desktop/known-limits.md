@@ -97,10 +97,33 @@ Limits found by reading the code (not marked in the code yet):
 - Only the cards grow on focus: the buttons get the thick outline without growing.
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
-- Back on the Home entry of the menu does nothing: the « Quit DVL? » dialog of the specification is
-  not built, so the app is closed with Alt+F4 or the window.
+- Back on the Home entry of the menu does nothing: « Quit DVL? » is only asked on « Who is
+  watching? », the first screen ([profiles.md](profiles.md)).
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
+
+## Profiles
+
+[profiles.md](profiles.md), user story #130.
+
+- `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
+  keyboard. The on-screen keyboard driven by the arrows comes with #117.
+- The header of the app shell has no profile entry yet: to switch profile or open the manage mode
+  once a profile is chosen, the app has to be started again. The header entry and its menu come with
+  #303.
+- The library is the same for every profile: what is kept per profile (progress, history, settings)
+  is not shown yet (#285, #123).
+- The interface specification gives no measures for screen T01: the cards use the existing
+  `FocusableCard` (its 4 px outline, not the 5 px ring 6 px away of the spec), a 96 avatar and a
+  180 wide content (a poster in a row), the seeded Material theme and English texts, like the other
+  screens.
+- After a restart of the daemon the app goes back to « Who is watching? », with the focus on the
+  active profile, even from a section of the app shell.
+- A play command sent by the phone while « Who is watching? » is shown opens the player above it,
+  for the profile that is active on the daemon.
+- The avatar images are fetched again at each start (no disk cache), from the daemon on the same
+  machine; an image that cannot be loaded shows the initial.
+- Not checked by hand with NVDA or Orca yet, nor on a TV.
 
 ## App shell
 
@@ -121,7 +144,7 @@ Limits found by reading the code:
 - The icons are Material icons standing in for the icon set of the specification.
 - Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
   roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
-- The header has no profile entry yet (#130), and Up from the content does not reach the header.
+- The header has no profile entry yet (#303), and Up from the content does not reach the header.
 - A section left while it was still loading has not had the focus yet, so it stays out of reach of
   the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
   of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element (for

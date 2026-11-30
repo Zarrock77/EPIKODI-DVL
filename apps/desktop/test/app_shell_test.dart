@@ -9,7 +9,8 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 
-import 'home_page_test.dart' show FakeClient, scan, useTvScreen, windows;
+import 'home_page_test.dart'
+    show FakeClient, pumpApp, scan, useTvScreen, windows;
 
 /// The debug label of the focused node: `Menu: <section>` for a menu entry.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
@@ -49,14 +50,14 @@ Future<void> openShell(
   List<String>? spoken,
   FakeClient? client,
 }) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  // The active profile is chosen first: the shell opens after « Who is watching? ».
+  await pumpApp(
+    tester,
     SalonApp(
       client: client ?? oneSource(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
-  await tester.pumpAndSettle();
 }
 
 /// Sends [key] and draws one frame. While the library loads, its progress indicator never settles.
@@ -239,6 +240,8 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(SalonApp(client: oneSource()));
       await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter); // the active profile
+      await tester.pumpAndSettle();
 
       final menu = tester.getRect(
         find.ancestor(of: entry('Home'), matching: find.byType(Scrollable)),
@@ -377,10 +380,10 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openShell(tester, spoken: spoken);
-      expect(spoken, ['Home, selected']);
+      expect(spoken, ['Camille, profile', 'Home, selected']);
 
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(spoken, ['Home, selected', 'Movies']);
+      expect(spoken, ['Camille, profile', 'Home, selected', 'Movies']);
     },
   );
 
