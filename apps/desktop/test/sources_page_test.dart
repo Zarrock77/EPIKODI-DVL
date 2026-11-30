@@ -43,10 +43,13 @@ Future<void> open(
   await press(tester, LogicalKeyboardKey.enter);
 }
 
-/// From Settings, where Sources is the first row.
+/// From the « Sources » tab of Settings, the second one, with the keys only.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
   await open(tester, client, ShellSection.settings);
-  expect(focused(tester, find.text('Sources')), isTrue);
+  await press(tester, LogicalKeyboardKey.arrowLeft); // to the tab list
+  await press(tester, LogicalKeyboardKey.arrowDown);
+  await press(tester, LogicalKeyboardKey.enter); // its panel
+  expect(focused(tester, find.text('Manage the sources')), isTrue);
   await press(tester, LogicalKeyboardKey.enter);
 }
 
@@ -247,7 +250,7 @@ void main() {
       expect(find.text('No source yet: the library is empty.'), findsOneWidget);
 
       await press(tester, LogicalKeyboardKey.escape);
-      expect(focused(tester, find.text('Sources')), isTrue);
+      expect(focused(tester, find.text('Manage the sources')), isTrue);
     },
     variant: windows,
   );

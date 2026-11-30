@@ -180,10 +180,13 @@ class SeasonEpisodes {
 
 /// A single-use code a phone types to pair itself (`POST /pairing`, ADR 0004).
 class PairingCode {
-  const PairingCode(this.code, this.expiresIn);
+  const PairingCode(this.code, this.expiresIn, {this.pairingUri});
 
   final String code;
   final Duration expiresIn;
+
+  /// What the QR code holds (`mediad://pair?...`); null when the daemon only listens on loopback.
+  final String? pairingUri;
 }
 
 /// A phone paired with the daemon (`GET /devices`).
@@ -420,7 +423,11 @@ class HttpDaemonClient implements DaemonClient {
   @override
   Future<PairingCode> createPairingCode() async {
     final c = await _send(_api.pairing.startPairing);
-    return PairingCode(c.code, Duration(seconds: c.expiresIn));
+    return PairingCode(
+      c.code,
+      Duration(seconds: c.expiresIn),
+      pairingUri: c.pairingUri,
+    );
   }
 
   @override

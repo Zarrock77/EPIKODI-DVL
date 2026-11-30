@@ -67,9 +67,6 @@ posters are not loaded in them.
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
 - `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
-- `settings_section_test.dart` (4 tests): the three rows, focused from the first, each a button; Pair
-  a phone and Paired phones open their dialogs; Sources opens the sources page and the movies are
-  read again when it closes.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
 - `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
@@ -77,11 +74,10 @@ posters are not loaded in them.
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
-- `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
-  revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
 - `daemon_client_test.dart` also covers (6 more tests): the catalogue pages, with the stream URL made
   absolute; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
+- `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
@@ -98,9 +94,9 @@ posters are not loaded in them.
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
 - `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the menu at
-  the end of the grid; Escape, Browser Back and Backspace close a dialog and give the focus back to
-  its settings row; Back leaves a player opened by a play command for the poster that had the
-  focus, then goes from the grid to the menu;
+  the end of the grid; Escape, Browser Back and Backspace close the pairing dialog of Settings and
+  give the focus back to its row; Back leaves a player opened by a play command for the poster that
+  had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see

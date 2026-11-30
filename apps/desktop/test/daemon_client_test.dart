@@ -40,7 +40,12 @@ void main() {
         seen['${request.method} ${request.path}'] =
             request.headers['Authorization'];
         if (request.path == '/pairing') {
-          return reply({'code': '123456', 'expires_in': 120}, 200);
+          return reply({
+            'code': '123456',
+            'expires_in': 120,
+            'pairing_uri':
+                'mediad://pair?v=1&host=192.168.1.10&port=8000&code=123456',
+          }, 200);
         }
         if (request.path == '/sources' && request.method == 'POST') {
           return reply({
@@ -67,6 +72,10 @@ void main() {
     );
     expect(code.code, '123456');
     expect(code.expiresIn, const Duration(seconds: 120));
+    expect(
+      code.pairingUri,
+      'mediad://pair?v=1&host=192.168.1.10&port=8000&code=123456',
+    );
 
     client.token = 'new'; // the daemon was started again
     await client.sources();

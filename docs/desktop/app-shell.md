@@ -14,21 +14,12 @@ The menu lists the sections of `ShellSection`, in this order: Home, Movies, Seri
 Favourites, Extensions, then Search and Settings at the bottom. The app opens on Home.
 
 A section that is not built yet shows its title and an empty state that says so. Movies and Series
-are poster grids ([library-and-player.md](library-and-player.md)); Settings is described below. Home
-becomes the home screen of user story #114.
+are poster grids ([library-and-player.md](library-and-player.md)). Settings shows the settings screen
+([settings.md](settings.md)), whose panel goes back to its tab list before the menu. Home becomes the
+home screen of user story #114.
 
-When a source is added or removed (from Settings, or from the empty or error state of a grid), the
-shell tells Movies and Series to read the library again (`SourcesChanged`).
-
-## Settings
-
-`SettingsSection` (`lib/settings_section.dart`) is, for now, one list of link rows (ui-spec 6.8):
-« Sources » opens the [sources page](sources.md), « Paired phones » the list of paired phones and
-« Pair a phone » the pairing dialog ([pairing.md](pairing.md)). Each row is a button with its name;
-the first one has the focus when the section opens, and the ring goes around the whole row.
-
-The tabs of the settings (screens T20 to T27) and the administration screens (T28 to T34) come with
-their stories (`shortcut:` in `settings_section.dart`).
+When a source is added or removed (from the Sources tab of Settings, or from the empty or error state
+of a grid), the shell tells Movies and Series to read the library again (`SourcesChanged`).
 
 ## Keys
 
@@ -98,7 +89,7 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 ## Tests
 
-`test/app_shell_test.dart` and `test/settings_section_test.dart`, listed in
+`test/app_shell_test.dart` and `test/settings_page_test.dart`, listed in
 [run-and-test.md](run-and-test.md). The tests run on the 1920 × 1080 canvas (`useTvScreen` in
 `test/fake_client.dart`).
 

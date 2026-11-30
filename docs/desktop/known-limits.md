@@ -20,8 +20,6 @@ Notes written in the code (`shortcut:`):
   the first one, not on the one to continue: both wait for the progress of the catalogue (#296,
   #289). The runtime of an episode is not in the catalogue. The page covers the menu of the app
   shell ([series-page.md](series-page.md)).
-- `settings_section.dart`: Settings is one list of three link rows; the tabs (T20 to T27) and the
-  administration screens (T28 to T34) come with their stories.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -46,8 +44,11 @@ Limits found by reading the code (not marked in the code yet):
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
-- `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from Settings and
-  from the error state of a grid, not yet the « Sources » screen of the administration (T30).
+- Settings has two sections, « Devices and remote » and « Sources »; its own limits are in
+  [settings.md](settings.md#known-limits).
+- `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the Sources tab
+  of Settings and from the empty and error states of a grid, not yet the « Sources » screen of the
+  administration (T30).
 - The sources page and the folder picker are in English, like the rest of the app, while
   `docs/design/ui-spec.md` asks for a French interface; their focus ring is the current 4 px one of
   `focus_style.dart`, not the 5 px ring 6 px away of the spec. The built-in speech synthesis

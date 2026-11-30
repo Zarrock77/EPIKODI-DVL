@@ -1,5 +1,6 @@
 import hashlib
 import re
+import socket
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from mediad import config
+from mediad.api import mdns
 from mediad.api.app import create_app, create_app_from_settings
 from mediad.api.auth import Auth, PairingBlocked
 
@@ -150,6 +152,46 @@ def test_pairing_flow_gives_a_working_token(anon, local):
     assert set(body) == {"device_id", "token"}
     assert anon.get("/player", headers=bearer(body["token"])).status_code == 200
     assert local.get("/devices").json() == [{"id": body["device_id"], "name": "Pixel"}]
+
+
+def test_the_pairing_uri_carries_the_lan_address_port_and_code():
+    local = authed(create_app(LOCAL, host="192.168.1.20", port=8123))
+    pairing = local.post("/pairing").json()
+    assert pairing["pairing_uri"] == f"mediad://pair?v=1&host=192.168.1.20&port=8123&code={pairing['code']}"
+
+
+def test_bound_to_every_interface_the_uri_carries_the_advertised_address(monkeypatch):
+    monkeypatch.setattr(mdns, "advertised_address", lambda host: "10.0.0.5" if host == "0.0.0.0" else host)
+    local = authed(create_app(LOCAL, host="0.0.0.0", port=8000))
+    assert "host=10.0.0.5&port=8000&" in local.post("/pairing").json()["pairing_uri"]
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "0.0.0.0"])
+def test_no_pairing_uri_when_no_phone_can_reach_the_daemon(monkeypatch, host):
+    if host == "0.0.0.0":  # every interface on a machine with no network
+        monkeypatch.setattr(mdns, "advertised_address", lambda _: "127.0.0.1")
+    pairing = authed(create_app(LOCAL, host=host)).post("/pairing").json()
+    assert pairing["pairing_uri"] is None
+    assert re.fullmatch(r"\d{6}", pairing["code"])  # the code still works on the same machine
+
+
+def test_no_pairing_uri_when_mdns_is_off_as_in_a_container(monkeypatch):
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", LOCAL)
+    monkeypatch.setenv("MEDIAD_HOST", "0.0.0.0")
+    monkeypatch.setenv("MEDIAD_MDNS", "off")
+    monkeypatch.setattr(mdns, "advertised_address", lambda _: "172.17.0.2")  # the container's own address
+    pairing = authed(create_app_from_settings(config.load())).post("/pairing").json()
+    assert pairing["pairing_uri"] is None and re.fullmatch(r"\d{6}", pairing["code"])
+
+
+def test_a_failed_address_lookup_gives_the_code_without_a_qr_code(monkeypatch):
+    def ipv6_bind(_):
+        raise socket.gaierror("IPv4 only")
+
+    monkeypatch.setattr(mdns, "advertised_address", ipv6_bind)
+    response = authed(create_app(LOCAL, host="::")).post("/pairing")
+    assert response.status_code == 200
+    assert response.json()["pairing_uri"] is None
 
 
 def test_a_code_is_single_use(anon, local):
@@ -328,9 +370,12 @@ def test_only_a_hash_of_the_device_token_is_kept():
     assert token not in repr(device)
 
 
-def test_events_are_logged_without_any_secret(anon, local, caplog):
+def test_events_are_logged_without_any_secret(caplog):
     caplog.set_level("INFO", logger="mediad")
-    code = local.post("/pairing").json()["code"]
+    local = authed(create_app(LOCAL, host="192.168.1.20"))
+    anon = TestClient(local.app)
+    pairing = local.post("/pairing").json()
+    code = pairing["code"]
     _pair(anon, "999999" if code != "999999" else "000000", "Evil\nphone")
     body = _pair(anon, code, "Pixel").json()
     anon.get("/sources")  # refused
@@ -343,5 +388,5 @@ def test_events_are_logged_without_any_secret(anon, local, caplog):
     assert "refused GET '/sources'" in log
     assert f"device revoked: {body['device_id']}" in log
     assert r"Evil\nphone" in log  # a name with a line break cannot forge a log line
-    for secret in (code, body["token"], LOCAL):
+    for secret in (code, pairing["pairing_uri"], body["token"], LOCAL):
         assert secret not in log

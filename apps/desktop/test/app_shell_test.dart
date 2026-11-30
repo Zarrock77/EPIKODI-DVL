@@ -109,11 +109,14 @@ void main() {
         final first = switch (section) {
           ShellSection.movies => 'Big Buck Bunny',
           ShellSection.series => 'Demo Show',
-          ShellSection.settings => 'Sources',
           _ => null,
         };
         if (first != null) {
           expect(focusedTile(tester, first), isTrue, reason: section.label);
+          await press(tester, LogicalKeyboardKey.escape); // to the menu
+        } else if (section == ShellSection.settings) {
+          expect(focusedTile(tester, 'Pair a phone'), isTrue);
+          await press(tester, LogicalKeyboardKey.escape); // to the tab list
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
           // The title of the empty section, next to its menu entry.
