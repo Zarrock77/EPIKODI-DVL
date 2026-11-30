@@ -85,15 +85,11 @@ void main() {
     // The buttons are above the list, on the right: Up goes to the nearest one.
     await press(tester, LogicalKeyboardKey.arrowUp);
     expect(focused(tester, button('Sources')), isTrue);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, button('Paired phones')), isTrue);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, button('Pair a phone')), isTrue);
     await press(
       tester,
       LogicalKeyboardKey.arrowRight,
     ); // nothing on the right: the focus stays
-    expect(focused(tester, button('Pair a phone')), isTrue);
+    expect(focused(tester, button('Sources')), isTrue);
 
     await press(tester, LogicalKeyboardKey.arrowDown);
     expect(focused(tester, tile('Big Buck Bunny (2008)')), isTrue);
@@ -116,8 +112,6 @@ void main() {
             FocusManager.instance.primaryFocus?.debugLabel ==
             'Menu: ${section.label}',
       () => focused(tester, button('Sources')),
-      () => focused(tester, button('Paired phones')),
-      () => focused(tester, button('Pair a phone')),
       () => focused(tester, tile('Big Buck Bunny (2008)')),
     ];
     for (final isNext in order) {
@@ -126,26 +120,38 @@ void main() {
     }
   }, variant: windows);
 
-  testWidgets('Back closes a dialog and gives the focus back to its button', (
+  testWidgets('Back closes a dialog and gives the focus back to its row', (
     tester,
   ) async {
-    await openLibrary(tester);
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(focused(tester, button('Paired phones')), isTrue);
+    await pumpApp(tester, SalonApp(client: FakeClient()));
+    for (var i = 0; i < ShellSection.settings.index; i++) {
+      await press(tester, LogicalKeyboardKey.arrowDown);
+    }
+    await press(tester, LogicalKeyboardKey.enter);
+    final pairRow = find.widgetWithText(
+      FocusableActionDetector,
+      'Pair a phone',
+    );
+    expect(focused(tester, pairRow), isTrue);
 
     for (final back in [
       LogicalKeyboardKey.escape,
       LogicalKeyboardKey.browserBack,
       LogicalKeyboardKey.backspace,
     ]) {
-      await press(tester, LogicalKeyboardKey.enter);
-      expect(find.text('Pixel 8'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Enter this code in the phone app:'), findsOneWidget);
       expect(focused(tester, find.widgetWithText(TextButton, 'Close')), isTrue);
 
       await press(tester, back);
-      expect(find.text('Pixel 8'), findsNothing, reason: '$back');
-      expect(focused(tester, button('Paired phones')), isTrue);
+      expect(
+        find.text('Enter this code in the phone app:'),
+        findsNothing,
+        reason: '$back',
+      );
+      expect(focused(tester, pairRow), isTrue);
     }
   }, variant: windows);
 

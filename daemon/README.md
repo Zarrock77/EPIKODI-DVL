@@ -25,7 +25,7 @@ uv run pytest            # 191 tests, no network and no TMDB key needed
 No NAS at hand? Install the free demo library (`--reduced`: 286 MB; without it: 2.9 GB) and serve
 it over WebDAV, then use `http://127.0.0.1:8080/media` as the source below. Without the install
 step the server serves empty files with realistic names
-([details](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/docs/demo-library/install.md)):
+([details](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/docs/demo-library/install.md)):
 
 ```bash
 uv run python scripts/install_demo_library.py --reduced

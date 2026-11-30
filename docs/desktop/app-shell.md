@@ -15,7 +15,8 @@ Favourites, Extensions, then Search and Settings at the bottom. The app opens on
 
 A section that is not built yet shows its title and an empty state that says so. Movies shows the POC
 library ([library-and-player.md](library-and-player.md)) until the movie and series grids replace it
-(#115). Home becomes the home screen of user story #114.
+(#115). Settings shows the settings screen ([settings.md](settings.md)), whose panel goes back to its
+tab list before the menu. Home becomes the home screen of user story #114.
 
 ## Keys
 

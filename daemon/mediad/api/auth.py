@@ -72,16 +72,21 @@ class Auth:
         self._ip_failures: dict[str, tuple[int, float]] = {}  # ip -> (wrong codes, blocked until)
 
     def role(self, conn: HTTPConnection) -> Role | None:
+        return self.identify(conn)[0]
+
+    def identify(self, conn: HTTPConnection) -> tuple[Role | None, Device | None]:
+        """The role of the connection's token and, for a device token, its device."""
         scheme, _, token = conn.headers.get("authorization", "").partition(" ")
         if scheme.lower() != "bearer" or not token:
-            return None
+            return None, None
         digest = _digest(token)  # same length for every comparison
-        is_device = False
+        found = None
         for device in self.devices.values():  # no early exit: the time does not reveal which one matched
-            is_device |= secrets.compare_digest(digest, device.token_hash)
+            if secrets.compare_digest(digest, device.token_hash):
+                found = device
         if secrets.compare_digest(digest, self._local):
-            return "local"
-        return "device" if is_device else None
+            return "local", None
+        return ("device", found) if found else (None, None)
 
     def new_code(self) -> str:
         self._code = f"{secrets.randbelow(10**6):06d}"

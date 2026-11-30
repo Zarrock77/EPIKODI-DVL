@@ -129,6 +129,10 @@ void main() {
         if (section == ShellSection.movies) {
           expect(focusedTile(tester, 'Big Buck Bunny (2008)'), isTrue);
           await press(tester, LogicalKeyboardKey.escape); // to the menu
+        } else if (section == ShellSection.settings) {
+          expect(find.text('Pair a phone'), findsOneWidget);
+          await press(tester, LogicalKeyboardKey.escape); // to the tab list
+          await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
           // The title of the empty section, next to its menu entry.
           expect(find.text(section.label), findsNWidgets(2));

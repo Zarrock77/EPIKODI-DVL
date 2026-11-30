@@ -29,6 +29,10 @@ class FakeClient implements DaemonClient {
     const PairedDevice('d2', 'Galaxy'),
   ];
   String? devicesError;
+  String? revokeError;
+
+  /// The daemon listens on loopback only: its pairing answer has no QR code content.
+  bool loopbackOnly = false;
   final revoked = <String>[];
 
   /// The kind, content and name of each source added, in order.
@@ -145,6 +149,7 @@ class FakeClient implements DaemonClient {
 
   @override
   Future<void> revokeDevice(String id) async {
+    if (revokeError != null) throw DaemonException(revokeError!);
     revoked.add(id);
     paired.removeWhere((d) => d.id == id);
   }
@@ -201,7 +206,14 @@ class FakeClient implements DaemonClient {
   @override
   Future<PairingCode> createPairingCode() async {
     if (pairingError != null) throw DaemonException(pairingError!);
-    return PairingCode('12345${++pairings}', const Duration(seconds: 120));
+    final code = '12345${++pairings}';
+    return PairingCode(
+      code,
+      const Duration(seconds: 120),
+      pairingUri: loopbackOnly
+          ? null
+          : 'mediad://pair?v=1&host=192.168.1.10&port=8000&code=$code',
+    );
   }
 }
 
@@ -668,37 +680,6 @@ void main() {
       expect(headersFor(client, 'not a url'), isNull);
     },
   );
-
-  testWidgets(
-    'the library has a button that opens the pairing dialog with the code',
-    (tester) async {
-      await open(
-        tester,
-        FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()),
-      );
-
-      await tester.tap(find.text('Pair a phone'));
-      await tester.pump();
-      await tester.pump();
-
-      expect(find.text('1 2 3 4 5 1'), findsOneWidget);
-    },
-    variant: windows,
-  );
-
-  testWidgets('the library has a button that opens the paired phones dialog', (
-    tester,
-  ) async {
-    await open(
-      tester,
-      FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan()),
-    );
-
-    await tester.tap(find.text('Paired phones'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Pixel 8'), findsOneWidget);
-  }, variant: windows);
 }
 
 /// The first source answers 502, the others scan normally.

@@ -34,7 +34,8 @@ Limits found by reading the code (not marked in the code yet):
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
-- The pairing and paired-phones buttons are only on the library screen (not on the empty library).
+- Settings has one section, « Devices and remote »; its own limits are in
+  [settings.md](settings.md#known-limits).
 - `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the library,
   not yet the "Sources" section of the administration settings, which need the app shell (#282).
 - The sources page and the folder picker are in English, like the rest of the app, while
