@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app_shell.dart' show ShellSection;
@@ -16,6 +18,9 @@ typedef PlayFrom = void Function(NowPlaying media, String url, Duration start);
 /// Between two rows, in pixels of the 1920 × 1080 design canvas (#174 scales it).
 const _rowGap = 24.0;
 
+/// How often the progress of a running index is read.
+const _indexPoll = Duration(seconds: 1);
+
 /// The home screen (screen T04): « Continue watching », what the active profile stopped in the middle
 /// of, « Recently added », the movies and series that entered the library last, then a row per
 /// section, each with the entry that opens it.
@@ -23,23 +28,36 @@ const _rowGap = 24.0;
 /// The arrows stay in the rows: Left and Right move in a row (Left from its first poster goes to the
 /// menu), Up and Down go to the row above or below that has something to focus, on the element it
 /// had focused last. The first row that has something to focus takes the initial focus.
+///
+/// The rows are read again, in place, when the active profile changes, when a source is added or
+/// removed and once its index ends, and « Continue watching » when a page above Home closes (the
+/// player, above all).
 class HomeSection extends StatefulWidget {
   const HomeSection({
     super.key,
     required this.client,
+    required this.profileId,
     required this.sourcesChanged,
     required this.onPlay,
     required this.onOpenMovie,
     required this.onOpenSeries,
     required this.onOpenSection,
     required this.onLeftEdge,
+    this.routes,
     this.speak,
   });
 
   final DaemonClient client;
 
-  /// Notifies when a source was added or removed: the rows are read again.
+  /// The active profile: « Continue watching » is its own. Another one reads the rows again.
+  final int profileId;
+
+  /// Notifies when a source was added or removed: the rows are read again, and once more when the
+  /// index it started ends.
   final Listenable sourcesChanged;
+
+  /// Tells when a page pushed above Home closes. Null: « Continue watching » is not read again then.
+  final RouteObserver<ModalRoute<void>>? routes;
 
   /// Enter on « Continue watching »: plays from the resume point.
   final PlayFrom onPlay;
@@ -65,7 +83,7 @@ class HomeSection extends StatefulWidget {
 // shortcut: no widget can be installed yet; the slot is drawn with the first widget (#153).
 enum _Row { resume, recent, movies, series, music, podcasts, extensions }
 
-class _HomeSectionState extends State<HomeSection> {
+class _HomeSectionState extends State<HomeSection> with RouteAware {
   final _content = <_Row, RowContent>{
     _Row.resume: const RowLoading('Loading what you were watching…'),
     _Row.recent: const RowLoading('Loading the latest additions…'),
@@ -90,24 +108,78 @@ class _HomeSectionState extends State<HomeSection> {
   /// that are there from the start would take it before the first poster (the initial focus).
   var _read = false;
 
+  /// The next reading of the index progress, while an index runs.
+  Timer? _indexWatch;
+
   @override
   void initState() {
     super.initState();
-    widget.sourcesChanged.addListener(_loadAll);
+    widget.sourcesChanged.addListener(_onSourcesChanged);
     _loadAll();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context) case final route?) {
+      widget.routes?.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didUpdateWidget(HomeSection old) {
+    super.didUpdateWidget(old);
+    if (widget.profileId != old.profileId) {
+      _left.clear(); // the positions belonged to the rows of the other profile
+      _loadAll();
+    }
+  }
+
+  @override
   void dispose() {
-    widget.sourcesChanged.removeListener(_loadAll);
+    widget.sourcesChanged.removeListener(_onSourcesChanged);
+    widget.routes?.unsubscribe(this);
+    _indexWatch?.cancel();
     for (final node in _rows.values) {
       node.dispose();
     }
     super.dispose();
   }
 
-  // shortcut: read again when a source is added or removed only; after an index, a change of profile
-  // and the return from the player, with #285.
+  /// A page above Home closed: the player may have saved a new resume point.
+  @override
+  void didPopNext() => _loadResume();
+
+  void _onSourcesChanged() {
+    _loadAll();
+    _followIndex();
+  }
+
+  /// The items of an index reach the catalogue only when it ends: while one runs, its progress is
+  /// read every second, and the rows are read again once it is over.
+  // shortcut: the daemon publishes no event for the end of an index, nor for a profile change; with
+  // `/ws/events`, these readings would go.
+  Future<void> _followIndex({bool wasRunning = false}) async {
+    _indexWatch?.cancel();
+    try {
+      var running = false;
+      for (final source in await widget.client.sources()) {
+        final progress = await widget.client.indexProgress(source.id);
+        running = running || progress.state == 'running';
+      }
+      if (!mounted) return;
+      if (running) {
+        _indexWatch = Timer(_indexPoll, () => _followIndex(wasRunning: true));
+      } else if (wasRunning) {
+        _loadAll();
+      }
+    } on DaemonException {
+      // The rows say it when they are read; the end of the index is then not followed.
+    }
+  }
+
+  /// Every row is read at the start; later, in place: each keeps what it shows until its answer, so
+  /// the focus stays where it is.
   void _loadAll() {
     _loadResume();
     _loadRecent();
@@ -131,11 +203,7 @@ class _HomeSectionState extends State<HomeSection> {
     });
   }
 
-  /// [again]: « Retry », whose alert stays until the answer, so the focus stays in the row.
-  Future<void> _loadResume({bool again = false}) async {
-    if (!again) {
-      _show(_Row.resume, const RowLoading('Loading what you were watching…'));
-    }
+  Future<void> _loadResume() async {
     try {
       final entries = await widget.client.continueWatching(limit: homeRowLimit);
       _show(
@@ -153,15 +221,12 @@ class _HomeSectionState extends State<HomeSection> {
             ? const RowEmpty(
                 'No profile is chosen yet: once one is, what it stopped in the middle shows here.',
               )
-            : RowFailed(e.message, () => _loadResume(again: true)),
+            : RowFailed(e.message, _loadResume),
       );
     }
   }
 
-  Future<void> _loadRecent({bool again = false}) async {
-    if (!again) {
-      _show(_Row.recent, const RowLoading('Loading the latest additions…'));
-    }
+  Future<void> _loadRecent() async {
     try {
       final [movies, series] = await Future.wait([
         widget.client.movies(offset: 0, limit: homeRowLimit, newestFirst: true),
@@ -180,17 +245,16 @@ class _HomeSectionState extends State<HomeSection> {
               ]),
       );
     } on DaemonException catch (e) {
-      _show(_Row.recent, RowFailed(e.message, () => _loadRecent(again: true)));
+      _show(_Row.recent, RowFailed(e.message, _loadRecent));
     }
   }
 
   /// The first movies or series by title, as in their section, and the entry to the section.
-  Future<void> _loadSection(_Row row, {bool again = false}) async {
+  Future<void> _loadSection(_Row row) async {
     final isSeries = row == _Row.series;
     final (noun, section) = isSeries
         ? ('series', ShellSection.series)
         : ('movies', ShellSection.movies);
-    if (!again) _show(row, RowLoading('Loading the $noun…'));
     final all = RowLink(
       'All $noun',
       section.icon,
@@ -220,7 +284,7 @@ class _HomeSectionState extends State<HomeSection> {
               ),
       );
     } on DaemonException catch (e) {
-      _show(row, RowFailed(e.message, () => _loadSection(row, again: true)));
+      _show(row, RowFailed(e.message, () => _loadSection(row)));
     }
   }
 

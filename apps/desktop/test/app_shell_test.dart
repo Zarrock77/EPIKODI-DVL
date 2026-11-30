@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/daemon_client.dart' show Profile;
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 
@@ -420,7 +421,11 @@ void main() {
     useTvScreen(tester);
     await tester.pumpWidget(
       MaterialApp(
-        home: AppShell(client: FakeClient(), now: () => now),
+        home: AppShell(
+          client: FakeClient(),
+          profile: const Profile(1, 'Camille'),
+          now: () => now,
+        ),
       ),
     );
     expect(find.text('20:45'), findsOneWidget);

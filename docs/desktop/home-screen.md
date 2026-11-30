@@ -1,13 +1,14 @@
 # Desktop app: home screen
 
 Part of the [desktop app documentation](README.md). Screen T04 of the
-[interface specification](../design/ui-spec.md), sections 6.6 and 6.10; user story #114, tasks #283
-and #284.
+[interface specification](../design/ui-spec.md), sections 6.6 and 6.10; user story #114, tasks #283,
+#284 and #285.
 
 Home is the section of the [app shell](app-shell.md) the app opens on. It shows seven rows, in this
 order: « Continue watching », « Recently added », then one row per section: Movies, Series, Music,
 Podcasts and Extensions. The [slot of the extension widgets](#the-widget-slot) is reserved between
-« Recently added » and Movies. The content that follows the active profile comes with task #285.
+« Recently added » and Movies. « Continue watching » is the one of the active profile, shown in the
+header of the [app shell](app-shell.md#how-it-works).
 
 ## The rows (`lib/home_section.dart`)
 
@@ -24,11 +25,29 @@ Podcasts and Extensions. The [slot of the extension widgets](#the-widget-slot) i
   the other rows, the number of posters shown.
 - An entry opens its section through the app shell, as Enter on its menu entry does: the menu marks
   it as open and the focus goes into it. Back goes to its menu entry, then to Home, on the entry.
-- `HomeSection` reads its rows when it is built (at start, as Home is the first section), and again
-  when a source is added or removed anywhere in the app (`SourcesChanged`, as the
-  [library](library-and-player.md) does).
+- `HomeSection` reads its rows when it is built (at start, as Home is the first section). It reads
+  them again in the cases of [Reading again](#reading-again).
 - Enter on « Continue watching » pushes the player with the library `media_id` of the media and its
   resume point, which libmpv uses as its start position ([playback](playback.md#starting-a-playback)).
+
+## Reading again
+
+Every row starts as « Loading ». A row read again keeps what it shows until its answer (posters, an
+empty state or the alert), so nothing flickers and the focus stays where it is.
+
+| When | What is read again | How the app knows |
+|---|---|---|
+| The active profile changes | Every row | The shell gets another profile from « Who is watching? » (the switch of the header comes with #303) and gives its id to `HomeSection` |
+| A source is added or removed anywhere in the app | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
+| The index that change started ends | Every row, once more | Its progress (`GET /sources/{id}/index`) is read every second while it runs: the items reach the catalogue only at its end |
+| A page above Home closes: the player, from Home or from a command of the phone, and also the series page, the sources page, a dialog | « Continue watching » | The `RouteObserver` of `SalonApp` (`didPopNext`): the player may have saved a new resume point |
+| « Retry » | Its row | The alert stays until the answer |
+
+When the new content takes away the focused element (« Retry », or a poster that left « Continue
+watching »), the focus goes to the element the row focused last, or its first one. Left to Flutter,
+it would go back to the element focused before, in another row.
+
+## States
 
 Each row is in one of four states:
 
@@ -79,9 +98,8 @@ title.
   once, nothing in Home takes the focus (`ExcludeFocus`), or the entries of Music, Podcasts and
   Extensions, there from the start, would take it first. The app shell lets this late focus in only
   while the user stays on the Home entry ([app-shell.md](app-shell.md#how-it-works)).
-- **Retry** keeps the alert on screen until the answer. When the focus was in the row, it stays
-  there: on the first poster once the row is read. Left to Flutter, it would go back to the element
-  focused before « Retry », in the other row.
+- **Retry** keeps the alert on screen until the answer; the focus stays in the row
+  ([Reading again](#reading-again)).
 
 ## Screen reader
 
@@ -123,7 +141,7 @@ gap), nothing is read and nothing takes the focus. The place is written in `_Row
 
 ## Tests
 
-`test/home_section_test.dart` (16 widget tests), with the fake client of `test/fake_client.dart` on the
+`test/home_section_test.dart` (21 widget tests), with the fake client of `test/fake_client.dart` on the
 TV canvas: both rows filled, newest first, with their counts and the bars; the initial focus and the
 spoken labels; an empty « Continue watching », and no active profile; an empty library, which leaves
 the focus on the menu; the rows waiting for each other before the initial focus; Left, Right, Up and
@@ -132,7 +150,10 @@ whole row; an empty row skipped; an error, Retry reached with Up and Down, and t
 row after it; Enter on each kind of poster, with the start position; 20 posters at most, with the
 focused one in view; the speech synthesis; the seven rows in order, the first items of a section
 with its total and its entry, and the rows of the sections not built yet; Up and Down across filled
-and empty rows down to the last one; an entry that opens its section, and Back that returns to it.
+and empty rows down to the last one; an entry that opens its section, and Back that returns to it;
+the active profile in the header; another active profile, whose « Continue watching » is read; the
+return from the player, started from Home or by a command of the phone, which reads « Continue
+watching » again; a source changed, read at once and again when its index ends.
 
 ## Limits
 

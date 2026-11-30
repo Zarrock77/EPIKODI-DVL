@@ -53,8 +53,11 @@ the player) restores that element. Dialogs and the player keep the default Back 
   `focus_navigation.dart`) goes to the menu or to Home instead of closing the page.
 - At the end of a section, Tab goes on to the menu (`TraversalEdgeBehavior.parentScope`), so the
   content is not a keyboard trap.
-- The header shows the clock (24 hours, no seconds), updated at each new minute. The entry of the
-  active profile goes next to it with user story #130.
+- The header shows the clock (24 hours, no seconds), updated at each new minute, then the active
+  profile (ui-spec 6.4): its avatar (`ProfileAvatar`, its image or its initial) and its name on a
+  pill, read as « Camille, active profile ». `ProfileGate` gives the shell the profile chosen on
+  « Who is watching? »; another one makes Home read its rows again ([home-screen.md](home-screen.md#reading-again)).
+  The pill is not focusable yet: the menu it opens comes with #303.
 - The key hint bar shows only the keys that do something where the focus is: in the menu « ↑ ↓ →
   Move » (« ↑ ↓ Move » when the open section is not built yet, as Right has nothing to go to),
   « Enter Open » and, outside Home, « Back Home »; in the content « ← ↑ → ↓ Move »,

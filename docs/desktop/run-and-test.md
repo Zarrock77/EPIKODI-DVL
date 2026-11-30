@@ -50,7 +50,7 @@ posters are not loaded in them.
   [library-and-player.md](library-and-player.md#tests).
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
-- `home_section_test.dart` (16 widget tests): see [home-screen.md](home-screen.md#tests).
+- `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
 - `app_shell_test.dart` (16 tests): the app opens on Home with the focus on its entry, then on its
   first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back

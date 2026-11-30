@@ -11,6 +11,7 @@ import 'home_section.dart';
 import 'library_section.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'profile_avatar.dart';
 import 'series_page.dart';
 import 'settings_page.dart';
 import 'speech.dart';
@@ -62,6 +63,13 @@ abstract final class _Frame {
   static const contentRight = 96.0;
   static const headerTop = 48.0;
   static const headerHeight = 56.0;
+  static const headerGap = 24.0; // between the clock and the profile
+  static const profileMinWidth = 234.0;
+  static const profileAvatar = 48.0;
+  static const profileInset =
+      4.0; // the avatar is centred in the 56 of the chip
+  static const profileNameGap = 12.0;
+  static const profileRight = 24.0;
   static const hintBarBottom = 43.0; // the bar starts at y 1000 and is 37 high
   static const hintGap = 40.0;
   static const hintKeyGap = 12.0;
@@ -84,6 +92,8 @@ class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.client,
+    required this.profile,
+    this.routes,
     this.link,
     this.playerBuilder,
     this.speak,
@@ -91,6 +101,13 @@ class AppShell extends StatefulWidget {
   });
 
   final DaemonClient client;
+
+  /// The active profile, chosen on « Who is watching? »: shown in the header; another one makes Home
+  /// read its rows again.
+  final Profile profile;
+
+  /// The route observer of the app: Home reads « Continue watching » again when the player closes.
+  final RouteObserver<ModalRoute<void>>? routes;
 
   /// The player channel: a movie started here is reported to the daemon and obeys pause and resume.
   final PlayerLink? link;
@@ -375,7 +392,11 @@ class _AppShellState extends State<AppShell> {
           const SizedBox(height: _Frame.headerTop),
           SizedBox(
             height: _Frame.headerHeight,
-            child: _Header(now: widget.now),
+            child: _Header(
+              now: widget.now,
+              client: widget.client,
+              profile: widget.profile,
+            ),
           ),
           Expanded(
             child: Actions(
@@ -404,7 +425,9 @@ class _AppShellState extends State<AppShell> {
   Widget? _sectionContent(ShellSection section) => switch (section) {
     ShellSection.home => HomeSection(
       client: widget.client,
+      profileId: widget.profile.id,
       sourcesChanged: _sourcesChanged,
+      routes: widget.routes,
       onPlay: _play,
       onOpenMovie: _playMovie,
       onOpenSeries: _openSeries,
@@ -627,17 +650,77 @@ class _MenuEntryState extends State<_MenuEntry> {
   }
 }
 
-/// The header (ui-spec 6.4): the clock. The entry of the active profile goes after it (#130).
+/// The header (ui-spec 6.4): the clock, then the active profile.
 class _Header extends StatelessWidget {
-  const _Header({required this.now});
+  const _Header({
+    required this.now,
+    required this.client,
+    required this.profile,
+  });
 
   final DateTime Function() now;
+  final DaemonClient client;
+  final Profile profile;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
-      children: [_Clock(now: now)],
+      children: [
+        _Clock(now: now),
+        const SizedBox(width: _Frame.headerGap),
+        _ProfileChip(client: client, profile: profile),
+      ],
+    );
+  }
+}
+
+/// The active profile (ui-spec 6.4): its avatar and its name on a pill.
+// shortcut: not focusable and without its chevron: the menu it opens (switch profile, manage the
+// profiles, D1) comes with #303.
+class _ProfileChip extends StatelessWidget {
+  const _ProfileChip({required this.client, required this.profile});
+
+  final DaemonClient client;
+  final Profile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      label: '${profile.name}, active profile',
+      excludeSemantics: true,
+      child: Container(
+        height: _Frame.headerHeight,
+        constraints: const BoxConstraints(minWidth: _Frame.profileMinWidth),
+        padding: const EdgeInsets.only(
+          left: _Frame.profileInset,
+          right: _Frame.profileRight,
+        ),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainer,
+          borderRadius: BorderRadius.circular(_Frame.headerHeight / 2),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ProfileAvatar(
+              client: client,
+              name: profile.name,
+              imageUrl: profile.avatarUrl,
+              size: _Frame.profileAvatar,
+            ),
+            const SizedBox(width: _Frame.profileNameGap),
+            Text(
+              profile.name,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

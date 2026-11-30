@@ -7,8 +7,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon, and
   profiles are added, renamed, given an avatar and deleted there ([profiles.md](profiles.md));
-- then on the app shell: a menu of the sections, a header with the clock, and the open section
-  ([app-shell.md](app-shell.md));
+- then on the app shell: a menu of the sections, a header with the clock and the active profile,
+  and the open section ([app-shell.md](app-shell.md));
 - its home screen shows what the active profile can continue watching, resumed where it stopped,
   what entered the library last, and a row per section that opens it ([home-screen.md](home-screen.md));
 - it shows the movies and the series of the daemon's catalogue as poster grids, loaded page by page
@@ -66,7 +66,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones), the TV canvas, `pumpApp`, a fake player link |
-| `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter |
+| `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
 | `test/poster_grid_test.dart` | Widget tests of the poster grid alone: answers after a new read, the focus, the failed page |
 | `test/series_page_test.dart` | Widget tests of the series page |

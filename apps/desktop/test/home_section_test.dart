@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/home_section.dart';
+import 'package:salon_desktop/library_section.dart' show SourcesChanged;
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart';
@@ -575,6 +578,149 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       expect(find.text('Not available yet'), findsOneWidget);
       expect(focusedLabel(), 'Menu: Music'); // nothing to focus in it
+    },
+    variant: windows,
+  );
+
+  testWidgets('the header shows the active profile, its avatar and its name', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openHome(tester, homeClient()..activeId = 2);
+
+    // Sam has an avatar: an image; Camille would have her initial.
+    expect(find.text('Sam'), findsOneWidget);
+    expect(find.bySemanticsLabel('Sam, active profile'), findsOneWidget);
+    semantics.dispose();
+  }, variant: windows);
+
+  testWidgets(
+    'another active profile reads the rows again: Continue watching is its own',
+    (tester) async {
+      final client = homeClient();
+      Widget shell(Profile profile) => MaterialApp(
+        home: AppShell(client: client, profile: profile),
+      );
+      useTvScreen(tester);
+      await tester.pumpWidget(shell(client.household.first));
+      await tester.pumpAndSettle();
+      expect(countOf(tester, 'Continue watching'), '2 items');
+
+      // What the switch of #303 does: the daemon gets another active profile, the shell gets it.
+      client
+        ..activeId = 2
+        ..resumeEntries = [springResume];
+      await tester.pumpWidget(shell(client.household.last));
+      await tester.pumpAndSettle();
+
+      expect(client.askedResume, 2);
+      expect(countOf(tester, 'Continue watching'), '1 item');
+      expect(find.text('Demo Show · S1 E1 · Pilot'), findsNothing);
+      expect(find.text('Sam'), findsOneWidget);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'back from the player, Continue watching is read again, in place, the focus on the row',
+    (tester) async {
+      final client = homeClient();
+      await openHome(
+        tester,
+        client,
+        playerBuilder: (media, url, start) => Text('playing ${media.title}'),
+      );
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('playing Demo Show · S1 E1 · Pilot'), findsOneWidget);
+      // Watched to its end meanwhile: the daemon no longer lists it.
+      client.resumeEntries = [springResume];
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(client.askedResume, 2);
+      expect(countOf(tester, 'Continue watching'), '1 item');
+      expect(find.text('Demo Show · S1 E1 · Pilot'), findsNothing);
+      expect(focusedLabel(), 'Continue watching: poster 0');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a playback started from the phone reads Continue watching again when it closes too',
+    (tester) async {
+      final client = homeClient();
+      final link = FakeLink();
+      await pumpApp(
+        tester,
+        SalonApp(
+          client: client,
+          link: link,
+          playerBuilder: (media, url, start) => Text('playing ${media.title}'),
+        ),
+      );
+
+      link.controller.add(
+        const PlayCommand(url: 'http://nas/a.mp4', title: 'A'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('playing A'), findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(client.askedResume, 2);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'when a source changes, the rows are read again, and once more when its index ends',
+    (tester) async {
+      final client = homeClient()
+        ..movieItems = []
+        ..seriesItems = []
+        ..progress = [
+          const IndexProgress('running', found: 1),
+          const IndexProgress('running', found: 2),
+          const IndexProgress('done', found: 2),
+        ];
+      final sourcesChanged = SourcesChanged();
+      addTearDown(sourcesChanged.dispose);
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: HomeSection(
+              client: client,
+              profileId: 1,
+              sourcesChanged: sourcesChanged,
+              onPlay: (_, _, _) {},
+              onOpenMovie: (_) {},
+              onOpenSeries: (_) {},
+              onOpenSection: (_) {},
+              onLeftEdge: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(countOf(tester, 'Recently added'), isNull); // the library is empty
+
+      sourcesChanged.notify(); // a source was added: its index starts
+      await tester.pumpAndSettle();
+      expect(
+        client.askedNewest,
+        4,
+      ); // read again at once: the index has not ended
+      expect(countOf(tester, 'Recently added'), isNull);
+
+      // The index finds the movies; the catalogue has them once it ends.
+      client.movieItems = [added(spring, DateTime.utc(2026, 11, 20))];
+      await tester.pump(const Duration(seconds: 1)); // still running
+      expect(client.askedNewest, 4);
+      await tester.pump(const Duration(seconds: 1)); // done
+      await tester.pumpAndSettle();
+      expect(client.askedNewest, 6);
+      expect(countOf(tester, 'Recently added'), '1 item');
+      expect(countOf(tester, 'Movies'), '1 item');
     },
     variant: windows,
   );
