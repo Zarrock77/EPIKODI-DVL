@@ -64,6 +64,7 @@ nav:
           - desktop/configuration.md
           - desktop/daemon-connection.md
           - desktop/keyboard-navigation.md
+          - desktop/profiles.md
           - desktop/library-and-player.md
           - desktop/series-page.md
           - desktop/playback.md
@@ -71,6 +72,7 @@ nav:
           - desktop/player-channel.md
           - desktop/sources.md
           - desktop/pairing.md
+          - desktop/settings.md
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md

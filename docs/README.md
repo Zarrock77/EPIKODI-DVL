@@ -42,7 +42,7 @@ it with an error. Port 8000 is also the daemon's: stop one, or add `-a 127.0.0.1
   and to `nav` in `mkdocs.yml`. The full rule is in `CLAUDE.md` (Conventions, Documentation).
 - Link between pages with relative paths (`../daemon/api.md`). A file outside `docs/` (code, root
   README) is not part of the site: link it with its full GitHub URL on `dev`, such as
-  `https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/daemon/README.md`.
+  `https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/daemon/README.md`.
 - Images go in an `images/` folder next to the pages that use them, with a text alternative.
 
 ## Known limits

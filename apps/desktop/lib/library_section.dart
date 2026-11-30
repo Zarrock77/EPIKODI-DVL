@@ -109,6 +109,10 @@ class _LibrarySectionState extends State<LibrarySection> {
   _State _state = const _Loading();
   Timer? _poll;
 
+  /// Bumped by each read of the library: a read, or a check of the index, that a newer read
+  /// replaced writes nothing and polls no more.
+  var _reads = 0;
+
   @override
   void initState() {
     super.initState();
@@ -131,13 +135,14 @@ class _LibrarySectionState extends State<LibrarySection> {
   /// Reads the first page, and whether a source is still being indexed: its items only reach the
   /// catalogue at the end of the index, so the section reads the library again then.
   Future<void> _load() async {
+    final read = ++_reads;
     _poll?.cancel();
     if (_state is _Failed) setState(() => _state = const _Loading());
     try {
       final first = await _list(offset: 0, limit: gridPageSize);
       final sources = await widget.client.sources();
       final indexing = await _indexing(sources);
-      if (!mounted) return;
+      if (!_current(read)) return;
       setState(() {
         _state = switch ((first.total, indexing)) {
           (> 0, _) => _Ready(first),
@@ -145,11 +150,14 @@ class _LibrarySectionState extends State<LibrarySection> {
           _ => _Empty(hasSources: sources.isNotEmpty),
         };
       });
-      if (indexing != null) _poll = Timer(widget.pollEvery, _check);
+      if (indexing != null) _poll = Timer(widget.pollEvery, () => _check(read));
     } on DaemonException catch (e) {
-      if (mounted) setState(() => _state = _Failed(e.message));
+      if (_current(read)) setState(() => _state = _Failed(e.message));
     }
   }
+
+  /// Whether [read] is still the latest read of a mounted section.
+  bool _current(int read) => mounted && read == _reads;
 
   /// The files found so far by the indexes that run, or null when none runs.
   Future<int?> _indexing(List<Source> sources) async {
@@ -161,18 +169,18 @@ class _LibrarySectionState extends State<LibrarySection> {
     return found;
   }
 
-  Future<void> _check() async {
+  Future<void> _check(int read) async {
     try {
       final found = await _indexing(await widget.client.sources());
-      if (!mounted) return;
+      if (!_current(read)) return;
       if (found == null) {
         _load(); // the index is over: its items are in the catalogue now
         return;
       }
       if (_state is _Indexing) setState(() => _state = _Indexing(found));
-      _poll = Timer(widget.pollEvery, _check);
+      _poll = Timer(widget.pollEvery, () => _check(read));
     } on DaemonException catch (e) {
-      if (mounted) setState(() => _state = _Failed(e.message));
+      if (_current(read)) setState(() => _state = _Failed(e.message));
     }
   }
 

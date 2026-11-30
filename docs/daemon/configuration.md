@@ -15,8 +15,8 @@ before anything starts, with a message naming the variable and exit code 2.
 | `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, nothing is asked to TMDB: scans return items with no metadata and `tmdb: "no_token"`, and the enrichment state is `no_token` ([enrichment.md](enrichment.md)). |
 | `MEDIAD_TMDB_LANGUAGE` | `en-US` | Language of the TMDB texts and genres, as `xx` or `xx-YY` (`fr-FR`). Its region picks the age ratings (United States when there is none). |
 | `MEDIAD_LOCAL_TOKEN` | generated | Token of the desktop app. Generated and printed once when unset. |
-| `MEDIAD_HOST` | `127.0.0.1` | Address to bind. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. `0.0.0.0` listens on every interface (loopback included, so the desktop app still reaches it on `127.0.0.1`) and is what a phone needs. An explicit LAN address does **not** listen on loopback: the desktop app, which asks `127.0.0.1`, would not find the daemon. |
-| (advertised address) | the bind address | What mDNS announces. For `0.0.0.0`, the address of the interface holding the default route (found with a UDP socket that sends nothing); `127.0.0.1` when the machine has no route at all. |
+| `MEDIAD_HOST` | `127.0.0.1` | Address to bind. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. `0.0.0.0` listens on every interface (loopback included, so the desktop app still reaches it on `127.0.0.1`) and is what a phone needs. An explicit LAN address does **not** listen on loopback: the desktop app, which asks `127.0.0.1`, would not find the daemon. With a loopback address, or with `MEDIAD_MDNS=off`, `POST /pairing` gives no QR code (`pairing_uri` is `null`, see [authentication.md](authentication.md#pairing-a-phone)). |
+| (advertised address) | the bind address | What mDNS announces. For `0.0.0.0`, the address of the interface holding the default route (found with a UDP socket that sends nothing); `127.0.0.1` when the machine has no route at all. Also the `host` of the pairing QR code, computed again at each `POST /pairing`. |
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
@@ -45,7 +45,7 @@ Only the generated local token goes to the standard output (see
 
 | Event | Level | Example |
 |---|---|---|
-| Pairing code issued | INFO | `pairing code issued, valid 120 s` |
+| Pairing code issued | INFO | `pairing code issued, valid 120 s, with a QR code` (or `no QR code`) |
 | Device paired | INFO | `device paired: 3f9a1c2b 'Pixel' from 192.168.0.142` |
 | Pairing refused | WARNING | `pairing refused for 'Pixel' from 192.168.0.142: wrong, expired or unavailable code` |
 | Pairing blocked | WARNING | `pairing blocked for 192.168.0.142: too many wrong codes, retry in 300 s` |

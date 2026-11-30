@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from mediad.api.app import create_app
-from mediad.playback.events import TRY_AGAIN_LATER, EventHub
+from mediad.api.auth import Auth
+from mediad.playback.events import POLICY_VIOLATION, TRY_AGAIN_LATER, EventHub
 
 STARTED = {"type": "started", "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000}
 NO_PLAYER = {
@@ -24,9 +25,9 @@ SPRING_QUEUE = {"items": [{"media_id": "42", "title": "Spring"}], "index": 0}
 
 @pytest.fixture
 def client():
-    # Entered, so every connection runs on one event loop, as under uvicorn. Otherwise each WebSocket
-    # gets its own loop, and an event the player's loop puts in the asyncio queue of /ws/events may
-    # not wake the loop that reads it: the test then hangs.
+    # Entered, the client runs every WebSocket session on one event loop, like uvicorn. Not entered, each
+    # session gets its own loop and thread: an event the player session publishes into the queue of an
+    # /ws/events session does not wake that other loop, and the test can wait forever (#341).
     with authed(create_app(LOCAL)) as client:
         yield client
 
@@ -313,3 +314,48 @@ def test_a_late_position_does_not_bring_a_stopped_playback_back(client):
             types = [m["type"] for m in _receive(events, 6)]
         assert types == ["player.connected", "playback.started", "queue", "playback.stopped", "queue", "volume"]
         assert client.get("/player").json()["state"] is None
+
+
+def test_revoking_a_device_closes_its_sockets_only(client):
+    def pair(name):
+        code = client.post("/pairing").json()["code"]
+        return client.post("/pair", json={"code": code, "device_name": name}).json()
+
+    revoked, kept = pair("Old phone"), pair("Phone")
+    with (
+        client.websocket_connect("/ws/events", headers=bearer(revoked["token"])) as gone,
+        client.websocket_connect("/ws/events", headers=bearer(kept["token"])) as other,
+        client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as local,
+    ):
+        for ws in (gone, other, local):
+            ws.receive_json()  # snapshot
+        assert client.delete(f"/devices/{revoked['device_id']}").status_code == 204
+
+        with pytest.raises(WebSocketDisconnect) as closed:
+            gone.receive_json()
+        assert closed.value.code == POLICY_VIOLATION
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS):
+            for ws in (other, local):  # still listening
+                assert ws.receive_json()["type"] == "player.connected"
+
+    with (
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect("/ws/events", headers=bearer(revoked["token"])) as ws,
+    ):
+        ws.receive_json()
+
+
+def test_a_device_revoked_during_the_handshake_is_not_served_as_the_local_client(client, monkeypatch):
+    code = client.post("/pairing").json()["code"]
+    token = client.post("/pair", json={"code": code, "device_name": "Phone"}).json()["token"]
+    real = Auth.identify
+    calls = []
+
+    def revoked_after_the_first_check(self, conn):
+        calls.append(1)
+        return real(self, conn) if len(calls) == 1 else (None, None)
+
+    monkeypatch.setattr(Auth, "identify", revoked_after_the_first_check)
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws/events", headers=bearer(token)) as ws:
+        ws.receive_json()
+    assert len(calls) == 2  # any_token, then the endpoint

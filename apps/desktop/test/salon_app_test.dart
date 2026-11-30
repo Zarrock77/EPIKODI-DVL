@@ -11,8 +11,8 @@ void main() {
     'a play command from the daemon opens the player, and a new one replaces it',
     (tester) async {
       final link = FakeLink();
-      useTvScreen(tester);
-      await tester.pumpWidget(
+      await pumpApp(
+        tester,
         SalonApp(
           client: libraryClient(),
           link: link,
@@ -20,7 +20,6 @@ void main() {
               Text('playing ${media.title} (${media.kind}) from $url'),
         ),
       );
-      await tester.pumpAndSettle();
 
       link.controller.add(
         const PlayCommand(url: 'http://nas/a.mp4', title: 'A'),
@@ -57,9 +56,7 @@ void main() {
     tester,
   ) async {
     final link = FakeLink();
-    useTvScreen(tester);
-    await tester.pumpWidget(SalonApp(client: libraryClient(), link: link));
-    await tester.pumpAndSettle();
+    await pumpApp(tester, SalonApp(client: libraryClient(), link: link));
     expect(link.volumes, [(100, false)]);
 
     PlayerVolumeScope.of(tester.element(find.text('Home').first))

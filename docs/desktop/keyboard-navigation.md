@@ -11,7 +11,7 @@ screen.
 |---|---|
 | Arrows | Move the focus to the nearest control in that direction. With nothing in that direction, the focus stays. |
 | Enter, numpad Enter, Space, Select | Activate the focused control (play the item, press the button). |
-| Escape, Browser Back (the Back key of a PC remote), Backspace outside a text field | Back: close the dialog or the page on top. On the app shell, from the content to the menu, then to Home ([app-shell.md](app-shell.md)). |
+| Escape, Browser Back (the Back key of a PC remote), Backspace outside a text field | Back: close the dialog or the page on top. On « Who is watching? », the first screen, it asks « Quit DVL? » ([profiles.md](profiles.md)); on the app shell, it goes from the content to the menu, then to Home ([app-shell.md](app-shell.md)); in Settings, from the panel to the tab list first ([settings.md](settings.md)). |
 | Tab, Shift+Tab | Next or previous control, in reading order (row by row, left to right); at the end of a section, on to the menu. |
 
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the
@@ -54,7 +54,8 @@ already maps the arrows, Enter and Tab (`WidgetsApp` default shortcuts); `FocusN
   keys are listed once, in `backKeys`. A screen that goes back inside itself first puts an action of
   its own for `BackIntent` in an `Actions` widget around that part, and Flutter uses the action
   nearest to the focused widget: the app shell puts a `BackAction(onBack)` to go from its content to
-  its menu, and the player hides its overlay on the first Back.
+  its menu, the settings screen from its panel to its tab list, and the player hides its overlay on
+  the first Back.
 - **Up and Down out of a text field**: they map to `DirectionalFocusIntent(ignoreTextFields: false)`.
 - **The directional navigation mode** (`MediaQuery.navigationMode`, the mode meant for TVs): a slider
   then keeps only Left and Right (it takes the four arrows otherwise, a trap for arrow-only use), and a

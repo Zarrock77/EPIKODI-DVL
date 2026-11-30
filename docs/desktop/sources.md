@@ -10,8 +10,8 @@ daemon ([its API](../daemon/api.md)); the app only shows them and sends the user
 - **Empty library**: Movies and Series say « The library is empty » and their only button, « Add a
   source », has the focus ([library-and-player.md](library-and-player.md)). It runs the add steps
   below, then the grids read the library again.
-- **Settings**: the « Sources » row, the first one, opens the sources page (`SourcesPage`)
-  ([app-shell.md](app-shell.md#settings)). Back returns to the row, and the grids read the library
+- **Settings**: « Manage the sources », in the « Sources » tab, opens the sources page (`SourcesPage`)
+  ([settings.md](settings.md)). Back returns to the row, and the grids read the library
   again, so the media of a removed source leave them. The « Sources » button of the error state of a
   grid opens the same page.
 
@@ -25,7 +25,7 @@ their story (see [known-limits.md](known-limits.md)).
 |---|---|
 | `lib/sources_page.dart` | `SourcesPage` (list, progress, removal), `showAddSource` (the add steps), `FolderPicker`, the WebDAV form of the POC |
 | `lib/daemon_client.dart` | `sources()`, `addSource()`, `removeSource()`, `indexProgress()`, `folders()` and their models `Source`, `IndexProgress`, `FolderList`, `Folder` |
-| `lib/settings_section.dart`, `lib/library_section.dart` | Where the page and the add steps are opened from, and the library read again after |
+| `lib/settings_page.dart`, `lib/library_section.dart` | Where the page and the add steps are opened from, and the library read again after |
 
 ## How it works
 

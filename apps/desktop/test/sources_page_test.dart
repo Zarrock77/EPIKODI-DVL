@@ -6,8 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'fake_client.dart'
-    show FakeClient, backToMenu, spring, useTvScreen, windows;
+import 'fake_client.dart' show FakeClient, backToMenu, pumpApp, spring, windows;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -35,9 +34,7 @@ Future<void> open(
   FakeClient client,
   ShellSection section,
 ) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(SalonApp(client: client));
-  await tester.pumpAndSettle();
+  await pumpApp(tester, SalonApp(client: client));
   await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
@@ -45,10 +42,13 @@ Future<void> open(
   await press(tester, LogicalKeyboardKey.enter);
 }
 
-/// From Settings, where Sources is the first row.
+/// From the « Sources » tab of Settings, the second one, with the keys only.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
   await open(tester, client, ShellSection.settings);
-  expect(focused(tester, find.text('Sources')), isTrue);
+  await press(tester, LogicalKeyboardKey.arrowLeft); // to the tab list
+  await press(tester, LogicalKeyboardKey.arrowDown);
+  await press(tester, LogicalKeyboardKey.enter); // its panel
+  expect(focused(tester, find.text('Manage the sources')), isTrue);
   await press(tester, LogicalKeyboardKey.enter);
 }
 
@@ -249,7 +249,7 @@ void main() {
       expect(find.text('No source yet: the library is empty.'), findsOneWidget);
 
       await press(tester, LogicalKeyboardKey.escape);
-      expect(focused(tester, find.text('Sources')), isTrue);
+      expect(focused(tester, find.text('Manage the sources')), isTrue);
     },
     variant: windows,
   );

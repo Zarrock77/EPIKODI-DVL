@@ -17,7 +17,7 @@ class DaemonGate extends StatefulWidget {
     required this.start,
     required this.builder,
     this.events,
-    this.onQuit = _quit,
+    this.onQuit = quitApp,
   });
 
   /// Makes sure a daemon answers; throws [DaemonException] with a message for the user.
@@ -35,8 +35,8 @@ class DaemonGate extends StatefulWidget {
   State<DaemonGate> createState() => _DaemonGateState();
 }
 
-// Through the exit hook of main.dart, which stops the daemon.
-void _quit() =>
+/// Closes the app through the exit hook of main.dart, which stops the daemon.
+void quitApp() =>
     unawaited(ServicesBinding.instance.exitApplication(AppExitType.cancelable));
 
 class _DaemonGateState extends State<DaemonGate> {

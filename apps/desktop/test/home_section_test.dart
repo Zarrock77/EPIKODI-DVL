@@ -24,23 +24,20 @@ Future<void> pressTimes(
   }
 }
 
-/// Starts the app on the TV canvas: it opens on Home.
+/// Starts the app on the TV canvas and chooses the active profile: the shell opens on Home.
 Future<void> openHome(
   WidgetTester tester,
   FakeClient client, {
   PlayerBuilder? playerBuilder,
   List<String>? spoken,
-}) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
-    SalonApp(
-      client: client,
-      playerBuilder: playerBuilder,
-      speak: spoken == null ? null : (text) async => spoken.add(text),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+}) => pumpApp(
+  tester,
+  SalonApp(
+    client: client,
+    playerBuilder: playerBuilder,
+    speak: spoken == null ? null : (text) async => spoken.add(text),
+  ),
+);
 
 /// The debug label of the focused node: `<row>: poster <index>` for a poster of the home screen.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;

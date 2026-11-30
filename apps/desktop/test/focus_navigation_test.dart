@@ -9,7 +9,7 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart'
-    show FakeLink, backToMenu, libraryClient, useTvScreen, windows;
+    show FakeLink, backToMenu, libraryClient, pumpApp, windows;
 
 /// The poster, or the settings row, named [title].
 Finder tile(String title) =>
@@ -39,8 +39,8 @@ Future<FakeLink> openLibrary(
   ShellSection section = ShellSection.movies,
 ]) async {
   final link = FakeLink();
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: libraryClient(),
       link: link,
@@ -51,7 +51,6 @@ Future<FakeLink> openLibrary(
       ),
     ),
   );
-  await tester.pumpAndSettle();
   await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
@@ -107,21 +106,27 @@ void main() {
     tester,
   ) async {
     await openLibrary(tester, ShellSection.settings);
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(focused(tester, tile('Paired phones')), isTrue);
+    final pairRow = tile('Pair a phone');
+    expect(focused(tester, pairRow), isTrue);
 
     for (final back in [
       LogicalKeyboardKey.escape,
       LogicalKeyboardKey.browserBack,
       LogicalKeyboardKey.backspace,
     ]) {
-      await press(tester, LogicalKeyboardKey.enter);
-      expect(find.text('Pixel 8'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Enter this code in the phone app:'), findsOneWidget);
       expect(focused(tester, find.widgetWithText(TextButton, 'Close')), isTrue);
 
       await press(tester, back);
-      expect(find.text('Pixel 8'), findsNothing, reason: '$back');
-      expect(focused(tester, tile('Paired phones')), isTrue);
+      expect(
+        find.text('Enter this code in the phone app:'),
+        findsNothing,
+        reason: '$back',
+      );
+      expect(focused(tester, pairRow), isTrue);
     }
   }, variant: windows);
 

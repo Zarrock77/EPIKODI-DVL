@@ -43,6 +43,9 @@ Part of the [desktop app documentation](README.md).
   with an assertive announcement (it interrupts the screen reader). Its texts reach 4.5:1 against
   the box, and its error edge 3:1 against the black of the player, in the app theme (tested).
 - Warnings are written out as text next to an icon.
+- The profile screens announce their title when they open, and their refusals; an avatar choice is
+  announced with its name and its selected state, and the chosen one is also written « Chosen »
+  ([profiles.md](profiles.md)).
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters: each one is a button named « title, year, position » (« Spring, 2 of 120 »); one not
   loaded yet is « Loading, 57 of 120 ». The library states say what happens in text: loading and

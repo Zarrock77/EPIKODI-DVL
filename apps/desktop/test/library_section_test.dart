@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
+import 'package:salon_desktop/library_section.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
@@ -24,15 +27,14 @@ Future<void> openLibrary(
   List<String>? spoken,
   bool settle = true,
 }) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
-  await tester.pumpAndSettle();
   await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
@@ -228,11 +230,13 @@ void main() {
       await pressTimes(tester, LogicalKeyboardKey.arrowDown, 7);
       expect(focused(), 49);
       expect(find.bySemanticsLabel('Not loaded, 51 of 120'), findsOneWidget);
+      expect(find.text('Not loaded'), findsWidgets); // written, not only spoken
       expect(client.asked.where((page) => page.$1 == 50), hasLength(1));
 
       await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(), 50);
       expect(find.bySemanticsLabel('Movie 51, 51 of 120'), findsOneWidget);
+      expect(find.text('Not loaded'), findsNothing);
       expect(client.asked.where((page) => page.$1 == 50), hasLength(2));
       semantics.dispose();
     },
@@ -466,7 +470,80 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'a read of the library that ends after a newer one does not replace it',
+    (tester) async {
+      final client = _Gated(
+        known: [const Source('s1', 'http://nas/m')],
+        movieItems: [bunny],
+      )..moviesGate = Completer<void>();
+      final changed = SourcesChanged();
+      await tester.pumpWidget(section(client, changed));
+      await tester.pump();
+      expect(find.text('Loading the movies…'), findsOneWidget);
+
+      final older = client.moviesGate!;
+      client
+        ..moviesGate = null
+        ..movieItems = [spring];
+      changed.notify();
+      await tester.pumpAndSettle();
+      expect(find.text('Spring'), findsOneWidget);
+
+      older.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Spring'), findsOneWidget);
+      expect(find.text('Big Buck Bunny'), findsNothing);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a check of the index that a newer read replaced does not start a second poll',
+    (tester) async {
+      final client = _Gated(known: [const Source('s1', 'http://nas/m')])
+        ..progress = [const IndexProgress('running', found: 3)];
+      final changed = SourcesChanged();
+      await tester.pumpWidget(section(client, changed));
+      await tester.pump();
+      expect(
+        find.text('Indexing the sources: 3 files found so far…'),
+        findsOneWidget,
+      );
+
+      client.progressGate = Completer<void>();
+      await tester.pump(
+        const Duration(seconds: 1),
+      ); // a check starts, and waits
+      final check = client.progressGate!;
+      client.progressGate = null;
+      changed.notify(); // a new read, which polls again in a second
+      await tester.pump();
+      check.complete(); // the replaced check ends
+      await tester.pump();
+
+      client.progressCalls = 0;
+      await tester.pump(const Duration(seconds: 1));
+      expect(client.progressCalls, 1);
+      await tester.pumpWidget(const SizedBox()); // stops the poll
+    },
+    variant: windows,
+  );
 }
+
+/// The Movies section alone, read again when [changed] notifies.
+Widget section(FakeClient client, SourcesChanged changed) => MaterialApp(
+  theme: appTheme,
+  home: Scaffold(
+    body: LibrarySection(
+      client: client,
+      kind: LibraryKind.movies,
+      sourcesChanged: changed,
+      onSourcesChanged: () {},
+    ),
+  ),
+);
 
 /// The second page fails once, then answers.
 class _FailsOnce extends FakeClient {
@@ -486,5 +563,38 @@ class _FailsOnce extends FakeClient {
       throw DaemonException('the daemon is busy');
     }
     return super.movies(offset: offset, limit: limit, newestFirst: newestFirst);
+  }
+}
+
+/// Holds the answers of `movies` and `indexProgress` while a gate is set, and counts the second.
+class _Gated extends FakeClient {
+  _Gated({super.known, super.movieItems});
+
+  Completer<void>? moviesGate, progressGate;
+  var progressCalls = 0;
+
+  @override
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  }) async {
+    final gate = moviesGate;
+    // Read now: the answer is the library as it was when it was asked.
+    final page = await super.movies(
+      offset: offset,
+      limit: limit,
+      newestFirst: newestFirst,
+    );
+    if (gate != null) await gate.future;
+    return page;
+  }
+
+  @override
+  Future<IndexProgress> indexProgress(String sourceId) async {
+    progressCalls++;
+    final gate = progressGate;
+    if (gate != null) await gate.future;
+    return super.indexProgress(sourceId);
   }
 }

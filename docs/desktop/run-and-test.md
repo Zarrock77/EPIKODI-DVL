@@ -46,7 +46,8 @@ flutter test
 No network beyond the loopback interface is needed. The tests use a fake `DaemonClient`, and the
 posters are not loaded in them.
 
-- `library_section_test.dart` (16 widget tests): see [library-and-player.md](library-and-player.md#tests).
+- `library_section_test.dart` (18 widget tests) and `poster_grid_test.dart` (3 widget tests): see
+  [library-and-player.md](library-and-player.md#tests).
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `home_section_test.dart` (16 widget tests): see [home-screen.md](home-screen.md#tests).
@@ -67,10 +68,21 @@ posters are not loaded in them.
   change of the level or the mute; a play command gets the token only for a URL of the daemon. The
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
-- `series_page_test.dart` (8 tests): see [series-page.md](series-page.md#tests).
-- `settings_section_test.dart` (4 tests): the three rows, focused from the first, each a button; Pair
-  a phone and Paired phones open their dialogs; Sources opens the sources page and the movies are
-  read again when it closes.
+- `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
+- `profiles_page_test.dart` (8 tests): the cards, the title announced and the focus on the profile
+  used last; an avatar fetched from the daemon with the token, the initial without one; the first
+  profile focused on a fresh install; the arrows, the focus look and Enter that opens the home screen
+  of that profile; Back that asks « Quit DVL? » with Cancel focused; a refused choice written out and
+  announced; Retry when the profiles cannot be read; the speech synthesis of the cards.
+- `profile_form_test.dart` (9 tests): a creation with the keys (name, avatar chosen with the arrows,
+  « Chosen » written, the credit, the new profile focused); a name refused by the daemon, under the
+  field and announced; an empty name; Cancel; the manage mode, a rename with a new avatar and Back out
+  of the manage mode; a refused change; a deletion confirmed after a first Cancel; the last profile
+  refused; the form without the avatar list.
+- The tests that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile on
+  « Who is watching? » first. A profile of the fake client has an avatar: its image request goes to
+  the test binding, which answers 400 without any network, so the initial is drawn and Flutter
+  prints a warning about `HttpClient`.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
 - `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
@@ -78,13 +90,15 @@ posters are not loaded in them.
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
-- `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
-  revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
 - `daemon_client_test.dart` also covers (8 more tests): the catalogue pages, with the stream URL made
   absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
+- `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
+  first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
+  a change that sends both fields, deletion and the avatars.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
@@ -100,9 +114,9 @@ posters are not loaded in them.
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
 - `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the menu at
-  the end of the grid; Escape, Browser Back and Backspace close a dialog and give the focus back to
-  its settings row; Back leaves a player opened by a play command for the poster that had the
-  focus, then goes from the grid to the menu;
+  the end of the grid; Escape, Browser Back and Backspace close the pairing dialog of Settings and
+  give the focus back to its row; Back leaves a player opened by a play command for the poster that
+  had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see

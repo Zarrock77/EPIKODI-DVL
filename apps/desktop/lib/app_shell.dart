@@ -12,7 +12,7 @@ import 'library_section.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'series_page.dart';
-import 'settings_section.dart';
+import 'settings_page.dart';
 import 'speech.dart';
 
 /// The sections of the app, in the order of the menu.
@@ -428,7 +428,7 @@ class _AppShellState extends State<AppShell> {
       onOpen: _openSeries,
       speak: widget.speak,
     ),
-    ShellSection.settings => SettingsSection(
+    ShellSection.settings => SettingsPage(
       client: widget.client,
       onSourcesChanged: _sourcesChanged.notify,
     ),

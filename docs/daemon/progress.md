@@ -107,9 +107,6 @@ Before the TV chose a profile, it answers `409` `no_active_profile`, like every 
 
 ## Known limits
 
-- **The desktop app does not send a `media_id` yet.** It plays from the scan results, which carry
-  none, so nothing is saved from it until it plays from the catalogue (#286, `shortcut:` in
-  `apps/desktop/lib/home_page.dart`).
 - **No event when a progress changes.** A client reads the catalogue or `GET /continue-watching`
   again after `playback.stopped` (`shortcut:` in `mediad/profiles/progress.py`).
 - **No route to mark a media watched or not watched by hand** yet.

@@ -479,7 +479,9 @@ class _EpisodeRowState extends State<_EpisodeRow> {
           child: FocusRing(
             focused: _focused,
             radius: _PageMeasures.rowRadius,
+            // The full width of the list: the ring is drawn at that width.
             child: Container(
+              width: double.infinity,
               constraints: BoxConstraints(
                 minHeight: text == null
                     ? _PageMeasures.rowHeight

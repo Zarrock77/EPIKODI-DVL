@@ -13,6 +13,7 @@ import 'fake_client.dart'
         SlowClient,
         backToMenu,
         libraryClient,
+        pumpApp,
         useTvScreen,
         windows;
 
@@ -36,14 +37,14 @@ Future<void> openShell(
   List<String>? spoken,
   FakeClient? client,
 }) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  // The active profile is chosen first: the shell opens after « Who is watching? ».
+  await pumpApp(
+    tester,
     SalonApp(
       client: client ?? libraryClient(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
-  await tester.pumpAndSettle();
   await backToMenu(tester);
 }
 
@@ -80,9 +81,7 @@ void main() {
     'opens on Home: the focus is on its menu entry, then on its first poster once it is read',
     (tester) async {
       final client = SlowClient();
-      useTvScreen(tester);
-      await tester.pumpWidget(SalonApp(client: client));
-      await tester.pumpAndSettle();
+      await pumpApp(tester, SalonApp(client: client));
 
       for (final section in ShellSection.values) {
         expect(entry(section.label), findsOneWidget, reason: section.label);
@@ -98,9 +97,7 @@ void main() {
   testWidgets('a Home with nothing to focus keeps the focus on its entry', (
     tester,
   ) async {
-    useTvScreen(tester);
-    await tester.pumpWidget(SalonApp(client: FakeClient()));
-    await tester.pumpAndSettle();
+    await pumpApp(tester, SalonApp(client: FakeClient()));
 
     expect(find.text('Recently added'), findsOneWidget);
     expect(focusedLabel(), 'Menu: Home');
@@ -135,11 +132,14 @@ void main() {
         final first = switch (section) {
           ShellSection.movies => 'Big Buck Bunny',
           ShellSection.series => 'Demo Show',
-          ShellSection.settings => 'Sources',
           _ => null,
         };
         if (first != null) {
           expect(focusedTile(tester, first), isTrue, reason: section.label);
+          await press(tester, LogicalKeyboardKey.escape); // to the menu
+        } else if (section == ShellSection.settings) {
+          expect(focusedTile(tester, 'Pair a phone'), isTrue);
+          await press(tester, LogicalKeyboardKey.escape); // to the tab list
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
           // The title of the empty section, next to its menu entry.
@@ -257,7 +257,9 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(SalonApp(client: libraryClient()));
       await tester.pumpAndSettle();
-      await backToMenu(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter); // the active profile
+      await tester.pumpAndSettle();
+      await backToMenu(tester); // from the first poster of Home
 
       final menu = tester.getRect(
         find.ancestor(of: entry('Home'), matching: find.byType(Scrollable)),
@@ -397,9 +399,13 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openShell(tester, spoken: spoken);
-      // Home, its first poster once read (`home_section_test.dart`), then back to the menu.
-      expect(spoken.first, 'Home, selected');
-      expect(spoken.last, 'Home, selected');
+      // The profile chosen, Home, its first poster once read, then back to the menu.
+      expect(spoken, [
+        'Camille, profile',
+        'Home, selected',
+        'Big Buck Bunny, 2008, movie, 1 of 3',
+        'Home, selected',
+      ]);
 
       spoken.clear();
       await press(tester, LogicalKeyboardKey.arrowDown);

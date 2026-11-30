@@ -2,12 +2,13 @@
 
 Part of the [daemon documentation](README.md).
 
-Each limit below is either a `shortcut:` note in the code or stated in `daemon/README.md`.
+Each limit below is either a `shortcut:` note in the code, stated in `daemon/README.md`, or accepted in an ADR.
 
 - **Authentication is over plain HTTP.** Paired devices are kept in the database (token hashes only), but
-  tokens can be sniffed on the Wi-Fi (ADR 0004: HTTPS is a later issue). The pairing
-  attempts are limited per client IP (5 wrong codes, 5 minutes) and globally (30), the counts live in
-  memory, and phones behind one NAT share an IP budget. `POST /pair` has no other rate limit.
+  tokens and pairing codes can be read by anyone sniffing the Wi-Fi (accepted in ADR 0004,
+  HTTPS is a later issue). The pairing attempts are limited per client IP (5 wrong codes, 5 minutes) and
+  globally (30), the counts live in memory, and phones behind one NAT share an IP budget
+  (`shortcut:` in `api/auth.py`). `POST /pair` has no other rate limit.
 - **Share logins are kept in memory, in clear text.** Sources are saved in the database, but the
   `username` and `password` of a WebDAV source are not (`source.credential_ref` stays `NULL`): after a
   restart the share answers `401` until the source is added again. Encrypted storage (#91) is needed
@@ -20,7 +21,8 @@ Each limit below is either a `shortcut:` note in the code or stated in `daemon/R
   holding the default route (`advertised_address` in `api/mdns.py`). With the default `127.0.0.1`, other
   devices discover the daemon but cannot reach it. A machine reachable on several networks announces
   only one of them, and a VPN or a virtual adapter holding the default route would make it the wrong
-  one. The address is resolved once, when the app is created, so it is stale if the PC changes network.
+  one. The mDNS address is resolved once, when the app is created, so it is stale if the PC changes network;
+  the QR code address is resolved again at each `POST /pairing`, with the same one-address rule.
 - **The player channel is open and minimal.** Local token only, one player at a time, no ping: a player that vanishes without closing is only
   noticed when the next send fails (`409`). Only `play`, `pause` and `resume` go down. The desktop app
   still sends only `position` (#294 adds the other reports), so until then the events carry no title.

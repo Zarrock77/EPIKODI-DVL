@@ -18,7 +18,8 @@ Enter on a poster of the Series grid ([library](library-and-player.md)) opens th
   once.
 - **The episodes** of the chosen season (`GET /seasons/{id}/episodes`, every page), one row each
   (ui-spec 6.8): « Episode 2 · The title », or « Episode 2 » without a title, and the synopsis
-  under it (2 lines at most).
+  under it (2 lines at most). A row fills the width of the list (1048), so its ring is drawn
+  6 px around it.
 - The TMDB notice at the bottom when the series or its episodes carry TMDB data.
 
 The first season is chosen when the page opens. The episodes of a season are read once, when it is
@@ -64,7 +65,8 @@ The shell does it (`AppShell._play`), as for a movie.
 `test/series_page_test.dart`, with the fake client of `test/fake_client.dart` on the TV canvas: the
 page and the order of the seasons, the first episode focused; Up to the chosen season and the
 change of season, each season asked once; a single season and specials only, without chips; Back to
-the poster it came from; Enter on an episode, and Back from the player to it; the speech synthesis;
+the poster it came from; the row as wide as its ring; Enter on an episode, and Back from the player
+to it; the speech synthesis;
 the series and the season that cannot be read. `test/daemon_client_test.dart` checks the two routes,
 the episodes read page after page.
 

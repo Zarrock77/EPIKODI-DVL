@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
 
@@ -122,6 +123,10 @@ class FakeClient implements DaemonClient {
     const PairedDevice('d2', 'Galaxy'),
   ];
   String? devicesError;
+  String? revokeError;
+
+  /// The daemon listens on loopback only: its pairing answer has no QR code content.
+  bool loopbackOnly = false;
   final revoked = <String>[];
 
   /// The kind, content and name of each source added, in order.
@@ -148,6 +153,89 @@ class FakeClient implements DaemonClient {
   Map<String?, FolderList> tree = const {
     null: FolderList(null, null, [Folder(r'C:\', r'C:\')]),
   };
+
+  /// The profiles of the daemon, in creation order.
+  List<Profile> household = [
+    const Profile(1, 'Camille'),
+    const Profile(2, 'Sam', avatar: 'fox', avatarUrl: '/avatars/fox'),
+  ];
+
+  /// The active profile; null before the TV chose one.
+  int? activeId = 1;
+  String? profilesError;
+
+  /// The reasons the daemon gives to refuse an activation, a creation or change, a deletion.
+  String? activateError;
+  String? saveError;
+  String? deleteError;
+  final activated = <int>[];
+
+  /// The name and avatar of each profile created, in order.
+  final created = <(String, String?)>[];
+
+  /// The id, name and avatar of each change, in order.
+  final changed = <(int, String, String?)>[];
+  final deleted = <int>[];
+  List<AvatarChoice> avatarChoices = const [
+    AvatarChoice('dvl', 'DVL logo', '/avatars/dvl'),
+    AvatarChoice('fox', 'Fox', '/avatars/fox'),
+    AvatarChoice('owl', 'Owl', '/avatars/owl'),
+  ];
+  String? avatarsError;
+
+  @override
+  Future<List<Profile>> profiles() async {
+    if (profilesError != null) throw DaemonException(profilesError!);
+    return List.of(household);
+  }
+
+  @override
+  Future<Profile?> activeProfile() async =>
+      household.where((p) => p.id == activeId).firstOrNull;
+
+  @override
+  Future<Profile> activateProfile(int id) async {
+    if (activateError != null) throw DaemonException(activateError!);
+    activated.add(id);
+    activeId = id;
+    return household.firstWhere((p) => p.id == id);
+  }
+
+  @override
+  Future<Profile> createProfile(String name, {String? avatar}) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    created.add((name, avatar));
+    final id = household.map((p) => p.id).fold(0, (a, b) => a > b ? a : b) + 1;
+    final profile = Profile(id, name, avatar: avatar);
+    household = [...household, profile];
+    return profile;
+  }
+
+  @override
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+  }) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    changed.add((id, name, avatar));
+    final profile = Profile(id, name, avatar: avatar);
+    household = [for (final p in household) p.id == id ? profile : p];
+    return profile;
+  }
+
+  @override
+  Future<void> deleteProfile(int id) async {
+    if (deleteError != null) throw DaemonException(deleteError!);
+    deleted.add(id);
+    household = [...household.where((p) => p.id != id)];
+  }
+
+  @override
+  Future<List<AvatarChoice>> avatars() async {
+    if (avatarsError != null) throw DaemonException(avatarsError!);
+    return avatarChoices;
+  }
 
   @override
   String get baseUrl => 'http://192.168.1.10:8000';
@@ -230,6 +318,7 @@ class FakeClient implements DaemonClient {
 
   @override
   Future<void> revokeDevice(String id) async {
+    if (revokeError != null) throw DaemonException(revokeError!);
     revoked.add(id);
     paired.removeWhere((d) => d.id == id);
   }
@@ -281,7 +370,14 @@ class FakeClient implements DaemonClient {
   @override
   Future<PairingCode> createPairingCode() async {
     if (pairingError != null) throw DaemonException(pairingError!);
-    return PairingCode('12345${++pairings}', const Duration(seconds: 120));
+    final code = '12345${++pairings}';
+    return PairingCode(
+      code,
+      const Duration(seconds: 120),
+      pairingUri: loopbackOnly
+          ? null
+          : 'mediad://pair?v=1&host=192.168.1.10&port=8000&code=$code',
+    );
   }
 }
 
@@ -326,9 +422,19 @@ void useTvScreen(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// The app opens with the focus in Home, on its first poster once its rows are read. Back brings it
-/// to the Home entry of the menu (and does nothing there), where the tests that go to another
-/// section start.
+/// Pumps the whole app on the TV canvas, then chooses the profile that has the focus on « Who is
+/// watching? » (the active one), as a user would, to reach the app shell.
+Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
+  useTvScreen(tester);
+  await tester.pumpWidget(app);
+  await tester.pumpAndSettle();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
+/// The app shell opens with the focus in Home, on its first poster once its rows are read. Back
+/// brings it to the Home entry of the menu (and does nothing there), where the tests that go to
+/// another section start.
 Future<void> backToMenu(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.escape);
   await tester.pumpAndSettle();

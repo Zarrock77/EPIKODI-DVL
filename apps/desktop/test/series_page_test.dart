@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/components.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
@@ -22,15 +23,14 @@ Future<void> openSeries(
   PlayerBuilder? playerBuilder,
   List<String>? spoken,
 }) async {
-  useTvScreen(tester);
-  await tester.pumpWidget(
+  await pumpApp(
+    tester,
     SalonApp(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
-  await tester.pumpAndSettle();
   await backToMenu(tester);
   for (var i = 0; i < ShellSection.series.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
@@ -96,6 +96,27 @@ void main() {
         findsOneWidget,
       ); // its data is shown
       semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'an episode row fills the width of the list, so its ring is drawn around it',
+    (tester) async {
+      await openSeries(tester, libraryClient());
+
+      Finder around(Type type) => find
+          .ancestor(
+            of: find.text('Episode 1 · Pilot'),
+            matching: find.byType(type),
+          )
+          .first;
+      // The list is as wide as the panel of the setting rows (ui-spec 6.8): 1048 px.
+      expect(tester.getSize(around(FocusRing)).width, 1048);
+      expect(
+        tester.getSize(around(Container)),
+        tester.getSize(around(FocusRing)),
+      );
     },
     variant: windows,
   );
@@ -250,9 +271,7 @@ void main() {
           10: demoShowSeasons[10]!,
           30: demoShowSeasons[30]!,
         }; // season 2 cannot be read
-      useTvScreen(tester);
-      await tester.pumpWidget(SalonApp(client: client));
-      await tester.pumpAndSettle();
+      await pumpApp(tester, SalonApp(client: client));
       await backToMenu(tester);
       for (var i = 0; i < ShellSection.series.index; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
