@@ -19,8 +19,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it starts the daemon itself when none answers, restarts it after a crash, and stops it on exit if
   it started it;
 - it authenticates to the daemon with a local token, shows a pairing code for a phone (with the
-  daemon address) and lists / revokes the paired phones
-  (`docs/adr/0004-pairing-and-authentication.md`);
+  daemon address) and lists / revokes the paired phones, in Settings
+  ([settings.md](settings.md), `docs/adr/0004-pairing-and-authentication.md`);
 - it plays media through the daemon streaming route, never straight from the WebDAV share (ADR 0002).
 
 It is a client of the daemon: it keeps no library data of its own. The daemon remains the single
@@ -41,8 +41,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/playback_monitor.dart` | `PlaybackMonitor`: what `PlayerPage` does with libmpv's reports (the playback reports to the link, a media that cannot be opened), apart from the page and libmpv so it is tested |
 | `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
-| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown and the daemon address |
-| `lib/devices_dialog.dart` | `DevicesDialog`: lists `GET /devices`, revokes a phone (`DELETE /devices/{id}`) after a confirmation |
+| `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown, its QR code and the daemon address |
+| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); its « Devices and remote » section pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
@@ -58,8 +58,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, stream URL, devices |
-| `test/pairing_dialog_test.dart` | The pairing dialog with a fake client |
-| `test/devices_dialog_test.dart` | The paired phones dialog with a fake client |
+| `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
+| `test/settings_page_test.dart` | The settings screen with a fake client: list, empty list, confirmation, refusals, the keyboard path from Home, contrast |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 | `test/daemon_gate_test.dart` | The startup and error screens with a fake launcher: one message per case, Retry, Quit, contrast, the restart notice |
@@ -109,7 +109,8 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [player-overlay.md](player-overlay.md) | The controls over the video: layout, seek bar, volume, automatic hiding |
 | [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
-| [pairing.md](pairing.md) | Pairing a phone and revoking paired phones |
+| [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
+| [settings.md](settings.md) | The settings screen and its « Devices and remote » section: pair, list and revoke phones |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |

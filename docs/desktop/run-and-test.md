@@ -77,9 +77,7 @@ posters are not loaded in them.
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
-- `home_page_test.dart` has two more tests: the "Pair a phone" and "Paired phones" buttons open their dialogs.
-- `devices_dialog_test.dart` (4 tests): the list, the confirmation (cancel keeps the phone, confirm
-  revokes it and says so); the empty list; the refusal message and Retry; Close focused with a visible ring.
+- `settings_page_test.dart` (9 tests): see [settings.md](settings.md#tests).
 - `daemon_client_test.dart` also covers (3 more tests): the stream URL and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
@@ -96,10 +94,10 @@ posters are not loaded in them.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
-- `focus_navigation_test.dart` (8 tests): Up goes from the list to the buttons, Right between them,
-  Down back to the list, and the focus stays where there is nothing; Tab follows the reading order
-  and goes on to the menu at the end of the library; Escape, Browser Back and Backspace close a
-  dialog and give the focus back to its button; Back leaves a player opened by a play command for
+- `focus_navigation_test.dart` (8 tests): Up goes from the list to the Sources button, Down back to
+  the list, and the focus stays where there is nothing; Tab follows the reading order
+  and goes on to the menu at the end of the library; Escape, Browser Back and Backspace close the
+  pairing dialog of Settings and give the focus back to its row; Back leaves a player opened by a play command for
   the item that had the focus, then goes from the library to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with

@@ -8,6 +8,7 @@ import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'home_page.dart';
 import 'player_link.dart';
+import 'settings_page.dart';
 import 'speech.dart';
 
 /// The sections of the app, in the order of the menu.
@@ -359,6 +360,7 @@ class _AppShellState extends State<AppShell> {
       link: widget.link,
       speak: widget.speak,
     ),
+    ShellSection.settings => SettingsPage(client: widget.client),
     _ => null,
   };
 

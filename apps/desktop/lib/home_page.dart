@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
-import 'devices_dialog.dart';
 import 'focus_style.dart';
-import 'pairing_dialog.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'sources_page.dart';
@@ -137,10 +135,6 @@ class _HomePageState extends State<HomePage> {
               setState(() => _selected = item);
               widget.speak?.call(item.label);
             },
-            onPair: () => showDialog<void>(
-              context: context,
-              builder: (_) => PairingDialog(client: widget.client),
-            ),
             onPlay: (item) => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => PlayerPage(
@@ -152,10 +146,6 @@ class _HomePageState extends State<HomePage> {
                   link: widget.link,
                 ),
               ),
-            ),
-            onDevices: () => showDialog<void>(
-              context: context,
-              builder: (_) => DevicesDialog(client: widget.client),
             ),
             onSources: () async {
               await Navigator.of(context).push(
@@ -247,8 +237,6 @@ class _Library extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.onPlay,
-    required this.onPair,
-    required this.onDevices,
     required this.onSources,
   });
 
@@ -257,8 +245,6 @@ class _Library extends StatelessWidget {
   final MediaItem? selected;
   final ValueChanged<MediaItem> onSelect;
   final ValueChanged<MediaItem> onPlay;
-  final VoidCallback onPair;
-  final VoidCallback onDevices;
   final VoidCallback onSources;
 
   /// Warnings are written out (with an icon), never conveyed by color alone.
@@ -287,18 +273,6 @@ class _Library extends StatelessWidget {
                   onPressed: onSources,
                   icon: const Icon(Icons.folder_open),
                   label: const Text('Sources'),
-                ),
-                OutlinedButton.icon(
-                  style: focusRing,
-                  onPressed: onDevices,
-                  icon: const Icon(Icons.phonelink_setup),
-                  label: const Text('Paired phones'),
-                ),
-                OutlinedButton.icon(
-                  style: focusRing,
-                  onPressed: onPair,
-                  icon: const Icon(Icons.smartphone),
-                  label: const Text('Pair a phone'),
                 ),
               ],
             ),
