@@ -24,6 +24,7 @@ MovieDetail _$MovieDetailFromJson(Map<String, dynamic> json) => MovieDetail(
   mediaId: (json['media_id'] as num).toInt(),
   streamUrl: json['stream_url'] as String,
   addedAt: json['added_at'] as String,
+  progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
   runtimeMs: (json['runtime_ms'] as num?)?.toInt(),
 );
 
@@ -42,6 +43,7 @@ Map<String, dynamic> _$MovieDetailToJson(MovieDetail instance) =>
       'media_id': instance.mediaId,
       'stream_url': instance.streamUrl,
       'added_at': instance.addedAt,
+      'progress': instance.progress,
       'runtime_ms': instance.runtimeMs,
     };
 

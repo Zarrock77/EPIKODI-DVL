@@ -42,6 +42,7 @@ from ..library.recognize import is_video, recognize
 from ..library.webdav import Entry, WebDavError, fingerprint, walk
 from ..playback.events import EventHub
 from ..playback.player import Playback, PlayerChannel, Queue, Volume
+from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
@@ -252,7 +253,14 @@ def create_app(
     add_profile_routes(app, db, any_token, local_only)
     logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     events = EventHub(lambda: player.snapshot())
-    player = PlayerChannel(events.publish)
+    progress = ProgressRecorder(db, clock)
+
+    def publish(type_: str, **fields) -> None:
+        # Saved first: a client that reads the progress when it hears `playback.stopped` finds it.
+        progress.listen(type_, fields)
+        events.publish(type_, **fields)
+
+    player = PlayerChannel(publish)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
 
