@@ -146,9 +146,16 @@ Limits found by reading the code:
 
 - `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
   keyboard. The on-screen keyboard driven by the arrows comes with #117.
-- `app_shell.dart` (`shortcut:`): the header shows the active profile, but the pill is not
-  focusable and has no chevron yet: to switch profile or open the manage mode once a profile is
-  chosen, the app has to be started again. Its menu comes with #303.
+- `profile_menu.dart` (`shortcut:`): the profile menu has no role line under the name (adult or
+  child): it comes with parental control (#131).
+- The specification gives the option rows of the profile menu a width of 528, which does not fit in
+  its 560 wide box with a padding of 32: the rows take the 496 left. It gives no gap between the
+  avatar and the name, nor between the rows: the menu reuses those of the header chip (12) and of
+  the menu entries (12).
+- The chip is reached with Up from the first menu entry, or with Tab; Up from the top of a section
+  does not reach it.
+- « Who is watching? » opened from the profile menu goes back to the app with Back even in the
+  manage mode, where the first screen leaves the manage mode first.
 - Only « Continue watching » follows the active profile; the progress marks on the other posters
   come with #289.
 - The interface specification gives no measures for screen T01: the cards use the existing

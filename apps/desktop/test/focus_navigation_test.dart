@@ -80,14 +80,17 @@ Future<void> openPushed(WidgetTester tester, Widget page) async {
 
 void main() {
   testWidgets(
-    'Tab follows the reading order: the posters, the menu, then the posters again',
+    'Tab follows the reading order: the posters, the profile chip, the menu, then the posters again',
     (tester) async {
       await openLibrary(tester);
       expect(focused(tester, tile('Big Buck Bunny')), isTrue);
 
       final order = <bool Function()>[
         () => focused(tester, tile('Spring')),
-        // At the end of the grid Tab goes on to the menu, so it is no trap.
+        // At the end of the grid Tab goes on to the profile chip and the menu (ui-spec 8), so it is
+        // no trap.
+        () =>
+            FocusManager.instance.primaryFocus?.debugLabel == 'Header: profile',
         for (final section in ShellSection.values)
           () =>
               FocusManager.instance.primaryFocus?.debugLabel ==

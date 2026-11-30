@@ -590,7 +590,7 @@ void main() {
 
     // Sam has an avatar: an image; Camille would have her initial.
     expect(find.text('Sam'), findsOneWidget);
-    expect(find.bySemanticsLabel('Sam, active profile'), findsOneWidget);
+    expect(find.bySemanticsLabel('Sam, profile, opens a menu'), findsOneWidget);
     semantics.dispose();
   }, variant: windows);
 
@@ -599,7 +599,11 @@ void main() {
     (tester) async {
       final client = homeClient();
       Widget shell(Profile profile) => MaterialApp(
-        home: AppShell(client: client, profile: profile),
+        home: AppShell(
+          client: client,
+          profile: profile,
+          onProfileChanged: (_) {},
+        ),
       );
       useTvScreen(tester);
       await tester.pumpWidget(shell(client.household.first));

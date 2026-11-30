@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 from authed import LOCAL, LOCAL_HEADERS, authed
+from test_profiles import phone
 
 from mediad.api.app import create_app
 from mediad.db import open_database
@@ -305,6 +306,29 @@ def test_deleting_a_profile_or_a_source_deletes_its_progress(client, db_path, mo
     assert _rows(db_path) == [(1, movie, 60_000, 0)]
     assert client.delete(f"/sources/{_source(client)}").status_code == 204
     assert _rows(db_path) == []
+
+
+def test_two_profiles_do_not_see_each_other_s_progress_and_a_deletion_keeps_the_other_s(client, movie):
+    """#303: the TV and a paired phone read the progress of the active profile only."""
+    two = client.post("/profiles", json={"name": "Two"}).json()["id"]
+    with _player(client) as player:
+        player.start(movie)
+        player.pause(60_000)
+    readers = (client, phone(client))
+
+    client.post(f"/profiles/{two}/activate")
+    for reader in readers:
+        assert _continue(reader) == []
+        assert _movie(reader)["progress"] == NONE
+
+    client.post("/profiles/1/activate")
+    for reader in readers:
+        assert _continue(reader) == [movie]
+        assert _movie(reader)["progress"] == _resume(60_000)
+
+    assert client.delete(f"/profiles/{two}").status_code == 204
+    assert _continue(client) == [movie]
+    assert _movie(client)["progress"] == _resume(60_000)
 
 
 # Rules

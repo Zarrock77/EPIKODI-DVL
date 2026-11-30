@@ -29,7 +29,7 @@ Future<void> openProfiles(
       builder: (context, child) => FocusNavigation(child: child!),
       home: ProfileGate(
         client: client,
-        home: (profile) => Text('Home of ${profile.name}'),
+        home: (profile, _) => Text('Home of ${profile.name}'),
         onQuit: onQuit ?? () {},
       ),
     ),

@@ -12,6 +12,8 @@ import 'library_section.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'profile_avatar.dart';
+import 'profile_menu.dart';
+import 'profiles_page.dart';
 import 'series_page.dart';
 import 'settings_page.dart';
 import 'speech.dart';
@@ -70,6 +72,7 @@ abstract final class _Frame {
       4.0; // the avatar is centred in the 56 of the chip
   static const profileNameGap = 12.0;
   static const profileRight = 24.0;
+  static const profileChevron = 24.0;
   static const hintBarBottom = 43.0; // the bar starts at y 1000 and is 37 high
   static const hintGap = 40.0;
   static const hintKeyGap = 12.0;
@@ -87,12 +90,14 @@ abstract final class _Frame {
 /// content of the open section and the key hint bar.
 ///
 /// Up and Down move in the menu, Right (or Enter) goes into the content, Back goes from the content
-/// to the menu, then to Home. Each section keeps its last focused element.
+/// to the menu, then to Home. Up from the first entry goes to the profile chip of the header, which
+/// opens the profile menu. Each section keeps its last focused element.
 class AppShell extends StatefulWidget {
   const AppShell({
     super.key,
     required this.client,
     required this.profile,
+    required this.onProfileChanged,
     this.routes,
     this.link,
     this.playerBuilder,
@@ -105,6 +110,10 @@ class AppShell extends StatefulWidget {
   /// The active profile, chosen on « Who is watching? »: shown in the header; another one makes Home
   /// read its rows again.
   final Profile profile;
+
+  /// Called with the profile active on the daemon once the profile menu led to « Who is watching? »
+  /// and back: another profile, or the same one, renamed for example.
+  final ValueChanged<Profile> onProfileChanged;
 
   /// The route observer of the app: Home reads « Continue watching » again when the player closes.
   final RouteObserver<ModalRoute<void>>? routes;
@@ -145,7 +154,13 @@ class _AppShellState extends State<AppShell> {
       ),
   };
 
+  /// The profile chip of the header. It counts as part of the menu: it comes before the entries in the
+  /// focus order (ui-spec 8).
+  final _profileChip = FocusNode(debugLabel: 'Header: profile');
+
+  /// The focus is in the menu or on the profile chip.
   var _inMenu = true;
+  var _onProfile = false;
 
   /// The section the user went into (Enter, Right, or the start) while its content had nothing to
   /// focus yet: its `autofocus` element may take the focus once it is loaded. Moving to another menu
@@ -172,7 +187,11 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_followFocus);
-    for (final node in [..._entries.values, ..._contents.values]) {
+    for (final node in [
+      ..._entries.values,
+      ..._contents.values,
+      _profileChip,
+    ]) {
       node.dispose();
     }
     _sourcesChanged.dispose();
@@ -216,12 +235,51 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// The profile menu, then « Who is watching? » above the shell for the option chosen. Once it
+  /// closes, the daemon says which profile is active: another one opens Home, which reads its rows
+  /// again.
+  Future<void> _openProfileMenu() async {
+    final choice = await showProfileMenu(
+      context,
+      client: widget.client,
+      profile: widget.profile,
+      speak: widget.speak,
+    );
+    if (choice == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (page) => ProfilesPage(
+          client: widget.client,
+          managing: choice == ProfileMenuChoice.manage,
+          onChosen: (_) => Navigator.of(page).pop(),
+          onClose: () => Navigator.of(page).pop(),
+          speak: widget.speak,
+        ),
+      ),
+    );
+    // Read again whatever happened there: the active profile may have been renamed, or deleted (the
+    // daemon then made another one active).
+    final Profile? active;
+    try {
+      active = await widget.client.activeProfile();
+    } on DaemonException {
+      return; // the header keeps the profile it shows
+    }
+    if (active == null || !mounted) return;
+    final switched = active.id != widget.profile.id;
+    widget.onProfileChanged(active);
+    if (switched) _open(ShellSection.home);
+  }
+
   void _followFocus() {
     if (_contents[_active]!.hasFocus) _focusedOnce.add(_active);
-    final inMenu = _entries.values.any((node) => node.hasPrimaryFocus);
-    if (inMenu == _inMenu) return;
+    final onProfile = _profileChip.hasPrimaryFocus;
+    final inMenu =
+        onProfile || _entries.values.any((node) => node.hasPrimaryFocus);
+    if (inMenu == _inMenu && onProfile == _onProfile) return;
     setState(() {
       _inMenu = inMenu;
+      _onProfile = onProfile;
       // The focus left the menu: the wait is over.
       if (!inMenu) _waitingFor = null;
     });
@@ -279,6 +337,8 @@ class _AppShellState extends State<AppShell> {
     switch (direction) {
       case TraversalDirection.up when current > 0:
         _moveToEntry(sections[current - 1]);
+      case TraversalDirection.up:
+        _focusProfileChip();
       case TraversalDirection.down when current < sections.length - 1:
         _moveToEntry(sections[current + 1]);
       case TraversalDirection.right:
@@ -291,6 +351,11 @@ class _AppShellState extends State<AppShell> {
   void _moveToEntry(ShellSection section) {
     if (_waitingFor != null) setState(() => _waitingFor = null);
     _entries[section]!.requestFocus();
+  }
+
+  void _focusProfileChip() {
+    if (_waitingFor != null) setState(() => _waitingFor = null);
+    _profileChip.requestFocus();
   }
 
   @override
@@ -392,10 +457,30 @@ class _AppShellState extends State<AppShell> {
           const SizedBox(height: _Frame.headerTop),
           SizedBox(
             height: _Frame.headerHeight,
-            child: _Header(
-              now: widget.now,
-              client: widget.client,
-              profile: widget.profile,
+            // The chip is the only element of the header that takes the focus: Down, Left and Back
+            // go to the menu, the next one in the focus order.
+            child: Actions(
+              actions: {
+                DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
+                  onInvoke: (intent) {
+                    if (intent.direction
+                        case TraversalDirection.down ||
+                            TraversalDirection.left) {
+                      _focusMenu();
+                    }
+                    return null;
+                  },
+                ),
+                BackIntent: BackAction(_focusMenu),
+              },
+              child: _Header(
+                now: widget.now,
+                client: widget.client,
+                profile: widget.profile,
+                chip: _profileChip,
+                onOpenProfileMenu: _openProfileMenu,
+                speak: widget.speak,
+              ),
             ),
           ),
           Expanded(
@@ -412,6 +497,7 @@ class _AppShellState extends State<AppShell> {
           ),
           _KeyHints(
             inMenu: _inMenu,
+            onProfile: _onProfile,
             rightGoesIn: _sectionContent(_active) != null,
             backOpensHome: _active != ShellSection.home,
           ),
@@ -656,11 +742,17 @@ class _Header extends StatelessWidget {
     required this.now,
     required this.client,
     required this.profile,
+    required this.chip,
+    required this.onOpenProfileMenu,
+    this.speak,
   });
 
   final DateTime Function() now;
   final DaemonClient client;
   final Profile profile;
+  final FocusNode chip;
+  final VoidCallback onOpenProfileMenu;
+  final Speak? speak;
 
   @override
   Widget build(BuildContext context) {
@@ -669,56 +761,114 @@ class _Header extends StatelessWidget {
       children: [
         _Clock(now: now),
         const SizedBox(width: _Frame.headerGap),
-        _ProfileChip(client: client, profile: profile),
+        _ProfileChip(
+          client: client,
+          profile: profile,
+          node: chip,
+          onOpen: onOpenProfileMenu,
+          speak: speak,
+        ),
       ],
     );
   }
 }
 
-/// The active profile (ui-spec 6.4): its avatar and its name on a pill.
-// shortcut: not focusable and without its chevron: the menu it opens (switch profile, manage the
-// profiles, D1) comes with #303.
-class _ProfileChip extends StatelessWidget {
-  const _ProfileChip({required this.client, required this.profile});
+/// The active profile (ui-spec 6.4): its avatar, its name and a chevron on a pill. Enter opens the
+/// profile menu (D1); the focus is the ring around the pill.
+class _ProfileChip extends StatefulWidget {
+  const _ProfileChip({
+    required this.client,
+    required this.profile,
+    required this.node,
+    required this.onOpen,
+    this.speak,
+  });
 
   final DaemonClient client;
   final Profile profile;
+  final FocusNode node;
+  final VoidCallback onOpen;
+  final Speak? speak;
+
+  @override
+  State<_ProfileChip> createState() => _ProfileChipState();
+}
+
+class _ProfileChipState extends State<_ProfileChip> {
+  var _focused = false;
+
+  String get _label => '${widget.profile.name}, profile, opens a menu';
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Semantics(
-      label: '${profile.name}, active profile',
-      excludeSemantics: true,
-      child: Container(
-        height: _Frame.headerHeight,
-        constraints: const BoxConstraints(minWidth: _Frame.profileMinWidth),
-        padding: const EdgeInsets.only(
-          left: _Frame.profileInset,
-          right: _Frame.profileRight,
+    final profile = widget.profile;
+    return FocusableActionDetector(
+      focusNode: widget.node,
+      mouseCursor: SystemMouseCursors.click,
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onOpen();
+            return null;
+          },
         ),
-        decoration: BoxDecoration(
-          color: colors.surfaceContainer,
-          borderRadius: BorderRadius.circular(_Frame.headerHeight / 2),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ProfileAvatar(
-              client: client,
-              name: profile.name,
-              imageUrl: profile.avatarUrl,
-              size: _Frame.profileAvatar,
-            ),
-            const SizedBox(width: _Frame.profileNameGap),
-            Text(
-              profile.name,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: colors.onSurface,
+      },
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) widget.speak?.call(_label);
+      },
+      // The Focus of the detector adds the focusable and focused states to this node.
+      child: Semantics(
+        button: true,
+        label: _label,
+        onTap: widget.onOpen,
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: widget.onOpen,
+          child: FocusRing(
+            focused: _focused,
+            radius: _Frame.headerHeight / 2,
+            child: Container(
+              height: _Frame.headerHeight,
+              constraints: const BoxConstraints(
+                minWidth: _Frame.profileMinWidth,
+              ),
+              padding: const EdgeInsets.only(
+                left: _Frame.profileInset,
+                right: _Frame.profileRight,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(_Frame.headerHeight / 2),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ProfileAvatar(
+                    client: widget.client,
+                    name: profile.name,
+                    imageUrl: profile.avatarUrl,
+                    size: _Frame.profileAvatar,
+                  ),
+                  const SizedBox(width: _Frame.profileNameGap),
+                  Text(
+                    profile.name,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                  const SizedBox(width: _Frame.profileNameGap),
+                  Icon(
+                    Icons.keyboard_arrow_down,
+                    size: _Frame.profileChevron,
+                    color: colors.onSurface,
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -781,11 +931,14 @@ class _ClockState extends State<_Clock> {
 class _KeyHints extends StatelessWidget {
   const _KeyHints({
     required this.inMenu,
+    required this.onProfile,
     required this.rightGoesIn,
     required this.backOpensHome,
   });
 
+  /// In the menu or on the profile chip.
   final bool inMenu;
+  final bool onProfile;
 
   /// False when the open section is not built yet: Right has nothing to go to.
   final bool rightGoesIn;
@@ -793,16 +946,21 @@ class _KeyHints extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hints = [
-      if (!inMenu)
-        ('← ↑ → ↓', 'Move')
-      else if (rightGoesIn)
-        ('↑ ↓ →', 'Move')
-      else
-        ('↑ ↓', 'Move'),
-      ('Enter', inMenu ? 'Open' : 'Choose'),
-      if (!inMenu) ('Back', 'Menu') else if (backOpensHome) ('Back', 'Home'),
-    ];
+    final hints = onProfile
+        ? const [('← ↓', 'Move'), ('Enter', 'Open'), ('Back', 'Menu')]
+        : [
+            if (!inMenu)
+              ('← ↑ → ↓', 'Move')
+            else if (rightGoesIn)
+              ('↑ ↓ →', 'Move')
+            else
+              ('↑ ↓', 'Move'),
+            ('Enter', inMenu ? 'Open' : 'Choose'),
+            if (!inMenu)
+              ('Back', 'Menu')
+            else if (backOpensHome)
+              ('Back', 'Home'),
+          ];
     return ExcludeSemantics(
       child: Wrap(
         spacing: _Frame.hintGap,

@@ -25,13 +25,15 @@ of a grid), the shell tells Movies and Series to read the library again (`Source
 
 | Where the focus is | Key | Effect |
 |---|---|---|
-| Menu | Up, Down | Previous or next entry. At the first and last entry, the focus stays. |
+| Menu | Up, Down | Previous or next entry. Up from the first entry goes to the profile chip of the header; at the last entry, the focus stays. |
 | Menu | Right | Goes into the open section: to the element focused there last, or its first one. |
 | Menu | Enter (or a click) | Opens the section of the entry and puts the focus in it. A section with nothing to focus keeps the focus on its entry; a section still loading takes it once loaded, unless the user moved to another entry meanwhile. |
 | Menu | Back | Opens Home, with the focus in it as Enter does. On Home it does nothing (the « Quit DVL? » dialog is not built). |
 | Content | Arrows | Move in the content. Left at its left edge goes to the menu. |
 | Content | Back | Goes to the menu, on the entry of the open section. |
-| Anywhere | Tab | Reading order: the content, then the menu entries, then the content again. |
+| Profile chip | Enter (or a click) | Opens the profile menu ([profiles.md](profiles.md#switching-profile-from-the-app)). |
+| Profile chip | Down, Left, Back | Go to the menu, on the entry of the open section. Up and Right do nothing. |
+| Anywhere | Tab | Reading order (ui-spec 8): the content, then the profile chip, the menu entries, then the content again. |
 
 Each section keeps its last focused element: coming back to it (Right, Enter on its entry, or after
 the player) restores that element. Dialogs and the player keep the default Back of
@@ -54,14 +56,20 @@ the player) restores that element. Dialogs and the player keep the default Back 
 - At the end of a section, Tab goes on to the menu (`TraversalEdgeBehavior.parentScope`), so the
   content is not a keyboard trap.
 - The header shows the clock (24 hours, no seconds), updated at each new minute, then the active
-  profile (ui-spec 6.4): its avatar (`ProfileAvatar`, its image or its initial) and its name on a
-  pill, read as « Camille, active profile ». `ProfileGate` gives the shell the profile chosen on
-  « Who is watching? »; another one makes Home read its rows again ([home-screen.md](home-screen.md#reading-again)).
-  The pill is not focusable yet: the menu it opens comes with #303.
+  profile (ui-spec 6.4): its avatar (`ProfileAvatar`, its image or its initial), its name and a
+  chevron on a pill, a button read as « Camille, profile, opens a menu ». `ProfileGate` gives the
+  shell the profile chosen on « Who is watching? »; another one makes Home read its rows again
+  ([home-screen.md](home-screen.md#reading-again)). The chip opens the profile menu, which leads back
+  to « Who is watching? » to switch or manage the profiles; the shell then gives `ProfileGate` the
+  profile active on the daemon (`onProfileChanged`) and opens Home when it is another one
+  ([profiles.md](profiles.md#switching-profile-from-the-app)).
+- The chip counts as part of the menu for the late autofocus above: a section that loads while the
+  focus is on the chip does not take it.
 - The key hint bar shows only the keys that do something where the focus is: in the menu « ↑ ↓ →
   Move » (« ↑ ↓ Move » when the open section is not built yet, as Right has nothing to go to),
   « Enter Open » and, outside Home, « Back Home »; in the content « ← ↑ → ↓ Move »,
-  « Enter Choose », « Back Menu ». It wraps on a narrow window instead of overlapping.
+  « Enter Choose », « Back Menu »; on the profile chip « ← ↓ Move », « Enter Open », « Back Menu ».
+  It wraps on a narrow window instead of overlapping.
 
 ## Look
 

@@ -1,7 +1,7 @@
 # Daemon: profiles
 
-Part of the [daemon documentation](README.md). User story #130, tasks #299 (profiles) and #300
-(active profile).
+Part of the [daemon documentation](README.md). User story #130, tasks #299 (profiles), #300
+(active profile) and #303 (separation of the data).
 
 Each member of the household has a profile. The daemon owns them (ADR 0002, rule 1): resume points,
 favourites and settings are kept per profile (ADR 0005), and clients only show what the API returns.
@@ -43,7 +43,30 @@ There is one TV, so one active profile, and it applies to every client.
 - The `profile.changed` event and the `profile_id` of the `snapshot` on `/ws/events` (ADR 0003,
   section 6) are not sent yet: that channel comes with #261 (`shortcut:` in the code).
 
-## Routes
+## Data kept per profile
+
+History, favourites, lists, progress and settings belong to one profile: two members of the
+household never see each other's, and deleting a profile leaves the others' data as it was. The
+switch on the TV ([desktop profiles](../desktop/profiles.md#switching-profile-from-the-app)) only
+changes the active profile; the daemon then answers every client for that profile.
+
+| Data | Where | State |
+|---|---|---|
+| Playback progress and watched mark | `progress` | Read through the catalogue and `GET /continue-watching` ([progress.md](progress.md)) |
+| History (« Continue watching ») | `progress`, last saved first | Same table |
+| Settings of a profile | `profile_setting` | Stored, no route yet: the settings screens come with their stories |
+| Favourites, lists | `favourite`, `playlist` | Come with #118 |
+
+**Rule for every new per-profile table** (favourites and lists of #118 first):
+
+- a `profile_id` column that refers to `profile` with `ON DELETE CASCADE`, so the data goes with its
+  profile and only with it;
+- its routes read the profile with `active_profile_id` on the daemon side and never take a profile
+  id from the client, so a phone acts on the active profile;
+- before the TV chose a profile they answer `409` `no_active_profile`;
+- a test in the style of the ones below: two profiles do not see each other's data, through the TV
+  and a phone, and deleting one keeps the other's.
+
 
 | Method | Path | Answer |
 |---|---|---|
@@ -87,4 +110,6 @@ The images are SVG: a client draws them with an SVG renderer. The desktop app us
 - Tests: `tests/test_profiles.py` (first profile, restart, create, change, name and avatar rules,
   deletion with its data, last profile, avatars; no active profile at first, a phone answered for
   the profile the TV chose, the active profile kept across a restart and after a deletion), and the
-  permission tables of `tests/test_auth.py`.
+  permission tables of `tests/test_auth.py`. The separation of the data is tested in
+  `tests/test_progress.py` (two profiles, read by the TV and a phone, and a deletion that keeps the
+  other's progress) and in `tests/test_profiles.py` (a deletion keeps the other's settings).

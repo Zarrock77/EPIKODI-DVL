@@ -45,7 +45,9 @@ Part of the [desktop app documentation](README.md).
 - Warnings are written out as text next to an icon.
 - The profile screens announce their title when they open, and their refusals; an avatar choice is
   announced with its name and its selected state, and the chosen one is also written « Chosen »
-  ([profiles.md](profiles.md)).
+  ([profiles.md](profiles.md)). The profile chip of the header is a button « <name>, profile, opens
+  a menu » with the focus ring; its menu is a named route whose options are buttons, and Back gives
+  the focus back to the chip.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
 - Posters: each one is a button named « title, year, position » (« Spring, 2 of 120 »); one not
   loaded yet is « Loading, 57 of 120 ». The library states say what happens in text: loading and
