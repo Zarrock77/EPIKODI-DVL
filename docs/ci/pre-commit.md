@@ -27,7 +27,7 @@ commit: review the change, `git add` it and commit again.
 | `gitleaks` | all | secrets (API keys, tokens) in the staged changes |
 | `dart format` | `*.dart` | formatting, at the default width of 80 columns |
 | `flutter analyze` (desktop, mobile) | `apps/desktop/`, `apps/mobile/` | the analyzer and `flutter_lints` on the whole app touched |
-| `conventional-pre-commit` | commit message | `<type>(<scope>): <title>` with a type of [CONTRIBUTING.md](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/CONTRIBUTING.md); merge commits pass |
+| `conventional-pre-commit` | commit message | `<type>(<scope>): <title>` with a type of [CONTRIBUTING.md](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md); merge commits pass |
 | `no-ai-co-author` | commit message | no `Co-Authored-By` line naming an AI tool |
 
 Ruff is configured in `daemon/pyproject.toml` at 120 columns, the width the daemon was written at.
