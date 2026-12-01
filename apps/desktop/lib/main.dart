@@ -139,8 +139,9 @@ class SalonApp extends StatefulWidget {
 class _SalonAppState extends State<SalonApp> {
   final _navigator = GlobalKey<NavigatorState>();
 
-  /// Tells the home screen when the player, or any page above it, closes.
-  final _routes = RouteObserver<ModalRoute<void>>();
+  /// Tells the home screen when the player, or any page above it, closes. Not a dialog: none
+  /// changes the progress, and reading the screen again would lose the focus it gives back.
+  final _routes = RouteObserver<PageRoute<void>>();
   final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
 

@@ -69,6 +69,7 @@ posters are not loaded in them.
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
 - `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
+- `resume_dialog_test.dart` (9 tests): see [resume-choice.md](resume-choice.md#tests).
 - `profile_menu_test.dart` (6 tests): Up from the first menu entry reaches the profile chip, a
   button that opens the profile menu, with the focus on « Switch profile », and Back gives the focus
   back to the chip; Close changes nothing; a switch activates the other profile and reloads Home

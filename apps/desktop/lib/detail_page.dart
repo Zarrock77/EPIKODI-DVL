@@ -437,7 +437,7 @@ class MoviePage extends StatefulWidget {
   final PlayFrom onPlay;
 
   /// Tells when a page pushed above this one closes. Null: the details are read once.
-  final RouteObserver<ModalRoute<void>>? routes;
+  final RouteObserver<PageRoute<void>>? routes;
 
   /// Built-in speech synthesis: reads the button that gets the focus. Null: silent.
   final Speak? speak;
@@ -462,7 +462,7 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.of(context) case final route?) {
+    if (ModalRoute.of(context) case final PageRoute<void> route) {
       widget.routes?.subscribe(this, route);
     }
   }
@@ -525,7 +525,7 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
         ),
       ];
     }
-    final resume = 'Resume at ${spokenDuration(resumeAt)}';
+    final resume = spokenResume(resumeAt);
     return [
       DvlButton(
         label: 'Resume',

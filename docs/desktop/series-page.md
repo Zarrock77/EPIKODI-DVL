@@ -35,7 +35,7 @@ the player closes.
 | Where | Key | Effect |
 |---|---|---|
 | Episodes | Up, Down | Previous or next episode. Up on the first one goes to the chosen season, not to the chip closest to the middle of the row (the default move); with no chips, it scrolls up to the header. |
-| Episodes | Enter (or a click) | Plays the episode, from its resume point when it has one |
+| Episodes | Enter (or a click) | Plays the episode from the beginning; one with a resume point asks « Resume » or « Start over » first ([resume-choice.md](resume-choice.md)) |
 | Seasons | Left, Right | Previous or next chip |
 | Seasons | Enter | Chooses the season: its episodes replace the list, the focus stays on the chip |
 | Seasons | Down | The first episode |
@@ -47,8 +47,8 @@ was played, which shows its new state.
 
 ## Playing an episode
 
-Enter pushes the player with the stream URL of the episode, from its resume point (or the
-beginning), and a `NowPlaying` of kind `episode` that carries its library `media_id`, titled « Demo
+Enter pushes the player with the stream URL of the episode, from the beginning, or from the
+position chosen in the resume dialog when it has a resume point, and a `NowPlaying` of kind `episode` that carries its library `media_id`, titled « Demo
 Show · S1 E2 · The title » ([playback](playback.md)). The shell does it (`AppShell._play`), as for a
 movie.
 
@@ -74,7 +74,7 @@ movie.
 page and the order of the seasons, the first episode focused; Up to the chosen season and the
 change of season, each season asked once; a single season and specials only, without chips; Back to
 the poster it came from; the row as wide as its ring; Enter on an episode, and Back from the player
-to it; the states of the episodes, the focus on the one to continue, Enter that resumes, and the
+to it; the states of the episodes, the focus on the one to continue, Enter then « Resume », and the
 season read again after the player; every episode watched; the speech synthesis; the series and the
 season that cannot be read. `test/daemon_client_test.dart` checks the two routes, the episodes read
 page after page.
@@ -82,5 +82,5 @@ page after page.
 ## Limits
 
 The `shortcut:` of `SeriesPage`: the page opens on the first season, even when the episode to
-continue is in another one; Enter resumes an episode without offering « Start over » (#297); the
-runtime of an episode is not in the catalogue. See [known-limits.md](known-limits.md).
+continue is in another one; the runtime of an episode is not in the catalogue. See
+[known-limits.md](known-limits.md).

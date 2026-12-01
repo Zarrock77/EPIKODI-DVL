@@ -9,8 +9,9 @@ The desktop app is the living-room screen of the media center. In this POC it do
   profiles are added, renamed, given an avatar and deleted there ([profiles.md](profiles.md));
 - then on the app shell: a menu of the sections, a header with the clock and the active profile,
   and the open section ([app-shell.md](app-shell.md));
-- its home screen shows what the active profile can continue watching, resumed where it stopped,
-  what entered the library last, and a row per section that opens it ([home-screen.md](home-screen.md));
+- its home screen shows what the active profile can continue watching, resumed where it stopped or
+  started over ([resume-choice.md](resume-choice.md)), what entered the library last, and a row per
+  section that opens it ([home-screen.md](home-screen.md));
 - it shows the movies and the series of the daemon's catalogue as poster grids, loaded page by page
   ([library-and-player.md](library-and-player.md)), the page of a movie with its details and « Play »
   or « Resume » ([detail-pages.md](detail-pages.md)), and a series by season and episode
@@ -49,6 +50,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/poster_grid.dart` | `PosterGrid`: the poster grid, its pages and its keys; the posters (`Poster`, `PosterCell`), also used by the rows |
 | `lib/detail_page.dart` | `MoviePage`, and what the detail pages share: `DetailFrame` (backdrop, veils, scrolling), `DetailHeader` (poster, title, facts, state, actions, synopsis, cast), `Attribution`, `Waiting` |
 | `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
+| `lib/resume_dialog.dart` | `chooseStart` and `ResumeDialog`: « Resume » or « Start over » for an item with a resume point, started from a poster or a row |
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip` |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
@@ -75,6 +77,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/poster_grid_test.dart` | Widget tests of the poster grid alone: answers after a new read, the focus, the failed page, the states of a poster and the contrast of their marks |
 | `test/detail_page_test.dart` | Widget tests of the movie page: with and without metadata, each state, back from the player, 150 % text, errors, speech |
 | `test/series_page_test.dart` | Widget tests of the series page, its episodes and their states |
+| `test/resume_dialog_test.dart` | Widget tests of the resume dialog: when it asks, each button, Cancel and Back, names, speech, 150 % text |
 | `test/salon_app_test.dart` | Widget tests of `SalonApp`: play commands, the volume report, the token of a play command |
 | `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
 | `test/profile_form_test.dart` | The profile form: create, change, delete, and their refusals |
@@ -113,7 +116,9 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 4. Enter (or a click) on a movie pushes its `MoviePage`, whose « Play » or « Resume » pushes
    `PlayerPage` with its stream URL, the Bearer header (`authHeaders`), its library media id and the
    start position. Enter on a series pushes its `SeriesPage`, where Enter on an episode plays it the
-   same way. When the player closes, the pages and sections below it read the progress again.
+   same way; « Continue watching » on Home plays too. An item with a resume point asks first
+   « Resume » or « Start over » ([resume-choice.md](resume-choice.md)). When the player closes, the
+   pages and sections below it read the progress again.
 5. `PlayerPage` opens that URL in a `Player` (`Media(url, httpHeaders:)`) and draws the video with `NoVideoControls`, so the
    only controls are the overlay. Position, duration and playing state come from the player
    streams and are passed to `PlayerOverlay`, which `AutoHideOverlay` hides while the video plays.
@@ -135,6 +140,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [profiles.md](profiles.md) | « Who is watching? », the manage mode, the profile form and the avatars |
 | [library-and-player.md](library-and-player.md) | The Movies and Series sections: states, the poster grid, its keys and labels, playing a movie |
 | [detail-pages.md](detail-pages.md) | The page of a movie, and the frame and header it shares with a series: backdrop, details, Play or Resume, states, labels |
+| [resume-choice.md](resume-choice.md) | « Resume » or « Start over »: where it is offered, the resume dialog, keys, labels |
 | [series-page.md](series-page.md) | The page of a series: its seasons, the episodes of the chosen one, keys, states, labels |
 | [watch-marks.md](watch-marks.md) | The « Started » and « Watched » marks: rules, where they show, spoken labels, contrast |
 | [playback.md](playback.md) | How a media is played: from the library or a command, through the stream route, formats, the end, the errors |

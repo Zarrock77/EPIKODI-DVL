@@ -12,10 +12,11 @@ what the daemon is told in [player-channel.md](player-channel.md).
   library media id (`NowPlaying`), and its stream URL ([library-and-player.md](library-and-player.md)).
   Enter on an episode of a series page does the same with the kind `episode` and a title such as
   « Demo Show · S1 E2 · The title » ([series-page.md](series-page.md)).
-- From the home screen: Enter on « Continue watching » does the same, with the resume point the
-  daemon saved as `PlayerPage.start`. `PlayerPage` gives it to `Media(url, start:)`, libmpv's own
-  `start` option: the file opens there, with no seek once it plays. Every other playback starts from
-  the beginning ([home-screen.md](home-screen.md)).
+- From the home screen: Enter on « Continue watching » does the same once « Resume » is chosen, with
+  the resume point the daemon saved as `PlayerPage.start` ([resume-choice.md](resume-choice.md)).
+  `PlayerPage` gives it to `Media(url, start:)`, libmpv's own `start` option: the file opens there,
+  with no seek once it plays. A movie page and an episode with a resume point offer the same choice;
+  every other playback starts from the beginning.
 - From the daemon: a `play` command (sent by the phone through `POST /player/play`) makes `SalonApp`
   go back to the app shell (`popUntil` the first route) and push a `PlayerPage` for it, so a new
   command replaces the video that is playing. Such a media has no library id and the kind `video`.

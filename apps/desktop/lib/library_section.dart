@@ -64,7 +64,7 @@ class LibrarySection extends StatefulWidget {
 
   /// Tells when a page pushed above the section closes (a movie page, the player): the library is
   /// read again, in place, as the states of its posters may have changed. Null: it is not.
-  final RouteObserver<ModalRoute<void>>? routes;
+  final RouteObserver<PageRoute<void>>? routes;
   final Speak? speak;
 
   /// The share URL proposed when adding a network source.
@@ -128,7 +128,7 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.of(context) case final route?) {
+    if (ModalRoute.of(context) case final PageRoute<void> route) {
       widget.routes?.subscribe(this, route);
     }
   }

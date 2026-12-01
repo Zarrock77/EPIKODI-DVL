@@ -419,7 +419,7 @@ void main() {
   );
 
   testWidgets(
-    'Enter resumes a media to continue, opens the page of a recent movie, and opens a recent series',
+    'Enter then Resume resumes a media to continue, Enter opens the page of a recent movie, and a recent series',
     (tester) async {
       await openHome(
         tester,
@@ -430,6 +430,10 @@ void main() {
       );
 
       await press(tester, LogicalKeyboardKey.enter);
+      await press(
+        tester,
+        LogicalKeyboardKey.enter,
+      ); // Resume, focused in the dialog
       expect(
         find.text(
           'playing Demo Show · S1 E1 · Pilot (episode 201) from http://daemon/sources/1/stream?path=/Series/Demo/1.mkv at 1800 s',
@@ -688,6 +692,7 @@ void main() {
       );
 
       await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, LogicalKeyboardKey.enter); // Resume
       expect(find.text('playing Demo Show · S1 E1 · Pilot'), findsOneWidget);
       // Watched to its end meanwhile: the daemon no longer lists it.
       client.resumeEntries = [springResume];

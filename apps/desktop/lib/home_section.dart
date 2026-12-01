@@ -7,6 +7,7 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_row.dart';
+import 'resume_dialog.dart';
 import 'speech.dart';
 import 'watch_marks.dart';
 
@@ -55,9 +56,9 @@ class HomeSection extends StatefulWidget {
   final Listenable sourcesChanged;
 
   /// Tells when a page pushed above Home closes. Null: the rows are not read again then.
-  final RouteObserver<ModalRoute<void>>? routes;
+  final RouteObserver<PageRoute<void>>? routes;
 
-  /// Enter on « Continue watching »: plays from the resume point.
+  /// Enter on « Continue watching », once « Resume » or « Start over » is chosen: plays from there.
   final PlayFrom onPlay;
 
   /// Enter on a movie or a series of a row.
@@ -119,7 +120,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.of(context) case final route?) {
+    if (ModalRoute.of(context) case final PageRoute<void> route) {
       widget.routes?.subscribe(this, route);
     }
   }
@@ -354,16 +355,27 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ].join(', '),
       icon: entry.isEpisode ? Icons.tv_outlined : Icons.movie_outlined,
       progress: entry.watch,
-      // shortcut: resumes without asking; the choice « Resume » or « Start over » comes with #297.
-      onOpen: () => widget.onPlay(
-        NowPlaying(
-          title: title,
-          kind: entry.isEpisode ? 'episode' : 'movie',
-          mediaId: '${entry.mediaId}',
-        ),
-        entry.streamUrl,
-        entry.resumeAt,
+      onOpen: () => _resume(entry, title),
+    );
+  }
+
+  /// Asks whether to resume [entry] or start it over, then plays it from there.
+  Future<void> _resume(ResumeEntry entry, String title) async {
+    final start = await chooseStart(
+      context,
+      title: title,
+      progress: entry.watch,
+      speak: widget.speak,
+    );
+    if (start == null || !mounted) return;
+    widget.onPlay(
+      NowPlaying(
+        title: title,
+        kind: entry.isEpisode ? 'episode' : 'movie',
+        mediaId: '${entry.mediaId}',
       ),
+      entry.streamUrl,
+      start,
     );
   }
 
