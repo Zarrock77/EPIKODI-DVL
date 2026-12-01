@@ -7,19 +7,24 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
-- `poster_grid.dart` (`_Poster`): a poster shows no image, since the daemon serves none yet (#102,
-  #279); its gradient uses the colour roles of the current theme, and the item colour and the
-  « motif » circle of ui-spec 6.6 wait for the image cache and the default theme (#174).
+- `poster_grid.dart` (`Poster`): the posters of the grids and rows show no image yet, though the
+  daemon serves them (#279; the [detail pages](detail-pages.md) do); its gradient uses the colour
+  roles of the current theme, and the item colour and the « motif » circle of ui-spec 6.6 wait for
+  the default theme (#174).
+- `watch_marks.dart` (`WatchState`): the badge says « Started » where ui-spec has « En cours »: in
+  English, « In progress » does not fit a poster at the size of the spec. The spoken label says
+  « in progress » ([watch-marks.md](watch-marks.md)).
 - `poster_grid.dart` (`_Gradient`): the gradients of a poster are images made at the size of the
   canvas and stretched with the layout, so on a screen at pixel ratio 2 (a 4K TV scaled) they are
   drawn from a half-size image; a gradient that smooth shows no difference, not checked on such a
   screen. The scrolling of 1000 posters was measured on Windows only, without images
   ([grid-measurements.md](grid-measurements.md)): to measure again on Linux and with the images of
   the daemon (#279).
-- `series_page.dart`: the episodes have no state yet (in progress, watched) and the focus starts on
-  the first one, not on the one to continue: both wait for the progress of the catalogue (#296,
-  #289). The runtime of an episode is not in the catalogue. The page covers the menu of the app
-  shell ([series-page.md](series-page.md)).
+- `series_page.dart`: the page opens on the first season, even when the episode to continue is in
+  another one; Enter resumes an episode without offering « Start over » (#297). The runtime of an
+  episode is not in the catalogue ([series-page.md](series-page.md)).
+- `detail_page.dart`: the measures of the detail pages are canvas pixels, not scaled to the screen
+  nor read from the theme (#174). The pages cover the menu of the app shell.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -112,6 +117,12 @@ Limits found by reading the code (not marked in the code yet):
   watching? », the first screen ([profiles.md](profiles.md)).
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
+- At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
+  test of the detail page, which checks its page alone).
+- Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since
+  ui-spec gives no size for it; the contrast of the text over a bright backdrop, under the veils of
+  ui-spec 6.10, was not measured on screen; Down past the last button scrolls the page without
+  moving the focus, so the focused button can be out of view until Up brings it back.
 
 ## Home screen
 
@@ -121,13 +132,10 @@ Notes written in the code (`shortcut:`):
   change, so Home follows the index progress itself (one reading per second while it runs), and
   only after a source changed in the app: an index running when the app starts is not followed.
 - `home_section.dart`: Enter on « Continue watching » resumes without asking; the choice « Resume »
-  or « Start over » comes with #297. Enter on an in-progress movie of « Recently added » starts it from
-  the beginning, as in the Movies grid.
+  or « Start over » comes with #297. Enter on a movie of the other rows opens its page, which
+  offers both ([detail-pages.md](detail-pages.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `poster_grid.dart` (`Poster`): the « In progress » and « Watched » marks of ui-spec 6.6 come with
-  #289; in English, « In progress » does not fit a poster at the size of the spec. Only « Continue
-  watching » has the progress bar; its state and the time left are in the spoken label.
 - `home_section.dart` (`_Row`): the slot of the extension widgets is only a place and measures in
   [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
 
@@ -156,8 +164,6 @@ Limits found by reading the code:
   does not reach it.
 - « Who is watching? » opened from the profile menu goes back to the app with Back even in the
   manage mode, where the first screen leaves the manage mode first.
-- Only « Continue watching » follows the active profile; the progress marks on the other posters
-  come with #289.
 - The interface specification gives no measures for screen T01: the cards use the existing
   `FocusableCard` (its 4 px outline, not the 5 px ring 6 px away of the spec), a 96 avatar and a
   180 wide content (a poster in a row), the seeded Material theme and English texts, like the other

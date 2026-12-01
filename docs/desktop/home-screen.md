@@ -15,8 +15,8 @@ header of the [app shell](app-shell.md#how-it-works).
 | Row | Read from | Enter |
 |---|---|---|
 | Continue watching | `GET /continue-watching`: the movies and episodes the active profile stopped in the middle of, the last saved first ([progress](../daemon/progress.md)) | Plays from the resume point |
-| Recently added | `GET /movies` and `GET /series` with `sort=added_at&order=desc`, merged newest first. A series counts from its newest episode file | A movie plays from the start, a series opens its page ([series-page.md](series-page.md)) |
-| Movies, Series | `GET /movies` or `GET /series` by title: the first ones of the section, in its order, then the entry « All movies » or « All series » | A movie plays from the start, a series opens its page; the entry opens the section |
+| Recently added | `GET /movies` and `GET /series` with `sort=added_at&order=desc`, merged newest first. A series counts from its newest episode file | A movie opens its page ([detail-pages.md](detail-pages.md)), a series too ([series-page.md](series-page.md)) |
+| Movies, Series | `GET /movies` or `GET /series` by title: the first ones of the section, in its order, then the entry « All movies » or « All series » | A movie or a series opens its page; the entry opens the section |
 | Music, Podcasts, Extensions | Nothing: their sections are not built yet | « Open Music », « Open Podcasts », « Open Extensions » open the section, as its menu entry does |
 
 - Each row shows 20 posters at most (`homeRowLimit`). For « Recently added » the app asks for the 20
@@ -40,7 +40,7 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 | The active profile changes | Every row | The shell gets another profile from « Who is watching? », opened by the profile menu of the header ([profiles.md](profiles.md#switching-profile-from-the-app)), and gives its id to `HomeSection` |
 | A source is added or removed anywhere in the app | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
 | The index that change started ends | Every row, once more | Its progress (`GET /sources/{id}/index`) is read every second while it runs: the items reach the catalogue only at its end |
-| A page above Home closes: the player, from Home or from a command of the phone, and also the series page, the sources page, a dialog | « Continue watching » | The `RouteObserver` of `SalonApp` (`didPopNext`): the player may have saved a new resume point |
+| A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page, a dialog | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`): the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
 | « Retry » | Its row | The alert stays until the answer |
 
 When the new content takes away the focused element (« Retry », or a poster that left « Continue
@@ -108,7 +108,10 @@ title.
   - « Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2 »;
   - « Spring, movie, in progress, 9 minutes left, 2 of 2 » (no year);
   - « Spring, movie, 1 of 3 », « Demo Show, 2019, series, 2 of 3 » in « Recently added »;
-  - « Big Buck Bunny, 2008, 1 of 2 » in Movies, as in its grid.
+  - « Big Buck Bunny, 2008, 1 of 2 » in Movies, as in its grid, or « Big Buck Bunny, 2008,
+    watched, 1 of 2 ».
+- A started or watched movie also has its badge and bar on screen, in every row
+  ([watch-marks.md](watch-marks.md)).
 - The entry of a section is a button named after its label (« All movies », « Open Music »).
 - The kind is spoken only in « Recently added », which mixes movies and series, whose type icon shows
   it on screen. The time left is rounded up to the minute; « in progress » comes alone when the player
@@ -141,8 +144,9 @@ gap), nothing is read and nothing takes the focus. The place is written in `_Row
 
 ## Tests
 
-`test/home_section_test.dart` (21 widget tests), with the fake client of `test/fake_client.dart` on the
-TV canvas: both rows filled, newest first, with their counts and the bars; the initial focus and the
+`test/home_section_test.dart` (22 widget tests), with the fake client of `test/fake_client.dart` on the
+TV canvas: the marks and spoken states of the movies in the rows; both rows filled, newest first,
+with their counts and the bars; the initial focus and the
 spoken labels; an empty « Continue watching », and no active profile; an empty library, which leaves
 the focus on the menu; the rows waiting for each other before the initial focus; Left, Right, Up and
 Down with the memory of each row, the edges and the menu; a short window where Up and Down show the

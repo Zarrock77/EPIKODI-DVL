@@ -169,6 +169,97 @@ void main() {
     ]);
   });
 
+  test('a movie comes with its TMDB data, its runtime, its progress and absolute image URLs', () async {
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter(
+        (request) => reply({
+          'id': 4,
+          'title': 'Spring',
+          'year': 2019,
+          'media_id': 12,
+          'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
+          'added_at': '2026-11-20T10:00:00Z',
+          'progress': {
+            'watched': false,
+            'resume_position_ms': 120000,
+            'duration_ms': 660000,
+          },
+          'poster': '/images/3?size=thumb',
+          'overview': 'A shepherd girl.',
+          'age_rating': 12,
+          'rating': 7,
+          'genres': ['Animation', 'Fantasy'],
+          'cast': [
+            {'name': 'Ada Lune', 'character': 'Spring'},
+            {'name': 'Noé Brun', 'character': null},
+          ],
+          'match': 'auto',
+          'attribution': 'TMDB notice',
+          'poster_large': '/images/3?size=large',
+          'backdrop': null,
+          'runtime_ms': 464000,
+        }, 200),
+      ),
+    );
+
+    final movie = await client.movieDetail(4);
+
+    expect((movie.id, movie.title, movie.year), (4, 'Spring', 2019));
+    expect(
+      movie.streamUrl,
+      'http://d:8000/sources/1/stream?path=/Films/Spring.mp4',
+    );
+    expect(
+      (movie.overview, movie.ageRating, movie.rating),
+      ('A shepherd girl.', 12, 7.0),
+    );
+    expect(movie.genres, ['Animation', 'Fantasy']);
+    expect(
+      [for (final c in movie.cast) (c.name, c.character)],
+      [('Ada Lune', 'Spring'), ('Noé Brun', null)],
+    );
+    expect(movie.poster, 'http://d:8000/images/3?size=large');
+    expect(movie.backdrop, isNull);
+    expect(movie.attribution, 'TMDB notice');
+    expect(movie.runtime, const Duration(seconds: 464));
+    expect(movie.progress.resumeAt, const Duration(minutes: 2));
+    expect(movie.progress.timeLeft, const Duration(minutes: 9));
+    expect((movie.progress.inProgress, movie.progress.watched), (true, false));
+  });
+
+  test(
+    'the progress of a movie or an episode: never played, in progress, watched',
+    () {
+      final never = WatchProgress.none;
+      expect(
+        (never.inProgress, never.watched, never.part, never.timeLeft),
+        (false, false, null, null),
+      );
+      const started = WatchProgress(
+        resumeAt: Duration(minutes: 1),
+        duration: Duration(minutes: 4),
+      );
+      expect(
+        (started.inProgress, started.part, started.timeLeft),
+        (true, 0.25, const Duration(minutes: 3)),
+      );
+      // A resume point without a duration: in progress, without a bar or a time left.
+      const unknown = WatchProgress(resumeAt: Duration(minutes: 1));
+      expect(
+        (unknown.inProgress, unknown.part, unknown.timeLeft),
+        (true, null, null),
+      );
+      // Watched, then started again: in progress wins.
+      const again = WatchProgress(
+        resumeAt: Duration(minutes: 1),
+        duration: Duration(minutes: 4),
+        watched: true,
+      );
+      expect(again.inProgress, isTrue);
+    },
+  );
+
   test('the newest first are asked sorted by the date they were added, which is read', () async {
     final asked = <String>[];
     final client = HttpDaemonClient(

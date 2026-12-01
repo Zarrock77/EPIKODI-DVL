@@ -81,6 +81,48 @@ class FolderList {
   final List<Folder> folders;
 }
 
+/// Where the active profile is in a movie or an episode (the `progress` of the catalogue).
+class WatchProgress {
+  const WatchProgress({this.resumeAt, this.duration, this.watched = false});
+
+  factory WatchProgress.from(api.Progress p) => WatchProgress(
+    resumeAt: _milliseconds(p.resumePositionMs),
+    duration: _milliseconds(p.durationMs),
+    watched: p.watched,
+  );
+
+  /// Never played.
+  static const none = WatchProgress();
+
+  /// Where playback resumes; null: from the beginning.
+  final Duration? resumeAt;
+
+  /// The duration the player reported; null when it reported none.
+  final Duration? duration;
+  final bool watched;
+
+  /// Stopped in the middle. It wins over [watched]: a movie watched once and started again is in
+  /// progress.
+  bool get inProgress => resumeAt != null;
+
+  /// What is left after [resumeAt]; null without both.
+  Duration? get timeLeft {
+    final (at, total) = (resumeAt, duration);
+    if (at == null || total == null || total <= Duration.zero) return null;
+    return at < total ? total - at : Duration.zero;
+  }
+
+  /// The part watched, from 0 to 1; null without [resumeAt] and a duration.
+  double? get part {
+    final (at, total) = (resumeAt, duration);
+    if (at == null || total == null || total <= Duration.zero) return null;
+    return (at.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+  }
+}
+
+Duration? _milliseconds(int? ms) =>
+    ms == null ? null : Duration(milliseconds: ms);
+
 /// A movie or a series as a grid shows it (`GET /movies`, `GET /series`).
 class CatalogueItem {
   const CatalogueItem({
@@ -90,6 +132,7 @@ class CatalogueItem {
     this.mediaId,
     this.streamUrl,
     this.addedAt,
+    this.progress = WatchProgress.none,
   });
 
   /// The movie id or the series id.
@@ -103,6 +146,9 @@ class CatalogueItem {
 
   /// When the file of a movie, or the newest episode of a series, entered the library.
   final DateTime? addedAt;
+
+  /// Of a movie; [WatchProgress.none] for a series.
+  final WatchProgress progress;
 }
 
 /// A movie or an episode the active profile stopped in the middle of (`GET /continue-watching`).
@@ -142,19 +188,14 @@ class ResumeEntry {
 
   bool get isEpisode => episode != null;
 
+  WatchProgress get watch =>
+      WatchProgress(resumeAt: resumeAt, duration: duration);
+
   /// What is left after [resumeAt]; null without a duration.
-  Duration? get timeLeft {
-    final total = duration;
-    if (total == null || total <= Duration.zero) return null;
-    return resumeAt < total ? total - resumeAt : Duration.zero;
-  }
+  Duration? get timeLeft => watch.timeLeft;
 
   /// The part watched, from 0 to 1; null without a duration.
-  double? get progress {
-    final total = duration;
-    if (total == null || total <= Duration.zero) return null;
-    return (resumeAt.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
-  }
+  double? get progress => watch.part;
 }
 
 /// One page of a catalogue list: [items] from the offset asked, out of [total].
@@ -184,29 +225,106 @@ class SeasonSummary {
   final int episodeCount;
 }
 
-/// A series with its seasons (`GET /series/{id}`).
-class SeriesDetail {
-  const SeriesDetail({
+/// A member of the main cast, from TMDB.
+class CastMember {
+  const CastMember(this.name, {this.character});
+
+  final String name;
+
+  /// The part played; null when TMDB gives none.
+  final String? character;
+}
+
+/// What a detail page shows of a movie or a series (`GET /movies/{id}`, `GET /series/{id}`). Every
+/// field but [id], [title] and [year] comes from TMDB: empty until the item was looked up there, or
+/// when TMDB knows nothing of it.
+abstract class TitleDetail {
+  const TitleDetail({
     required this.id,
     required this.title,
     this.year,
     this.overview,
-    required this.seasons,
+    this.ageRating,
+    this.rating,
+    this.genres = const [],
+    this.cast = const [],
+    this.poster,
+    this.backdrop,
     this.attribution,
   });
 
   final int id;
   final String title;
   final int? year;
-
-  /// From TMDB; null without one.
   final String? overview;
 
-  /// By number, as the daemon lists them: the specials (0) first.
-  final List<SeasonSummary> seasons;
+  /// The minimum age: 0 (all ages), 10, 12, 16 or 18.
+  final int? ageRating;
+
+  /// The TMDB vote average, from 0 to 10.
+  final double? rating;
+  final List<String> genres;
+
+  /// In billing order.
+  final List<CastMember> cast;
+
+  /// Absolute URLs of the large images the daemon keeps; null when it has none.
+  final String? poster;
+  final String? backdrop;
 
   /// The TMDB notice to show with the data, null when there is none.
   final String? attribution;
+}
+
+/// A movie and its file (`GET /movies/{id}`).
+class MovieDetail extends TitleDetail {
+  const MovieDetail({
+    required super.id,
+    required super.title,
+    super.year,
+    super.overview,
+    super.ageRating,
+    super.rating,
+    super.genres,
+    super.cast,
+    super.poster,
+    super.backdrop,
+    super.attribution,
+    required this.mediaId,
+    required this.streamUrl,
+    this.runtime,
+    this.progress = WatchProgress.none,
+  });
+
+  final int mediaId;
+
+  /// The absolute URL that streams the file.
+  final String streamUrl;
+
+  /// From TMDB; null without it.
+  final Duration? runtime;
+  final WatchProgress progress;
+}
+
+/// A series with its seasons (`GET /series/{id}`).
+class SeriesDetail extends TitleDetail {
+  const SeriesDetail({
+    required super.id,
+    required super.title,
+    super.year,
+    super.overview,
+    super.ageRating,
+    super.rating,
+    super.genres,
+    super.cast,
+    super.poster,
+    super.backdrop,
+    super.attribution,
+    required this.seasons,
+  });
+
+  /// By number, as the daemon lists them: the specials (0) first.
+  final List<SeasonSummary> seasons;
 }
 
 /// An episode of a season (`GET /seasons/{id}/episodes`).
@@ -218,6 +336,7 @@ class EpisodeItem {
     this.overview,
     required this.mediaId,
     required this.streamUrl,
+    this.progress = WatchProgress.none,
   });
 
   final int id;
@@ -228,6 +347,7 @@ class EpisodeItem {
 
   /// The absolute URL that streams the file.
   final String streamUrl;
+  final WatchProgress progress;
 }
 
 /// Every episode of a season, by number, and the TMDB notice when they carry TMDB data.
@@ -313,6 +433,9 @@ abstract class DaemonClient {
   /// What the active profile stopped in the middle of, the last saved first, [limit] at most. Before
   /// the TV chose a profile: a [DaemonException] with the code `no_active_profile`.
   Future<List<ResumeEntry>> continueWatching({required int limit});
+
+  /// One movie, with what TMDB gave about it.
+  Future<MovieDetail> movieDetail(int movieId);
 
   /// One series and its seasons.
   Future<SeriesDetail> seriesDetail(int seriesId);
@@ -431,6 +554,7 @@ class HttpDaemonClient implements DaemonClient {
           mediaId: m.mediaId,
           streamUrl: _absolute(m.streamUrl),
           addedAt: DateTime.parse(m.addedAt),
+          progress: WatchProgress.from(m.progress),
         ),
     ], page.total);
   }
@@ -477,13 +601,38 @@ class HttpDaemonClient implements DaemonClient {
           streamUrl: _absolute(r.streamUrl),
           // Never null in this list: the daemon lists only the media with a resume point.
           resumeAt: Duration(milliseconds: r.progress.resumePositionMs ?? 0),
-          duration: switch (r.progress.durationMs) {
-            final ms? => Duration(milliseconds: ms),
-            null => null,
-          },
+          duration: _milliseconds(r.progress.durationMs),
         ),
     ];
   }
+
+  @override
+  Future<MovieDetail> movieDetail(int movieId) async {
+    final m = await _send(() => _api.catalogue.getMovie(movieId: movieId));
+    return MovieDetail(
+      id: m.id,
+      title: m.title,
+      year: m.year,
+      overview: m.overview,
+      ageRating: m.ageRating,
+      rating: m.rating?.toDouble(),
+      genres: m.genres,
+      cast: _cast(m.cast),
+      poster: _image(m.posterLarge),
+      backdrop: _image(m.backdrop),
+      attribution: m.attribution,
+      mediaId: m.mediaId,
+      streamUrl: _absolute(m.streamUrl),
+      runtime: _milliseconds(m.runtimeMs),
+      progress: WatchProgress.from(m.progress),
+    );
+  }
+
+  List<CastMember> _cast(List<api.CastMember> cast) => [
+    for (final c in cast) CastMember(c.name, character: c.character),
+  ];
+
+  String? _image(String? route) => route == null ? null : _absolute(route);
 
   @override
   Future<SeriesDetail> seriesDetail(int seriesId) async {
@@ -493,6 +642,12 @@ class HttpDaemonClient implements DaemonClient {
       title: s.title,
       year: s.year,
       overview: s.overview,
+      ageRating: s.ageRating,
+      rating: s.rating?.toDouble(),
+      genres: s.genres,
+      cast: _cast(s.cast),
+      poster: _image(s.posterLarge),
+      backdrop: _image(s.backdrop),
       seasons: [
         for (final n in s.seasons)
           SeasonSummary(
@@ -532,6 +687,7 @@ class HttpDaemonClient implements DaemonClient {
             overview: e.overview,
             mediaId: e.mediaId,
             streamUrl: _absolute(e.streamUrl),
+            progress: WatchProgress.from(e.progress),
           ),
       ]);
       // An empty page ends it too: the season lost files since the first page.

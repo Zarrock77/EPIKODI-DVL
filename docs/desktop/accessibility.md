@@ -49,12 +49,19 @@ Part of the [desktop app documentation](README.md).
   a menu » with the focus ring; its menu is a named route whose options are buttons, and Back gives
   the focus back to the chip.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
-- Posters: each one is a button named « title, year, position » (« Spring, 2 of 120 »); one not
-  loaded yet is « Loading, 57 of 120 ». The library states say what happens in text: loading and
-  indexing in a live region, an error in an alert with an icon and a title, never by colour alone
-  ([library-and-player.md](library-and-player.md)).
-- Series page: each episode is a button named « Episode 2, The title »; each season chip a button
-  with its selected state, the chosen one also has a check icon and a bold label
+- Posters: each one is a button named « title, year, state, position » (« Spring, in progress,
+  9 minutes left, 2 of 120 »); one not loaded yet is « Loading, 57 of 120 ». The library states say
+  what happens in text: loading and indexing in a live region, an error in an alert with an icon and
+  a title, never by colour alone ([library-and-player.md](library-and-player.md)).
+- Started and watched marks: an icon and a word (« Started », « Watched ») on a black backing that
+  keeps 4.5:1 on any poster (tested), and the time left written next to the bar on rows and pages;
+  the state is in the spoken label ([watch-marks.md](watch-marks.md)).
+- Detail pages: the title is a heading of level 1, « Cast » of level 2; the facts and the rating are
+  written (« Rated 6.5 out of 10 »); « Resume » is named with its position (« Resume at 12
+  minutes ») and has the focus; the page scrolls with Up and Down when nothing more is focusable that
+  way; no overflow at 150 % text (tested) ([detail-pages.md](detail-pages.md)).
+- Series page: each episode is a button named « Episode 2, The title », with its state; each season
+  chip a button with its selected state, the chosen one also has a check icon and a bold label
   ([series-page.md](series-page.md)).
 
 Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).

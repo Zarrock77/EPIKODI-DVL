@@ -26,6 +26,9 @@ states.
 - When a source is added or removed anywhere (« Add a source » here, the sources page from
   Settings or from the error), the app shell notifies every built section (`SourcesChanged`) and
   they read the library again. A section is built the first time it is opened.
+- When a page above the shell closes (a movie page, the player), the Movies section reads the
+  library again, in place (the `RouteObserver` of `SalonApp`): the state of its posters follows
+  what was just watched ([watch-marks.md](watch-marks.md)).
 - Only the latest read counts: a read, or a check of the index progress, that a newer read
   replaced (a source added while the library was being read) writes no state and polls no
   more, so an older answer never replaces a newer one and a single poll runs.
@@ -52,7 +55,7 @@ states.
 - **Keys** (ui-spec 8): the arrows move cell by cell, one cell per press even when a held key
   presses faster than the frames (the grid remembers the poster it sent the focus to). Down from the row above an incomplete last row
   goes to the last item. Left in the first column goes to the menu (the action of the app shell).
-  The other edges keep the focus where it is. Enter on a movie plays it.
+  The other edges keep the focus where it is. Enter on a poster opens its page.
 - **Scrolling**: the focused poster is scrolled just enough to be fully visible with its ring, in
   200 ms, at once when animations are off.
 - **Focus memory**: one focus node per index, kept while the grid lives, so the app shell gives the
@@ -65,23 +68,26 @@ states.
 ## A poster
 
 - The title (2 lines at most) sits on a dark veil at the bottom, the type icon (a film, a series)
-  at the top left, over a gradient: the daemon serves no image yet (`shortcut:` in `_Poster`).
+  at the top left, over a gradient: the grid shows no image yet (`shortcut:` in `Poster`).
+- A movie started or watched by the active profile has a « Started » badge and a bar, or a
+  « Watched » badge ([watch-marks.md](watch-marks.md)).
 - The background gradient and the veil are each drawn once into an image (`_Gradient`), which every
   poster draws inside its rounded corners: filling the shapes with a gradient took most of each
   frame with the renderer of the Windows app ([grid-measurements.md](grid-measurements.md)).
-- **Screen reader**: each poster is a button named « title, year, position »: « Big Buck Bunny,
-  2008, 1 of 120 », « Spring, 2 of 120 » without a year. A poster not loaded yet is « Loading, 57 of
+- **Screen reader**: each poster is a button named « title, year, state, position »: « Big Buck
+  Bunny, 2008, 1 of 120 », « Spring, 2 of 120 » without a year, « Spring, in progress, 9 minutes
+  left, 2 of 120 », « Big Buck Bunny, 2008, watched, 1 of 120 ». A poster not loaded yet is « Loading, 57 of
   120 », or « Not loaded, 57 of 120 » after a failure. The built-in speech synthesis reads the same
   text when the poster gets the focus.
 
-## Playing a movie
+## Opening a movie or a series
 
-Enter on a movie pushes the `PlayerPage` with its `stream_url` (made absolute by the client) and a
-`NowPlaying` that carries its `media_id`, so the daemon knows which library media plays: the resume
-of user story #123 saves the position on it ([playback](playback.md),
-[player channel](../daemon/player-channel.md)). Enter on a series opens
-its page: its seasons and its episodes ([series-page.md](series-page.md)); Back returns to its
-poster.
+Enter on a movie opens its page ([detail-pages.md](detail-pages.md)), where « Play » or « Resume »
+pushes the `PlayerPage` with its `stream_url` (made absolute by the client) and a `NowPlaying` that
+carries its `media_id`, so the daemon knows which library media plays: the resume of user story
+#123 saves the position on it ([playback](playback.md),
+[player channel](../daemon/player-channel.md)). Enter on a series opens its page: its seasons and its
+episodes ([series-page.md](series-page.md)). Back returns to the poster.
 
 The player has pages of its own: [playback](playback.md) (how a media is played, formats, the end
 and the errors), the [player overlay](player-overlay.md) (the controls and their automatic hiding)
@@ -94,7 +100,7 @@ the posters and their spoken labels, the moves (the edges and the incomplete las
 that moves one row per press down and back up, and presses faster than the frames, the next page
 asked while moving down with the focused poster in view, a failed page written and asked again, the
 focus given back, the loading, indexing, empty and error states, a read that ends after a newer one
-and a check of the index it replaced, Enter on a movie, the speech synthesis, the Series section,
-and the growth at once without animations. `test/poster_grid_test.dart` checks the grid alone: a
-page answered after the library was read again, the focus when the list gets shorter, and the
-« Not loaded » poster and its contrast.
+and a check of the index it replaced, Enter on a movie and its « Play », the speech synthesis, the
+Series section, and the growth at once without animations. `test/poster_grid_test.dart` checks the
+grid alone: a page answered after the library was read again, the focus when the list gets shorter,
+the « Not loaded » poster and its contrast, and the three states of a poster.

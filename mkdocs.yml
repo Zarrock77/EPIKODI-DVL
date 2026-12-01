@@ -67,7 +67,9 @@ nav:
           - desktop/keyboard-navigation.md
           - desktop/profiles.md
           - desktop/library-and-player.md
+          - desktop/detail-pages.md
           - desktop/series-page.md
+          - desktop/watch-marks.md
           - desktop/playback.md
           - desktop/player-overlay.md
           - desktop/player-channel.md

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/daemon_client.dart';
 
 import 'fake_client.dart' show FakeClient, backToMenu, windows;
 import 'home_section_test.dart'
@@ -100,6 +101,54 @@ void main() {
       expect(find.text('Demo Show · S1 E1 · Pilot'), findsNothing);
       // Home of the new profile, with the focus in it.
       expect(focusedLabel(), 'Continue watching: poster 0');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'after a switch, the Movies grid shows the marks of the new profile',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = homeClient();
+      await openHome(tester, client);
+      await backToMenu(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown); // Movies
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(
+        find.bySemanticsLabel('Big Buck Bunny, 2008, 1 of 2'),
+        findsOneWidget,
+      );
+
+      // What the daemon answers once Sam is active: Sam watched Big Buck Bunny.
+      client.movieItems = [
+        for (final movie in client.movieItems)
+          CatalogueItem(
+            id: movie.id,
+            title: movie.title,
+            year: movie.year,
+            mediaId: movie.mediaId,
+            streamUrl: movie.streamUrl,
+            addedAt: movie.addedAt,
+            progress: WatchProgress(watched: movie.id == 1),
+          ),
+      ];
+      await press(tester, LogicalKeyboardKey.escape); // the Movies entry
+      await press(tester, LogicalKeyboardKey.arrowUp); // Home
+      await press(tester, LogicalKeyboardKey.arrowUp); // the profile chip
+      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, LogicalKeyboardKey.enter); // Switch profile
+      await press(tester, LogicalKeyboardKey.arrowRight); // Sam
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(client.activated, [1, 2]);
+
+      await backToMenu(tester);
+      await press(tester, LogicalKeyboardKey.arrowDown); // Movies
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(
+        find.bySemanticsLabel('Big Buck Bunny, 2008, watched, 1 of 2'),
+        findsOneWidget,
+      );
+      semantics.dispose();
     },
     variant: windows,
   );

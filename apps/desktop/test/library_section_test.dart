@@ -387,7 +387,7 @@ void main() {
   );
 
   testWidgets(
-    'Enter on a movie plays its file, and tells the daemon which library media plays',
+    'Enter on a movie opens its page, whose Play plays its file and tells the daemon which library media plays',
     (tester) async {
       final played = <(NowPlaying, String)>[];
       await openLibrary(
@@ -400,6 +400,9 @@ void main() {
       );
 
       await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Play'), findsOneWidget);
+      expect(played, isEmpty);
       await press(tester, LogicalKeyboardKey.enter);
 
       expect(find.text('player'), findsOneWidget);

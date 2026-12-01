@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'speech.dart';
+import 'watch_marks.dart';
 
 /// Loads [limit] items of a catalogue list from [offset].
 typedef PageLoader = Future<CataloguePage> Function({
@@ -257,7 +258,7 @@ class _PosterGridState extends State<PosterGrid> {
     );
   }
 
-  /// The spoken label: title, year and position (ui-spec 6.6).
+  /// The spoken label: title, year, state and position (ui-spec 6.6).
   String _label(int index, CatalogueItem? item) {
     final position = '${index + 1} of $_total';
     if (item == null) {
@@ -268,6 +269,7 @@ class _PosterGridState extends State<PosterGrid> {
     return [
       item.title,
       if (item.year != null) '${item.year}',
+      ?spokenState(item.progress),
       position,
     ].join(', ');
   }
@@ -320,7 +322,11 @@ class _PosterGridState extends State<PosterGrid> {
                         ? null
                         : () => onOpen(item),
                     child: item != null
-                        ? Poster(title: item.title, icon: widget.icon)
+                        ? Poster(
+                            title: item.title,
+                            icon: widget.icon,
+                            progress: item.progress,
+                          )
                         : _failed.contains(page)
                         ? const _NotLoaded()
                         : const _Skeleton(),
@@ -425,19 +431,18 @@ class _PosterCellState extends State<PosterCell> {
   }
 }
 
-/// A poster without its image yet: the title on a gradient, with the type icon, and how much of it
-/// was watched when [progress] is set (ui-spec 6.6).
-// shortcut: no image until the daemon serves them (#102, #279), and the gradient is drawn with the
-// colour roles of the current theme: the item colour and the « motif » circle of ui-spec 6.6 come with
-// the image cache and the default theme (#174). The « In progress » and « Watched » marks come with
-// #289: written in English at the size of the spec, « In progress » does not fit a poster.
+/// A poster without its image: the title on a gradient, with the type icon, and the state of the item
+/// (ui-spec 6.6): a « Started » badge and a bar of the part watched, or a « Watched » badge.
+// shortcut: the grids and rows do not show the poster images the daemon serves yet (#279; the detail
+// pages do), and the gradient is drawn with the colour roles of the current theme: the item colour and
+// the « motif » circle of ui-spec 6.6 come with the default theme (#174).
 class Poster extends StatelessWidget {
   const Poster({
     super.key,
     required this.title,
     required this.icon,
     this.size = const Size(PosterMeasures.width, PosterMeasures.height),
-    this.progress,
+    this.progress = WatchProgress.none,
   });
 
   final String title;
@@ -446,9 +451,7 @@ class Poster extends StatelessWidget {
   /// The size of a poster in a grid, or [PosterMeasures.rowWidth] × [PosterMeasures.rowHeight] in a
   /// row.
   final Size size;
-
-  /// The part watched, from 0 to 1, drawn as a bar at the bottom; null: no bar.
-  final double? progress;
+  final WatchProgress progress;
 
   static const _radius = Radius.circular(PosterMeasures.radius);
 
@@ -456,7 +459,8 @@ class Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final progress = this.progress;
+    final state = WatchState.of(progress);
+    final part = progress.part;
     final veil = Size(size.width, size.height * PosterMeasures.veilHeight);
     return Stack(
       fit: StackFit.expand,
@@ -470,9 +474,22 @@ class Poster extends StatelessWidget {
         ),
         Positioned(
           left: PosterMeasures.titleInset,
-          top: PosterMeasures.titleInset,
+          // Under the badge when there is one.
+          top: state == null
+              ? PosterMeasures.titleInset
+              : 2 * WatchMeasures.badgeInset + WatchMeasures.badgeHeight,
           child: Icon(icon, size: PosterMeasures.iconSize, color: Colors.white),
         ),
+        if (state != null)
+          Positioned(
+            left: WatchMeasures.badgeInset,
+            right: WatchMeasures.badgeInset,
+            top: WatchMeasures.badgeInset,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: WatchBadge(state),
+            ),
+          ),
         // The title always sits on the dark veil, never on the bare picture.
         Positioned(
           left: 0,
@@ -494,7 +511,7 @@ class Poster extends StatelessWidget {
           left: PosterMeasures.titleInset,
           right: PosterMeasures.titleInset,
           // Above the bar when there is one.
-          bottom: progress == null
+          bottom: part == null
               ? PosterMeasures.titleInset
               : PosterMeasures.barBottom +
                     PosterMeasures.barHeight +
@@ -509,7 +526,7 @@ class Poster extends StatelessWidget {
             ),
           ),
         ),
-        if (progress != null)
+        if (part != null)
           Positioned(
             left: PosterMeasures.barSide,
             right: PosterMeasures.barSide,
@@ -523,7 +540,7 @@ class Poster extends StatelessWidget {
                 ),
                 child: FractionallySizedBox(
                   alignment: Alignment.centerLeft,
-                  widthFactor: progress,
+                  widthFactor: part,
                   child: ColoredBox(color: colors.primary),
                 ),
               ),

@@ -63,6 +63,8 @@ class DvlButton extends StatefulWidget {
     this.icon,
     this.primary = false,
     this.autofocus = false,
+    this.semanticsLabel,
+    this.onFocused,
   });
 
   final String label;
@@ -72,6 +74,12 @@ class DvlButton extends StatefulWidget {
   final IconData? icon;
   final bool primary;
   final bool autofocus;
+
+  /// The spoken name when it says more than [label] (« Resume at 12 minutes »). Null: [label].
+  final String? semanticsLabel;
+
+  /// Called when the button gets the focus.
+  final VoidCallback? onFocused;
 
   @override
   State<DvlButton> createState() => _DvlButtonState();
@@ -97,12 +105,15 @@ class _DvlButtonState extends State<DvlButton> {
           },
         ),
       },
-      onFocusChange: (focused) => setState(() => _focused = focused),
+      onFocusChange: (focused) {
+        setState(() => _focused = focused);
+        if (focused) widget.onFocused?.call();
+      },
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,
         enabled: true,
-        label: widget.label,
+        label: widget.semanticsLabel ?? widget.label,
         onTap: widget.onPressed,
         excludeSemantics: true,
         child: GestureDetector(

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/poster_grid.dart';
+import 'package:salon_desktop/watch_marks.dart';
 
 import 'daemon_gate_test.dart' show contrast;
 import 'fake_client.dart';
@@ -134,5 +135,69 @@ void main() {
       );
     },
     variant: windows,
+  );
+
+  testWidgets(
+    'a poster shows and says its state: not started, in progress with the time left, or watched',
+    (tester) async {
+      useTvScreen(tester);
+      final semantics = tester.ensureSemantics();
+      const items = [
+        CatalogueItem(id: 1, title: 'Fresh', year: 2020),
+        CatalogueItem(
+          id: 2,
+          title: 'Half',
+          progress: WatchProgress(
+            resumeAt: Duration(minutes: 2),
+            duration: Duration(minutes: 11),
+          ),
+        ),
+        CatalogueItem(
+          id: 3,
+          title: 'Done',
+          progress: WatchProgress(watched: true),
+        ),
+      ];
+      await tester.pumpWidget(grid(const CataloguePage(items, 3), neverAsked));
+      await tester.pumpAndSettle();
+
+      expect(find.bySemanticsLabel('Fresh, 2020, 1 of 3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Half, in progress, 9 minutes left, 2 of 3'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('Done, watched, 3 of 3'), findsOneWidget);
+
+      Finder on(String title, Finder what) => find.descendant(
+        of: find.widgetWithText(Poster, title),
+        matching: what,
+      );
+      // Each mark is an icon and a word, never a colour alone.
+      expect(on('Fresh', find.byType(WatchBadge)), findsNothing);
+      expect(on('Half', find.text('Started')), findsOneWidget);
+      expect(
+        on('Half', find.byIcon(Icons.play_circle_outline)),
+        findsOneWidget,
+      );
+      expect(on('Done', find.text('Watched')), findsOneWidget);
+      expect(on('Done', find.byIcon(Icons.check)), findsOneWidget);
+      // The bar of the part watched: 2 min out of 11, only on the started one.
+      final bars = tester.widgetList<FractionallySizedBox>(
+        find.byType(FractionallySizedBox),
+      );
+      expect(bars.map((bar) => bar.widthFactor), [2 / 11]);
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  test(
+    'the marks read at 4.5:1 or more on a light poster and on a dark one',
+    () {
+      for (final poster in [Colors.white, Colors.black]) {
+        final backing = Color.alphaBlend(WatchBadge.scrim, poster);
+        expect(contrast(Colors.white, backing), greaterThanOrEqualTo(4.5));
+      }
+    },
   );
 }

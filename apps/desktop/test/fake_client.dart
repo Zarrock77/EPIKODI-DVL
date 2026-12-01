@@ -26,15 +26,21 @@ const spring = CatalogueItem(
 const demoShow = CatalogueItem(id: 1, title: 'Demo Show', year: 2019);
 
 /// An episode of [demoShowSeasons], streamed from its own path.
-EpisodeItem episode(int id, int number, {String? title, String? overview}) =>
-    EpisodeItem(
-      id: id,
-      number: number,
-      title: title,
-      overview: overview,
-      mediaId: 200 + id,
-      streamUrl: 'http://daemon/sources/1/stream?path=/Series/Demo/$id.mkv',
-    );
+EpisodeItem episode(
+  int id,
+  int number, {
+  String? title,
+  String? overview,
+  WatchProgress progress = WatchProgress.none,
+}) => EpisodeItem(
+  id: id,
+  number: number,
+  title: title,
+  overview: overview,
+  mediaId: 200 + id,
+  streamUrl: 'http://daemon/sources/1/stream?path=/Series/Demo/$id.mkv',
+  progress: progress,
+);
 
 /// [demoShow] as the daemon details it: the specials first (season 0), then seasons 1 and 2.
 const demoShowDetail = SeriesDetail(
@@ -85,6 +91,7 @@ class FakeClient implements DaemonClient {
     this.known = const [],
     this.movieItems = const [],
     this.seriesItems = const [],
+    this.movieDetails = const {},
     this.seriesDetails = const {},
     this.seasonEpisodes = const {},
     this.resumeEntries = const [],
@@ -96,6 +103,13 @@ class FakeClient implements DaemonClient {
   List<Source> known;
   List<CatalogueItem> movieItems;
   List<CatalogueItem> seriesItems;
+
+  /// The answers of `movieDetail` by movie id: a movie missing here is detailed from [movieItems]
+  /// alone, as the daemon does for a movie TMDB knows nothing of.
+  Map<int, MovieDetail> movieDetails;
+
+  /// How many times `movieDetail` was asked.
+  int askedMovieDetails = 0;
 
   /// The answers of `seriesDetail` by series id, and of `episodes` by season id.
   Map<int, SeriesDetail> seriesDetails;
@@ -296,6 +310,24 @@ class FakeClient implements DaemonClient {
     }
     if (resumeError != null) throw DaemonException(resumeError!);
     return resumeEntries.take(limit).toList();
+  }
+
+  @override
+  Future<MovieDetail> movieDetail(int movieId) async {
+    _reach();
+    askedMovieDetails++;
+    if (movieDetails[movieId] case final detail?) return detail;
+    for (final m in movieItems.where((m) => m.id == movieId)) {
+      return MovieDetail(
+        id: m.id,
+        title: m.title,
+        year: m.year,
+        mediaId: m.mediaId!,
+        streamUrl: m.streamUrl!,
+        progress: m.progress,
+      );
+    }
+    throw DaemonException('no such movie');
   }
 
   @override
