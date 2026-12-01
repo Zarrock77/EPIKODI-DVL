@@ -50,6 +50,8 @@ from .errors import install_error_codes
 from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
+# Major version of the API (ADR 0003, section 5): in GET /health, the OpenAPI info and the mDNS TXT record.
+API_VERSION = 1
 TIMEOUT = httpx.Timeout(10.0)
 MB = 1024 * 1024
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
@@ -105,6 +107,9 @@ class PairRequest(BaseModel):
 # Response models: they put the answers in the OpenAPI schema, so the generated Dart client is typed.
 class Health(BaseModel):
     status: str
+    # Defaults: a client built later can read an older daemon, which had neither field.
+    api_version: int = API_VERSION  # a client of another major version asks the user to update
+    daemon_id: str | None = None  # the `id` of the mDNS TXT record, for a phone that typed the address
 
 
 class PairingCode(BaseModel):
@@ -198,6 +203,7 @@ def create_app(
         image_folder.mkdir(parents=True, exist_ok=True)
         images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
+    daemon_id = db.execute("SELECT id FROM daemon").fetchone()[0]  # created by migration 0010
 
     async def any_token(conn: HTTPConnection) -> None:
         if auth.role(conn) is None:
@@ -211,7 +217,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if registrar:
-            await registrar.register()
+            await registrar.register({"api": str(API_VERSION), "id": daemon_id})
         try:
             yield
         finally:
@@ -223,6 +229,7 @@ def create_app(
     # No built-in docs pages: they would be open. The schema is served below, behind a token.
     app = FastAPI(
         title="mediad (POC)",
+        version=str(API_VERSION),
         lifespan=lifespan,
         generate_unique_id_function=lambda route: route.name,
         openapi_url=None,
@@ -373,7 +380,7 @@ def create_app(
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
-        return {"status": "ok"}
+        return {"status": "ok", "api_version": API_VERSION, "daemon_id": daemon_id}
 
     @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
     async def start_pairing() -> PairingCode:
