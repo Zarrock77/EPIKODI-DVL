@@ -51,12 +51,16 @@ player reported no duration.
 The player saves the progress on the daemon. When a page above them closes (the player, a detail
 page), the movie page, the episodes of the series page, the Movies grid and the home rows are read
 again, in place, through the `RouteObserver` of `SalonApp`: the marks follow, and the focus stays.
+A profile switch from the header works the same way: « Who is watching? » is a page above the
+shell, so once it closes the grid and the rows show the marks of the new profile
+([profiles.md](profiles.md)).
 
 ## Tests
 
 - `test/poster_grid_test.dart`: the three states on grid posters (labels, badge words and icons,
   the bar only on the started one), and the contrast of the badge on a white and a black poster.
 - `test/home_section_test.dart`: the states in the home rows.
+- `test/profile_menu_test.dart`: the Movies grid after a profile switch.
 - `test/series_page_test.dart`: the states of the episodes, read again after the player.
 - `test/detail_page_test.dart`: the state of a movie page.
 - `test/daemon_client_test.dart`: `WatchProgress` from the catalogue and its rules.
