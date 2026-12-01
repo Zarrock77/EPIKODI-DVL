@@ -53,6 +53,7 @@ export 'models/validation_error.dart';
 export 'models/volume.dart';
 export 'models/sort.dart';
 export 'models/order.dart';
+export 'models/size.dart';
 export 'models/enrichment_progress_state.dart';
 export 'models/index_progress_state.dart';
 export 'models/movie_detail_match.dart';

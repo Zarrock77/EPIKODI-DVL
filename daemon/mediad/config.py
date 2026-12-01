@@ -24,6 +24,7 @@ class Settings:
     mdns: bool = True
     mdns_name: str = "Media daemon"
     db_path: Path = Path.home() / ".mediad" / "mediad.db"
+    image_cache_mb: int = 500  # cap of cache/images/, in MB of 1,048,576 bytes
     log_level: str = "INFO"
     exit_with_parent: bool = False
 
@@ -47,6 +48,9 @@ def load(env: dict[str, str] | None = None) -> Settings:
     language = get("MEDIAD_TMDB_LANGUAGE") or Settings.tmdb_language
     if not re.fullmatch(r"[a-z]{2}(-[A-Z]{2})?", language):
         raise ConfigError(f"MEDIAD_TMDB_LANGUAGE must be a language such as en-US or fr-FR, not {language!r}")
+    cache = get("MEDIAD_IMAGE_CACHE_MB") or str(Settings.image_cache_mb)
+    if not cache.isdigit() or int(cache) < 1:
+        raise ConfigError(f"MEDIAD_IMAGE_CACHE_MB must be a whole number of MB (1 or more), not {cache!r}")
     db = get("MEDIAD_DB")
     return Settings(
         local_token=get("MEDIAD_LOCAL_TOKEN"),
@@ -57,6 +61,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
         mdns=mdns == "on",
         mdns_name=get("MEDIAD_MDNS_NAME") or Settings.mdns_name,
         db_path=Path(db).expanduser() if db else Settings.db_path,
+        image_cache_mb=int(cache),
         log_level=level,
         exit_with_parent=get("MEDIAD_EXIT_WITH_PARENT") == "1",
     )

@@ -21,12 +21,14 @@ before anything starts, with a message naming the variable and exit code 2.
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
 | `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). |
+| `MEDIAD_IMAGE_CACHE_MB` | `500` | Cap of the image cache (`cache/images/` in the data folder), in MB of 1,048,576 bytes; a whole number, 1 or more. Above it the least recently used images are evicted ([image-cache.md](image-cache.md)). |
 | `MEDIAD_LOG_LEVEL` | `INFO` | Lowest level written to the log: `DEBUG`, `INFO`, `WARNING` or `ERROR` (any case). |
 | `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app. Leave it unset when running from a terminal or a container. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 
-Other values are fixed in the code: the HTTP timeout to WebDAV and TMDB is 10 seconds.
+Other values are fixed in the code: the HTTP timeout to WebDAV, TMDB and its image host is 10
+seconds, and the cached image sizes are `w185` and `w780`.
 
 ## Logging
 

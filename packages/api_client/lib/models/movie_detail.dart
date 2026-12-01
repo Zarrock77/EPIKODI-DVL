@@ -20,6 +20,8 @@ class MovieDetail {
     required this.cast,
     required this.match,
     required this.attribution,
+    required this.posterLarge,
+    required this.backdrop,
     required this.id,
     required this.title,
     required this.year,
@@ -27,6 +29,7 @@ class MovieDetail {
     required this.streamUrl,
     required this.addedAt,
     required this.progress,
+    required this.poster,
     required this.runtimeMs,
   });
 
@@ -41,6 +44,9 @@ class MovieDetail {
   final List<CastMember> cast;
   final MovieDetailMatch? match;
   final String? attribution;
+  @JsonKey(name: 'poster_large')
+  final String? posterLarge;
+  final String? backdrop;
   final int id;
   final String title;
   final int? year;
@@ -51,6 +57,7 @@ class MovieDetail {
   @JsonKey(name: 'added_at')
   final String addedAt;
   final Progress progress;
+  final String? poster;
   @JsonKey(name: 'runtime_ms')
   final int? runtimeMs;
 

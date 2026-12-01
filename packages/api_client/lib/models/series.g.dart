@@ -13,6 +13,7 @@ Series _$SeriesFromJson(Map<String, dynamic> json) => Series(
   seasonCount: (json['season_count'] as num).toInt(),
   episodeCount: (json['episode_count'] as num).toInt(),
   addedAt: json['added_at'] as String,
+  poster: json['poster'] as String?,
 );
 
 Map<String, dynamic> _$SeriesToJson(Series instance) => <String, dynamic>{
@@ -22,4 +23,5 @@ Map<String, dynamic> _$SeriesToJson(Series instance) => <String, dynamic>{
   'season_count': instance.seasonCount,
   'episode_count': instance.episodeCount,
   'added_at': instance.addedAt,
+  'poster': instance.poster,
 };

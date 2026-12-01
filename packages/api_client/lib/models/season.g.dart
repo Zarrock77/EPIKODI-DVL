@@ -12,6 +12,7 @@ Season _$SeasonFromJson(Map<String, dynamic> json) => Season(
   title: json['title'] as String?,
   overview: json['overview'] as String?,
   episodeCount: (json['episode_count'] as num).toInt(),
+  poster: json['poster'] as String?,
 );
 
 Map<String, dynamic> _$SeasonToJson(Season instance) => <String, dynamic>{
@@ -20,4 +21,5 @@ Map<String, dynamic> _$SeasonToJson(Season instance) => <String, dynamic>{
   'title': instance.title,
   'overview': instance.overview,
   'episode_count': instance.episodeCount,
+  'poster': instance.poster,
 };

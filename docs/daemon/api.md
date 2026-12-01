@@ -23,11 +23,12 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
 | POST | `/player/pause`, `/player/resume` | Pause or resume the video of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
 | GET | `/player` | `{"connected": bool, "state": ..., "volume": ..., "queue": ...}`: whether a player is registered, what it plays (`null` when nothing plays), its last volume (`null` before the first report) and the queue. The same state as the snapshot of `/ws/events`. |
-| GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`, `progress`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
-| GET | `/movies/{movie_id}` | One movie, same fields plus its metadata: `runtime_ms`, `overview`, `age_rating`, `rating`, `genres`, `cast` (`name`, `character`), `match` and `attribution`; `404` `not_found`. |
-| GET | `/series` | The series with at least one present episode, paginated: `id`, `title`, `year`, `season_count`, `episode_count`, `added_at` (of its newest present episode file). Same `sort` values. |
-| GET | `/series/{series_id}` | One series with its metadata (`overview`, `age_rating`, `rating`, `genres`, `cast`, `match`, `attribution`) and its `seasons` (`id`, `number`, `title`, `overview`, `episode_count`; season `0` is the specials). |
+| GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`, `progress`, `poster`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
+| GET | `/movies/{movie_id}` | One movie, same fields plus its metadata: `runtime_ms`, `overview`, `age_rating`, `rating`, `genres`, `cast` (`name`, `character`), `match`, `attribution`, `poster_large` and `backdrop`; `404` `not_found`. |
+| GET | `/series` | The series with at least one present episode, paginated: `id`, `title`, `year`, `season_count`, `episode_count`, `added_at` (of its newest present episode file), `poster`. Same `sort` values. |
+| GET | `/series/{series_id}` | One series with its `poster`, its metadata (`overview`, `age_rating`, `rating`, `genres`, `cast`, `match`, `attribution`, `poster_large`, `backdrop`) and its `seasons` (`id`, `number`, `title`, `overview`, `episode_count`, `poster`; season `0` is the specials). |
 | GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `overview`, `air_date`, `media_id`, `stream_url`, `progress`, and the page's `attribution`. |
+| GET | `/images/{image_id}?size=thumb\|large` | One cached image, `Cache-Control` of a year; `404` `not_found` when it was never fetched or was evicted. See [image-cache.md](image-cache.md). |
 | GET | `/media` | The present files by path, paginated: `media_id`, `path`, `stream_url`, `to_review`. `to_review=true` keeps the files no rule recognised (#104). |
 | GET | `/continue-watching` | The movies and episodes the active profile stopped in the middle of, last saved first, paginated; `409` `no_active_profile` before the TV chose a profile. Fields in [progress.md](progress.md#what-the-api-shows). Not a plural noun on purpose (exception to ADR 0003, section 2): it is named after the home screen row; keep the name. |
 | GET | `/profiles` | The profiles, in creation order: `id`, `name`, `avatar` (`null`: the initial), `avatar_url`, `created_at`. Any token. |
@@ -58,7 +59,7 @@ Lists (ADR 0003, section 4) answer `{"items", "total", "limit", "offset"}`: `lim
 present (`media.status = 'ok'`). `stream_url` is the daemon route that streams the file: a client
 never builds a path or an id itself. Any token may read them. `progress` is where the active profile
 stands in the file: `resume_position_ms` (`null`: start from the beginning), `duration_ms` and
-`watched` ([progress.md](progress.md)). A metadata value TMDB did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the TMDB notice to display with the data, `null` when the answer holds no TMDB data ([enrichment.md](enrichment.md)). Images come with the image cache (#279). Where the rows come from:
+`watched` ([progress.md](progress.md)). A metadata value TMDB did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the TMDB notice to display with the data, `null` when the answer holds no TMDB data ([enrichment.md](enrichment.md)). Images are daemon URLs too (`/images/{id}?size=thumb` for `poster`, `size=large` for `poster_large` and `backdrop`), `null` when TMDB gave none ([image-cache.md](image-cache.md)). Where the rows come from:
 [catalogue.md](catalogue.md).
 
 ## Errors

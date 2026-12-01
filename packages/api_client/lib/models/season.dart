@@ -14,6 +14,7 @@ class Season {
     required this.title,
     required this.overview,
     required this.episodeCount,
+    required this.poster,
   });
 
   factory Season.fromJson(Map<String, Object?> json) => _$SeasonFromJson(json);
@@ -24,6 +25,7 @@ class Season {
   final String? overview;
   @JsonKey(name: 'episode_count')
   final int episodeCount;
+  final String? poster;
 
   Map<String, Object?> toJson() => _$SeasonToJson(this);
 }

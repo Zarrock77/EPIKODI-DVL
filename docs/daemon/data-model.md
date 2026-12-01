@@ -238,10 +238,10 @@ erDiagram
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
 | | `rating` | TMDB vote average, 0 to 10 (`NULL` without votes) |
-| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images; until the image cache (#279), `poster_path` and `backdrop_path` hold the provider's file paths |
+| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images ([image-cache.md](image-cache.md)) |
 | | `match` | `NULL` (not asked yet), `auto`, `none` (not found) or `manual`; see [enrichment.md](enrichment.md) |
 | | `locked` | User correction |
-| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series (images as `poster_path`, `backdrop_path` until #279) |
+| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series |
 | `season` | `series_id`, `number`, `title`, `overview`, `poster_image_id`, `match` | Season `0` holds the specials; `match` goes back to `NULL` when an episode joins it |
 | `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one (not stored yet: TMDB gives none) |
 | `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
@@ -251,9 +251,9 @@ erDiagram
 | `movie_cast`, `series_cast` | `movie_id` or `series_id`, `position`, `name`, `character` | Main cast in billing order (position `0` first), from TMDB |
 | `podcast` | `feed_url`, `title`, `author`, `description`, `image_id`, `last_fetched_at` | One subscription (#127) |
 | `podcast_episode` | `podcast_id`, `guid`, `title`, `published_at`, `duration_ms`, `media_id` | `guid` unique per podcast; `media_id` points to a remote or downloaded `media` |
-| `image` | `url` | Provider URL (unique) |
+| `image` | `url` | Provider URL at the original size (unique); see [image-cache.md](image-cache.md) |
 | | `thumb_file`, `large_file` | File names in `cache/images/`, `NULL` when evicted or never fetched |
-| | `bytes`, `last_used_at` | For the cache cap and the eviction order |
+| | `bytes`, `last_used_at` | Size of the files on disk (`0` when evicted) and last request, for the cap and the eviction order |
 
 ### Profiles
 
