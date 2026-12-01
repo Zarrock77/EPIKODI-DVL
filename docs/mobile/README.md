@@ -20,9 +20,12 @@ neutral placeholder that nobody sees.
 |---|---|---|
 | `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`) |
 | `lib/screens/` | One file per screen | `discovery_screen.dart` (daemons found, address typed by hand), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center and its sources) |
+| `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
+| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
 | `lib/main.dart` | Entry point: `RemoteApp` gets the discovery and the connector | |
-| `test/` | Offline tests | `fakes.dart` (fake discovery, token store and `FakeDaemon`, a Dio adapter that answers the daemon routes), one `*_test.dart` per file of `lib/` that has logic or a screen |
+| `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |
+| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
 
 ### The session
 
@@ -73,6 +76,7 @@ media center, the proof that the session works, and the developer tools when ena
 | [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon, and the manual address used when discovery does not work |
 | [technical-choices.md](technical-choices.md) | Token storage, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
+| [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |
 | [run-and-test.md](run-and-test.md) | Commands, and the three ways to try the app (phone, emulator, network without multicast) |
 | [known-limits.md](known-limits.md) | Shortcuts, and what is verified or not |

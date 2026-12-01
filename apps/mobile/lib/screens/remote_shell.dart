@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../connection/app_error.dart';
 import '../connection/daemon_session.dart';
+import '../theme/dvl_theme.dart';
 import 'pairing_screen.dart';
 import 'settings_screen.dart';
 
@@ -71,7 +72,7 @@ class _RemoteShellState extends State<RemoteShell> {
         builder: (_) => PairingScreen(
           daemon: session.endpoint,
           connector: widget.connector,
-          notice: const AppError(AppErrorKind.unauthorized).message,
+          notice: const AppError(AppErrorKind.unauthorized),
         ),
       ),
       (route) => route.isFirst,
@@ -108,32 +109,62 @@ class _RemoteShellState extends State<RemoteShell> {
   }
 
   Widget _statusLine(BuildContext context) {
-    final theme = Theme.of(context);
+    final dvl = DvlTheme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+      padding: const EdgeInsets.fromLTRB(DvlSizes.sideMargin, 8, 8, 8),
       child: Row(
         children: [
+          // A Wrap, so that with a large system text the chip goes under the name.
           Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                widget.session.endpoint.name,
-                style: theme.textTheme.headlineSmall,
-              ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    widget.session.endpoint.name,
+                    style: dvl.text.screenTitle,
+                  ),
+                ),
+                // shortcut: the token was checked when the shell opened, nothing watches the
+                // link afterwards; the now playing card (#162) brings the live state.
+                Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: dvl.color.surface,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.wifi,
+                          size: 20,
+                          color: dvl.color.success,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text('Connected', style: dvl.text.label)),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-          // shortcut: the token was checked when the shell opened, nothing watches the link
-          // afterwards; the now playing card (#162) brings the live state.
-          Chip(
-            avatar: const Icon(Icons.wifi, size: 20),
-            label: const Text('Connected'),
           ),
           IconButton(
             tooltip: 'Settings',
             iconSize: 28,
+            color: dvl.color.text,
             constraints: const BoxConstraints(
-              minWidth: minTarget,
-              minHeight: minTarget,
+              minWidth: DvlSizes.touchTarget,
+              minHeight: DvlSizes.touchTarget,
             ),
             onPressed: _openSettings,
             icon: const Icon(Icons.settings_outlined),
@@ -143,29 +174,30 @@ class _RemoteShellState extends State<RemoteShell> {
     );
   }
 
-  Widget _emptyTab(BuildContext context, _Tab tab) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ExcludeSemantics(child: Icon(tab.icon, size: 96)),
-          const SizedBox(height: 16),
-          Semantics(
-            header: true,
-            child: Text(
-              tab.label,
-              style: Theme.of(context).textTheme.titleLarge,
+  Widget _emptyTab(BuildContext context, _Tab tab) {
+    final dvl = DvlTheme.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(DvlSizes.sideMargin),
+        child: Column(
+          children: [
+            ExcludeSemantics(
+              child: Icon(tab.icon, size: 96, color: dvl.color.textSecondary),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Not available yet: it comes with the user story '
-            '“${tab.story}” (#${tab.issue}).',
-            textAlign: TextAlign.center,
-          ),
-        ],
+            const SizedBox(height: 16),
+            Semantics(
+              header: true,
+              child: Text(tab.label, style: dvl.text.screenTitle),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Not available yet: it comes with the user story '
+              '“${tab.story}” (#${tab.issue}).',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

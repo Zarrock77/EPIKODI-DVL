@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../connection/daemon_session.dart';
 import '../connection/discovery.dart';
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
 import 'pairing_screen.dart';
 
 /// First screen: the daemons found on the network, and the address typed by hand.
@@ -74,13 +77,13 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
           children: [
             Expanded(child: _body()),
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(minTarget, minTarget),
+              padding: const EdgeInsets.all(DvlSizes.sideMargin),
+              child: SizedBox(
+                width: double.infinity,
+                child: DvlButton.secondary(
+                  label: 'Enter the address by hand',
+                  onPressed: _enterAddress,
                 ),
-                onPressed: _enterAddress,
-                child: const Text('Enter the address by hand'),
               ),
             ),
           ],
@@ -91,29 +94,36 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
   Widget _body() {
     if (_discoveryFailed) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('The network search failed. Check that Wi-Fi is on.'),
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(minTarget, minTarget),
-              ),
-              onPressed: () => setState(_startDiscovery),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return ListView(
+        padding: const EdgeInsets.all(DvlSizes.sideMargin),
+        children: [
+          const AlertBox(
+            title: 'Network search failed',
+            message:
+                'The phone could not search the network. Check that Wi-Fi '
+                'is on, then retry, or enter the address by hand.',
+          ),
+          const SizedBox(height: 16),
+          DvlButton.primary(
+            label: 'Retry',
+            onPressed: () => setState(_startDiscovery),
+          ),
+        ],
       );
     }
     if (_daemons.isEmpty) {
       return const Center(
-        child: Text('Searching for a media center on the network…'),
+        child: Padding(
+          padding: EdgeInsets.all(DvlSizes.sideMargin),
+          child: Text(
+            'Searching for a media center on the network…',
+            textAlign: TextAlign.center,
+          ),
+        ),
       );
     }
     return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         for (final daemon in _daemons)
           Semantics(
@@ -122,7 +132,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             onTap: () => _open(daemon),
             excludeSemantics: true,
             child: ListTile(
-              minTileHeight: minTarget,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: DvlSizes.sideMargin,
+              ),
               title: Text(daemon.name),
               subtitle: Text('${daemon.host}:${daemon.port}'),
               onTap: () => _open(daemon),
@@ -178,20 +190,11 @@ class _AddressDialogState extends State<_AddressDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(minTarget, minTarget),
-          ),
+        DvlButton.secondary(
+          label: 'Cancel',
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(minTarget, minTarget),
-          ),
-          onPressed: _submit,
-          child: const Text('Connect'),
-        ),
+        DvlButton.primary(label: 'Connect', onPressed: _submit),
       ],
     );
   }

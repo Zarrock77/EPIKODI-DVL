@@ -36,8 +36,8 @@ Future<void> _pump(
   Duration timeout = const Duration(seconds: 2),
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: LatencyScreen(
+    themed(
+      LatencyScreen(
         session: DaemonSession(salon, 'saved', httpAdapter: daemon),
         runs: 3,
         runTimeout: timeout,

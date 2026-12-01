@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
 import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/connection/token_store.dart';
+import 'package:salon_mobile/theme/dvl_theme.dart';
 
 const salon = DaemonEndpoint(
   name: 'Living room',
@@ -115,3 +117,6 @@ class FakeDaemon implements HttpClientAdapter {
 /// A connector on [daemon] and [store].
 DaemonConnector connector(FakeDaemon daemon, FakeStore store) =>
     DaemonConnector(store: store, httpAdapter: daemon);
+
+/// [home] in an app with the DVL theme, as `RemoteApp` builds it.
+Widget themed(Widget home) => MaterialApp(theme: dvlTheme(), home: home);

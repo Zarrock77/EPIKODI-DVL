@@ -86,6 +86,7 @@ nav:
           - desktop/known-limits.md
       - Mobile app:
           - mobile/README.md
+          - mobile/theme.md
           - mobile/accessibility.md
           - mobile/discovery-and-pairing.md
           - mobile/latency-benchmark.md
