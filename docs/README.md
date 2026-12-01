@@ -11,7 +11,7 @@ searchable site with the same content.
 | Section | For whom | Where |
 |---|---|---|
 | User guide | The person using the media center and its remote control | [`user/`](user/README.md), and [getting started](getting-started.md) for running the prototype |
-| Technical | Members of the group: how each component works, its API, settings, tests and limits | The [architecture overview](architecture.md) (components, data flows), then one folder per component: [`daemon/`](daemon/README.md), [`desktop/`](desktop/README.md), [`mobile/`](mobile/README.md), [`ci/`](ci/README.md); and the [POC report](poc-report.md) |
+| Technical | Members of the group: how each component works, its API, settings, tests and limits | The [architecture overview](architecture.md) (components, data flows), then one folder per component: [`daemon/`](daemon/README.md), [`desktop/`](desktop/README.md), [`mobile/`](mobile/README.md), [`ci/`](ci/README.md); the [demo library](demo-library/README.md) (free media, licences, hard file names); and the [POC report](poc-report.md) |
 | Design | Anyone building or reviewing the interface: product identity, style guide, the full interface specification | [`design/`](design/README.md) |
 | ADR | Anyone asking why a decision was taken | [`adr/`](adr/0001-stack.md) |
 | Extensions | Developers of an extension | [`extensions/`](extensions/README.md) |
@@ -42,7 +42,7 @@ it with an error. Port 8000 is also the daemon's: stop one, or add `-a 127.0.0.1
   and to `nav` in `mkdocs.yml`. The full rule is in `CLAUDE.md` (Conventions, Documentation).
 - Link between pages with relative paths (`../daemon/api.md`). A file outside `docs/` (code, root
   README) is not part of the site: link it with its full GitHub URL on `dev`, such as
-  `https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/daemon/README.md`.
+  `https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/daemon/README.md`.
 - Images go in an `images/` folder next to the pages that use them, with a text alternative.
 
 ## Known limits

@@ -4,6 +4,8 @@
 
 import 'package:dio/dio.dart';
 
+import 'catalogue/catalogue_client.dart';
+import 'profiles/profiles_client.dart';
 import 'health/health_client.dart';
 import 'pairing/pairing_client.dart';
 import 'devices/devices_client.dart';
@@ -19,11 +21,19 @@ class RestClient {
 
   static String get version => '0.1.0';
 
+  CatalogueClient? _catalogue;
+  ProfilesClient? _profiles;
   HealthClient? _health;
   PairingClient? _pairing;
   DevicesClient? _devices;
   SourcesClient? _sources;
   PlayerClient? _player;
+
+  CatalogueClient get catalogue =>
+      _catalogue ??= CatalogueClient(_dio, baseUrl: _baseUrl);
+
+  ProfilesClient get profiles =>
+      _profiles ??= ProfilesClient(_dio, baseUrl: _baseUrl);
 
   HealthClient get health => _health ??= HealthClient(_dio, baseUrl: _baseUrl);
 

@@ -16,6 +16,13 @@ class FakeDaemon {
   final paths = <String>[];
   final authorizations = <String?>[];
   final connections = StreamController<WebSocket>.broadcast();
+  final sockets = <WebSocket>[];
+
+  /// What the player sent, one list per connection.
+  final received = <List<Object?>>[];
+
+  /// Connections after the first one wait for it before they are accepted.
+  Future<void> admitLater = Future.value();
 
   String get url => 'http://127.0.0.1:${_server.port}';
 
@@ -23,14 +30,38 @@ class FakeDaemon {
     _server.listen((request) async {
       paths.add(request.uri.path);
       authorizations.add(request.headers.value('Authorization'));
+      if (paths.length > 1) await admitLater;
       final socket = await WebSocketTransformer.upgrade(request);
+      final messages = <Object?>[];
+      received.add(messages);
+      sockets.add(socket);
+      socket.listen((m) => messages.add(jsonDecode(m as String)));
       if (greeting != null) socket.add(greeting);
       connections.add(socket);
       if (hangUp) await socket.close();
     });
   }
 
+  /// The messages of [connection] once [last] came: the messages sent before it are there too.
+  Future<List<Object?>> sentUntil(Object last, {int connection = 0}) async {
+    final arrived = equals(last);
+    await until(
+      () =>
+          received.length > connection &&
+          received[connection].isNotEmpty &&
+          arrived.matches(received[connection].last, {}),
+    );
+    return received[connection];
+  }
+
   Future<void> stop() => _server.close(force: true);
+}
+
+Future<void> until(bool Function() condition) async {
+  for (var i = 0; !condition(); i++) {
+    if (i == 500) fail('timed out after 5 s');
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
 }
 
 String play(String title) => jsonEncode({
@@ -38,6 +69,10 @@ String play(String title) => jsonEncode({
   'url': 'http://nas/$title.mp4',
   'title': title,
 });
+
+const spring = NowPlaying(mediaId: '42', title: 'Spring', kind: 'movie');
+const minute = Duration(minutes: 1);
+Duration ms(int milliseconds) => Duration(milliseconds: milliseconds);
 
 void main() {
   late FakeDaemon daemon;
@@ -48,6 +83,15 @@ void main() {
     await link.close();
     await daemon.stop();
   });
+
+  /// Starts a link and waits for the daemon's greeting: what it sends from then on reaches the daemon.
+  Future<void> connect({
+    Duration retryDelay = const Duration(seconds: 2),
+  }) async {
+    daemon.serve(greeting: play('Spring'));
+    link = PlayerLink(daemon.url, retryDelay: retryDelay)..start();
+    await link.commands.first.timeout(const Duration(seconds: 5));
+  }
 
   test('registers on /ws/player and receives play commands', () async {
     daemon.serve(greeting: play('Spring'));
@@ -70,6 +114,26 @@ void main() {
 
     expect(daemon.authorizations, ['Bearer abc']);
   });
+
+  test(
+    'reconnects with the new token after the daemon was started again',
+    () async {
+      daemon.serve(hangUp: true);
+      link = PlayerLink(
+        daemon.url,
+        token: 'old',
+        retryDelay: const Duration(milliseconds: 50),
+      )..start();
+      await daemon.connections.stream.first.timeout(const Duration(seconds: 5));
+
+      link.token = 'new';
+      await daemon.connections.stream
+          .firstWhere((_) => daemon.authorizations.last == 'Bearer new')
+          .timeout(const Duration(seconds: 5));
+
+      expect(daemon.authorizations.first, 'Bearer old');
+    },
+  );
 
   test('ignores messages that are not valid play commands', () async {
     daemon.serve();
@@ -105,37 +169,35 @@ void main() {
     expect(await pauses.timeout(const Duration(seconds: 5)), [true, false]);
   });
 
-  test(
-    'reports the position once per second and when the playing state changes',
-    () async {
-      daemon.serve(greeting: play('Spring'));
-      link = PlayerLink(daemon.url)..start();
-      final socket = await daemon.connections.stream.first;
-      final reports = <Map<String, dynamic>>[];
-      socket.listen(
-        (m) => reports.add(jsonDecode(m as String) as Map<String, dynamic>),
-      );
-      await link.commands.first.timeout(
-        const Duration(seconds: 5),
-      ); // the link is now connected
+  test('reports the start, the position once per second, pause, resume and the end, each once', () async {
+    await connect();
 
-      const total = Duration(minutes: 1);
-      link
-        ..report(const Duration(milliseconds: 1200), total, true)
-        ..report(
-          const Duration(milliseconds: 1700),
-          total,
-          true,
-        ) // same second: skipped
-        ..report(const Duration(milliseconds: 2100), total, true)
-        ..report(
-          const Duration(milliseconds: 2200),
-          total,
-          false,
-        ); // paused: sent at once
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+    link.started(spring, duration: minute)
+      ..report(ms(400), minute, true) // second 0, where `started` put it
+      ..report(ms(1200), minute, true)
+      ..report(ms(1700), minute, true) // same second
+      ..report(ms(2100), minute, true)
+      ..report(ms(2200), minute, false)
+      ..report(ms(2200), minute, false) // nothing changed
+      ..report(ms(12200), minute, false) // a seek while paused
+      ..report(ms(12300), minute, true)
+      ..stop(StopReason.ended, minute)
+      ..report(minute, minute, false); // over: dropped
 
-      expect(reports, [
+    expect(
+      await daemon.sentUntil({
+        'type': 'stopped',
+        'reason': 'ended',
+        'position_ms': 60000,
+      }),
+      [
+        {
+          'type': 'started',
+          'media_id': '42',
+          'title': 'Spring',
+          'kind': 'movie',
+          'duration_ms': 60000,
+        },
         {
           'type': 'position',
           'position_ms': 1200,
@@ -148,15 +210,187 @@ void main() {
           'duration_ms': 60000,
           'playing': true,
         },
+        {'type': 'paused', 'position_ms': 2200},
         {
           'type': 'position',
-          'position_ms': 2200,
+          'position_ms': 12200,
           'duration_ms': 60000,
           'playing': false,
         },
-      ]);
+        {'type': 'resumed', 'position_ms': 12300},
+        {'type': 'stopped', 'reason': 'ended', 'position_ms': 60000},
+      ],
+    );
+  });
+
+  test(
+    'a media from outside the library has no id, and its stop gives its reason',
+    () async {
+      await connect();
+
+      link.started(const NowPlaying(title: 'Cast', kind: 'video'))
+        ..stop(StopReason.error, ms(900))
+        ..stop(StopReason.stopped, ms(900)); // already over: dropped
+
+      expect(
+        await daemon.sentUntil({
+          'type': 'stopped',
+          'reason': 'error',
+          'position_ms': 900,
+        }),
+        [
+          {
+            'type': 'started',
+            'media_id': null,
+            'title': 'Cast',
+            'kind': 'video',
+            'duration_ms': 0,
+          },
+          {'type': 'stopped', 'reason': 'error', 'position_ms': 900},
+        ],
+      );
     },
   );
+
+  test('reports an error with its code and its detail cut to 500 characters, then the stop', () async {
+    await connect();
+
+    link.started(spring, duration: minute)
+      ..reportError('not_found', 'x' * 600)
+      ..stop(StopReason.error, Duration.zero)
+      ..reportError('late', 'over: dropped');
+
+    expect(
+      await daemon.sentUntil({
+        'type': 'stopped',
+        'reason': 'error',
+        'position_ms': 0,
+      }),
+      [
+        {
+          'type': 'started',
+          'media_id': '42',
+          'title': 'Spring',
+          'kind': 'movie',
+          'duration_ms': 60000,
+        },
+        {'type': 'error', 'code': 'not_found', 'detail': 'x' * 500},
+        {'type': 'stopped', 'reason': 'error', 'position_ms': 0},
+      ],
+    );
+  });
+
+  test('reports the volume when it changes, once', () async {
+    await connect();
+
+    link
+      ..reportVolume(80, false)
+      ..reportVolume(80, false)
+      ..reportVolume(80, true);
+
+    expect(
+      await daemon.sentUntil({'type': 'volume', 'level': 80, 'muted': true}),
+      [
+        {'type': 'volume', 'level': 80, 'muted': false},
+        {'type': 'volume', 'level': 80, 'muted': true},
+      ],
+    );
+  });
+
+  test('a session replaced by a newer media is stopped at its last position, then reports nothing more', () async {
+    await connect();
+
+    final first = link.started(spring)..report(ms(5382), minute, true);
+    final second = link.started(const NowPlaying(title: 'Cast', kind: 'video'));
+    first
+      ..report(ms(5400), minute, true) // the page that is closing
+      ..stop(StopReason.stopped, ms(5400));
+    second.report(ms(1000), minute, true);
+
+    final sent = await daemon.sentUntil({
+      'type': 'position',
+      'position_ms': 1000,
+      'duration_ms': 60000,
+      'playing': true,
+    });
+
+    expect(sent.map((m) => (m! as Map)['type']), [
+      'started',
+      'position',
+      'stopped',
+      'started',
+      'position',
+    ]);
+    // Its exact position, not a whole second made up by the daemon.
+    expect(sent[2], {
+      'type': 'stopped',
+      'reason': 'stopped',
+      'position_ms': 5382,
+    });
+  });
+
+  test('sends nothing while disconnected, then the current state after the reconnection', () async {
+    await connect(retryDelay: const Duration(milliseconds: 50));
+    link.reportVolume(70, false);
+    final session = link.started(spring, duration: minute)
+      ..report(ms(3400), minute, true);
+    await daemon.sentUntil({
+      'type': 'position',
+      'position_ms': 3400,
+      'duration_ms': 60000,
+      'playing': true,
+    });
+
+    // The daemon drops the link, and holds the next connection: the link is disconnected meanwhile.
+    final admit = Completer<void>();
+    daemon.admitLater = admit.future;
+    await daemon.sockets.first.close();
+    await until(() => daemon.paths.length == 2);
+    session
+      ..report(ms(5200), minute, true)
+      ..report(ms(6100), minute, false);
+    link.reportVolume(60, true);
+    admit.complete();
+    await daemon.sentUntil({
+      'type': 'paused',
+      'position_ms': 6100,
+    }, connection: 1);
+
+    session.report(ms(6500), minute, true); // the reports go on from there
+    final sent = await daemon.sentUntil({
+      'type': 'resumed',
+      'position_ms': 6500,
+    }, connection: 1);
+
+    expect(sent, [
+      {'type': 'volume', 'level': 60, 'muted': true},
+      {
+        'type': 'started',
+        'media_id': '42',
+        'title': 'Spring',
+        'kind': 'movie',
+        'duration_ms': 60000,
+      },
+      {'type': 'paused', 'position_ms': 6100},
+      {'type': 'resumed', 'position_ms': 6500},
+    ]);
+  });
+
+  test('closing the link reports the media as stopped by the user', () async {
+    await connect();
+    link.started(spring, duration: minute).report(ms(4200), minute, true);
+
+    await link.close();
+
+    expect(
+      await daemon.sentUntil({
+        'type': 'stopped',
+        'reason': 'stopped',
+        'position_ms': 4200,
+      }),
+      hasLength(3), // started, position, stopped
+    );
+  });
 
   test('reconnects when the daemon drops the connection', () async {
     daemon.serve(hangUp: true);
@@ -172,7 +406,10 @@ void main() {
   });
 
   test('reporting while disconnected does nothing', () {
-    link = PlayerLink('http://127.0.0.1:1');
-    link.report(Duration.zero, Duration.zero, true); // must not throw
+    link = PlayerLink('http://127.0.0.1:1')..reportVolume(50, false);
+    // Must not throw.
+    link.started(spring)
+      ..report(ms(1500), minute, true)
+      ..stop(StopReason.stopped, ms(1500));
   });
 }

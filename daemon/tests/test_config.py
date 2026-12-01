@@ -15,6 +15,7 @@ def test_defaults_when_nothing_is_set():
         "Media daemon",
     )
     assert settings.db_path == Path.home() / ".mediad" / "mediad.db"
+    assert settings.image_cache_mb == 500
     assert (settings.local_token, settings.tmdb_token, settings.log_level, settings.exit_with_parent) == (
         None,
         None,
@@ -35,23 +36,35 @@ def test_every_variable_is_read():
             "MEDIAD_DB": "~/elsewhere/media.db",
             "MEDIAD_LOG_LEVEL": "debug",
             "MEDIAD_EXIT_WITH_PARENT": "1",
+            "MEDIAD_TMDB_LANGUAGE": "fr-FR",
+            "MEDIAD_IMAGE_CACHE_MB": "64",
         }
     )
     assert settings == config.Settings(
         local_token="local",
         tmdb_token="tmdb",
+        tmdb_language="fr-FR",
         host="0.0.0.0",
         port=9123,
         mdns=False,
         mdns_name="Living room",
         db_path=Path.home() / "elsewhere" / "media.db",
+        image_cache_mb=64,
         log_level="DEBUG",
         exit_with_parent=True,
     )
 
 
 def test_an_empty_value_means_unset():
-    settings = config.load({"MEDIAD_LOCAL_TOKEN": "", "MEDIAD_PORT": "", "MEDIAD_DB": "", "TMDB_READ_TOKEN": ""})
+    settings = config.load(
+        {
+            "MEDIAD_LOCAL_TOKEN": "",
+            "MEDIAD_PORT": "",
+            "MEDIAD_DB": "",
+            "TMDB_READ_TOKEN": "",
+            "MEDIAD_IMAGE_CACHE_MB": "",
+        }
+    )
     assert settings == config.load({})
 
 
@@ -69,6 +82,12 @@ def test_the_process_environment_is_the_default(monkeypatch):
         ("MEDIAD_PORT", "-1"),
         ("MEDIAD_LOG_LEVEL", "LOUD"),
         ("MEDIAD_MDNS", "yes"),
+        ("MEDIAD_TMDB_LANGUAGE", "french"),
+        ("MEDIAD_TMDB_LANGUAGE", "fr_FR"),
+        ("MEDIAD_IMAGE_CACHE_MB", "0"),
+        ("MEDIAD_IMAGE_CACHE_MB", "-5"),
+        ("MEDIAD_IMAGE_CACHE_MB", "1.5"),
+        ("MEDIAD_IMAGE_CACHE_MB", "lots"),
     ],
 )
 def test_a_wrong_value_is_refused_with_the_name_of_the_variable(name, value):

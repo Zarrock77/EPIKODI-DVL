@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:api_client/export.dart' show SourceOut;
+import 'package:api_client/export.dart'
+    show SourceOut, SourceOutContent, SourceOutKind;
 import 'package:salon_mobile/discovery.dart';
 import 'package:salon_mobile/pairing_client.dart';
 import 'package:salon_mobile/token_store.dart';
@@ -78,7 +79,16 @@ class FakeClient implements PairingClient {
   Future<List<SourceOut>> sources(DaemonEndpoint daemon, String token) async {
     tokensUsed.add(token);
     if (sourcesFailure != null) throw PairingException(sourcesFailure!);
-    return const [SourceOut(id: 's1', url: 'http://nas.local/videos')];
+    return const [
+      SourceOut(
+        id: '1',
+        kind: SourceOutKind.webdav,
+        url: 'http://nas.local/videos',
+        name: 'NAS',
+        content: SourceOutContent.mixed,
+        lastScanAt: null,
+      ),
+    ];
   }
 
   @override

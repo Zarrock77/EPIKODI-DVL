@@ -3,120 +3,370 @@ import 'package:dio/dio.dart';
 
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
-  DaemonException(this.message);
+  DaemonException(this.message, {this.code});
 
   final String message;
+
+  /// The stable `code` of the daemon's answer (ADR 0003, `no_active_profile` for example); null when
+  /// the daemon could not be reached or gave none.
+  final String? code;
 
   @override
   String toString() => message;
 }
 
 class Source {
-  const Source(this.id, this.url);
-
-  final String id;
-  final String url;
-}
-
-class Metadata {
-  const Metadata({
-    required this.title,
-    this.year,
-    this.overview = '',
-    this.rating,
-    this.posterUrl,
+  const Source(
+    this.id,
+    this.url, {
+    this.name = '',
+    this.kind = 'webdav',
+    this.content = 'mixed',
+    this.lastScanAt,
   });
 
-  factory Metadata.from(api.Metadata m) => Metadata(
-    title: m.title ?? '',
-    year: m.year,
-    overview: m.overview,
-    rating: m.rating?.toDouble(),
-    posterUrl: m.posterUrl,
+  factory Source.from(api.SourceOut s) => Source(
+    s.id,
+    s.url,
+    name: s.name,
+    kind: s.kind.json ?? '',
+    content: s.content.json ?? '',
+    lastScanAt: s.lastScanAt == null ? null : DateTime.parse(s.lastScanAt!),
   );
 
-  final String title;
-  final int? year;
-  final String overview;
-  final double? rating;
-  final String? posterUrl;
+  final String id;
+
+  /// The share URL, or the absolute folder of a local source.
+  final String url;
+  final String name;
+
+  /// `local` or `webdav`.
+  final String kind;
+
+  /// `movies`, `series` or `mixed`.
+  final String content;
+
+  /// End of the last complete index; null before the first one.
+  final DateTime? lastScanAt;
 }
 
-class MediaItem {
-  const MediaItem({
-    required this.path,
-    required this.kind,
+/// Where the index of a source stands (`GET /sources/{id}/index`).
+class IndexProgress {
+  const IndexProgress(this.state, {this.found = 0, this.error});
+
+  /// `idle`, `running`, `done` or `failed`.
+  final String state;
+  final int found;
+  final String? error;
+}
+
+/// A folder of the daemon's machine, as the folder picker lists it.
+class Folder {
+  const Folder(this.name, this.path);
+
+  final String name;
+
+  /// Absolute: it can be listed again or saved as a local source.
+  final String path;
+}
+
+/// The sub folders of [path]; [path] is null for the roots (the drives on Windows).
+class FolderList {
+  const FolderList(this.path, this.parent, this.folders);
+
+  final String? path;
+
+  /// The folder above [path]; null at a root, whose parent is the list of roots.
+  final String? parent;
+  final List<Folder> folders;
+}
+
+/// Where the active profile is in a movie or an episode (the `progress` of the catalogue).
+class WatchProgress {
+  const WatchProgress({this.resumeAt, this.duration, this.watched = false});
+
+  factory WatchProgress.from(api.Progress p) => WatchProgress(
+    resumeAt: _milliseconds(p.resumePositionMs),
+    duration: _milliseconds(p.durationMs),
+    watched: p.watched,
+  );
+
+  /// Never played.
+  static const none = WatchProgress();
+
+  /// Where playback resumes; null: from the beginning.
+  final Duration? resumeAt;
+
+  /// The duration the player reported; null when it reported none.
+  final Duration? duration;
+  final bool watched;
+
+  /// Stopped in the middle. It wins over [watched]: a movie watched once and started again is in
+  /// progress.
+  bool get inProgress => resumeAt != null;
+
+  /// What is left after [resumeAt]; null without both.
+  Duration? get timeLeft {
+    final (at, total) = (resumeAt, duration);
+    if (at == null || total == null || total <= Duration.zero) return null;
+    return at < total ? total - at : Duration.zero;
+  }
+
+  /// The part watched, from 0 to 1; null without [resumeAt] and a duration.
+  double? get part {
+    final (at, total) = (resumeAt, duration);
+    if (at == null || total == null || total <= Duration.zero) return null;
+    return (at.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
+  }
+}
+
+Duration? _milliseconds(int? ms) =>
+    ms == null ? null : Duration(milliseconds: ms);
+
+/// A movie or a series as a grid shows it (`GET /movies`, `GET /series`).
+class CatalogueItem {
+  const CatalogueItem({
+    required this.id,
+    required this.title,
+    this.year,
+    this.mediaId,
+    this.streamUrl,
+    this.addedAt,
+    this.progress = WatchProgress.none,
+  });
+
+  /// The movie id or the series id.
+  final int id;
+  final String title;
+  final int? year;
+
+  /// The file of a movie, and the absolute URL that streams it; null for a series.
+  final int? mediaId;
+  final String? streamUrl;
+
+  /// When the file of a movie, or the newest episode of a series, entered the library.
+  final DateTime? addedAt;
+
+  /// Of a movie; [WatchProgress.none] for a series.
+  final WatchProgress progress;
+}
+
+/// A movie or an episode the active profile stopped in the middle of (`GET /continue-watching`).
+class ResumeEntry {
+  const ResumeEntry({
     required this.title,
     this.year,
     this.season,
     this.episode,
-    this.metadata,
+    this.episodeTitle,
+    required this.mediaId,
+    required this.streamUrl,
+    required this.resumeAt,
+    this.duration,
   });
 
-  factory MediaItem.from(api.MediaItem i) => MediaItem(
-    path: i.path,
-    kind: i.kind,
-    title: i.title,
-    year: i.year,
-    season: i.season,
-    episode: i.episode,
-    metadata: i.metadata == null ? null : Metadata.from(i.metadata!),
-  );
-
-  final String path;
-  final String kind;
+  /// The title of the movie, or of the series of the episode.
   final String title;
+
+  /// Of the movie, or of the series of the episode.
   final int? year;
+
+  /// The season and episode numbers of an episode; null for a movie.
   final int? season;
   final int? episode;
-  final Metadata? metadata;
+  final String? episodeTitle;
+  final int mediaId;
 
-  bool get isEpisode => kind == 'episode';
+  /// The absolute URL that streams the file.
+  final String streamUrl;
 
-  /// Short text used in lists and read out by screen readers.
-  String get label {
-    final name = metadata?.title.isNotEmpty == true ? metadata!.title : title;
-    if (isEpisode) {
-      final s = (season ?? 0).toString().padLeft(2, '0');
-      final e = (episode ?? 0).toString().padLeft(2, '0');
-      return '$name, season $s episode $e';
-    }
-    final y = year ?? metadata?.year;
-    return y == null ? name : '$name ($y)';
-  }
+  /// Where playback resumes.
+  final Duration resumeAt;
+
+  /// The duration the player reported; null when it reported none.
+  final Duration? duration;
+
+  bool get isEpisode => episode != null;
+
+  WatchProgress get watch =>
+      WatchProgress(resumeAt: resumeAt, duration: duration);
+
+  /// What is left after [resumeAt]; null without a duration.
+  Duration? get timeLeft => watch.timeLeft;
+
+  /// The part watched, from 0 to 1; null without a duration.
+  double? get progress => watch.part;
 }
 
-class ScanResult {
-  const ScanResult({
-    required this.items,
-    required this.errors,
-    required this.tmdb,
-    required this.attribution,
+/// One page of a catalogue list: [items] from the offset asked, out of [total].
+class CataloguePage {
+  const CataloguePage(this.items, this.total);
+
+  final List<CatalogueItem> items;
+  final int total;
+}
+
+/// A season of a series, in a [SeriesDetail].
+class SeasonSummary {
+  const SeasonSummary({
+    required this.id,
+    required this.number,
+    this.title,
+    required this.episodeCount,
   });
 
-  factory ScanResult.from(api.ScanResult r) => ScanResult(
-    items: [for (final item in r.items) MediaItem.from(item)],
-    errors: r.errors,
-    tmdb: r.tmdb.json!,
-    attribution: r.attribution,
-  );
+  final int id;
 
-  final List<MediaItem> items;
+  /// 0 holds the specials.
+  final int number;
 
-  /// Folders that could not be read; the rest of the library is still listed.
-  final List<String> errors;
+  /// From TMDB; null without one.
+  final String? title;
+  final int episodeCount;
+}
 
-  /// "ok", "no_token" or "unavailable": whether details could be fetched.
-  final String tmdb;
-  final String attribution;
+/// A member of the main cast, from TMDB.
+class CastMember {
+  const CastMember(this.name, {this.character});
+
+  final String name;
+
+  /// The part played; null when TMDB gives none.
+  final String? character;
+}
+
+/// What a detail page shows of a movie or a series (`GET /movies/{id}`, `GET /series/{id}`). Every
+/// field but [id], [title] and [year] comes from TMDB: empty until the item was looked up there, or
+/// when TMDB knows nothing of it.
+abstract class TitleDetail {
+  const TitleDetail({
+    required this.id,
+    required this.title,
+    this.year,
+    this.overview,
+    this.ageRating,
+    this.rating,
+    this.genres = const [],
+    this.cast = const [],
+    this.poster,
+    this.backdrop,
+    this.attribution,
+  });
+
+  final int id;
+  final String title;
+  final int? year;
+  final String? overview;
+
+  /// The minimum age: 0 (all ages), 10, 12, 16 or 18.
+  final int? ageRating;
+
+  /// The TMDB vote average, from 0 to 10.
+  final double? rating;
+  final List<String> genres;
+
+  /// In billing order.
+  final List<CastMember> cast;
+
+  /// Absolute URLs of the large images the daemon keeps; null when it has none.
+  final String? poster;
+  final String? backdrop;
+
+  /// The TMDB notice to show with the data, null when there is none.
+  final String? attribution;
+}
+
+/// A movie and its file (`GET /movies/{id}`).
+class MovieDetail extends TitleDetail {
+  const MovieDetail({
+    required super.id,
+    required super.title,
+    super.year,
+    super.overview,
+    super.ageRating,
+    super.rating,
+    super.genres,
+    super.cast,
+    super.poster,
+    super.backdrop,
+    super.attribution,
+    required this.mediaId,
+    required this.streamUrl,
+    this.runtime,
+    this.progress = WatchProgress.none,
+  });
+
+  final int mediaId;
+
+  /// The absolute URL that streams the file.
+  final String streamUrl;
+
+  /// From TMDB; null without it.
+  final Duration? runtime;
+  final WatchProgress progress;
+}
+
+/// A series with its seasons (`GET /series/{id}`).
+class SeriesDetail extends TitleDetail {
+  const SeriesDetail({
+    required super.id,
+    required super.title,
+    super.year,
+    super.overview,
+    super.ageRating,
+    super.rating,
+    super.genres,
+    super.cast,
+    super.poster,
+    super.backdrop,
+    super.attribution,
+    required this.seasons,
+  });
+
+  /// By number, as the daemon lists them: the specials (0) first.
+  final List<SeasonSummary> seasons;
+}
+
+/// An episode of a season (`GET /seasons/{id}/episodes`).
+class EpisodeItem {
+  const EpisodeItem({
+    required this.id,
+    required this.number,
+    this.title,
+    this.overview,
+    required this.mediaId,
+    required this.streamUrl,
+    this.progress = WatchProgress.none,
+  });
+
+  final int id;
+  final int number;
+  final String? title;
+  final String? overview;
+  final int mediaId;
+
+  /// The absolute URL that streams the file.
+  final String streamUrl;
+  final WatchProgress progress;
+}
+
+/// Every episode of a season, by number, and the TMDB notice when they carry TMDB data.
+class SeasonEpisodes {
+  const SeasonEpisodes(this.items, {this.attribution});
+
+  final List<EpisodeItem> items;
+  final String? attribution;
 }
 
 /// A single-use code a phone types to pair itself (`POST /pairing`, ADR 0004).
 class PairingCode {
-  const PairingCode(this.code, this.expiresIn);
+  const PairingCode(this.code, this.expiresIn, {this.pairingUri});
 
   final String code;
   final Duration expiresIn;
+
+  /// What the QR code holds (`mediad://pair?...`); null when the daemon only listens on loopback.
+  final String? pairingUri;
 }
 
 /// A phone paired with the daemon (`GET /devices`).
@@ -127,22 +377,108 @@ class PairedDevice {
   final String name;
 }
 
+/// A member of the household (`GET /profiles`).
+class Profile {
+  const Profile(this.id, this.name, {this.avatar, this.avatarUrl});
+
+  factory Profile.from(api.Profile p) =>
+      Profile(p.id, p.name, avatar: p.avatar, avatarUrl: p.avatarUrl);
+
+  final int id;
+  final String name;
+
+  /// The name of its [AvatarChoice]; null shows the initial of [name].
+  final String? avatar;
+
+  /// The image of [avatar], relative to the daemon, as it returned it; null with no avatar.
+  final String? avatarUrl;
+}
+
+/// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
+class AvatarChoice {
+  const AvatarChoice(this.name, this.label, this.url);
+
+  /// What [DaemonClient.createProfile] and [DaemonClient.changeProfile] send.
+  final String name;
+
+  /// Its spoken name, also written under the image.
+  final String label;
+
+  /// The image, relative to the daemon, as it returned it.
+  final String url;
+}
+
 abstract class DaemonClient {
   /// Address of the daemon, `http(s)://host:port`.
   String get baseUrl;
 
-  /// Headers a player must send to fetch [streamUrl] (the daemon refuses anonymous streams).
+  /// Headers a player must send to fetch a stream URL (the daemon refuses anonymous streams).
   Map<String, String> get authHeaders;
 
-  /// The daemon route that streams [path] (as returned by the scan) from the source [sourceId].
-  String streamUrl(String sourceId, String path);
+  /// The movies by title, or the last added first, [limit] of them from [offset].
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  });
+
+  /// The series by title, or the one with the last added episode first, [limit] of them from
+  /// [offset].
+  Future<CataloguePage> series({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  });
+
+  /// What the active profile stopped in the middle of, the last saved first, [limit] at most. Before
+  /// the TV chose a profile: a [DaemonException] with the code `no_active_profile`.
+  Future<List<ResumeEntry>> continueWatching({required int limit});
+
+  /// One movie, with what TMDB gave about it.
+  Future<MovieDetail> movieDetail(int movieId);
+
+  /// One series and its seasons.
+  Future<SeriesDetail> seriesDetail(int seriesId);
+
+  /// Every episode of a season.
+  Future<SeasonEpisodes> episodes(int seasonId);
 
   Future<List<Source>> sources();
-  Future<Source> addSource(String url, {String? username, String? password});
-  Future<ScanResult> scan(String sourceId);
+
+  /// Saves a source: [kind] is `webdav` or `local`, [content] is `movies`, `series` or `mixed`.
+  Future<Source> addSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  });
+  Future<void> removeSource(String id);
+  Future<IndexProgress> indexProgress(String sourceId);
+
+  /// The sub folders of the absolute [path] on the daemon's machine, or its roots when null.
+  Future<FolderList> folders([String? path]);
   Future<PairingCode> createPairingCode();
   Future<List<PairedDevice>> devices();
   Future<void> revokeDevice(String id);
+
+  /// In creation order. The daemon always keeps at least one.
+  Future<List<Profile>> profiles();
+
+  /// The profile every client acts for; null before the TV chose one (a fresh install).
+  Future<Profile?> activeProfile();
+  Future<Profile> activateProfile(int id);
+
+  /// [avatar] is the name of an [AvatarChoice], or null for the initial of the name.
+  Future<Profile> createProfile(String name, {String? avatar});
+
+  /// What the profile should be: both fields are sent, a null [avatar] goes back to the initial.
+  Future<Profile> changeProfile(int id, {required String name, String? avatar});
+
+  /// Its history, progress and settings are deleted with it. The last profile is refused.
+  Future<void> deleteProfile(int id);
+  Future<List<AvatarChoice>> avatars();
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -151,10 +487,18 @@ class HttpDaemonClient implements DaemonClient {
     final dio = Dio(
       BaseOptions(
         baseUrl: baseUrl,
-        headers: authHeaders,
         connectTimeout: timeout,
         sendTimeout: timeout,
         receiveTimeout: timeout,
+      ),
+    );
+    // Read on every call: the token changes when the daemon is started again.
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          options.headers.addAll(authHeaders);
+          handler.next(options);
+        },
       ),
     );
     if (adapter != null) dio.httpClientAdapter = adapter;
@@ -165,7 +509,8 @@ class HttpDaemonClient implements DaemonClient {
   final String baseUrl;
 
   /// Local token sent as `Authorization: Bearer` on every call; null when the app does not know it.
-  final String? token;
+  /// Set it again when the daemon was started with a new one.
+  String? token;
   late final api.RestClient _api;
 
   @override
@@ -173,7 +518,8 @@ class HttpDaemonClient implements DaemonClient {
     if (token != null) 'Authorization': 'Bearer $token',
   };
 
-  @override
+  /// The daemon route that streams [path] from the source [sourceId], for the measuring tools of
+  /// `tool/` that play one file by its path; the app uses the `stream_url` of the catalogue.
   String streamUrl(String sourceId, String path) => Uri.parse(baseUrl)
       .replace(
         pathSegments: ['sources', sourceId, 'stream'],
@@ -181,37 +527,230 @@ class HttpDaemonClient implements DaemonClient {
       )
       .toString();
 
+  /// The daemon gives routes of its own: the player needs the whole URL.
+  String _absolute(String route) =>
+      Uri.parse(baseUrl).resolve(route).toString();
+
+  @override
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  }) async {
+    final page = await _send(
+      () => _api.catalogue.listMovies(
+        offset: offset,
+        limit: limit,
+        sort: newestFirst ? api.Sort.addedAt : api.Sort.title,
+        order: newestFirst ? api.Order.desc : api.Order.asc,
+      ),
+    );
+    return CataloguePage([
+      for (final m in page.items)
+        CatalogueItem(
+          id: m.id,
+          title: m.title,
+          year: m.year,
+          mediaId: m.mediaId,
+          streamUrl: _absolute(m.streamUrl),
+          addedAt: DateTime.parse(m.addedAt),
+          progress: WatchProgress.from(m.progress),
+        ),
+    ], page.total);
+  }
+
+  @override
+  Future<CataloguePage> series({
+    required int offset,
+    required int limit,
+    bool newestFirst = false,
+  }) async {
+    final page = await _send(
+      () => _api.catalogue.listSeries(
+        offset: offset,
+        limit: limit,
+        sort: newestFirst ? api.Sort.addedAt : api.Sort.title,
+        order: newestFirst ? api.Order.desc : api.Order.asc,
+      ),
+    );
+    return CataloguePage([
+      for (final s in page.items)
+        CatalogueItem(
+          id: s.id,
+          title: s.title,
+          year: s.year,
+          addedAt: DateTime.parse(s.addedAt),
+        ),
+    ], page.total);
+  }
+
+  @override
+  Future<List<ResumeEntry>> continueWatching({required int limit}) async {
+    final page = await _send(
+      () => _api.catalogue.continueWatching(limit: limit),
+    );
+    return [
+      for (final r in page.items)
+        ResumeEntry(
+          title: r.title,
+          year: r.year,
+          season: r.seasonNumber,
+          episode: r.episodeNumber,
+          episodeTitle: r.episodeTitle,
+          mediaId: r.mediaId,
+          streamUrl: _absolute(r.streamUrl),
+          // Never null in this list: the daemon lists only the media with a resume point.
+          resumeAt: Duration(milliseconds: r.progress.resumePositionMs ?? 0),
+          duration: _milliseconds(r.progress.durationMs),
+        ),
+    ];
+  }
+
+  @override
+  Future<MovieDetail> movieDetail(int movieId) async {
+    final m = await _send(() => _api.catalogue.getMovie(movieId: movieId));
+    return MovieDetail(
+      id: m.id,
+      title: m.title,
+      year: m.year,
+      overview: m.overview,
+      ageRating: m.ageRating,
+      rating: m.rating?.toDouble(),
+      genres: m.genres,
+      cast: _cast(m.cast),
+      poster: _image(m.posterLarge),
+      backdrop: _image(m.backdrop),
+      attribution: m.attribution,
+      mediaId: m.mediaId,
+      streamUrl: _absolute(m.streamUrl),
+      runtime: _milliseconds(m.runtimeMs),
+      progress: WatchProgress.from(m.progress),
+    );
+  }
+
+  List<CastMember> _cast(List<api.CastMember> cast) => [
+    for (final c in cast) CastMember(c.name, character: c.character),
+  ];
+
+  String? _image(String? route) => route == null ? null : _absolute(route);
+
+  @override
+  Future<SeriesDetail> seriesDetail(int seriesId) async {
+    final s = await _send(() => _api.catalogue.getSeries(seriesId: seriesId));
+    return SeriesDetail(
+      id: s.id,
+      title: s.title,
+      year: s.year,
+      overview: s.overview,
+      ageRating: s.ageRating,
+      rating: s.rating?.toDouble(),
+      genres: s.genres,
+      cast: _cast(s.cast),
+      poster: _image(s.posterLarge),
+      backdrop: _image(s.backdrop),
+      seasons: [
+        for (final n in s.seasons)
+          SeasonSummary(
+            id: n.id,
+            number: n.number,
+            title: n.title,
+            episodeCount: n.episodeCount,
+          ),
+      ],
+      attribution: s.attribution,
+    );
+  }
+
+  /// The most the daemon gives in one page.
+  static const _episodesPage = 200;
+
+  @override
+  Future<SeasonEpisodes> episodes(int seasonId) async {
+    final items = <EpisodeItem>[];
+    String? attribution;
+    var more = true;
+    while (more) {
+      final page = await _send(
+        () => _api.catalogue.listEpisodes(
+          seasonId: seasonId,
+          offset: items.length,
+          limit: _episodesPage,
+        ),
+      );
+      attribution ??= page.attribution;
+      items.addAll([
+        for (final e in page.items)
+          EpisodeItem(
+            id: e.id,
+            number: e.number,
+            title: e.title,
+            overview: e.overview,
+            mediaId: e.mediaId,
+            streamUrl: _absolute(e.streamUrl),
+            progress: WatchProgress.from(e.progress),
+          ),
+      ]);
+      // An empty page ends it too: the season lost files since the first page.
+      more = page.items.isNotEmpty && items.length < page.total;
+    }
+    return SeasonEpisodes(items, attribution: attribution);
+  }
+
   @override
   Future<List<Source>> sources() async => [
-    for (final s in await _send(_api.sources.listSources)) Source(s.id, s.url),
+    for (final s in await _send(_api.sources.listSources)) Source.from(s),
   ];
 
   @override
   Future<Source> addSource(
     String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
     String? username,
     String? password,
   }) async {
     final s = await _send(
       () => _api.sources.addSource(
         body: api.SourceIn(
+          kind: api.SourceInKind.fromJson(kind),
           url: url,
+          name: name,
+          content: api.SourceInContent.fromJson(content),
           username: username != null && username.isNotEmpty ? username : null,
           password: password != null && password.isNotEmpty ? password : null,
         ),
       ),
     );
-    return Source(s.id, s.url);
+    return Source.from(s);
   }
 
   @override
-  Future<ScanResult> scan(String sourceId) async =>
-      ScanResult.from(await _send(() => _api.sources.scan(sourceId: sourceId)));
+  Future<void> removeSource(String id) =>
+      _send(() => _api.sources.deleteSource(sourceId: id));
+
+  @override
+  Future<IndexProgress> indexProgress(String sourceId) async {
+    final p = await _send(() => _api.sources.indexProgress(sourceId: sourceId));
+    return IndexProgress(p.state.json ?? '', found: p.found, error: p.error);
+  }
+
+  @override
+  Future<FolderList> folders([String? path]) async {
+    final l = await _send(() => _api.sources.listFolders(path: path));
+    return FolderList(l.path, l.parent, [
+      for (final f in l.folders) Folder(f.name, f.path),
+    ]);
+  }
 
   @override
   Future<PairingCode> createPairingCode() async {
     final c = await _send(_api.pairing.startPairing);
-    return PairingCode(c.code, Duration(seconds: c.expiresIn));
+    return PairingCode(
+      c.code,
+      Duration(seconds: c.expiresIn),
+      pairingUri: c.pairingUri,
+    );
   }
 
   @override
@@ -223,6 +762,61 @@ class HttpDaemonClient implements DaemonClient {
   @override
   Future<void> revokeDevice(String id) =>
       _send(() => _api.devices.revokeDevice(deviceId: id));
+
+  @override
+  Future<List<Profile>> profiles() async => [
+    for (final p in (await _send(_api.profiles.listProfiles)).items)
+      Profile.from(p),
+  ];
+
+  @override
+  Future<Profile?> activeProfile() async {
+    try {
+      return Profile.from(await _send(_api.profiles.activeProfile));
+    } on DaemonException catch (e) {
+      if (e.code == 'no_active_profile') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Profile> activateProfile(int id) async => Profile.from(
+    await _send(() => _api.profiles.activateProfile(profileId: id)),
+  );
+
+  @override
+  Future<Profile> createProfile(String name, {String? avatar}) async =>
+      Profile.from(
+        await _send(
+          () => _api.profiles.createProfile(
+            body: api.ProfileIn(name: name, avatar: avatar),
+          ),
+        ),
+      );
+
+  @override
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+  }) async => Profile.from(
+    await _send(
+      () => _api.profiles.changeProfile(
+        profileId: id,
+        body: api.ProfileIn(name: name, avatar: avatar),
+      ),
+    ),
+  );
+
+  @override
+  Future<void> deleteProfile(int id) =>
+      _send(() => _api.profiles.deleteProfile(profileId: id));
+
+  @override
+  Future<List<AvatarChoice>> avatars() async => [
+    for (final a in (await _send(_api.profiles.listAvatars)).items)
+      AvatarChoice(a.name, a.label, a.url),
+  ];
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {
@@ -239,10 +833,18 @@ class HttpDaemonClient implements DaemonClient {
         );
       }
       final data = e.response?.data;
-      final detail = data is Map<String, dynamic> ? data['detail'] : null;
-      throw DaemonException(
-        detail is String ? detail : 'The daemon refused the request ($status).',
-      );
+      final (detail, code) = data is Map<String, dynamic>
+          ? (data['detail'], data['code'])
+          : (null, null);
+      throw DaemonException(switch (detail) {
+        String reason => reason,
+        // A refused body (422) lists its errors; the first one is the reason to show.
+        [{'msg': String reason}, ...] => reason.replaceFirst(
+          'Value error, ',
+          '',
+        ),
+        _ => 'The daemon refused the request ($status).',
+      }, code: code is String ? code : null);
     }
   }
 }

@@ -46,20 +46,41 @@ nav:
           - daemon/data-model.md
           - daemon/database.md
           - daemon/indexing.md
+          - daemon/recognition.md
+          - daemon/catalogue.md
+          - daemon/enrichment.md
+          - daemon/profiles.md
+          - daemon/progress.md
+          - daemon/image-cache.md
           - daemon/player-channel.md
+          - daemon/events.md
           - daemon/streaming.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
       - Desktop app:
           - desktop/README.md
+          - desktop/app-shell.md
+          - desktop/home-screen.md
           - desktop/accessibility.md
           - desktop/configuration.md
           - desktop/daemon-connection.md
           - desktop/keyboard-navigation.md
+          - desktop/profiles.md
           - desktop/library-and-player.md
+          - desktop/detail-pages.md
+          - desktop/resume-choice.md
+          - desktop/series-page.md
+          - desktop/watch-marks.md
+          - desktop/playback.md
+          - desktop/player-overlay.md
+          - desktop/player-channel.md
+          - desktop/sources.md
           - desktop/pairing.md
+          - desktop/settings.md
           - desktop/playback-measurements.md
+          - desktop/format-checks.md
           - desktop/seek-measurements.md
+          - desktop/grid-measurements.md
           - desktop/screen-reader-check.md
           - desktop/run-and-test.md
           - desktop/known-limits.md
@@ -76,6 +97,12 @@ nav:
           - ci/pipeline.md
           - ci/pre-commit.md
           - ci/dependabot.md
+      - Demo library:
+          - demo-library/README.md
+          - demo-library/media.md
+          - demo-library/manifest.md
+          - demo-library/hard-names.md
+          - demo-library/install.md
       - POC report: poc-report.md
   - Design:
       - design/README.md
@@ -91,5 +118,6 @@ nav:
       - adr/0003-control-api-protocol.md
       - adr/0004-pairing-and-authentication.md
       - adr/0005-data-storage-and-image-cache.md
+      - adr/0006-extension-runtime-and-isolation.md
   - Extensions:
       - extensions/README.md

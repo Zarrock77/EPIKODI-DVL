@@ -8,7 +8,11 @@ part 'pairing_code.g.dart';
 
 @JsonSerializable()
 class PairingCode {
-  const PairingCode({required this.code, required this.expiresIn});
+  const PairingCode({
+    required this.code,
+    required this.expiresIn,
+    required this.pairingUri,
+  });
 
   factory PairingCode.fromJson(Map<String, Object?> json) =>
       _$PairingCodeFromJson(json);
@@ -16,6 +20,8 @@ class PairingCode {
   final String code;
   @JsonKey(name: 'expires_in')
   final int expiresIn;
+  @JsonKey(name: 'pairing_uri')
+  final String? pairingUri;
 
   Map<String, Object?> toJson() => _$PairingCodeToJson(this);
 }

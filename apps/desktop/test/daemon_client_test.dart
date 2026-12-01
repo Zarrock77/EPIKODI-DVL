@@ -30,6 +30,13 @@ ResponseBody reply(Object? body, int status) => ResponseBody.fromString(
   },
 );
 
+/// The progress of a media the active profile never played (`progress` of a movie or an episode).
+const unwatched = {
+  'watched': false,
+  'resume_position_ms': null,
+  'duration_ms': null,
+};
+
 void main() {
   test('every call carries the local token, and the pairing code is read from the answer', () async {
     final seen = <String, String?>{};
@@ -40,17 +47,29 @@ void main() {
         seen['${request.method} ${request.path}'] =
             request.headers['Authorization'];
         if (request.path == '/pairing') {
-          return reply({'code': '123456', 'expires_in': 120}, 200);
+          return reply({
+            'code': '123456',
+            'expires_in': 120,
+            'pairing_uri':
+                'mediad://pair?v=1&host=192.168.1.10&port=8000&code=123456',
+          }, 200);
         }
         if (request.path == '/sources' && request.method == 'POST') {
-          return reply({'id': 's1', 'url': 'http://nas'}, 201);
+          return reply({
+            'id': '1',
+            'kind': 'webdav',
+            'url': 'http://nas',
+            'name': 'nas',
+            'content': 'mixed',
+            'last_scan_at': null,
+          }, 201);
         }
         return reply('[]', 200);
       }),
     );
 
     await client.sources();
-    await client.addSource('http://nas');
+    await client.addSource('http://nas', name: 'nas');
     final code = await client.createPairingCode();
 
     expect(seen.values, everyElement('Bearer abc'));
@@ -60,6 +79,16 @@ void main() {
     );
     expect(code.code, '123456');
     expect(code.expiresIn, const Duration(seconds: 120));
+    expect(
+      code.pairingUri,
+      'mediad://pair?v=1&host=192.168.1.10&port=8000&code=123456',
+    );
+
+    client.token = 'new'; // the daemon was started again
+    await client.sources();
+
+    expect(seen['GET /sources'], 'Bearer new');
+    expect(client.authHeaders, {'Authorization': 'Bearer new'});
   });
 
   test('the stream URL targets the daemon route with the path encoded, and the headers carry the token', () {
@@ -72,6 +101,421 @@ void main() {
     expect(uri.host, 'd');
     expect(client.authHeaders, {'Authorization': 'Bearer abc'});
     expect(HttpDaemonClient('http://d').authHeaders, isEmpty);
+  });
+
+  test('the movies and the series are read one page at a time, with the stream URL made absolute', () async {
+    final asked = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        asked.add('${request.path}?${request.uri.query}');
+        return switch (request.path) {
+          '/movies' => reply({
+            'items': [
+              {
+                'id': 4,
+                'title': 'Spring',
+                'year': null,
+                'media_id': 12,
+                'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
+                'added_at': '2026-11-20T10:00:00Z',
+                'progress': unwatched,
+              },
+            ],
+            'total': 120,
+            'limit': 50,
+            'offset': 50,
+          }, 200),
+          _ => reply({
+            'items': [
+              {
+                'id': 7,
+                'title': 'Demo Show',
+                'year': 2019,
+                'season_count': 2,
+                'episode_count': 9,
+                'added_at': '2026-11-21T08:30:00Z',
+              },
+            ],
+            'total': 1,
+            'limit': 50,
+            'offset': 0,
+          }, 200),
+        };
+      }),
+    );
+
+    final movies = await client.movies(offset: 50, limit: 50);
+    final movie = movies.items.single;
+    expect(movies.total, 120);
+    expect(
+      (movie.id, movie.title, movie.year, movie.mediaId),
+      (4, 'Spring', null, 12),
+    );
+    expect(
+      movie.streamUrl,
+      'http://d:8000/sources/1/stream?path=/Films/Spring.mp4',
+    );
+
+    final series = (await client.series(offset: 0, limit: 50)).items.single;
+    expect(
+      (series.id, series.title, series.year, series.mediaId),
+      (7, 'Demo Show', 2019, null),
+    );
+    expect(asked, [
+      '/movies?limit=50&offset=50&sort=title&order=asc',
+      '/series?limit=50&offset=0&sort=title&order=asc',
+    ]);
+  });
+
+  test('a movie comes with its TMDB data, its runtime, its progress and absolute image URLs', () async {
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter(
+        (request) => reply({
+          'id': 4,
+          'title': 'Spring',
+          'year': 2019,
+          'media_id': 12,
+          'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
+          'added_at': '2026-11-20T10:00:00Z',
+          'progress': {
+            'watched': false,
+            'resume_position_ms': 120000,
+            'duration_ms': 660000,
+          },
+          'poster': '/images/3?size=thumb',
+          'overview': 'A shepherd girl.',
+          'age_rating': 12,
+          'rating': 7,
+          'genres': ['Animation', 'Fantasy'],
+          'cast': [
+            {'name': 'Ada Lune', 'character': 'Spring'},
+            {'name': 'Noé Brun', 'character': null},
+          ],
+          'match': 'auto',
+          'attribution': 'TMDB notice',
+          'poster_large': '/images/3?size=large',
+          'backdrop': null,
+          'runtime_ms': 464000,
+        }, 200),
+      ),
+    );
+
+    final movie = await client.movieDetail(4);
+
+    expect((movie.id, movie.title, movie.year), (4, 'Spring', 2019));
+    expect(
+      movie.streamUrl,
+      'http://d:8000/sources/1/stream?path=/Films/Spring.mp4',
+    );
+    expect(
+      (movie.overview, movie.ageRating, movie.rating),
+      ('A shepherd girl.', 12, 7.0),
+    );
+    expect(movie.genres, ['Animation', 'Fantasy']);
+    expect(
+      [for (final c in movie.cast) (c.name, c.character)],
+      [('Ada Lune', 'Spring'), ('Noé Brun', null)],
+    );
+    expect(movie.poster, 'http://d:8000/images/3?size=large');
+    expect(movie.backdrop, isNull);
+    expect(movie.attribution, 'TMDB notice');
+    expect(movie.runtime, const Duration(seconds: 464));
+    expect(movie.progress.resumeAt, const Duration(minutes: 2));
+    expect(movie.progress.timeLeft, const Duration(minutes: 9));
+    expect((movie.progress.inProgress, movie.progress.watched), (true, false));
+  });
+
+  test(
+    'the progress of a movie or an episode: never played, in progress, watched',
+    () {
+      final never = WatchProgress.none;
+      expect(
+        (never.inProgress, never.watched, never.part, never.timeLeft),
+        (false, false, null, null),
+      );
+      const started = WatchProgress(
+        resumeAt: Duration(minutes: 1),
+        duration: Duration(minutes: 4),
+      );
+      expect(
+        (started.inProgress, started.part, started.timeLeft),
+        (true, 0.25, const Duration(minutes: 3)),
+      );
+      // A resume point without a duration: in progress, without a bar or a time left.
+      const unknown = WatchProgress(resumeAt: Duration(minutes: 1));
+      expect(
+        (unknown.inProgress, unknown.part, unknown.timeLeft),
+        (true, null, null),
+      );
+      // Watched, then started again: in progress wins.
+      const again = WatchProgress(
+        resumeAt: Duration(minutes: 1),
+        duration: Duration(minutes: 4),
+        watched: true,
+      );
+      expect(again.inProgress, isTrue);
+    },
+  );
+
+  test('the newest first are asked sorted by the date they were added, which is read', () async {
+    final asked = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter((request) {
+        asked.add('${request.path}?${request.uri.query}');
+        return reply({
+          'items': [
+            if (request.path == '/movies')
+              {
+                'id': 4,
+                'title': 'Spring',
+                'year': 2019,
+                'media_id': 12,
+                'stream_url': '/sources/1/stream?path=/Spring.mp4',
+                'progress': unwatched,
+                'added_at': '2026-11-20T10:00:00Z',
+              }
+            else
+              {
+                'id': 7,
+                'title': 'Demo Show',
+                'year': 2019,
+                'season_count': 1,
+                'episode_count': 1,
+                'added_at': '2026-11-21T08:30:00+00:00',
+              },
+          ],
+          'total': 1,
+          'limit': 20,
+          'offset': 0,
+        }, 200);
+      }),
+    );
+
+    final movie = (await client.movies(
+      offset: 0,
+      limit: 20,
+      newestFirst: true,
+    )).items.single;
+    final series = (await client.series(
+      offset: 0,
+      limit: 20,
+      newestFirst: true,
+    )).items.single;
+
+    expect(movie.addedAt, DateTime.utc(2026, 11, 20, 10));
+    expect(series.addedAt, DateTime.utc(2026, 11, 21, 8, 30));
+    expect(asked, [
+      '/movies?limit=20&offset=0&sort=added_at&order=desc',
+      '/series?limit=20&offset=0&sort=added_at&order=desc',
+    ]);
+  });
+
+  test('continue watching gives movies and episodes with their resume point, and says when no profile is active', () async {
+    var active = true;
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter((request) {
+        if (!active) {
+          return reply({
+            'detail': 'no active profile: choose one first',
+            'code': 'no_active_profile',
+          }, 409);
+        }
+        expect(request.uri.query, 'limit=20&offset=0');
+        return reply({
+          'items': [
+            {
+              'kind': 'episode',
+              'id': 3,
+              'title': 'Demo Show',
+              'year': 2019,
+              'series_id': 1,
+              'season_number': 1,
+              'episode_number': 2,
+              'episode_title': 'Pilot',
+              'media_id': 202,
+              'stream_url': '/sources/1/stream?path=/S/2.mkv',
+              'progress': {
+                'resume_position_ms': 60000,
+                'duration_ms': 600000,
+                'watched': false,
+              },
+              'updated_at': '2026-11-26T20:00:00Z',
+            },
+            {
+              'kind': 'movie',
+              'id': 4,
+              'title': 'Spring',
+              'year': null,
+              'series_id': null,
+              'season_number': null,
+              'episode_number': null,
+              'episode_title': null,
+              'media_id': 12,
+              'stream_url': '/sources/1/stream?path=/Spring.mp4',
+              'progress': {
+                'resume_position_ms': 45000,
+                'duration_ms': null,
+                'watched': false,
+              },
+              'updated_at': '2026-11-25T20:00:00Z',
+            },
+          ],
+          'total': 2,
+          'limit': 20,
+          'offset': 0,
+        }, 200);
+      }),
+    );
+
+    final [episode, movie] = await client.continueWatching(limit: 20);
+
+    expect(
+      (episode.isEpisode, episode.title, episode.season, episode.episode),
+      (true, 'Demo Show', 1, 2),
+    );
+    expect((episode.episodeTitle, episode.mediaId), ('Pilot', 202));
+    expect(episode.streamUrl, 'http://d:8000/sources/1/stream?path=/S/2.mkv');
+    expect(episode.resumeAt, const Duration(minutes: 1));
+    expect(episode.timeLeft, const Duration(minutes: 9));
+    expect(episode.progress, 0.1);
+    expect((movie.isEpisode, movie.title, movie.year), (false, 'Spring', null));
+    expect(movie.resumeAt, const Duration(seconds: 45));
+    expect((movie.timeLeft, movie.progress), (null, null)); // no duration
+
+    active = false;
+    await expectLater(
+      client.continueWatching(limit: 20),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.code,
+          'code',
+          'no_active_profile',
+        ),
+      ),
+    );
+  });
+
+  test('a series comes with its seasons, and a season with all its episodes, page after page', () async {
+    final asked = <String>[];
+    Map<String, Object?> episode(int id) => {
+      'id': id,
+      'number': id,
+      'title': id == 1 ? 'Pilot' : null,
+      'overview': null,
+      'air_date': null,
+      'media_id': 100 + id,
+      'stream_url': '/sources/1/stream?path=/S/$id.mkv',
+      'progress': unwatched,
+    };
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter((request) {
+        asked.add('${request.path}?${request.uri.query}');
+        final offset = request.queryParameters['offset'];
+        return switch (request.path) {
+          '/series/7' => reply({
+            'id': 7,
+            'title': 'Demo Show',
+            'year': 2019,
+            'overview': 'Two friends.',
+            'age_rating': null,
+            'rating': null,
+            'genres': <String>[],
+            'cast': <Object>[],
+            'match': null,
+            'attribution': 'TMDB notice',
+            'seasons': [
+              {
+                'id': 30,
+                'number': 0,
+                'title': 'Specials',
+                'overview': null,
+                'episode_count': 1,
+              },
+            ],
+          }, 200),
+          // The daemon gives fewer than asked: the client asks again from where it is.
+          _ when offset == 0 => reply({
+            'items': [episode(1), episode(2)],
+            'total': 3,
+            'limit': 200,
+            'offset': 0,
+            'attribution': 'TMDB notice',
+          }, 200),
+          _ => reply({
+            'items': [episode(3)],
+            'total': 3,
+            'limit': 200,
+            'offset': 2,
+            'attribution': null,
+          }, 200),
+        };
+      }),
+    );
+
+    final series = await client.seriesDetail(7);
+    final season = series.seasons.single;
+    expect(
+      (series.title, series.year, series.overview, series.attribution),
+      ('Demo Show', 2019, 'Two friends.', 'TMDB notice'),
+    );
+    expect(
+      (season.id, season.number, season.title, season.episodeCount),
+      (30, 0, 'Specials', 1),
+    );
+
+    final episodes = await client.episodes(30);
+    expect([for (final e in episodes.items) e.number], [1, 2, 3]);
+    expect(episodes.items.first.title, 'Pilot');
+    expect(episodes.items.first.mediaId, 101);
+    expect(
+      episodes.items.last.streamUrl,
+      'http://d:8000/sources/1/stream?path=/S/3.mkv',
+    );
+    expect(episodes.attribution, 'TMDB notice');
+    expect(asked, [
+      '/series/7?',
+      '/seasons/30/episodes?limit=200&offset=0&order=asc',
+      '/seasons/30/episodes?limit=200&offset=2&order=asc',
+    ]);
+  });
+
+  test('an empty page ends the episodes of a season that lost files', () async {
+    var calls = 0;
+    final client = HttpDaemonClient(
+      'http://d',
+      adapter: FakeAdapter((request) {
+        calls++;
+        return reply({
+          'items': calls == 1
+              ? [
+                  {
+                    'id': 1,
+                    'number': 1,
+                    'title': null,
+                    'overview': null,
+                    'air_date': null,
+                    'media_id': 9,
+                    'stream_url': '/sources/1/stream?path=/a.mkv',
+                    'progress': unwatched,
+                  },
+                ]
+              : <Object>[],
+          'total': 5, // read before two files went missing
+          'limit': 200,
+          'offset': 0,
+          'attribution': null,
+        }, 200);
+      }),
+    );
+
+    expect((await client.episodes(1)).items, hasLength(1));
+    expect(calls, 2);
   });
 
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
@@ -115,6 +559,87 @@ void main() {
     );
   });
 
+  test('sources, folders and index progress are read, a source is removed with DELETE', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.uri}');
+        if (request.method == 'DELETE') return reply('', 204);
+        if (request.path == '/folders') {
+          return reply({
+            'path': r'C:\',
+            'parent': null,
+            'folders': [
+              {'name': 'Films', 'path': r'C:\Films'},
+            ],
+          }, 200);
+        }
+        if (request.path.endsWith('/index')) {
+          return reply({'state': 'running', 'found': 4}, 200);
+        }
+        return reply([
+          {
+            'id': '1',
+            'kind': 'local',
+            'url': r'C:\Films',
+            'name': 'Films',
+            'content': 'movies',
+            'last_scan_at': '2026-11-19T10:00:00Z',
+          },
+        ], 200);
+      }),
+    );
+
+    final source = (await client.sources()).single;
+    final list = await client.folders(r'C:\');
+    final progress = await client.indexProgress('1');
+    await client.removeSource('1');
+
+    expect(
+      (source.name, source.kind, source.content, source.lastScanAt),
+      ('Films', 'local', 'movies', DateTime.utc(2026, 11, 19, 10)),
+    );
+    expect(
+      (list.path, list.parent, list.folders.single.path),
+      (r'C:\', null, r'C:\Films'),
+    );
+    expect((progress.state, progress.found), ('running', 4));
+    expect(calls.last, 'DELETE http://d/sources/1');
+    expect(calls[1], contains('path=C%3A%5C'));
+  });
+
+  test(
+    'a body refused with 422 reports the first reason of the list',
+    () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter(
+          (_) => reply({
+            'detail': [
+              {
+                'type': 'value_error',
+                'msg':
+                    'Value error, this folder does not exist or cannot be read',
+              },
+            ],
+          }, 422),
+        ),
+      );
+
+      await expectLater(
+        client.addSource(r'C:\Nope', name: 'Nope', kind: 'local'),
+        throwsA(
+          isA<DaemonException>().having(
+            (e) => e.message,
+            'message',
+            'this folder does not exist or cannot be read',
+          ),
+        ),
+      );
+    },
+  );
+
   test('without a token no Authorization header is sent, and a 401 says what to do', () async {
     String? header = 'unset';
     final client = HttpDaemonClient(
@@ -136,5 +661,91 @@ void main() {
       ),
     );
     expect(header, isNull);
+  });
+
+  test('profiles: list, the active one (none at first), activate, create, change, delete, avatars', () async {
+    final seen = <String>[];
+    Object? body;
+    var active = false;
+    const sam = {
+      'id': 2,
+      'name': 'Sam',
+      'avatar': 'fox',
+      'avatar_url': '/avatars/fox',
+      'created_at': '2026-11-25T10:00:00+00:00',
+    };
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        seen.add('${request.method} ${request.path}');
+        body = request.data;
+        return switch ((request.method, request.path)) {
+          ('GET', '/profiles') => reply({
+            'items': [sam],
+          }, 200),
+          ('GET', '/profiles/active') when !active => reply({
+            'detail': 'no profile is active yet: choose one on the TV',
+            'code': 'no_active_profile',
+          }, 409),
+          ('GET', '/profiles/active') => reply(sam, 200),
+          ('POST', '/profiles/2/activate') => (() {
+            active = true;
+            return reply(sam, 200);
+          })(),
+          ('POST', '/profiles') => reply({
+            'detail': 'another profile already has this name',
+            'code': 'name_taken',
+          }, 409),
+          ('PATCH', '/profiles/2') => reply({
+            ...sam,
+            'avatar': null,
+            'avatar_url': null,
+          }, 200),
+          ('DELETE', '/profiles/2') => ResponseBody.fromString('', 204),
+          ('GET', '/avatars') => reply({
+            'items': [
+              {'name': 'fox', 'label': 'Fox', 'url': '/avatars/fox'},
+            ],
+          }, 200),
+          _ => reply({'detail': 'Not Found', 'code': 'not_found'}, 404),
+        };
+      }),
+    );
+
+    final profile = (await client.profiles()).single;
+    expect(
+      [profile.id, profile.name, profile.avatar, profile.avatarUrl],
+      [2, 'Sam', 'fox', '/avatars/fox'],
+    );
+    expect(await client.activeProfile(), isNull);
+    expect((await client.activateProfile(2)).name, 'Sam');
+    expect((await client.activeProfile())!.id, 2);
+
+    await expectLater(
+      client.createProfile('Sam', avatar: 'fox'),
+      throwsA(
+        isA<DaemonException>()
+            .having((e) => e.code, 'code', 'name_taken')
+            .having(
+              (e) => e.message,
+              'message',
+              'another profile already has this name',
+            ),
+      ),
+    );
+    expect(body, {'name': 'Sam', 'avatar': 'fox'});
+
+    // A change sends both fields: a null avatar goes back to the initial.
+    expect((await client.changeProfile(2, name: 'Sam')).avatarUrl, isNull);
+    expect(body, {'name': 'Sam', 'avatar': null});
+
+    await client.deleteProfile(2);
+    final avatar = (await client.avatars()).single;
+    expect(
+      [avatar.name, avatar.label, avatar.url],
+      ['fox', 'Fox', '/avatars/fox'],
+    );
+    expect(seen, contains('DELETE /profiles/2'));
   });
 }

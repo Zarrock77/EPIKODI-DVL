@@ -153,7 +153,7 @@ Event catalogue (version 1):
 | `library.changed` | A scan or a correction changed the library | `source_id`, `added`, `updated`, `removed` |
 | `scan.progress`, `scan.finished` | Background scan | `job_id`, `source_id`, `done`, `total` (and `errors` at the end) |
 | `profile.changed` | The active profile changed | `profile_id` |
-| `extension.changed` | An extension is installed, stopped, failed or removed | `extension_id`, `state` |
+| `extension.changed` | An extension is installed, running, stopped, failed or removed (ADR 0006, section 7) | `extension_id`, `state` |
 
 The player reports facts (position, tracks, end, error) on `/ws/player`; the daemon turns them into
 these events. The `playback.position` rate is the player's report rate, about 1 Hz, which keeps a

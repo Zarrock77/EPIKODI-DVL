@@ -45,8 +45,22 @@ movie goes to the next movie.
   their tooltip, and NVDA on Windows does not read a tooltip as the name of a button. Each icon now
   has the same text as its `semanticLabel`.
 
-Both are covered by widget tests (`home_page_test.dart`, `player_overlay_test.dart`). The rules that
+Both are covered by widget tests (`player_overlay_test.dart`, and for the focused state the posters
+that replaced the tiles, in `library_section_test.dart`). The rules that
 follow from them are in [accessibility.md](accessibility.md).
+
+## Daemon restart notice (2026-11-24, #265)
+
+- Windows 11 Pro, NVDA 2026.3.1, debug build (`WINDOWED=true`, `DAEMON_URL` on port 8765), default
+  `uv run` command. NVDA was started first, with `--log-level=12` so that its speech is written to
+  its log.
+- Protocol: open the app (connect form focused), kill the daemon's `python.exe` with
+  `taskkill /F`, read the NVDA log.
+- Result: the new daemon started about a second after the kill, and NVDA said « The daemon stopped
+  and was started again. The screen was reloaded. », as an alert (the `SnackBar`), then said it a
+  second time once the focus was back in the reloaded form (the `sendAnnouncement`). The notice
+  also shows a `restart_alt` icon, so it does not rely on colour.
+- Not checked: the error screen after failed restarts, with NVDA.
 
 ## Linux check (Orca)
 

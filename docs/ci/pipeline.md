@@ -4,7 +4,7 @@ Part of the [code quality and CI documentation](README.md).
 
 The workflow `.github/workflows/ci.yml` (GitHub Actions) runs on every pull request, on every push
 to `dev` and `main`, and by hand (*Actions*, *CI*, *Run workflow*). A newer push to a pull request
-cancels the run in progress. Status: the badge at the top of the [README](https://github.com/comelemasnedechermont/EPIKODI-DVL/blob/dev/README.md).
+cancels the run in progress. Status: the badge at the top of the [README](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/README.md).
 
 ## Which jobs run
 
@@ -33,9 +33,9 @@ The filters live in the `changes` job of `ci.yml`: add the folder there when a p
 |---|---|---|
 | Changed parts | Ubuntu | Tells which parts the pull request changes (see above); the jobs below depend on it |
 | Lint (pre-commit) | Ubuntu | Pull request title is a Conventional Commit (it becomes the squash commit); the [pre-commit hooks](pre-commit.md) on the files changed since the base branch |
-| Daemon | Ubuntu, Windows | `uv sync --locked`, `uv run pytest`, then the single executable (`scripts/build_exe.py`) |
+| Daemon | Ubuntu, Windows | `uv sync --locked`, `uv run pytest`, then the single executable (`scripts/build_exe.py`); stopped after 15 minutes, as a hung test would otherwise run until GitHub's 6-hour limit |
 | API client is up to date | Ubuntu | Regenerates `packages/api_client` with `scripts/generate_api_client.py` and fails if a file differs from what is committed (see [API client](../daemon/api-client.md)) |
-| Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: `flutter build windows --release` |
+| Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: the [archives of `media_kit`](#the-media_kit-archives-on-windows), then `flutter build windows --release` |
 | Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
 | Documentation site | Ubuntu | Strict MkDocs build of `docs/`: fails on a broken link, a page missing from `nav` or a `nav` entry without its file (see [documentation](../README.md)) |
 | Secrets (gitleaks) | Ubuntu | gitleaks on the whole git history, with the allowlist of `.gitleaks.toml` |
@@ -53,6 +53,20 @@ The tests never call an external API: TMDB and failures use mocked HTTP transpor
 server on the loopback interface, the Flutter apps fakes and `MockClient`. The jobs need the network
 only to install the toolchains and the dependencies, and for the Windows desktop build, which
 downloads libmpv.
+
+## The `media_kit` archives on Windows
+
+`media_kit_libs_windows_video` downloads two archives from GitHub releases while CMake configures
+the Windows build: libmpv (`mpv-dev-x86_64-….7z`) and ANGLE (`ANGLE.7z`), into
+`apps/desktop/build/windows/x64/`. It downloads each one once, without a retry, and stops the build
+when its MD5 is wrong (« Integrity check failed, please try to re-build project again »): a download
+cut short on the runner was enough to fail the job, while the files on GitHub are intact.
+
+So the Windows desktop job fetches them itself before the build: it reads their names, URLs and MD5
+sums from the plugin's `CMakeLists.txt` (they follow its version), downloads them with `curl`
+(5 retries, 10 s apart), checks their MD5, and keeps them in the Actions cache, keyed on
+`apps/desktop/pubspec.lock`. The plugin then finds them with the right MD5 and downloads nothing. A
+new plugin version changes the lock file, so new archives are fetched and cached.
 
 ## Reproduce a job locally
 

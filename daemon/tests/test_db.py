@@ -22,7 +22,25 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
 def test_every_migration_applies_on_an_empty_database():
     conn = db.open_database(None)
     assert _version(conn) == LATEST
-    assert _tables(conn) == {"devices", "media"}
+    assert _tables(conn) == {
+        "devices",
+        "source",
+        "media",
+        "movie",
+        "series",
+        "season",
+        "episode",
+        "profile",
+        "profile_setting",
+        "active_profile",
+        "genre",
+        "movie_genre",
+        "series_genre",
+        "movie_cast",
+        "series_cast",
+        "progress",
+        "image",
+    }
     assert [row[1] for row in conn.execute("PRAGMA table_info(devices)")] == ["id", "name", "token_hash"]
 
 
@@ -145,3 +163,29 @@ def test_the_daemon_stops_on_a_wrong_setting(monkeypatch, capsys):
     monkeypatch.setenv("MEDIAD_PORT", "eighty")
     assert main() == 2
     assert "MEDIAD_PORT" in capsys.readouterr().err
+
+
+def test_version_4_media_and_catalogue_rows_are_dropped_by_the_source_migration(tmp_path):
+    # Their source ids were in memory (#267): the next index of each source rebuilds them.
+    first_four = tmp_path / "first_four"
+    first_four.mkdir()
+    for path in db.migrations()[:4]:
+        (first_four / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    conn = db.connect(str(tmp_path / "mediad.db"))
+    assert db.migrate(conn, first_four) == 4
+    conn.execute("INSERT INTO devices VALUES ('3f9a1c2b', 'Phone', x'00')")
+    for media_id, path in ((1, "/a.mkv"), (2, "/Show.S01E01.mkv")):
+        conn.execute(
+            "INSERT INTO media (id, source_id, path, size, added_at) VALUES (?, 'a1b2c3d4', ?, 1, 't')",
+            (media_id, path),
+        )
+    conn.execute("INSERT INTO movie (media_id, title, sort_title) VALUES (1, 'A', 'a')")
+    conn.execute("INSERT INTO series (id, title, sort_title) VALUES (1, 'Show', 'show')")
+    conn.execute("INSERT INTO season (id, series_id, number) VALUES (1, 1, 1)")
+    conn.execute("INSERT INTO episode (season_id, media_id, number) VALUES (1, 2, 1)")
+
+    assert db.migrate(conn) == LATEST
+    for table in ("source", "media", "movie", "series", "season", "episode"):
+        assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table
+    assert conn.execute("SELECT id FROM devices").fetchall() == [("3f9a1c2b",)]
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

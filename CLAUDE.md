@@ -59,7 +59,8 @@ Each one has been run. Windows is the only platform checked.
 # daemon (from daemon/)
 uv sync
 uv run pytest                          # tests, offline
-uv run python scripts/demo_webdav.py   # fake WebDAV library on http://127.0.0.1:8080/media
+uv run python scripts/install_demo_library.py --reduced   # free demo media in media-demo/ (drop --reduced: all)
+uv run python scripts/demo_webdav.py   # WebDAV library on http://127.0.0.1:8080/media (empty files if not installed)
 uv run python -m mediad                # starts the API; prints MEDIAD_LOCAL_TOKEN if it is not set
 uv run python scripts/build_exe.py     # single executable (PyInstaller)
 uv run python scripts/generate_api_client.py   # schema export + packages/api_client (needs dart)
@@ -100,6 +101,7 @@ check that it exists before quoting it.
   **Merge type**: PRs of a story (to `dev`) are **squashed**; PRs from
   `dev` to `main` use a **merge commit**, never a squash. Link the issues in the PR's Development box
   (`Closes #` does nothing toward `dev`). Details in `CONTRIBUTING.md`.
+- **Reviews**: follow `REVIEW.md` (severity, checks specific to this repository, what to skip).
 - **Tests**: calls to external APIs are always mocked, tests pass offline. Cover at least: file name
   recognition (with hard cases), incremental scan, playback resume, parental control, extension
   lifecycle, control API, and the logic + UI of the mobile app.

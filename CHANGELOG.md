@@ -6,6 +6,100 @@ All notable changes are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
+Sprint 3: catalogue and metadata, user profiles, playback resume, home screen and browsing, keyboard
+player controls, QR pairing, daemon lifecycle, extension architecture.
+
+### Added
+
+- File name recognition: an ordered table of rules, one example each (SxxEyy with multi-episodes and
+  specials, NxNN, the episode word, a number in a season folder, absolute numbers, the year, the
+  title), release tags cut without eating titles, and the files no rule knows flagged « to review »;
+  65 hard cases in the tests. Movies, series, seasons and episodes are stored in a catalogue and
+  listed by `GET /movies`, `/series`, `/seasons/{id}/episodes` and `/media?to_review=true`, paginated
+  as in ADR 0003; every error answers `{"detail", "code"}`.
+- TMDB enrichment after each index run: synopsis, runtime, genres, main cast, rating, age rating and
+  image references of movies and series, one call per season for the episodes, asked once per title
+  and never again once found or not found; `MEDIAD_TMDB_LANGUAGE` setting; the metadata and the TMDB
+  attribution in the catalogue answers.
+- Local image cache: posters and backdrops downloaded once in two sizes into `cache/images/` next to
+  the database and served by `GET /images/{id}?size=thumb|large`; the catalogue answers carry their
+  URLs; `MEDIAD_IMAGE_CACHE_MB` cap (500 MB by default) with eviction of the least recently used
+  images; the library is browsed from the database and the cache when a provider fails or the network
+  is off.
+- Sources kept in SQLite, and a local folder as a source: `POST`, `GET` and `DELETE /sources`, a local
+  walker that never follows a link out of its root, `GET /folders` for the folder picker, and the
+  files of every source played through the same `GET /sources/{id}/stream` route. A Sources page in
+  the desktop app adds a folder or a WebDAV share with the keyboard only, and removes one.
+- Real-time events on `/ws/events` for every authenticated client: a snapshot of the state on
+  connection, then the player, playback, volume and queue events of ADR 0003, numbered by `seq`; a
+  client that does not read is dropped without blocking the others. The player reports what starts,
+  pauses, resumes, stops, fails and its volume, and `GET /player` gives the same state as the snapshot.
+- User profiles: the daemon stores them (always at least one, names unique whatever the case, an
+  initial, the DVL icon or one of 12 Twemoji animal avatars) and keeps the active one for every
+  client. The desktop app opens on « Who is watching? », adds, renames and deletes profiles there, and
+  switches profile from the header; each profile keeps its own progress and rows.
+- Playback position saved per profile: every 10 s while playing and on every pause or stop; watched
+  from 90 % or at the end, no resume point under 30 s. Every movie and episode carries its `progress`,
+  and `GET /continue-watching` lists what to resume. Starting an item that has a resume point offers
+  « Resume » (focused) or « Start over », from the movie page, « Continue watching » and the episode
+  rows; libmpv starts at the position, with no seek once it plays.
+- App shell of the desktop app: the section menu on the left, the header with the clock and the
+  profile, a key hint bar showing only the keys that work, and each section keeping its last focused
+  element, also after the player.
+- Home screen with its rows, among them « Continue watching » (with a progress bar and the time left
+  spoken) and « Recently added », reloaded when the active profile changes.
+- Movies and Series as poster grids read from the catalogue, loaded 50 at a time, with loading,
+  indexing, empty and error states; each poster announced with its title, year and position.
+- Detail page of a movie (backdrop, poster, facts written out, synopsis, cast and the TMDB notice) and
+  of a series, scrollable with the remote; progress and watched badges, an icon with a word, on the
+  posters and the episode rows.
+- Desktop player controls driven by the keyboard: title, seek bar, back and forward 10 seconds,
+  play/pause, volume and mute, each announced to the screen reader. They hide 5 s after the last key
+  while the video plays, never with a screen reader on or animations turned off; the first key or
+  Back brings them back or hides them.
+- A clear message when a media cannot be played (unsupported or damaged file, missing file, share
+  out of reach, refused token), with what to do and « Back to the library » focused; a media that
+  ends goes back to the library.
+- The desktop app reports playback on the player channel: the media that starts, its position, its
+  pauses, its stop with the reason, errors and the volume, sent again after a reconnection.
+- MP4, MKV and WebM playback checked on Windows with `apps/desktop/tool/format_check.dart`.
+- Pairing with a QR code shown next to the one-time code (`mediad://pair?...`, same lifetime and single
+  use, no token inside); a Settings screen with « Devices and remote » to pair a phone and revoke one;
+  a revoked phone loses its open connections at once.
+- Daemon lifecycle in the desktop app: the app opens at once on a startup sentence, shows a full-screen
+  error that tells apart four failures (missing executable, early exit, no answer, refused token) with
+  « Retry » and « Quit », and restarts a crashed daemon up to 3 times in a row with a new token.
+- Demo library: a manifest of free movies, a series, music tracks and podcast feeds, each with its
+  licence checked at its source and 12 hard file names; an install script
+  (`daemon/scripts/install_demo_library.py`) that downloads them, checks each SHA-256, installs them
+  under their planned names with a `LICENCES.md`, and has a `--reduced` version (286 MB) for CI and
+  quick tests.
+- ADR 0006 (accepted): extensions run in Deno with only the permissions they declare, talk JSON-RPC 2.0
+  over stdio, and describe their home-screen widget as data; backed by Deno and WebAssembly isolation
+  prototypes run on Windows and Linux (`prototypes/extension-isolation/`).
+- Review guidelines (`REVIEW.md`).
+
+### Changed
+
+- The Movies and Series sections read the catalogue of the daemon instead of scanning every share,
+  and Enter on a movie opens its page instead of playing at once.
+- The « Paired phones » and « Pair a phone » buttons of the library screen moved to the Settings
+  screen.
+- The repository links point to the new owner (`Zarrock77/EPIKODI-DVL`).
+- The daemon CI job stops after 15 minutes, and a test still running after 60 s prints the stack of
+  every thread.
+
+### Fixed
+
+- `uv sync` failed on a fresh Windows machine once uv picked Python 3.15 (no pyyaml wheel yet): the
+  daemon is pinned to Python 3.14.
+- The daemon event tests could hang forever on the Windows runner (two event loops in one test
+  client).
+- The Windows desktop CI job could fail on a cut download of the `media_kit` archives: they are now
+  fetched with retries, checked and cached.
+
 ## [0.2.0] - 2026-11-17
 
 Sprint 2: daemon foundations, library indexing, generated API client, CI, keyboard navigation.
@@ -85,6 +179,7 @@ First milestone (S0 prototype): the proof-of-concept checks of the brief.
 - Release year guess ignores video resolutions such as `2160p`.
 - Player token and orphan daemon issues found by the audit.
 
-[Unreleased]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/comelemasnedechermont/EPIKODI-DVL/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/comelemasnedechermont/EPIKODI-DVL/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/Zarrock77/EPIKODI-DVL/releases/tag/v0.1.0

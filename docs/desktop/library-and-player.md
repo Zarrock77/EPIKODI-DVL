@@ -1,51 +1,106 @@
-# Desktop app: library and player
+# Desktop app: library
 
-Part of the [desktop app documentation](README.md).
+Part of the [desktop app documentation](README.md). Screens T05 and T07 of the
+[interface specification](../design/ui-spec.md); user story #115, task #286.
 
-## Library screen (`lib/home_page.dart`)
+The Movies and the Series sections of the [app shell](app-shell.md) show the catalogue of the daemon
+([catalogue](../daemon/catalogue.md)) as poster grids: what the index found, not a live walk of the
+shares.
 
-- `_Library` shows the notices first (folders that could not be read, TMDB unavailable, no TMDB
-  token), each with an icon and text.
-- `_MediaTile` is one row per item. The first item is focused at start. Focusing a row selects it and
-  scrolls it into view.
-- `_Details` shows the poster (if any), the label, the rating, the overview (or "No description
-  available.") and the file path.
-- Two buttons at the top right (outlined, with the focus ring): "Paired phones" opens `DevicesDialog`,
-  "Pair a phone" opens `PairingDialog`.
-- Only the first source is scanned; its id is kept to build the stream URL of the played item.
+## A section (`lib/library_section.dart`)
 
-## Player (`lib/player_page.dart`)
+`LibrarySection` takes a `LibraryKind` (`movies` or `series`): the screen title, then one of five
+states.
 
-- `PlayerPage` owns the `Player` and its `VideoController`, opens the URL in `initState` and disposes
-  the player with the page.
-- `PlayerOverlay` is stateless and holds the layout: back button and title at the top; play/pause,
-  elapsed time, seek bar and total duration at the bottom. The overlay is shown all the time.
-- The seek bar is disabled while the duration is unknown (zero).
+| State | When | What is shown |
+|---|---|---|
+| Loading | The first page is on its way | Skeleton posters and « Loading the movies… », read once by the screen reader (live region); no spinner |
+| Indexing | No item yet, and a source is being indexed | The same skeletons and « Indexing the sources: 12 files found so far… », updated every second |
+| Empty | No item and no index running | The type icon, « The library is empty » (no source) or « No movies yet » (sources without movies), one sentence and the « Add a source » button, focused |
+| Error | The daemon cannot be reached or refuses | An alert box with a red edge, an icon and a title (never the colour alone): « The library cannot be shown », the daemon's message, and « Retry » (focused) and « Sources » |
+| Ready | At least one item | The [grid](#the-grid-libposter_griddart) |
 
-## Playing through the daemon
+- The section reads the first page, then the sources and their index progress. An index adds its
+  items to the catalogue only when it ends, so while one runs the section reads the progress every
+  second (`pollEvery`) and reads the library again once it is over.
+- When a source is added or removed anywhere (« Add a source » here, the sources page from
+  Settings or from the error), the app shell notifies every built section (`SourcesChanged`) and
+  they read the library again. A section is built the first time it is opened.
+- When a page above the shell closes (a movie page, the player), the Movies section reads the
+  library again, in place (the `RouteObserver` of `SalonApp`): the state of its posters follows
+  what was just watched ([watch-marks.md](watch-marks.md)).
+- Only the latest read counts: a read, or a check of the index progress, that a newer read
+  replaced (a source added while the library was being read) writes no state and polls no
+  more, so an older answer never replaces a newer one and a single poll runs.
+- « Add a source » runs the steps of the [sources page](sources.md) (`showAddSource`); « Sources »
+  opens the sources page itself.
 
-`HomePage` keeps the id of the scanned source. To play an item it opens `PlayerPage` with
-`client.streamUrl(sourceId, item.path)` (`<daemon>/sources/<id>/stream?path=<path>`) and
-`client.authHeaders` (`Authorization: Bearer <local token>`), which `PlayerPage` gives to
-`Media(url, httpHeaders:)`. libmpv therefore talks to the daemon only; the WebDAV address and
-credentials never leave it. The old direct-WebDAV URL builder was removed.
+## The grid (`lib/poster_grid.dart`)
 
-A play command from the daemon (see below) may carry any URL, so `headersFor(client, url)` in
-`main.dart` adds the token only when the URL has the same scheme, host and port as
-`client.baseUrl` (parsed `Uri` comparison); any other URL is opened without headers.
+`PosterGrid` gets the first page from its section and loads the others itself, 50 items at a time
+(`gridPageSize`), as their posters are built.
 
-## Player channel (`lib/player_link.dart`)
+- **Layout** (ui-spec 6.6): posters 176 × 264, 24 apart in a row and 38 between rows, as many
+  columns as fit (7 in the content of the 1920 × 1080 canvas). The grid leaves 24 around it, so the
+  ring of a grown poster is never clipped.
+- **Lazy**: a `GridView.builder` of `total` cells. A cell whose page is not loaded is a skeleton
+  and asks for its page. The row below the last visible one is built too (`scrollCacheExtent`), so
+  Down always has a poster to go to.
+- **A page that fails** shows its posters as « Not loaded »: an alert icon, the text « Not
+  loaded » and « Focus it to try again » (ui-spec 6.13), so it never looks like a page still
+  loading. It is asked again when one of them gets the focus, never in a loop.
+- **The library read again**: the loaded pages are dropped, and so are the answers still on
+  their way (a counter of the reads, `_generation`): a page answered for the old library is
+  never written into the new one, nor does it end a request for the same page made since.
+- **Keys** (ui-spec 8): the arrows move cell by cell, one cell per press even when a held key
+  presses faster than the frames (the grid remembers the poster it sent the focus to). Down from the row above an incomplete last row
+  goes to the last item. Left in the first column goes to the menu (the action of the app shell).
+  The other edges keep the focus where it is. Enter on a poster opens its page.
+- **Scrolling**: the focused poster is scrolled just enough to be fully visible with its ring, in
+  200 ms, at once when animations are off.
+- **Focus memory**: one focus node per index, kept while the grid lives, so the app shell gives the
+  focus back to the last poster when the user comes back to the section. After the library is read
+  again the focus stays on the same index, or goes to the last poster when the list got shorter
+  than it.
+- **Focus look**: the ring of 6.1 (5 px, 6 px away) and a growth to 1.05 in 150 ms; both appear at
+  once when animations are off.
 
-- `PlayerLink(baseUrl, {token, retryDelay})` turns `http(s)://host:port` into `ws(s)://host:port/ws/player`,
-  connects with `dart:io` `WebSocket` (no extra dependency) and reconnects every `retryDelay`
-  (2 s) when the connection is refused or lost, until `close()`. The daemon may therefore start
-  after the app or restart. The handshake carries `Authorization: Bearer <token>`; a refused handshake
-  (no or wrong token) is retried like any other failure and nothing is shown to the user.
-- `commands` is a broadcast stream of `PlayCommand(url, title)`; `pauses` is a broadcast stream of
-  `true` (`pause`) and `false` (`resume`), applied by the open `PlayerPage`. Anything else the daemon sends (not
-  JSON, unknown `type`, wrong field types) is ignored.
-- `report(position, duration, playing)` sends `{"type": "position", "position_ms", "duration_ms", "playing"}`
-  only when the whole second or the `playing` flag differs from the last report, and drops it while
-  disconnected. After a reconnection the next call is always sent.
-- Playback started from the library (Enter on an item) uses the same link as a page opened by a
-  daemon command: it reports its position and obeys `pause` and `resume`.
+## A poster
+
+- The title (2 lines at most) sits on a dark veil at the bottom, the type icon (a film, a series)
+  at the top left, over a gradient: the grid shows no image yet (`shortcut:` in `Poster`).
+- A movie started or watched by the active profile has a « Started » badge and a bar, or a
+  « Watched » badge ([watch-marks.md](watch-marks.md)).
+- The background gradient and the veil are each drawn once into an image (`_Gradient`), which every
+  poster draws inside its rounded corners: filling the shapes with a gradient took most of each
+  frame with the renderer of the Windows app ([grid-measurements.md](grid-measurements.md)).
+- **Screen reader**: each poster is a button named « title, year, state, position »: « Big Buck
+  Bunny, 2008, 1 of 120 », « Spring, 2 of 120 » without a year, « Spring, in progress, 9 minutes
+  left, 2 of 120 », « Big Buck Bunny, 2008, watched, 1 of 120 ». A poster not loaded yet is « Loading, 57 of
+  120 », or « Not loaded, 57 of 120 » after a failure. The built-in speech synthesis reads the same
+  text when the poster gets the focus.
+
+## Opening a movie or a series
+
+Enter on a movie opens its page ([detail-pages.md](detail-pages.md)), where « Play » or « Resume »
+pushes the `PlayerPage` with its `stream_url` (made absolute by the client) and a `NowPlaying` that
+carries its `media_id`, so the daemon knows which library media plays: the resume of user story
+#123 saves the position on it ([playback](playback.md),
+[player channel](../daemon/player-channel.md)). Enter on a series opens its page: its seasons and its
+episodes ([series-page.md](series-page.md)). Back returns to the poster.
+
+The player has pages of its own: [playback](playback.md) (how a media is played, formats, the end
+and the errors), the [player overlay](player-overlay.md) (the controls and their automatic hiding)
+and the [player channel](player-channel.md) (what the daemon is told).
+
+## Tests
+
+`test/library_section_test.dart`, with the fake client of `test/fake_client.dart` on the TV canvas:
+the posters and their spoken labels, the moves (the edges and the incomplete last row), a held key
+that moves one row per press down and back up, and presses faster than the frames, the next page
+asked while moving down with the focused poster in view, a failed page written and asked again, the
+focus given back, the loading, indexing, empty and error states, a read that ends after a newer one
+and a check of the index it replaced, Enter on a movie and its « Play », the speech synthesis, the
+Series section, and the growth at once without animations. `test/poster_grid_test.dart` checks the
+grid alone: a page answered after the library was read again, the focus when the list gets shorter,
+the « Not loaded » poster and its contrast, and the three states of a poster.

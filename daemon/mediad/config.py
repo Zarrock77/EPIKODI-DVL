@@ -5,6 +5,7 @@ The daemon does not load `.env` itself: `uv run --env-file .env` or the containe
 
 import logging
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,11 +18,13 @@ class ConfigError(ValueError):
 class Settings:
     local_token: str | None = None  # generated at startup when unset
     tmdb_token: str | None = None
+    tmdb_language: str = "en-US"  # language of the TMDB texts, region of the age ratings
     host: str = "127.0.0.1"
     port: int = 8000
     mdns: bool = True
     mdns_name: str = "Media daemon"
     db_path: Path = Path.home() / ".mediad" / "mediad.db"
+    image_cache_mb: int = 500  # cap of cache/images/, in MB of 1,048,576 bytes
     log_level: str = "INFO"
     exit_with_parent: bool = False
 
@@ -42,15 +45,23 @@ def load(env: dict[str, str] | None = None) -> Settings:
     mdns = get("MEDIAD_MDNS") or "on"
     if mdns not in ("on", "off"):
         raise ConfigError(f"MEDIAD_MDNS must be on or off, not {mdns!r}")
+    language = get("MEDIAD_TMDB_LANGUAGE") or Settings.tmdb_language
+    if not re.fullmatch(r"[a-z]{2}(-[A-Z]{2})?", language):
+        raise ConfigError(f"MEDIAD_TMDB_LANGUAGE must be a language such as en-US or fr-FR, not {language!r}")
+    cache = get("MEDIAD_IMAGE_CACHE_MB") or str(Settings.image_cache_mb)
+    if not cache.isdigit() or int(cache) < 1:
+        raise ConfigError(f"MEDIAD_IMAGE_CACHE_MB must be a whole number of MB (1 or more), not {cache!r}")
     db = get("MEDIAD_DB")
     return Settings(
         local_token=get("MEDIAD_LOCAL_TOKEN"),
         tmdb_token=get("TMDB_READ_TOKEN"),
+        tmdb_language=language,
         host=get("MEDIAD_HOST") or Settings.host,
         port=int(port),
         mdns=mdns == "on",
         mdns_name=get("MEDIAD_MDNS_NAME") or Settings.mdns_name,
         db_path=Path(db).expanduser() if db else Settings.db_path,
+        image_cache_mb=int(cache),
         log_level=level,
         exit_with_parent=get("MEDIAD_EXIT_WITH_PARENT") == "1",
     )

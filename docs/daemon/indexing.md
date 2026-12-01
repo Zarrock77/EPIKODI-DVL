@@ -4,9 +4,10 @@ Part of the [daemon documentation](README.md). Table: [data-model.md](data-model
 
 ## How it works
 
-`POST /sources/{id}/index` walks the share in the background (WebDAV `PROPFIND`, video files only)
-and compares what it saw with the `media` rows of the source. The first scan and the later ones are
-the same comparison; only the starting point differs (no rows yet).
+`POST /sources/{id}/index` walks the source in the background (WebDAV `PROPFIND`, or the folder of a
+local source; video files only) and compares what it saw with the `media` rows of the source. The
+first scan and the later ones are the same comparison; only the starting point differs (no rows
+yet). Adding a source (`POST /sources`) starts its first index the same way.
 
 | Situation | Effect |
 |---|---|
@@ -22,11 +23,27 @@ thread; the database is only touched from the event loop thread.
 
 If a sub folder could not be read, nothing is marked `missing` (its files were not seen, not
 deleted) and `error` reads `N folders skipped`. If the root cannot be read the state is `failed`.
+A complete index (no folder skipped) sets `source.last_scan_at`.
+
+## Local folders
+
+`library/local.py` walks a folder of the machine and yields the same entries as the WebDAV walker:
+the path relative to the root with `/` separators (`/Séries/Show/a.mkv`, on Windows too), the size,
+and the modification time in nanoseconds as text (only compared for equality).
+
+- When the source is added, its `url` must be an absolute path (`C:\Vidéos` or `/home/me/Videos`;
+  `C:Films` and `\Films` are relative on Windows) to an existing folder the daemon can list,
+  otherwise `422`. It is saved in the spelling of the system (`C:/Vidéos/` becomes `C:\Vidéos`).
+- Every entry is resolved (symlinks and Windows junctions included) and skipped when its target is
+  outside the root of the source: such a link is never followed and not reported. A folder reached
+  again through a link inside the root is walked once, so a loop ends.
+- A sub folder that cannot be listed is skipped and reported (`/Films cannot be read (...)`, relative
+  to the root), as on WebDAV; a root that cannot be read fails the index.
 
 ## Fingerprint
 
 `media.fingerprint` is a SHA-256 of the size and of the first and last 64 KB of the file, read with
-two `Range` requests (never more than 128 KB per file). Only new, changed or not yet fingerprinted
+two `Range` requests, or read from the disk for a local source (never more than 128 KB per file). Only new, changed or not yet fingerprinted
 files are read, so a scan without changes costs no extra request. It is `NULL` for an empty file or
 when the server does not answer `206`. A new file whose fingerprint matches a file that
 disappeared (`missing`, or not seen in a complete walk) is that file renamed: the row is kept, so
@@ -35,19 +52,27 @@ the playback progress follows. With an incomplete walk an `ok` row is never take
 ## Progress
 
 `GET /sources/{id}/index` returns `state`, `found` (videos seen so far, grows during the walk),
-and `added`, `modified`, `deleted`, `renamed` once `state` is `done`. A second `POST` while `running` answers `409`.
+and `added`, `modified`, `deleted`, `renamed`, `to_review` once `state` is `done`. After the diff the
+new and renamed files are recognised into the catalogue ([catalogue.md](catalogue.md)). A second `POST` while `running` answers `409`.
 
 ## Tests
 
 `uv run pytest tests/test_index.py`: first scan, unchanged, modification, deletion and return,
-rename with and without fingerprint, incomplete walk, progress route; `tests/test_webdav.py` for the fingerprint itself.
+rename with and without fingerprint, incomplete walk, progress route; `tests/test_webdav.py` for the fingerprint itself;
+`tests/test_sources.py` for sources kept across a restart and removed with their rows;
+`tests/test_local.py` for a temporary local folder with accents in its path (first scan, changed,
+renamed and deleted file, unreadable sub folder, links leaving the root, relative or missing
+folders, the folder listing). The symlink test is skipped on a Windows account that cannot create
+links (no developer mode).
 
 ## Known limits
 
-- shortcut: sources are still in memory (#91), so `media.source_id` is the in-memory id and the
-  rows are orphaned after a restart; progress is also lost at restart.
+- shortcut: the index progress is in memory and lost at restart (the next index starts again). The
+  sources and their `media` rows are in the database (`media.source_id` points to `source`, and a
+  deleted source takes its rows with it); `0005_source.sql` dropped the rows written before it, and the
+  catalogue rows recognised from them: adding the sources again rebuilds both.
+- A source cannot be removed while it is being indexed (`409`): its rows are being written.
 - shortcut: a file is followed through a rename only when its fingerprint is known (empty file, or a
   server without `Range`: it is not). Two identical files deleted and added together are taken for a rename.
 - A server without `Range` support costs one failed read per file at every scan.
-- The old `POST /sources/{id}/scan` (list with TMDB metadata) is unchanged; enrichment will move
-  onto the indexed rows in its own story.
+- A file reached through a link inside the root of a local source is indexed under both paths.

@@ -69,7 +69,9 @@ Desktop app --POST /pairing--> Daemon --code--> shown on the TV
 Mobile app  --POST /pair {code}--> Daemon --device token--> Mobile app (secure storage)
 ```
 
-1. The desktop app asks `POST /pairing` (local token) and shows the 6-digit code, valid 120 s.
+1. The desktop app asks `POST /pairing` (local token) and shows the 6-digit code, valid 120 s. The
+   answer also carries `pairing_uri`, the content of a QR code with the daemon address and the code
+   (`null` when the daemon only listens on loopback).
 2. The user types the code on the phone, which sends `POST /pair`. The daemon answers with a device
    token and keeps only its SHA-256 hash, in SQLite.
 3. From then on the phone sends `Authorization: Bearer <device token>`. The desktop app lists and
@@ -88,15 +90,16 @@ Desktop app --POST /sources--> Daemon --PROPFIND--> WebDAV share
 
 1. The desktop app registers a WebDAV URL and its credentials (`POST /sources`, local token only:
    the password never reaches the phone).
-2. A scan (`POST /sources/{id}/scan`) walks the share, keeps the video files, recognizes each file
-   name (movie or episode) and asks TMDB for metadata, once per distinct title. If TMDB fails, the
-   files are still listed, without metadata.
-3. Indexing (`POST /sources/{id}/index`) runs in the background, writes the files to SQLite and on
-   the next run only applies what changed (added, modified, deleted, renamed).
+2. Indexing (`POST /sources/{id}/index`, started when the source is added) runs in the background:
+   it walks the share, keeps the video files, writes them to SQLite and on the next run only applies
+   what changed (added, modified, deleted, renamed).
+3. Each new file name is recognized (movie or episode) into the catalogue, then TMDB is asked for
+   its details, once per distinct title. If TMDB fails, the library is still listed, without
+   metadata.
 
-Today: sources are kept in memory (shortcut, #91) and the library screen shows the result of a scan,
-not yet the index. Planned: browsing from the database, with the image cache, so the library shows
-offline (ADR 0005). Details: [indexing](daemon/indexing.md), [data model](daemon/data-model.md).
+Today: sources are in the database, but a WebDAV login stays in memory (shortcut, #91). The desktop
+grids read the catalogue (`GET /movies`, `GET /series`), so the library shows offline; the images
+come with the image cache (ADR 0005). Details: [indexing](daemon/indexing.md), [data model](daemon/data-model.md).
 
 ### 4. Playing on the TV
 
@@ -109,30 +112,36 @@ Desktop app (media_kit) --GET /sources/{id}/stream, Range--> Daemon --GET, Range
    `media_kit`, with its token in the HTTP headers.
 2. The daemon fetches the file from the share with the source credentials and relays it chunk by
    chunk, forwarding `Range` so that seeking works. The player never reaches the share.
-3. The desktop app reports its position on the player channel (step 5 of the next flow).
+3. The desktop app reports what plays on the player channel (step 3 of the next flow). A media that
+   cannot be played shows a message on the TV, saying what happened and what to do, and is reported
+   as an error.
 
-Today: works; seeking takes under a second on loopback. Details: [streaming](daemon/streaming.md),
-[library and player](desktop/library-and-player.md).
+Today: works; MP4, MKV and WebM were checked on Windows, and seeking takes under a second on
+loopback. Details: [streaming](daemon/streaming.md), [playback](desktop/playback.md),
+[format checks](desktop/format-checks.md).
 
 ### 5. Remote control from the phone
 
 ```
 Mobile app --POST /player/pause--> Daemon --{"type":"pause"} on /ws/player--> Desktop app
-Mobile app <--GET /player-------- Daemon <--{"type":"position",...}--------- Desktop app
+Mobile app <--GET /player-------- Daemon <--{"type":"started"}, ...---------- Desktop app
 ```
 
 1. On start, the desktop app opens `/ws/player` with the local token: this registers it as the only
    player.
 2. The phone sends a command as a REST call (`POST /player/play`, `/pause`, `/resume`). The daemon
    relays it on the player channel, or answers `409` when no player is connected.
-3. The player applies it and reports `position`, `duration` and `playing` about once per second;
-   the daemon keeps the last report, which the phone reads with `GET /player`.
+3. The player applies it and reports what happens: the media that starts (`started`), its position
+   about once per second, its pauses (`paused`, `resumed`), its stop with the reason (`stopped`), an
+   error, and the volume. It sends its state again after a reconnection. The daemon keeps the state,
+   which the phone reads with `GET /player`.
 
 Today: the API and the channel work; the phone only uses pause and resume, in its latency benchmark
 (median 190 ms, p95 252 ms in debug builds, against a 200 ms target). Planned (ADR 0003): remote
 keys (`POST /remote/key`) to drive the whole TV interface, `seek` and `volume`, and a `/ws/events`
 channel so the phone shows what plays without polling. Details:
-[player channel](daemon/player-channel.md), [latency benchmark](mobile/latency-benchmark.md).
+[player channel](daemon/player-channel.md) (its [desktop side](desktop/player-channel.md)),
+[latency benchmark](mobile/latency-benchmark.md).
 
 ### 6. Extensions (planned)
 
@@ -145,16 +154,16 @@ and #137; the guide will be in [extensions](extensions/README.md).
 
 | State | Where | Survives a restart |
 |---|---|---|
-| Library index, paired devices (token hashes) | Daemon, SQLite (`MEDIAD_DB`) | Yes |
-| Sources and their credentials | Daemon, memory (shortcut, #91) | No |
-| Pairing code, registered player, last position | Daemon, memory | No |
+| Library index, sources, paired devices (token hashes) | Daemon, SQLite (`MEDIAD_DB`) | Yes |
+| WebDAV logins | Daemon, memory (shortcut, #91) | No |
+| Pairing code, registered player, what plays (media, position, volume) | Daemon, memory | No |
 | Local token | Environment of the daemon and of the desktop app | No, new on each start |
 | Device token | Phone, secure storage | Yes |
 | Media files | WebDAV share, never copied | Not ours |
 
 ## Known gaps against the target
 
-Plain HTTP on the local network (HTTPS later, ADR 0004), sources in memory, library shown from a
+Plain HTTP on the local network (HTTPS later, ADR 0004), WebDAV logins in memory, library shown from a
 scan rather than from the database, no profiles, resume or extensions yet. Each one is a
 `shortcut:` in the code, listed in the known limits of the [daemon](daemon/known-limits.md),
 [desktop](desktop/known-limits.md) and [mobile](mobile/known-limits.md) docs.

@@ -98,7 +98,11 @@ void main() {
     late RequestOptions sent;
     final client = _client((request) {
       sent = request;
-      return _reply('[{"id": "a", "url": "http://nas/v"}]', 200);
+      return _reply(
+        '[{"id": "a", "kind": "webdav", "url": "http://nas/v", "name": "NAS", '
+        '"content": "mixed", "last_scan_at": null}]',
+        200,
+      );
     });
 
     final sources = await client.sources(salon, 'secret');
@@ -153,12 +157,17 @@ void main() {
     final playing = _client(
       (_) => _reply(
         '{"connected": true, "state": {"position_ms": 1, "duration_ms": 2, '
-        '"playing": true}}',
+        '"playing": true}, "volume": null, '
+        '"queue": {"items": [], "index": null}}',
         200,
       ),
     );
     final none = _client(
-      (_) => _reply('{"connected": false, "state": null}', 200),
+      (_) => _reply(
+        '{"connected": false, "state": null, "volume": null, '
+        '"queue": {"items": [], "index": null}}',
+        200,
+      ),
     );
 
     expect(await playing.isPlaying(salon, 't'), isTrue);

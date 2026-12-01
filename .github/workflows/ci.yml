@@ -37,7 +37,7 @@ jobs:
       docs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.docs == 'true' }}
     steps:
       # Pushes and manual runs skip the filter: every job runs.
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         if: github.event_name == 'pull_request'
         with:
@@ -77,7 +77,7 @@ jobs:
             echo "::error::The title '$TITLE' is not '<type>(<scope>): <what it does>' (see CONTRIBUTING.md)."
             exit 1
           fi
-      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - uses: subosito/flutter-action@v2
@@ -101,12 +101,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15  # about 2 min when it works: a hung test must not hold a runner for 6 h (#341)
     defaults:
       run:
         working-directory: daemon
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -152,6 +153,42 @@ jobs:
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: flutter build linux --release
+      # media_kit downloads libmpv and ANGLE from GitHub releases while CMake runs, once, without a
+      # retry: a download cut short fails the build (« Integrity check failed »). They are fetched
+      # here with retries and kept in the cache; the plugin finds them with the right MD5 and
+      # downloads nothing (docs/ci/pipeline.md).
+      - name: media_kit archives (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@v5
+        with:
+          path: |
+            apps/desktop/build/windows/x64/*.7z
+          key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
+      - name: Download the media_kit archives (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The names, URLs and MD5 sums are read from the plugin, so they follow its version.
+          cmake=windows/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video/windows/CMakeLists.txt
+          dir=build/windows/x64
+          mkdir -p "$dir"
+          value() { sed -n "s/^set($1 \"\(.*\)\")\r\?$/\1/p" "$cmake"; }
+          for archive in LIBMPV ANGLE; do
+            name=$(value "$archive")
+            url=$(value "${archive}_URL")
+            url=${url//"\${$archive}"/$name}
+            md5=$(value "${archive}_MD5")
+            test -n "$name" -a -n "$url" -a -n "$md5"
+            file="$dir/$name"
+            if [ -f "$file" ] && [ "$(md5sum "$file" | cut -d' ' -f1)" = "$md5" ]; then
+              echo "$name: from the cache"
+              continue
+            fi
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 10 \
+              --output "$file" "$url"
+            echo "$md5  $file" | md5sum --check
+          done
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: flutter build windows --release
@@ -190,7 +227,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -221,7 +258,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.3.2  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - name: Strict build

@@ -4,7 +4,10 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`) and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, see [indexing.md](indexing.md)) exist. How migrations run: [database.md](database.md).
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), and `progress` (`0008_progress.sql`, see [progress.md](progress.md)) exist. `0005_source.sql` dropped the `media` rows written before
+it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
+recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
+run: [database.md](database.md).
 
 ## Entity diagrams
 
@@ -104,7 +107,7 @@ erDiagram
 </details>
 
 The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
-many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album`, `podcast` and `profile` point to `image`
+many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album` and `podcast` point to `image`
 through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
 
 ### Profiles
@@ -217,8 +220,9 @@ erDiagram
 | `source` | `kind` | `local` (folder) or `webdav` |
 | | `url` | Folder path or share URL, never with a login inside |
 | | `name` | Label shown to the user |
-| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login |
-| | `last_scan_at` | End of the last complete scan |
+| | `content` | What the user says the source holds: `movies`, `series` or `mixed` (both). Only video for now, like the recognition (`movie` or `episode`); music gets its own value with #98 |
+| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login (always `NULL` until #91: the login stays in memory) |
+| | `last_scan_at` | End of the last complete scan (index without a skipped folder) |
 | `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
 | | `path` | Path inside the source, as a scan returns it (unique with `source_id`) |
 | | `remote_url` | Media URL when there is no source (podcast enclosure) |
@@ -228,41 +232,48 @@ erDiagram
 | | `duration_ms` | Length once known (tags or player) |
 | | `status` | `ok` or `missing` (not seen in the last scan; kept so progress is not lost) |
 | | `added_at` | First time the file was seen |
+| | `recognized_path` | Path the catalogue rows were recognised from; `NULL` until the first recognition |
+| | `to_review` | `1` when no recognition rule knew the file: it has no catalogue row and waits for a user correction (#104) |
 | `movie` | `media_id` | The file (unique) |
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
-| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images |
-| | `match` | `auto`, `none` (not found) or `manual` |
+| | `rating` | TMDB vote average, 0 to 10 (`NULL` without votes) |
+| | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images ([image-cache.md](image-cache.md)) |
+| | `match` | `NULL` (not asked yet), `auto`, `none` (not found) or `manual`; see [enrichment.md](enrichment.md) |
 | | `locked` | User correction |
-| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `tmdb_id`, `poster_image_id`, `locked` | One TV series |
-| `season` | `series_id`, `number`, `title`, `poster_image_id` | Season `0` holds the specials |
-| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one |
+| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series |
+| `season` | `series_id`, `number`, `title`, `overview`, `poster_image_id`, `match` | Season `0` holds the specials; `match` goes back to `NULL` when an episode joins it |
+| `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one (not stored yet: TMDB gives none) |
 | `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
 | `album` | `artist_id`, `title`, `year`, `mbid`, `cover_image_id`, `locked` | `artist_id` is the album artist |
 | `track` | `album_id`, `artist_id`, `media_id`, `title`, `disc`, `number`, `duration_ms`, `mbid`, `lyrics` | From the audio tags (#98); `lyrics` text when available (#126) |
 | `genre` | `name` | Unique; linked through `movie_genre`, `series_genre`, `album_genre` (two ids each) |
+| `movie_cast`, `series_cast` | `movie_id` or `series_id`, `position`, `name`, `character` | Main cast in billing order (position `0` first), from TMDB |
 | `podcast` | `feed_url`, `title`, `author`, `description`, `image_id`, `last_fetched_at` | One subscription (#127) |
 | `podcast_episode` | `podcast_id`, `guid`, `title`, `published_at`, `duration_ms`, `media_id` | `guid` unique per podcast; `media_id` points to a remote or downloaded `media` |
-| `image` | `url` | Provider URL (unique) |
+| `image` | `url` | Provider URL at the original size (unique); see [image-cache.md](image-cache.md) |
 | | `thumb_file`, `large_file` | File names in `cache/images/`, `NULL` when evicted or never fetched |
-| | `bytes`, `last_used_at` | For the cache cap and the eviction order |
+| | `bytes`, `last_used_at` | Size of the files on disk (`0` when evicted) and last request, for the cap and the eviction order |
 
 ### Profiles
 
 | Table | Field | Meaning |
 |---|---|---|
-| `profile` | `name`, `avatar_image_id` | Shown on the profile screen |
+| `profile` | `name` | Shown on the profile screen; unique whatever the case (`COLLATE NOCASE`) |
+| | `avatar` | Name of an avatar shipped with the daemon, `NULL` for the initial of the name ([profiles.md](profiles.md)); not an `image` row |
 | | `is_child`, `max_age_rating` | Parental control (#131) |
 | | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
 | | `created_at` | |
-| `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file) |
-| | `position_ms`, `duration_ms` | Where to resume (#123) |
-| | `watched`, `watched_at` | Marked as seen, by the user or past 90 % |
+| `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file); deleted with either |
+| | `position_ms` | Where to resume; `0` for none (under 30 s, or watched). Rules in [progress.md](progress.md) |
+| | `duration_ms` | Length as the player reported it; `0` when unknown |
+| | `watched`, `watched_at` | Seen to the end (past 90 %, or the player reported `ended`), and the last time; marking by the user comes later |
 | | `updated_at` | Last save; also gives the history and "continue watching" |
 | `favourite` | `profile_id`, `item_kind`, `item_id` | `item_kind` is `movie`, `series`, `album`, `artist`, `track` or `podcast`; primary key of the three |
 | `playlist` | `profile_id`, `name`, `created_at` | |
 | `playlist_item` | `playlist_id`, `position`, `media_id` | Order inside the playlist |
 | `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitles language...), value as text |
+| `active_profile` | `profile_id` | The profile active for every client; one row (`id` = 1), `NULL` until the TV chooses one |
 
 ### Extensions and devices
 
@@ -271,7 +282,7 @@ erDiagram
 | `extension` | `id` | Text identifier from the manifest (primary key) |
 | | `name`, `version`, `type`, `api_version`, `author` | Copied from the validated manifest (#135) |
 | | `path` | Install folder |
-| | `state` | `enabled`, `disabled` or `failed` |
+| | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
@@ -279,7 +290,8 @@ erDiagram
 ## Cleaning rules
 
 - Deleting a source deletes its `media`, then their `movie`, `episode` and `track` rows (cascade);
-  `progress` rows of those files go too.
+  `progress` rows of those files go too. Today the `source` to `media` cascade (`0005_source.sql`), the `media` to `movie` and `episode`
+  cascades (`0004_catalogue.sql`) and the `media` and `profile` to `progress` cascades (`0008_progress.sql`) exist.
 - `favourite` and `playlist_item` cannot be foreign keys to several tables: the daemon deletes the
   rows that point to a deleted item in the same transaction.
 - A file not seen by a scan is marked `missing`, not deleted, until the user removes the source or a

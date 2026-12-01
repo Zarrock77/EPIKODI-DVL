@@ -1,0 +1,178 @@
+"""Image cache (ADR 0005, section 4), docs/daemon/image-cache.md.
+
+The enrichment links each item to an `image` row (`link`); `download` then fetches the two sizes of
+every row that misses a file into `cache/images/` next to the database. A file is named after the
+SHA-256 of its URL plus its extension, so the same image is never stored twice. Downloads run in a
+worker thread; the rows are written on the event loop thread, like the rest of the library.
+
+The cache is capped (`MEDIAD_IMAGE_CACHE_MB`): `evict` deletes the least recently used files after
+the downloads and at startup, never inside a request. The rows stay, with empty file columns, and
+the next download fetches them again.
+"""
+
+import asyncio
+import hashlib
+import logging
+import os
+import re
+import sqlite3
+import tempfile
+from pathlib import Path, PurePosixPath
+from typing import Literal
+from urllib.parse import urlparse
+
+import httpx
+
+from .tmdb import image_sizes
+
+log = logging.getLogger("mediad.images")
+
+Size = Literal["thumb", "large"]
+NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"  # ISO 8601 in UTC, sorted as text
+_SUFFIX = re.compile(r"\.[a-z0-9]{1,5}")
+_FILE = re.compile(r"[0-9a-f]{64}(\.[a-z0-9]{1,5})?")  # the only names `file_for` serves
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # a TMDB w780 image is a few hundred KB: a bigger body is not one of them
+
+
+class ImageHostDown(Exception):
+    """The image host cannot answer: the other downloads would wait for the timeout too."""
+
+
+def folder_of(db_path: Path) -> Path:
+    return db_path.parent / "cache" / "images"
+
+
+def link(db: sqlite3.Connection, url: str | None) -> int | None:
+    """The id of the image row of `url`, created when new; None without a URL."""
+    # shortcut: a row no item points to any more stays until evicted; clean them up with the corrections (#104).
+    if url is None:
+        return None
+    db.execute(f"INSERT INTO image (url, last_used_at) VALUES (?, {NOW}) ON CONFLICT (url) DO NOTHING", (url,))
+    return db.execute("SELECT id FROM image WHERE url = ?", (url,)).fetchone()[0]
+
+
+def file_name(url: str) -> str:
+    suffix = PurePosixPath(urlparse(url).path).suffix.lower()
+    return hashlib.sha256(url.encode()).hexdigest() + (suffix if _SUFFIX.fullmatch(suffix) else "")
+
+
+def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None:
+    """(file name, size) of `url` in `folder`, downloaded unless already there.
+
+    None when the host has no such image, or answers something that is not one: another type (an HTML
+    error page sent with a 200) or a body above MAX_IMAGE_BYTES. The body is streamed to a `.part`
+    file of its own (a name no other download uses), never held whole in memory, and the `.part`
+    never stays behind.
+    """
+    path = folder / file_name(url)
+    if path.is_file():
+        return path.name, path.stat().st_size
+    part: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=folder, prefix=path.name + ".", suffix=".part", delete=False) as out:
+            part = Path(out.name)  # a partial file is never served: `file_for` only opens `_FILE` names
+            with http.stream("GET", url) as response:
+                if response.status_code >= 500:
+                    raise ImageHostDown(f"the image host answered {response.status_code}")
+                if response.status_code != 200:
+                    return None
+                if not response.headers.get("content-type", "").startswith("image/"):
+                    log.warning("image refused: the host answered %s", response.headers.get("content-type", "no type"))
+                    return None
+                for chunk in response.iter_bytes():
+                    if out.tell() + len(chunk) > MAX_IMAGE_BYTES:
+                        log.warning("image refused: larger than %d bytes", MAX_IMAGE_BYTES)
+                        return None
+                    out.write(chunk)
+        os.replace(part, path)
+    except httpx.HTTPError as exc:
+        raise ImageHostDown(f"the image host cannot be reached ({type(exc).__name__})") from None
+    finally:
+        if part is not None:  # refused, cut, or the disk full: after os.replace there is none
+            part.unlink(missing_ok=True)
+    return path.name, path.stat().st_size
+
+
+def _fetch_sizes(http: httpx.Client, url: str, folder: Path) -> list[tuple[str, int] | None]:
+    sizes = image_sizes(url)
+    return [_fetch(http, sizes[size], folder) for size in ("thumb", "large")]
+
+
+def _total(db: sqlite3.Connection) -> int:
+    return db.execute("SELECT coalesce(sum(bytes), 0) FROM image").fetchone()[0]
+
+
+def _full_for(db: sqlite3.Connection, used: str, cap: int) -> bool:
+    """The cache is full and holds no file used before `used`: fetching it would only push out a more recent one."""
+    total, oldest = db.execute(
+        "SELECT coalesce(sum(bytes), 0), min(last_used_at) FROM image WHERE bytes > 0"
+    ).fetchone()
+    return total >= cap and used <= oldest
+
+
+async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path, cap: int) -> bool:
+    """Fetch the files the image rows miss, most recently used first, while they earn a place under `cap` bytes.
+
+    An evicted image comes back once it was asked again (`file_for`); without that, it would be
+    evicted again right after. False when the host is down: the rest waits for the next run.
+    """
+    # shortcut: a size the host refused (404, not an image, above MAX_IMAGE_BYTES) keeps its column
+    # empty, so it is asked again at every run; mark refused images in the table if it costs too much.
+    rows = db.execute(
+        "SELECT id, url, last_used_at FROM image WHERE thumb_file IS NULL OR large_file IS NULL "
+        "ORDER BY last_used_at DESC, id"
+    ).fetchall()
+    for image_id, url, used in rows:
+        if _full_for(db, used, cap):  # the next rows are older still
+            break
+        try:
+            thumb, large = await asyncio.to_thread(_fetch_sizes, http, url, folder)
+        except (ImageHostDown, OSError) as exc:
+            log.warning("image downloads stopped: %s", exc)
+            return False
+        db.execute(
+            "UPDATE image SET thumb_file = ?, large_file = ?, bytes = ? WHERE id = ?",
+            (thumb and thumb[0], large and large[0], sum(f[1] for f in (thumb, large) if f), image_id),
+        )
+    return True
+
+
+def evict(db: sqlite3.Connection, folder: Path, cap: int) -> int:
+    """Delete the least recently used files until the cache holds at most `cap` bytes; the number of images evicted."""
+    total, evicted = _total(db), 0
+    for image_id, thumb, large, size in db.execute(
+        "SELECT id, thumb_file, large_file, bytes FROM image WHERE bytes > 0 ORDER BY last_used_at, id"
+    ).fetchall():
+        if total <= cap:
+            break
+        try:
+            for column, name in (("thumb_file", thumb), ("large_file", large)):
+                if name and _FILE.fullmatch(name):
+                    (folder / name).unlink(missing_ok=True)
+                # Each column empties with its file: a size whose file is gone is fetched again by `download`.
+                db.execute(f"UPDATE image SET {column} = NULL WHERE id = ?", (image_id,))
+        except OSError as exc:  # e.g. a file being sent on Windows: it goes at the next eviction
+            log.warning("image %d not evicted: %s", image_id, type(exc).__name__)
+            # A size already deleted no longer counts, so that the next images are not evicted for it.
+            left = sum((folder / n).stat().st_size for n in (thumb, large) if n and (folder / n).is_file())
+            db.execute("UPDATE image SET bytes = ? WHERE id = ?", (left, image_id))
+            total -= size - left
+            continue
+        db.execute("UPDATE image SET bytes = 0 WHERE id = ?", (image_id,))
+        total, evicted = total - size, evicted + 1
+    if evicted:
+        log.info("image cache: %d images evicted, %d bytes kept", evicted, total)
+    return evicted
+
+
+def file_for(db: sqlite3.Connection, folder: Path, image_id: int, size: Size) -> Path | None:
+    """The file of one size of an image, None when it was never fetched or was evicted; marks the image used."""
+    # `size` is a Literal, so only thumb_file or large_file reach the SQL.
+    row = db.execute(f"SELECT {size}_file FROM image WHERE id = ?", (image_id,)).fetchone()
+    if row is None:
+        return None
+    db.execute(f"UPDATE image SET last_used_at = {NOW} WHERE id = ?", (image_id,))
+    if row[0] is None or not _FILE.fullmatch(row[0]):  # only a name this module wrote: never a path
+        return None
+    path = folder / row[0]
+    return path if path.is_file() else None

@@ -7,12 +7,14 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 
+import 'app_shell.dart';
 import 'daemon_client.dart';
+import 'daemon_gate.dart';
 import 'daemon_launcher.dart';
 import 'focus_navigation.dart';
-import 'home_page.dart';
 import 'player_link.dart';
 import 'player_page.dart';
+import 'profiles_page.dart';
 import 'speech.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
@@ -40,24 +42,33 @@ Future<void> main() async {
         ? _daemonCommand
         : Platform.environment['MEDIAD_COMMAND'],
   );
-  try {
-    await launcher.ensureRunning();
-  } on DaemonException catch (e) {
-    // The library screen then says the daemon cannot be reached, and offers Retry.
-    debugPrint(e.message);
-  }
-  final link = PlayerLink(daemonUrl, token: launcher.token)..start();
+  final client = HttpDaemonClient(daemonUrl);
+  // It retries until the daemon answers and the token below is set, and reconnects after a restart.
+  final link = PlayerLink(daemonUrl)..start();
+  void useToken() => client.token = link.token = launcher.token;
   AppLifecycleListener(
     onExitRequested: () async {
-      await link.close();
-      await launcher.stop();
+      // Bounded: a daemon that cannot be stopped must not keep the app open. It quits by itself
+      // once our stdin pipe closes (MEDIAD_EXIT_WITH_PARENT).
+      await Future.wait([link.close(), launcher.stop()])
+          .timeout(const Duration(seconds: 5), onTimeout: () => const []);
       return AppExitResponse.exit;
     },
   );
+  // runApp first: the startup screen shows while the daemon starts.
   runApp(
     SalonApp(
-      client: HttpDaemonClient(daemonUrl, token: launcher.token),
+      client: client,
       link: link,
+      start: () async {
+        await launcher.ensureRunning();
+        useToken();
+      },
+      // A restart brings a new token: set it before the screen reloads.
+      events: launcher.events.map((stopped) {
+        useToken();
+        return stopped;
+      }),
       speak: _speech && Platform.isLinux ? speakWithSpeechDispatcher : null,
     ),
   );
@@ -68,6 +79,15 @@ Future<void> main() async {
     );
   }
 }
+
+/// The theme of the app, also used by the tests that check contrast.
+final appTheme = ThemeData(
+  useMaterial3: true,
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: Colors.indigo,
+    brightness: Brightness.dark,
+  ),
+);
 
 /// The token only goes to the daemon: a play command may carry any URL.
 Map<String, String>? headersFor(DaemonClient client, String url) {
@@ -88,18 +108,29 @@ class SalonApp extends StatefulWidget {
     this.link,
     this.playerBuilder,
     this.speak,
+    this.start,
+    this.events,
   });
 
   final DaemonClient client;
 
+  /// Makes sure the daemon answers, behind a startup screen and an error screen ([DaemonGate]).
+  /// Null: the library is shown at once.
+  final Future<void> Function()? start;
+
+  /// [DaemonLauncher.events], for the notice after a restart and the error when the daemon stopped.
+  final Stream<DaemonException?>? events;
+
   /// Built-in speech synthesis, passed to the library. Null: silent (a screen reader does the job).
   final Speak? speak;
 
-  /// Where play commands come from, and where the position goes. Null: a standalone app.
+  /// Where play commands come from, and where playback and the volume are reported. Null: a
+  /// standalone app.
   final PlayerLink? link;
 
-  /// Builds the page opened by a play command. Tests replace it: libmpv is not available there.
-  final Widget Function(PlayCommand command)? playerBuilder;
+  /// Builds the page that plays a media, from a play command or from the library. Null: the
+  /// [PlayerPage]. Tests replace it: libmpv is not available there.
+  final PlayerBuilder? playerBuilder;
 
   @override
   State<SalonApp> createState() => _SalonAppState();
@@ -107,69 +138,102 @@ class SalonApp extends StatefulWidget {
 
 class _SalonAppState extends State<SalonApp> {
   final _navigator = GlobalKey<NavigatorState>();
+
+  /// Tells the home screen when the player, or any page above it, closes. Not a dialog: none
+  /// changes the progress, and reading the screen again would lose the focus it gives back.
+  final _routes = RouteObserver<PageRoute<void>>();
+  final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
 
   @override
   void initState() {
     super.initState();
     _commands = widget.link?.commands.listen(_play);
+    // The daemon keeps the volume even when nothing plays: it is reported from the start.
+    _volume.addListener(_reportVolume);
+    _reportVolume();
   }
+
+  void _reportVolume() =>
+      widget.link?.reportVolume(_volume.level, _volume.muted);
 
   @override
   void dispose() {
     _commands?.cancel();
+    _volume.dispose();
     super.dispose();
   }
 
   void _play(PlayCommand command) {
     final navigator = _navigator.currentState;
     if (navigator == null) return;
-    // Back to the library first, so a new command replaces the video that is playing.
+    // Back to the app shell first, so a new command replaces the video that is playing.
     navigator.popUntil((route) => route.isFirst);
+    // A command carries a URL only: for the daemon it is a media outside the library.
+    final media = NowPlaying(title: command.title, kind: 'video');
     navigator.push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            widget.playerBuilder?.call(command) ??
+            widget.playerBuilder?.call(media, command.url, Duration.zero) ??
             PlayerPage(
-              title: command.title,
+              media: media,
               url: command.url,
               headers: headersFor(widget.client, command.url),
-              onReport: widget.link?.report,
-              pauses: widget.link?.pauses,
+              link: widget.link,
             ),
       ),
     );
+  }
+
+  Widget _gate(Widget library) {
+    final start = widget.start;
+    return start == null
+        ? library
+        : DaemonGate(
+            start: start,
+            events: widget.events,
+            builder: (_) => library,
+          );
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigator,
+      navigatorObservers: [_routes],
       title: 'Media center',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.indigo,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: appTheme,
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      // FocusNavigation wraps the navigator, so its keys work on every page and dialog.
+      // FocusNavigation wraps the navigator, so its keys work on every page and dialog; the volume
+      // scope too, so every player page shares one volume.
       builder: (context, child) => FocusNavigation(
-        child: MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: TextScaler.linear(
-              MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+        child: PlayerVolumeScope(
+          volume: _volume,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(
+                MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
+              ),
             ),
+            child: child!,
           ),
-          child: child!,
         ),
       ),
-      home: HomePage(
-        client: widget.client,
-        link: widget.link,
-        speak: widget.speak,
+      home: _gate(
+        ProfileGate(
+          client: widget.client,
+          speak: widget.speak,
+          home: (profile, onChanged) => AppShell(
+            client: widget.client,
+            profile: profile,
+            onProfileChanged: onChanged,
+            routes: _routes,
+            link: widget.link,
+            playerBuilder: widget.playerBuilder,
+            speak: widget.speak,
+          ),
+        ),
       ),
     );
   }

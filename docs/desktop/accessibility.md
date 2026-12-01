@@ -4,23 +4,68 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  first item, the back button, the Retry button and the first text field receive the focus at start;
-  closing a page or a dialog gives the focus back to the control that opened it.
-- Visible focus without relying on color: a 4 px white outline on the focused tile (1 px translucent
-  white otherwise) which also grows by 5 %, and a 4 px white side on the focused buttons.
-- Animations: the only one (the growth of the focused tile) is instant when the system turns
-  animations off.
+  app opens on Home, with the focus on its menu entry until the rows are read, then on the first
+  poster of the first row that has one ([home-screen.md](home-screen.md)); in a section, the first poster or row, the
+  « Add a source » or Retry button and the first text field receive the focus when it opens, Play/Pause when the player opens,
+  and « Back to the library » on a playback error; closing a page or a dialog gives the focus back to
+  the control that opened it, and each section of the app shell keeps its last focused element
+  ([app-shell.md](app-shell.md)).
+- Visible focus without relying on color: the 5 px ring of the specification, 6 px outside the
+  element, around the focused menu entry, poster, settings row and `DvlButton`; the focused poster
+  also grows by 5 %. The older widgets keep a 4 px white outline (the sources of the sources page,
+  which also grow by 5 %) or a 4 px white side (their buttons).
+- Menu: a `navigation` region named « Main menu », each entry a link with its focused and selected
+  states; the open entry also has a fill, a marker bar and a bold label (not colour alone). The open
+  section is the `main` region, named after it.
+- Animations: the growth of the focused poster or tile, the scroll of the grid and the fade of the player overlay are instant when the
+  system turns animations off (reported on Linux only, see [known-limits.md](known-limits.md)).
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
   also carries the focused state (a screen reader follows the node flagged as focused) and the
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
   player is a header; icon buttons have a tooltip and the same text as the semantic label of their icon,
   which is their spoken name (NVDA on Windows does not read a tooltip).
+- Home: each row title is a heading of level 2, and each poster says its kind (the row mixes movies
+  and series), its state and the time left (« Spring, movie, in progress, 9 minutes left, 2 of 2 »);
+  the progress bar is never the only sign of the state ([home-screen.md](home-screen.md#screen-reader)).
+- Player: every control has a spoken name (« Back 10 seconds », « Volume up », « Mute »...); the seek
+  bar is a slider whose value is « 6:12 of 14:48 », with the values after Left and Right; a seek, a
+  volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
+  « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
+  level is written on screen, so muting does not rely on the icon alone.
+- Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
+  screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
+  animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to
+  show them. », and Play/Pause gets the focus each time it comes back. While it is shown, the arrows
+  and Tab only reach its controls, never the node that holds the focus while it is hidden (WCAG
+  2.4.7, visible focus).
+- Playback error: the view says what happened and what to do, its title has the alert icon and a
+  heading role, « Back to the library » gets the focus, and the whole message is announced at once
+  with an assertive announcement (it interrupts the screen reader). Its texts reach 4.5:1 against
+  the box, and its error edge 3:1 against the black of the player, in the app theme (tested).
 - Warnings are written out as text next to an icon.
+- The profile screens announce their title when they open, and their refusals; an avatar choice is
+  announced with its name and its selected state, and the chosen one is also written « Chosen »
+  ([profiles.md](profiles.md)). The profile chip of the header is a button « <name>, profile, opens
+  a menu » with the focus ring; its menu is a named route whose options are buttons, and Back gives
+  the focus back to the chip.
 - Text is 15 % bigger than the system setting (`main.dart`), applied on top of that setting.
-- Posters that fail to load are simply not shown, so the app works offline.
+- Posters: each one is a button named « title, year, state, position » (« Spring, in progress,
+  9 minutes left, 2 of 120 »); one not loaded yet is « Loading, 57 of 120 ». The library states say
+  what happens in text: loading and indexing in a live region, an error in an alert with an icon and
+  a title, never by colour alone ([library-and-player.md](library-and-player.md)).
+- Started and watched marks: an icon and a word (« Started », « Watched ») on a black backing that
+  keeps 4.5:1 on any poster (tested), and the time left written next to the bar on rows and pages;
+  the state is in the spoken label ([watch-marks.md](watch-marks.md)).
+- Detail pages: the title is a heading of level 1, « Cast » of level 2; the facts and the rating are
+  written (« Rated 6.5 out of 10 »); « Resume » is named with its position (« Resume at 12
+  minutes ») and has the focus; the page scrolls with Up and Down when nothing more is focusable that
+  way; no overflow at 150 % text (tested) ([detail-pages.md](detail-pages.md)).
+- Series page: each episode is a button named « Episode 2, The title », with its state; each season
+  chip a button with its selected state, the chosen one also has a check icon and a bold label
+  ([series-page.md](series-page.md)).
 
 Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).
-On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the library list
+On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the posters
 (for a person with no screen reader, see the same page).
 
 ## Rules for new widgets
@@ -34,10 +79,11 @@ Learnt from the NVDA check; a label alone is not enough.
 - A change that does not follow a key press (an error, a command from the phone) must be announced:
   `SemanticsService.sendAnnouncement`. A `liveRegion` alone is not read by Orca on Linux (checked
   on the pairing code), so announce explicitly.
-- A new list item or tile uses `FocusableCard`, a new button `style: focusRing`; a new screen needs
-  nothing more to get the keys ([keyboard-navigation.md](keyboard-navigation.md)).
+- A new button is a `DvlButton` (`lib/components.dart`), a new focusable element draws `FocusRing`;
+  a new screen needs nothing more to get the keys ([keyboard-navigation.md](keyboard-navigation.md)).
 - Every new interactive widget gets a widget test of its semantics (`isSemantics`), and a PR that
   changes the UI gets a quick pass with NVDA, started before the app.
 
-Not done yet: no contrast measurement against the 4.5:1 rule, no setting of the app itself to disable
+Not done yet: contrast is measured against the 4.5:1 rule only on the startup error screen and the
+playback error view (widget tests), no setting of the app itself to disable
 animations (the system setting is followed). The 48 dp touch target rule applies to the mobile app, not here.

@@ -7,6 +7,23 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
+- `poster_grid.dart` (`Poster`): the posters of the grids and rows show no image yet, though the
+  daemon serves them (#279; the [detail pages](detail-pages.md) do); its gradient uses the colour
+  roles of the current theme, and the item colour and the « motif » circle of ui-spec 6.6 wait for
+  the default theme (#174).
+- `watch_marks.dart` (`WatchState`): the badge says « Started » where ui-spec has « En cours »: in
+  English, « In progress » does not fit a poster at the size of the spec. The spoken label says
+  « in progress » ([watch-marks.md](watch-marks.md)).
+- `poster_grid.dart` (`_Gradient`): the gradients of a poster are images made at the size of the
+  canvas and stretched with the layout, so on a screen at pixel ratio 2 (a 4K TV scaled) they are
+  drawn from a half-size image; a gradient that smooth shows no difference, not checked on such a
+  screen. The scrolling of 1000 posters was measured on Windows only, without images
+  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux and with the images of
+  the daemon (#279).
+- `series_page.dart`: the page opens on the first season, even when the episode to continue is in
+  another one. The runtime of an episode is not in the catalogue ([series-page.md](series-page.md)).
+- `detail_page.dart`: the measures of the detail pages are canvas pixels, not scaled to the screen
+  nor read from the theme (#174). The pages cover the menu of the app shell.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -16,25 +33,76 @@ Limits found by reading the code (not marked in the code yet):
 - The streaming route and libmpv with the header were run together by hand on one machine: seeks in a
   1.4 GB file resume in under 0.8 s ([seek-measurements.md](seek-measurements.md)). That was on loopback
   only, not over Wi-Fi or a real NAS, and the tests still only check the URL and the headers the client builds.
-- No playback resume: the app only reports a position, the daemon does not store it durably.
+- No playback resume: the app reports what plays and where it stops, but the daemon does not store
+  it durably yet (#296).
+- Playback errors (see [playback.md](playback.md#when-a-media-cannot-be-played)):
+  only an error before libmpv opened the media is shown. A truncated file, or a stream cut in the
+  middle, ends as if the media ended (back to the library, reported `ended`), without a message. A
+  file libmpv can open but whose codec it cannot decode at all gives no message either (the sound
+  without the picture, or nothing). The cause is
+  found by asking the URL again, so the message can come up to 5 s after libmpv gave up when the
+  server takes no connection, and about 10 s after it for a share that does not answer (the daemon
+  waits 10 s for it before its `502`; the app waits up to 15 s for an answer). The texts are in English, like
+  the rest of the app, not in French as the specification asks. An error that came before the media
+  started playing (never seen) is shown but not reported to the daemon.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
-  library shows the 401 message, and the player channel retries silently.
-- The pairing and paired-phones buttons are only on the library screen (not on the connect form).
+  error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
+  player channel retries silently.
+- Settings has two sections, « Devices and remote » and « Sources »; its own limits are in
+  [settings.md](settings.md#known-limits).
+- `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the Sources tab
+  of Settings and from the empty and error states of a grid, not yet the « Sources » screen of the
+  administration (T30).
+- The sources page and the folder picker are in English, like the rest of the app, while
+  `docs/design/ui-spec.md` asks for a French interface; their focus ring is the current 4 px one of
+  `focus_style.dart`, not the 5 px ring 6 px away of the spec. The built-in speech synthesis
+  (`SPEECH=true`) reads only the menu entries and the posters, not the folder rows.
+- A local source is named after its folder; there is no field to rename it, nor to name a share
+  (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
   `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through
   the window) leaves the daemon it started running, and the next start reuses it.
-- Closing the window is the only exit path checked. The exit hook has no timeout: if the daemon
-  cannot be stopped, the app waits for `taskkill`.
+- Closing the window is the only exit path checked. The exit hook gives up after 5 s (closing the
+  link and stopping the daemon): a daemon that could not be killed then quits by itself once our
+  stdin pipe closes, which was not checked by hand.
+- Restart after a crash: checked by hand once on Windows with the default `uv run` command (the
+  Python process killed with `taskkill /F`: a new daemon process answered, `GET /sources` was
+  accepted with the new token and the player channel reconnected 2 s after), not on Linux, not with
+  `mediad.exe`. NVDA reads the notice, twice ([screen-reader-check.md](screen-reader-check.md)).
+  Killing only `uv.exe` may leave its Python child holding the port: the restarts then fail with a
+  message that names the port, as the child refuses the new token.
+- A reused daemon is checked every 5 s only, and a daemon of ours that hangs without exiting is not
+  detected (only its exit is watched). A video that was playing is closed by a restart, not resumed.
+- The startup error tells the exit codes `2` and `1` apart, but `1` is also the code of any
+  uncaught Python error (and `uv` uses `2` for its own errors): the quoted last line is then the
+  real reason.
+- The startup and error screens use the seeded Material theme of the app, not the Veillée tokens
+  of `docs/design/ui-spec.md` (true of every screen today), and the buttons keep the 4 px outline
+  of `focus_style.dart`.
 - Commands other than `play` (pause, seek, volume, tracks) are not handled, and a command is not
   acknowledged: the daemon answers `200` once the message is sent, not once playback started.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
-  `DaemonException`: `_load` only catches that type, so the loading indicator can stay on screen.
-  A 422 validation error from the daemon (its `detail` is a list) shows the generic message, not the
-  reason (for example the hint about putting the login in `username` and `password`).
-- Only the first source is scanned, and the library is scanned only at start and after a connection.
-  There is no refresh button; Retry is the only way to scan again after a failure.
-- Playback errors are not shown: the player error stream is not used.
+  `DaemonException`: a library section only catches that type, so it can stay in its loading state.
+- The grids read the catalogue when their section is first opened, after a source is added or removed
+  in the app, and when an index they saw running ends. An index started elsewhere (from the phone)
+  shows at the next of these; there is no refresh key.
+- Automatic hiding of the player overlay:
+  - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
+    animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
+    when an assistive technology first asks for them and never turns off: another accessibility tool
+    (a magnifier, some automation tools) also keeps the overlay from hiding, and it stays so after the
+    screen reader quits. With NVDA running it was not checked by hand.
+  - There is no « Reduce animations » setting in the app yet: on Windows the fade always runs and the
+    overlay always hides by itself.
+  - « Loading » is libmpv's `buffering`: a stream that buffers again during the playback brings the
+    overlay back. The mouse cursor stays visible over a hidden overlay.
+  - Checked by the widget tests only, not by hand with a real video.
+- Player overlay (`lib/player_page.dart`): the clock and
+  end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
+  (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
+  ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app
+  does. The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
@@ -44,8 +112,95 @@ Limits found by reading the code (not marked in the code yet):
 - Only the cards grow on focus: the buttons get the thick outline without growing.
 - The focus look is designed for 3 m but was not checked from a sofa: the keyboard navigation is
   covered by widget tests, not by a hand check on a TV.
-- Back on the library (the first screen) does nothing: the app is closed with Alt+F4 or the window.
-- The daemon skips `.mov` files (`VIDEO_EXTENSIONS` in `daemon/mediad/library/recognize.py`), although libmpv
-  plays them; the 4K test file had to be renamed `.mkv` to appear in the library.
+- Back on the Home entry of the menu does nothing: « Quit DVL? » is only asked on « Who is
+  watching? », the first screen ([profiles.md](profiles.md)).
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
+- At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
+  test of the detail page, which checks its page alone).
+- Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since
+  ui-spec gives no size for it; the contrast of the text over a bright backdrop, under the veils of
+  ui-spec 6.10, was not measured on screen; Down past the last button scrolls the page without
+  moving the focus, so the focused button can be out of view until Up brings it back.
+
+## Home screen
+
+Notes written in the code (`shortcut:`):
+
+- `home_section.dart`: the daemon publishes no event for the end of an index nor for a profile
+  change, so Home follows the index progress itself (one reading per second while it runs), and
+  only after a source changed in the app: an index running when the app starts is not followed.
+- `resume_dialog.dart`: the buttons of the resume dialog are 68 high, not the 64 of a dialog, and its
+  measures are not scaled to the screen (#174) ([resume-choice.md](resume-choice.md)).
+- `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
+  « Resume » and « Start over »); no task builds the hero yet.
+- `home_section.dart` (`_Row`): the slot of the extension widgets is only a place and measures in
+  [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
+
+Limits found by reading the code:
+
+- The count of « Continue watching » and « Recently added » is the number of their posters (20 at
+  most), not the total the daemon knows; Movies and Series show the total of the section.
+- The rows of Music, Podcasts and Extensions lead to sections that only say « Not available yet ».
+- The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
+  grid does.
+- The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
+
+## Profiles
+
+[profiles.md](profiles.md), user story #130.
+
+- `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
+  keyboard. The on-screen keyboard driven by the arrows comes with #117.
+- `profile_menu.dart` (`shortcut:`): the profile menu has no role line under the name (adult or
+  child): it comes with parental control (#131).
+- The specification gives the option rows of the profile menu a width of 528, which does not fit in
+  its 560 wide box with a padding of 32: the rows take the 496 left. It gives no gap between the
+  avatar and the name, nor between the rows: the menu reuses those of the header chip (12) and of
+  the menu entries (12).
+- The chip is reached with Up from the first menu entry, or with Tab; Up from the top of a section
+  does not reach it.
+- « Who is watching? » opened from the profile menu goes back to the app with Back even in the
+  manage mode, where the first screen leaves the manage mode first.
+- The interface specification gives no measures for screen T01: the cards use the existing
+  `FocusableCard` (its 4 px outline, not the 5 px ring 6 px away of the spec), a 96 avatar and a
+  180 wide content (a poster in a row), the seeded Material theme and English texts, like the other
+  screens.
+- After a restart of the daemon the app goes back to « Who is watching? », with the focus on the
+  active profile, even from a section of the app shell.
+- A play command sent by the phone while « Who is watching? » is shown opens the player above it,
+  for the profile that is active on the daemon.
+- The avatar images are fetched again at each start (no disk cache), from the daemon on the same
+  machine; an image that cannot be loaded shows the initial.
+- Not checked by hand with NVDA or Orca yet, nor on a TV.
+
+## App shell
+
+Notes written in `lib/app_shell.dart` (`shortcut:`):
+
+- The measures of the frame are canvas pixels of the specification, not scaled to the screen height
+  (ui-spec 3.1) and not read from the theme: both come with the default theme (#174). On a window
+  too short for the menu (under 892 logical pixels, a 1080p screen at 125 % for example) the menu
+  scrolls instead of shrinking.
+- The product name at the top of the menu is written in the theme font: the DVL symbol and wordmark
+  (SVG files in `docs/design/logo/`) come with the default theme.
+- The grid, the posters, the states and the settings rows use the same canvas pixels, not scaled
+  either (`PosterMeasures`, `ScreenMeasures` and the measures of each file); the grid shows as many
+  columns as fit, so a wide window without the scale shows more than 7.
+
+Limits found by reading the code:
+
+- The interface text is in English, like the rest of the app, while the specification asks for
+  French (ui-spec, rule 5); translating the whole interface is a separate decision.
+- The icons are Material icons standing in for the icon set of the specification.
+- Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
+  roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
+- The profile in the header is not focusable yet (#303), and Up from the content does not reach the
+  header.
+- A section left while it was still loading has not had the focus yet, so it stays out of reach of
+  the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
+  of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element.
+- The `navigation` and `main` roles of the menu and of the content were checked in the semantics
+  tree, not yet with NVDA or Orca: whether a screen reader announces the section on arrival is a
+  hand check of task #282.
+- The key hint bar is not read out: the spoken help (« Aide » key) of the specification is not built.
