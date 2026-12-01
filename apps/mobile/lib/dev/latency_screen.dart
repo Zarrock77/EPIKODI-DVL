@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 
 import '../connection/app_error.dart';
 import '../connection/daemon_session.dart';
-import '../screens/pairing_screen.dart' show minTarget;
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
 import 'latency_stats.dart';
 
 /// Shows the developer tools (this benchmark) in Settings:
@@ -37,7 +39,7 @@ class _LatencyScreenState extends State<LatencyScreen> {
   int _done = 0;
   int _failures = 0;
   final _samples = <Duration>[];
-  String? _error;
+  AppError? _error;
 
   Future<void> _start() async {
     setState(() {
@@ -53,7 +55,7 @@ class _LatencyScreenState extends State<LatencyScreen> {
         if (mounted) setState(() => _done = i + 1);
       }
     } on AppError catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) setState(() => _error = error);
     }
     if (mounted) setState(() => _running = false);
   }
@@ -110,7 +112,7 @@ class _LatencyScreenState extends State<LatencyScreen> {
       appBar: AppBar(title: const Text('Latency benchmark')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(DvlSizes.sideMargin),
           children: [
             const Text(
               'Alternates pause and resume on the player and times how long it '
@@ -118,7 +120,10 @@ class _LatencyScreenState extends State<LatencyScreen> {
               'polling interval and one status request.',
             ),
             const SizedBox(height: 16),
-            _button(_running ? 'Running' : 'Start', _running ? null : _start),
+            DvlButton.primary(
+              label: _running ? 'Running' : 'Start',
+              onPressed: _running ? null : _start,
+            ),
             const SizedBox(height: 16),
             if (_running || _done > 0)
               Semantics(
@@ -129,14 +134,8 @@ class _LatencyScreenState extends State<LatencyScreen> {
                       : 'Finished: $_done of ${widget.runs} runs',
                 ),
               ),
-            if (_error != null)
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
+            if (_error case final error?)
+              AlertBox(title: error.title, message: error.message),
             if (!_running && _done > 0) ..._results(stats),
           ],
         ),
@@ -156,7 +155,7 @@ class _LatencyScreenState extends State<LatencyScreen> {
           ok
               ? 'Within the $target ms target'
               : 'Above the $target ms target (p95 over it, or failures)',
-          style: Theme.of(context).textTheme.titleMedium,
+          style: DvlTheme.of(context).text.cardTitle,
         ),
       ),
       if (stats != null) ...[
@@ -166,15 +165,7 @@ class _LatencyScreenState extends State<LatencyScreen> {
       ],
       Text('Failures $_failures'),
       const SizedBox(height: 16),
-      _button('Copy results', _copy),
+      DvlButton.secondary(label: 'Copy results', onPressed: _copy),
     ];
   }
-
-  Widget _button(String label, VoidCallback? onPressed) => FilledButton(
-    style: FilledButton.styleFrom(
-      minimumSize: const Size(minTarget, minTarget),
-    ),
-    onPressed: onPressed,
-    child: Text(label),
-  );
 }

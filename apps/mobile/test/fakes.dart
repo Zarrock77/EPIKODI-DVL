@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
 import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/connection/token_store.dart';
+import 'package:salon_mobile/theme/dvl_theme.dart';
 
 const salon = DaemonEndpoint(
   name: 'Living room',
@@ -131,6 +132,9 @@ class FakeDaemon implements HttpClientAdapter {
 /// A connector on [daemon] and [store].
 DaemonConnector connector(FakeDaemon daemon, FakeStore store) =>
     DaemonConnector(store: store, httpAdapter: daemon);
+
+/// [home] in an app with the DVL theme, as `RemoteApp` builds it.
+Widget themed(Widget home) => MaterialApp(theme: dvlTheme(), home: home);
 
 /// Stands for the camera: [read] hands a text to the scan screen as if a QR code was seen.
 class FakeScanner {

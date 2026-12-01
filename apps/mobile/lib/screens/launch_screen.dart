@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../connection/daemon_session.dart';
 import '../connection/discovery.dart';
 import '../connection/reconnect.dart';
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
 import 'discovery_screen.dart';
 import 'pairing_screen.dart';
 import 'qr_scan_screen.dart';
@@ -110,24 +113,20 @@ class _LaunchScreenState extends State<LaunchScreen> {
   }
 
   Widget _notFoundBanner(DaemonEndpoint last) => Padding(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(DvlSizes.sideMargin),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            '${last.name} not found. Check that the media center is on and '
-            'on the same Wi-Fi, or choose another one below.',
-          ),
+        AlertBox(
+          title: '${last.name} not found',
+          message:
+              'Check that the media center is on and on the same Wi-Fi, then '
+              'reconnect, or choose another one below.',
         ),
-        const SizedBox(height: 8),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(minTarget, minTarget),
-          ),
+        const SizedBox(height: DvlSizes.targetGap),
+        DvlButton.primary(
+          label: 'Reconnect to ${last.name}',
           onPressed: _retry,
-          child: Text('Reconnect to ${last.name}'),
         ),
       ],
     ),

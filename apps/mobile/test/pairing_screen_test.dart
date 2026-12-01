@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_mobile/connection/app_error.dart';
 import 'package:salon_mobile/screens/pairing_screen.dart';
 import 'package:salon_mobile/screens/remote_shell.dart';
 
@@ -9,11 +10,11 @@ Future<void> _pump(
   WidgetTester tester,
   FakeDaemon daemon,
   FakeStore store, {
-  String? notice,
+  AppError? notice,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: PairingScreen(
+    themed(
+      PairingScreen(
         daemon: salon,
         connector: connector(daemon, store),
         notice: notice,
@@ -87,7 +88,7 @@ void main() {
 
     await _submit(tester, '123456');
 
-    expect(find.textContaining('Code refused'), findsOneWidget);
+    expect(find.text('Code refused'), findsOneWidget);
     expect(store.tokens, isEmpty);
     expect(find.text('Pair'), findsOneWidget);
   });
@@ -162,9 +163,15 @@ void main() {
   });
 
   testWidgets('a notice is shown above the form', (tester) async {
-    await _pump(tester, FakeDaemon(), FakeStore(), notice: 'Paired no more.');
+    await _pump(
+      tester,
+      FakeDaemon(),
+      FakeStore(),
+      notice: const AppError(AppErrorKind.unauthorized),
+    );
 
-    expect(find.text('Paired no more.'), findsOneWidget);
+    expect(find.text('Not paired any more'), findsOneWidget);
+    expect(find.textContaining('no longer paired'), findsOneWidget);
   });
 
   testWidgets('fields are labelled and the targets are at least 48 dp', (

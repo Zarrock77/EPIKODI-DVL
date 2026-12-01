@@ -49,7 +49,7 @@ The "Pair a phone" window of the desktop app shows a QR code of `mediad://pair?v
 3. **Parsing** (`parsePairingUri`, `lib/connection/pairing_uri.dart`): the scheme must be `mediad` and the host `pair`; `v` must be `1`;
    `host` and `port` go through `parseAddress`, the same strict check as a typed address; `code`
    must be 6 digits. Another `v` shows "newer version of DVL ... type the code"; any other text
-   shows "not a DVL pairing QR code". The scan screen stays open in both cases.
+   shows "Not a pairing QR code", both as an `AlertBox`. The scan screen stays open in both cases.
 4. **Pairing**: a valid code opens the `PairingScreen` of the scanned address with the code filled in
    and the text "QR code read: the code is filled in. Check the address, then pair." The user taps
    Pair: the scan does not pair by itself, because ADR 0004 accepts the risk of a QR code printed

@@ -86,6 +86,17 @@ class AppError implements Exception {
     return seconds == null || seconds <= 0 ? null : Duration(seconds: seconds);
   }
 
+  /// A few words for the title of the alert.
+  String get title => switch (kind) {
+    AppErrorKind.unauthorized => 'Not paired any more',
+    AppErrorKind.codeRefused => 'Code refused',
+    AppErrorKind.tooManyAttempts => 'Pairing blocked',
+    AppErrorKind.playerNotConnected => 'No player',
+    AppErrorKind.sourceUnreachable => 'Source unreachable',
+    AppErrorKind.unreachable => 'No answer',
+    AppErrorKind.unexpected => 'Unexpected answer',
+  };
+
   /// What happened and what to do, for the user.
   String get message => switch (kind) {
     AppErrorKind.unauthorized =>

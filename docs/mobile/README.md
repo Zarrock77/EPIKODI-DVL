@@ -20,9 +20,12 @@ neutral placeholder that nobody sees.
 |---|---|---|
 | `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`) |
 | `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center, Forget, its sources) |
+| `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
+| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
 | `lib/main.dart` | Entry point: `RemoteApp` gets the discovery, the connector and the QR scanner | |
-| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, scanner and `FakeDaemon`, a Dio adapter that answers the daemon routes), one `*_test.dart` per file of `lib/` that has logic or a screen |
+| `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |
+| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, scanner, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
 
 ### The session
 
@@ -67,6 +70,23 @@ Settings button) and the tab bar Remote, Library, Queue, Send. Each tab shows an
 names the user story that will fill it (#161, #163, #163, #164). Settings lists the sources of the
 media center, the proof that the session works, and the developer tools when enabled.
 
+### Adding a screen
+
+1. Create `lib/screens/<name>_screen.dart`, a `StatefulWidget` that takes the `DaemonSession` (and
+   nothing else it can get from it). A tab of the shell replaces its empty state in
+   `remote_shell.dart`.
+2. Call the daemon only through `session.call((rest) => ...)` and catch `AppError`: show
+   `AlertBox(title: error.title, message: error.message)`. Do not handle `unauthorized`: the
+   shell already sends the user back to pairing. A route missing from `RestClient` means the
+   daemon's OpenAPI schema changed: regenerate `packages/api_client`, never write the call by hand.
+3. Build it from the theme: colours from `DvlTheme.of(context).color`, text styles from `.text`,
+   sizes from `DvlSizes`, actions with `DvlButton`, never a hex code or a size of your own
+   ([theme](theme.md)). Give every interactive widget a label and a 48 dp target.
+4. Test it offline: `test/<name>_screen_test.dart` pumps it in `themed(...)` with a session on a
+   `FakeDaemon` that answers the routes it calls; add it to the map of
+   `test/accessibility_test.dart`, which checks the guidelines and the 200 % text size.
+5. Document it here (the structure table) or on its own page listed below and in `mkdocs.yml`.
+
 ## Pages
 
 | Page | What is in it |
@@ -74,6 +94,7 @@ media center, the proof that the session works, and the developer tools when ena
 | [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
 | [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
+| [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |
-| [run-and-test.md](run-and-test.md) | Commands, and the three ways to try the app (phone, emulator, network without multicast) |
+| [run-and-test.md](run-and-test.md) | Run on an emulator (manual address `10.0.2.2:8000`, no mDNS) or a real phone, the tests and the CI job |
 | [known-limits.md](known-limits.md) | Shortcuts, and what is verified or not |

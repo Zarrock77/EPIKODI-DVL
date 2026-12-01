@@ -15,9 +15,7 @@ Future<void> _pump(
   final connect = connector(daemon, store ?? FakeStore('saved'));
   final session = (await connect.stored(salon))!;
   await tester.pumpWidget(
-    MaterialApp(
-      home: RemoteShell(session: session, connector: connect),
-    ),
+    themed(RemoteShell(session: session, connector: connect)),
   );
   await tester.pumpAndSettle();
 }
@@ -117,9 +115,7 @@ void main() {
   ) async {
     final session = DaemonSession(salon, 'saved', httpAdapter: FakeDaemon());
     await tester.pumpWidget(
-      MaterialApp(
-        home: SettingsScreen(session: session, onForget: () {}, devTools: true),
-      ),
+      themed(SettingsScreen(session: session, onForget: () {}, devTools: true)),
     );
     await tester.pumpAndSettle();
 

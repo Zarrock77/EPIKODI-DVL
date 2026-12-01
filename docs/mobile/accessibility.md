@@ -1,20 +1,42 @@
 # Mobile app: accessibility
 
-Part of the [mobile app documentation](README.md).
+Part of the [mobile app documentation](README.md). The rules are ui-spec
+[section 9](../design/ui-spec.md#9-phone-remote) and [section 10](../design/ui-spec.md#10-accessibility-rules);
+the look is in [theme.md](theme.md).
 
-- Each daemon row is a `Semantics` button with the label "Open <name>, <host> port <port>" and a
-  tap action; the visible texts are excluded to avoid a double announcement.
-- The pairing fields have visible labels ("Pairing code", "Device name") that screen readers read;
-  validation errors appear under the field.
-- Error and status messages are live regions, so a screen reader announces them when they appear.
-- Touch targets are at least 48 dp (`ListTile.minTileHeight`, minimum size of buttons, height of
-  the fields), checked by widget tests.
-- Colors come from the Material 3 scheme; tests check that text/background pairs, including the
-  error text, reach 4.5:1. Errors are text, never a color alone.
-- Scanning the QR code is optional: the typed code is a complete path. The scan screen explains
-  what to aim at, labels the preview "Camera preview", and announces as live regions a refused
-  camera, a QR code that is not ours or of another version, and, on the pairing page, "QR code
-  read" once the code is filled in.
-- At launch, "Connecting to <name>…" and "<name> not found" are live regions; the reconnect button
-  is at least 48 dp, checked by a widget test.
-- Not done yet: a test with large system text, and a TalkBack pass on a device.
+## Implemented and tested
+
+- **Touch targets**: every button, row, tab and icon button is at least 48 x 48 dp, buttons at least
+  8 dp apart. `test/accessibility_test.dart` runs `androidTapTargetGuideline` on every screen.
+- **Labels**: every target has an accessible name (`labeledTapTargetGuideline`). Buttons show a
+  text label; the Settings icon button is named by its tooltip; each daemon row is a `Semantics`
+  button "Open <name>, <host> port <port>" with its visible texts excluded, to avoid a double
+  announcement. The pairing fields have visible labels that screen readers read; validation errors
+  appear under the field.
+- **Contrast**: colours are the Veillée roles (style guide pairs, 4.5:1 for text);
+  `textContrastGuideline` runs on every screen and a unit test checks the pairs the phone uses.
+- **No colour alone**: an error is an `AlertBox` with an icon and a written title ("Code refused",
+  "No answer"), then what to do; the connection state is written ("Connected").
+- **Announcements**: alerts are live regions, announced when they appear.
+- **Headings**: the media center name of the status line, the tab titles and the Settings sections
+  are headings.
+- **Tabs**: Material `NavigationBar`: each tab is announced with its position ("Remote, Tab 1 of
+  4") and its selected state.
+- **Text size**: the system font size is followed without limit; every screen is rendered at 200 %
+  in a test without overflow.
+
+- **QR code**: scanning is optional, the typed code is a complete path. The scan screen explains
+  what to aim at, names the preview "Camera preview", and shows as `AlertBox` a refused camera and
+  a QR code that is not ours or of another version; the pairing form announces "QR code read" once
+  the code is filled in.
+- **Launch**: "Connecting to <name>…" is a live region; "<name> not found" is an `AlertBox` with the
+  "Reconnect to <name>" button. Both screens are in `accessibility_test.dart`.
+
+## Not done yet
+
+- A TalkBack pass on a real phone (#165).
+- The visible focus ring of ui-spec 6.1 (5 dp, 6 dp away) for a keyboard or switch access: the
+  phone keeps the Material focus highlight for now (#165).
+- The interface is in English, like the desktop app, while ui-spec rule 5 asks for French; the
+  language is declared by Flutter's default locale (#165).
+- Haptic feedback and its setting come with the remote pad (#161).

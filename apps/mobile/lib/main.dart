@@ -5,6 +5,7 @@ import 'connection/discovery.dart';
 import 'connection/token_store.dart';
 import 'screens/launch_screen.dart';
 import 'screens/qr_scan_screen.dart';
+import 'theme/dvl_theme.dart';
 
 void main() {
   runApp(
@@ -31,9 +32,7 @@ class RemoteApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'DVL',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-      ),
+      theme: dvlTheme(),
       home: LaunchScreen(
         discovery: discovery,
         connector: connector,

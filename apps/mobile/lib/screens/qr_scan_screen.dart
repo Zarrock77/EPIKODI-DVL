@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../connection/pairing_uri.dart';
-import 'pairing_screen.dart' show minTarget;
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
 
 /// Builds the camera view; it calls `onScanned` with the text of each code it reads.
 /// Tests replace it with a fake.
@@ -15,21 +17,19 @@ Widget cameraScanner(ValueChanged<String> onScanned) => MobileScanner(
     final text = capture.barcodes.firstOrNull?.rawValue;
     if (text != null) onScanned(text);
   },
-  errorBuilder: (context, error) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Semantics(
-        liveRegion: true,
-        child: Text(
-          error.errorCode == MobileScannerErrorCode.permissionDenied
-              ? 'Camera access refused. Type the 6-digit code shown on the TV '
-                    'instead, or allow the camera in the phone settings.'
-              : 'The camera could not start. Type the 6-digit code shown on '
-                    'the TV instead.',
-          textAlign: TextAlign.center,
-        ),
-      ),
-    ),
+  errorBuilder: (context, error) => Padding(
+    padding: const EdgeInsets.all(DvlSizes.sideMargin),
+    child: error.errorCode == MobileScannerErrorCode.permissionDenied
+        ? const AlertBox(
+            title: 'Camera access refused',
+            message:
+                'Type the 6-digit code shown on the TV instead, or allow the '
+                'camera in the phone settings.',
+          )
+        : const AlertBox(
+            title: 'The camera could not start',
+            message: 'Type the 6-digit code shown on the TV instead.',
+          ),
   ),
 );
 
@@ -51,7 +51,8 @@ class QrScanScreen extends StatefulWidget {
 }
 
 class _QrScanScreenState extends State<QrScanScreen> {
-  String? _message;
+  // Title and explanation of the last unreadable code, null while none.
+  (String, String)? _problem;
   // The camera reports the same code many times per second: pop once.
   bool _done = false;
 
@@ -62,60 +63,52 @@ class _QrScanScreenState extends State<QrScanScreen> {
       _done = true;
       Navigator.of(context).pop(invite);
     } on PairingUriException catch (error) {
-      final message = error.otherVersion
-          ? 'This QR code comes from a newer version of DVL that this app '
-                'does not know. Type the 6-digit code shown on the TV instead.'
-          : 'This is not a DVL pairing QR code. Aim at the QR code shown on '
-                'the TV, or type the code.';
-      if (message != _message) setState(() => _message = message);
+      final problem = error.otherVersion
+          ? (
+              'QR code of a newer version',
+              'This QR code comes from a newer version of DVL that this app '
+                  'does not know. Type the 6-digit code shown on the TV instead.',
+            )
+          : (
+              'Not a pairing QR code',
+              'This is not a DVL pairing QR code. Aim at the QR code shown on '
+                  'the TV, or type the code.',
+            );
+      if (problem != _problem) setState(() => _problem = problem);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final message = _message;
+    final problem = _problem;
     return Scaffold(
       appBar: AppBar(title: const Text('Scan the QR code')),
       body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        child: ListView(
+          padding: const EdgeInsets.all(DvlSizes.sideMargin),
           children: [
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Aim the camera at the QR code shown on the TV, in the '
-                '"Pair a phone" window. Scanning is optional: you can type the '
-                'code instead.',
-              ),
+            const Text(
+              'Aim the camera at the QR code shown on the TV, in the '
+              '"Pair a phone" window. Scanning is optional: you can type the '
+              'code instead.',
             ),
-            Expanded(
+            const SizedBox(height: 16),
+            // A square preview: the list scrolls when large text needs the room.
+            AspectRatio(
+              aspectRatio: 1,
               child: Semantics(
                 label: 'Camera preview',
                 child: widget.scanner(_onScanned),
               ),
             ),
-            if (message != null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    message,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
-                    ),
-                  ),
-                ),
-              ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(minTarget, minTarget),
-                ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Type the code instead'),
-              ),
+            const SizedBox(height: 16),
+            if (problem != null) ...[
+              AlertBox(title: problem.$1, message: problem.$2),
+              const SizedBox(height: 16),
+            ],
+            DvlButton.secondary(
+              label: 'Type the code instead',
+              onPressed: () => Navigator.of(context).pop(),
             ),
           ],
         ),

@@ -64,12 +64,17 @@ void main() {
     late FakeStore store;
 
     Future<void> pumpDiscovery(WidgetTester tester) async {
+      // A phone (ui-spec 9): the square camera preview leaves room for the messages.
+      tester.view
+        ..physicalSize = const Size(390 * 3, 844 * 3)
+        ..devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
       scanner = FakeScanner();
       daemon = FakeDaemon();
       store = FakeStore();
       await tester.pumpWidget(
-        MaterialApp(
-          home: DiscoveryScreen(
+        themed(
+          DiscoveryScreen(
             discovery: FakeDiscovery(),
             connector: connector(daemon, store),
             scanner: scanner.call,
@@ -120,6 +125,8 @@ void main() {
           findsOneWidget,
         );
 
+        await tester.ensureVisible(find.text('Type the code instead'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Type the code instead'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Searching'), findsOneWidget);
@@ -135,7 +142,7 @@ void main() {
       await tester.tap(find.text('Pair'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Code refused'), findsOneWidget);
+      expect(find.text('Code refused'), findsOneWidget);
     });
 
     testWidgets('the pairing form can scan too, for another daemon', (
@@ -143,8 +150,8 @@ void main() {
     ) async {
       final scanner = FakeScanner();
       await tester.pumpWidget(
-        MaterialApp(
-          home: PairingScreen(
+        themed(
+          PairingScreen(
             daemon: salon,
             connector: connector(FakeDaemon(), FakeStore()),
             scanner: scanner.call,

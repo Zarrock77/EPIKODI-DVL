@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import '../connection/app_error.dart';
 import '../connection/daemon_session.dart';
 import '../connection/discovery.dart';
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
 import 'qr_scan_screen.dart';
 import 'remote_shell.dart';
-
-/// Minimum touch target (dp), CLAUDE.md accessibility rule.
-const minTarget = 48.0;
 
 /// Connects to one daemon: reuses the stored token, or shows the pairing form; then opens the
 /// remote ([RemoteShell]) in its place.
@@ -29,7 +29,7 @@ class PairingScreen extends StatefulWidget {
   final String? code;
 
   /// Shown on arrival, for example why the remote came back here.
-  final String? notice;
+  final AppError? notice;
 
   @override
   State<PairingScreen> createState() => _PairingScreenState();
@@ -43,12 +43,12 @@ class _PairingScreenState extends State<PairingScreen> {
   bool _loading = true;
   // Set when a token is stored but the daemon could not check it: Retry instead of the form.
   DaemonSession? _stored;
-  String? _message;
+  AppError? _error;
 
   @override
   void initState() {
     super.initState();
-    _message = widget.notice;
+    _error = widget.notice;
     _resume();
   }
 
@@ -61,7 +61,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   Future<void> _resume() async {
     final session = await widget.connector.stored(widget.daemon);
-    if (session == null) return _show(message: _message);
+    if (session == null) return _show(error: _error);
     await _open(session);
   }
 
@@ -72,10 +72,10 @@ class _PairingScreenState extends State<PairingScreen> {
       await session.call((rest) => rest.sources.listSources());
     } on AppError catch (error) {
       if (error.kind != AppErrorKind.unauthorized) {
-        return _show(stored: session, message: error.message);
+        return _show(stored: session, error: error);
       }
       await widget.connector.forget(widget.daemon);
-      return _show(message: error.message);
+      return _show(error: error);
     }
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
@@ -98,7 +98,7 @@ class _PairingScreenState extends State<PairingScreen> {
       _code.clear();
       await _open(session);
     } on AppError catch (error) {
-      _show(message: error.message);
+      _show(error: error);
     }
   }
 
@@ -118,12 +118,12 @@ class _PairingScreenState extends State<PairingScreen> {
     );
   }
 
-  void _show({bool loading = false, DaemonSession? stored, String? message}) {
+  void _show({bool loading = false, DaemonSession? stored, AppError? error}) {
     if (!mounted) return;
     setState(() {
       _loading = loading;
       _stored = stored;
-      _message = message;
+      _error = error;
     });
   }
 
@@ -134,7 +134,15 @@ class _PairingScreenState extends State<PairingScreen> {
       appBar: AppBar(title: Text(widget.daemon.name)),
       body: SafeArea(
         child: _loading
-            ? const Center(child: Text('Connecting to the media center…'))
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(DvlSizes.sideMargin),
+                  child: Text(
+                    'Connecting to the media center…',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
             : stored != null
             ? _retry(stored)
             : _pairingForm(),
@@ -143,27 +151,29 @@ class _PairingScreenState extends State<PairingScreen> {
   }
 
   Widget _retry(DaemonSession stored) => ListView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.all(DvlSizes.sideMargin),
     children: [
-      _liveMessage(_message ?? ''),
+      if (_error case final error?)
+        AlertBox(title: error.title, message: error.message),
       const SizedBox(height: 16),
-      _button('Retry', () => _open(stored)),
+      DvlButton.primary(label: 'Retry', onPressed: () => _open(stored)),
     ],
   );
 
   Widget _pairingForm() {
-    final message = _message;
+    final error = _error;
+    final dvl = DvlTheme.of(context);
     return Form(
       key: _formKey,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(DvlSizes.sideMargin),
         children: [
           Semantics(
             label: 'Media center address ${widget.daemon.baseUrl.authority}',
             excludeSemantics: true,
             child: Text(
               widget.daemon.baseUrl.authority,
-              style: Theme.of(context).textTheme.headlineSmall,
+              style: dvl.text.largeTitle,
             ),
           ),
           const SizedBox(height: 8),
@@ -182,7 +192,10 @@ class _PairingScreenState extends State<PairingScreen> {
                 'then pair.',
               ),
             ),
-          if (message != null) _liveMessage(message),
+          if (error != null) ...[
+            const SizedBox(height: 16),
+            AlertBox(title: error.title, message: error.message),
+          ],
           const SizedBox(height: 16),
           TextFormField(
             controller: _code,
@@ -200,31 +213,11 @@ class _PairingScreenState extends State<PairingScreen> {
                 (value ?? '').trim().isEmpty ? 'Give this phone a name.' : null,
           ),
           const SizedBox(height: 16),
-          _button('Pair', _pair),
-          const SizedBox(height: 8),
-          _button('Scan the QR code', _scan),
+          DvlButton.primary(label: 'Pair', onPressed: _pair),
+          const SizedBox(height: DvlSizes.targetGap),
+          DvlButton.secondary(label: 'Scan the QR code', onPressed: _scan),
         ],
       ),
     );
   }
-
-  // Errors are text in the error color, announced when they appear.
-  Widget _liveMessage(String message) => Semantics(
-    liveRegion: true,
-    child: Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Text(
-        message,
-        style: TextStyle(color: Theme.of(context).colorScheme.error),
-      ),
-    ),
-  );
-
-  Widget _button(String label, VoidCallback onPressed) => FilledButton(
-    style: FilledButton.styleFrom(
-      minimumSize: const Size(minTarget, minTarget),
-    ),
-    onPressed: onPressed,
-    child: Text(label),
-  );
 }
