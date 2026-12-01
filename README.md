@@ -5,8 +5,9 @@
 A living-room media center (library, playback, extensions, themes) that can be controlled from a
 mobile app acting as a remote control.
 
-> The project is at the S0 prototype stage. The pieces below work on their own; the product is not
-> usable yet (no persistence, no extensions). See [Status](#status).
+> Release 0.3.0 (Sprint 3): library, playback with resume, profiles and pairing work on the desktop
+> app; the phone does not drive it yet, and there are no themes, extensions or installable packages.
+> See [Status](#status).
 
 ## Architecture
 
@@ -69,8 +70,9 @@ an emulator, type `10.0.2.2:8000` in the app instead. Details, settings and limi
 | The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok). Without discovery, the address can be typed by hand: pairing checked on the Android Studio emulator at `10.0.2.2:8000` (see `docs/mobile/discovery-and-pairing.md`) |
 | The daemon can be packaged on both operating systems | Works on Windows 11 and Ubuntu 24.04 (WSL): the executable starts, creates its SQLite database and announces itself over mDNS (`daemon/README.md`) |
 
-Known gaps against the architecture: sources kept in memory (paired devices are in SQLite), plain HTTP, playback goes
-straight to the WebDAV share, no generated API client. Each is noted as a `shortcut:` in the code.
+Known gaps against the architecture: the login of a WebDAV share kept in memory only (sources and paired devices are in
+SQLite), plain HTTP, one player and its events in memory. Each is noted as a `shortcut:` in the code. What is done and
+what is not, story by story, is in the [December follow-up](docs/december-follow-up.md#status-to-present-1-minute).
 
 ## Documentation
 

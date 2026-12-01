@@ -104,6 +104,7 @@ nav:
           - demo-library/hard-names.md
           - demo-library/install.md
       - POC report: poc-report.md
+      - December follow-up: december-follow-up.md
   - Design:
       - design/README.md
       - design/art-direction.md
