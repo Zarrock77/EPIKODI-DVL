@@ -1,5 +1,5 @@
-"""Profile routes (ADR 0003): list, create, rename or change the avatar, delete, the active profile;
-and the avatars.
+"""Profile routes (ADR 0003): list, create, rename or change the avatar, delete, the active profile,
+the settings of a profile; and the avatars.
 
 A phone may read the profiles, the active profile and the avatars; creating, changing, deleting and
 activating a profile is for the TV (local token). There is always at least one profile: the
@@ -11,6 +11,8 @@ so a phone never sends a profile id. The routes are `async def` without any `awa
 whole on the event loop, so the transaction of a deletion never mixes with another profile request.
 """
 
+import json
+import re
 import sqlite3
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -18,7 +20,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from ..profiles import AVATAR_FOLDER, AVATARS
 from .errors import ApiError
@@ -46,6 +48,54 @@ class ProfileIn(BaseModel):
 
     name: Name
     avatar: str | None = None  # null: the initial of the name
+
+
+# The themes the desktop app ships (apps/desktop/assets/themes/<id>.json, docs/desktop/themes.md).
+# shortcut: a fixed list; themes shipped by an extension (#149) will have to be added to it.
+THEMES = ("veillee", "repere")
+_HEX_COLOR = re.compile(r"#[0-9A-F]{6}([0-9A-F]{2})?")
+
+
+def _known_theme(theme: str) -> str:
+    if theme not in THEMES:
+        raise ValueError(f"unknown theme, expected one of {', '.join(THEMES)}")
+    return theme
+
+
+def _hex_color(color: str) -> str:
+    if not _HEX_COLOR.fullmatch(color):
+        raise ValueError("expected #RRGGBB or #RRGGBBAA, upper case")
+    return color
+
+
+Theme = Annotated[str, AfterValidator(_known_theme)]
+HexColor = Annotated[str, AfterValidator(_hex_color)]
+SubtitleSize = Annotated[int, Field(ge=50, le=200)]  # percent of the Subtitle style (ui-spec 4)
+SubtitleDelay = Annotated[int, Field(ge=-60_000, le=60_000)]
+
+
+class ProfileSettings(BaseModel):
+    """The settings of a profile: a closed list, each key with its default. Adding a key is an
+    additive change (ADR 0003, section 5)."""
+
+    theme: Theme = "veillee"
+    subtitle_size: SubtitleSize = 100
+    subtitle_color: HexColor = "#FFFFFF"  # the Subtitle style of ui-spec 4: white
+    subtitle_background: HexColor = "#000000C7"  # `scrim` of the default theme, black at 78 %
+    subtitle_delay_ms: SubtitleDelay = 0
+
+
+class ProfileSettingsChange(BaseModel):
+    """A partial change: only the keys sent change, and `null` resets a key to its default. An unknown
+    key is a `422`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    theme: Theme | None = None
+    subtitle_size: SubtitleSize | None = None
+    subtitle_color: HexColor | None = None
+    subtitle_background: HexColor | None = None
+    subtitle_delay_ms: SubtitleDelay | None = None
 
 
 class Avatar(BaseModel):
@@ -84,6 +134,7 @@ def add_profile_routes(
     db: sqlite3.Connection,
     any_token: Callable,
     local_only: Callable,
+    publish: Callable[..., None],
 ) -> None:
     read = {"dependencies": [Depends(any_token)], "tags": ["profiles"]}
     write = {"dependencies": [Depends(local_only)], "tags": ["profiles"]}
@@ -110,6 +161,39 @@ def add_profile_routes(
         # shortcut: the profile.changed event and the profile_id of the snapshot wait for /ws/events
         # (#261, pull request #331).
         return chosen
+
+    def settings_of(profile_id: int) -> ProfileSettings:
+        # A key the model no longer has (left by an older version) is ignored.
+        rows = db.execute("SELECT key, value FROM profile_setting WHERE profile_id = ?", (profile_id,)).fetchall()
+        return ProfileSettings(**{key: json.loads(value) for key, value in rows if key in ProfileSettings.model_fields})
+
+    @app.get("/profiles/{profile_id}/settings", **read)
+    async def profile_settings(profile_id: int) -> ProfileSettings:
+        profile(profile_id)
+        return settings_of(profile_id)
+
+    @app.patch("/profiles/{profile_id}/settings", **write)
+    async def change_profile_settings(profile_id: int, body: ProfileSettingsChange) -> ProfileSettings:
+        profile(profile_id)
+        changes = body.model_dump(include=body.model_fields_set)
+        db.execute("BEGIN")  # all the keys of the change, or none
+        try:
+            for key, value in changes.items():
+                if value is None:
+                    db.execute("DELETE FROM profile_setting WHERE profile_id = ? AND key = ?", (profile_id, key))
+                else:
+                    db.execute(
+                        "INSERT INTO profile_setting (profile_id, key, value) VALUES (?, ?, ?) "
+                        "ON CONFLICT (profile_id, key) DO UPDATE SET value = excluded.value",
+                        (profile_id, key, json.dumps(value)),
+                    )
+            db.execute("COMMIT")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        if changes:  # the TV applies a change made from another client
+            publish("profile.settings_changed", profile_id=profile_id)
+        return settings_of(profile_id)
 
     @app.post("/profiles", status_code=201, **write)
     async def create_profile(body: ProfileIn) -> Profile:

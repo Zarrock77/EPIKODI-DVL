@@ -37,6 +37,8 @@ export 'models/player_status.dart';
 export 'models/profile.dart';
 export 'models/profile_in.dart';
 export 'models/profile_list.dart';
+export 'models/profile_settings.dart';
+export 'models/profile_settings_change.dart';
 export 'models/progress.dart';
 export 'models/queue.dart';
 export 'models/queue_item.dart';

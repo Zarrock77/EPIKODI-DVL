@@ -57,13 +57,14 @@ what it knew with it.
 | `playback.error` | The player cannot open or decode the media | `{"type": "playback.error", "seq": 6, "code": "decode", "detail": "the audio track cannot be read"}` |
 | `volume` | Volume or mute changed | `{"type": "volume", "seq": 5, "level": 40, "muted": false}` |
 | `queue` | The queue changed (a media starts or stops) | `{"type": "queue", "seq": 8, "items": [], "index": null}` |
+| `profile.settings_changed` | `PATCH /profiles/{profile_id}/settings` changed at least one key of a profile. The client reads `GET /profiles/{profile_id}/settings` again (the TV applies the theme of the active profile) | `{"type": "profile.settings_changed", "seq": 10, "profile_id": 1}` |
 
 `reason` is `stopped`, `ended` or `error`. The reason `error` also covers a player that disconnects,
 or is replaced by a newer registration, while something plays: it gives `playback.stopped` with the
 reason `error`, then the empty
 `queue` (and `player.disconnected` when it left).
 
-These events come from the reports of the player (see [player-channel.md](player-channel.md)): the
+The `playback.*`, `player.*`, `volume` and `queue` events come from the reports of the player (see [player-channel.md](player-channel.md)): the
 daemon checks each report, updates its state and publishes the matching event. The rate of
 `playback.position` is the report rate of the player.
 
@@ -103,6 +104,8 @@ handshake (see [authentication](authentication.md#revocation)).
 - `mediad.playback.events.EventHub`: numbers the events, holds one queue per client and serves
   `/ws/events`.
 - `mediad.playback.player.PlayerChannel`: turns the player reports into the state and the events.
+- `profile.settings_changed` is published by the settings route (`mediad/api/profiles.py`), tested in
+  `daemon/tests/test_profiles.py`.
 - `daemon/tests/test_events.py`: the handshake, the snapshot in each state, a whole playback (order
   and `seq` without a gap), several clients, a reconnection during a playback, a client that does not
   read, a revoked device closed with `1008` while the others stay, and messages from a client ignored.

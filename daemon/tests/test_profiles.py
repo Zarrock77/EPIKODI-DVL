@@ -190,3 +190,63 @@ def test_deleting_a_profile_while_none_is_active_keeps_none_active(client):
     guest = client.post("/profiles", json={"name": "Guest"}).json()["id"]
     client.delete(f"/profiles/{guest}")
     assert active(client) is None
+
+
+DEFAULT_SETTINGS = {
+    "theme": "veillee",
+    "subtitle_size": 100,
+    "subtitle_color": "#FFFFFF",
+    "subtitle_background": "#000000C7",
+    "subtitle_delay_ms": 0,
+}
+
+
+def test_a_profile_starts_with_the_default_settings_and_a_phone_reads_them(client):
+    assert client.get("/profiles/1/settings").json() == DEFAULT_SETTINGS
+    assert phone(client).get("/profiles/1/settings").json() == DEFAULT_SETTINGS
+    assert client.get("/profiles/99/settings").status_code == 404
+
+
+def test_a_change_sets_only_the_keys_sent_and_null_resets_a_key(client):
+    changed = client.patch("/profiles/1/settings", json={"theme": "repere", "subtitle_delay_ms": -250})
+    assert changed.json() == {**DEFAULT_SETTINGS, "theme": "repere", "subtitle_delay_ms": -250}
+
+    reset = client.patch("/profiles/1/settings", json={"theme": None, "subtitle_size": 150})
+    assert reset.json() == {**DEFAULT_SETTINGS, "subtitle_size": 150, "subtitle_delay_ms": -250}
+    assert client.get("/profiles/1/settings").json() == reset.json()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"font": "Comic"},  # unknown key
+        {"theme": "neon"},  # unknown theme
+        {"subtitle_color": "white"},
+        {"subtitle_background": "#000"},
+        {"subtitle_size": 10},
+        {"subtitle_delay_ms": 3_600_000},
+    ],
+)
+def test_an_unknown_key_or_a_wrong_value_is_a_422_and_changes_nothing(client, body):
+    # The valid key sent with the wrong one is not saved either.
+    assert client.patch("/profiles/1/settings", json={"subtitle_delay_ms": 100, **body}).status_code == 422
+    assert client.get("/profiles/1/settings").json() == DEFAULT_SETTINGS
+
+
+def test_the_settings_belong_to_their_profile_and_go_with_it(client):
+    guest = client.post("/profiles", json={"name": "Guest"}).json()["id"]
+    client.patch(f"/profiles/{guest}/settings", json={"theme": "repere"})
+    assert client.get("/profiles/1/settings").json()["theme"] == "veillee"
+
+    client.delete(f"/profiles/{guest}")
+    again = client.post("/profiles", json={"name": "Guest"}).json()["id"]
+    assert client.get(f"/profiles/{again}/settings").json() == DEFAULT_SETTINGS
+
+
+def test_a_change_is_published_on_the_events_channel():
+    # Entered: every WebSocket session runs on one event loop, as under uvicorn (see test_events.py).
+    with authed(create_app(LOCAL)) as client, client.websocket_connect("/ws/events", headers=client.headers) as ws:
+        seq = ws.receive_json()["seq"]  # the snapshot
+        client.patch("/profiles/1/settings", json={})  # nothing changes: no event
+        client.patch("/profiles/1/settings", json={"subtitle_size": 120})
+        assert ws.receive_json() == {"type": "profile.settings_changed", "seq": seq + 1, "profile_id": 1}
