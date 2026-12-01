@@ -9,6 +9,7 @@ import 'profile_form.dart';
 import 'speech.dart';
 
 /// The app once the daemon answers: « Who is watching? » first, then [home] for the profile chosen.
+/// It keeps the active profile of the TV: [home] gives it another one after a switch.
 class ProfileGate extends StatefulWidget {
   const ProfileGate({
     super.key,
@@ -20,8 +21,9 @@ class ProfileGate extends StatefulWidget {
 
   final DaemonClient client;
 
-  /// The home screen, for the profile now active on the daemon.
-  final Widget Function(Profile profile) home;
+  /// The home screen, for the profile now active on the daemon; it calls `onChanged` once the daemon
+  /// has another active profile, or the same one renamed.
+  final Widget Function(Profile profile, ValueChanged<Profile> onChanged) home;
   final Speak? speak;
   final VoidCallback onQuit;
 
@@ -42,25 +44,34 @@ class _ProfileGateState extends State<ProfileGate> {
             onQuit: widget.onQuit,
             onChosen: (profile) => setState(() => _chosen = profile),
           )
-        : widget.home(chosen);
+        : widget.home(chosen, (profile) => setState(() => _chosen = profile));
   }
 }
 
 /// « Who is watching? » (ui-spec, screen T01): one card per profile, then « Add a profile ». Enter on
 /// a card makes that profile active on the daemon, for every client, and calls [onChosen]. In the
 /// manage mode a card opens the profile form instead (name, avatar, deletion). Back asks before
-/// quitting.
+/// quitting, or calls [onClose] when the page was opened from the profile menu.
 class ProfilesPage extends StatefulWidget {
   const ProfilesPage({
     super.key,
     required this.client,
     required this.onChosen,
+    this.managing = false,
+    this.onClose,
     this.speak,
     this.onQuit = quitApp,
   });
 
   final DaemonClient client;
   final ValueChanged<Profile> onChosen;
+
+  /// Opens in the manage mode (« Manage profiles » of the profile menu).
+  final bool managing;
+
+  /// What Back does, in either mode, when the page is above the app shell. Null: this is the first
+  /// screen, Back asks « Quit DVL? ».
+  final VoidCallback? onClose;
 
   /// Built-in speech synthesis: reads the card that gets the focus. Null: silent.
   final Speak? speak;
@@ -74,7 +85,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
   List<Profile>? _profiles;
   String? _loadError;
   String? _chooseError;
-  bool _managing = false;
+  late bool _managing = widget.managing;
 
   /// One per card, to give the focus to a card after the list is read again.
   final _cards = <int, FocusNode>{};
@@ -178,8 +189,10 @@ class _ProfilesPageState extends State<ProfilesPage> {
     _announce(_title);
   }
 
-  /// Back leaves the manage mode, or asks « Quit DVL? »: this is the first screen.
+  /// Back goes back to the app shell when the page is above it. On the first screen, it leaves the
+  /// manage mode, or asks « Quit DVL? ».
   Future<void> _back() async {
+    if (widget.onClose case final close?) return close();
     if (_managing) return _setManaging(false);
     final quit = await showDialog<bool>(
       context: context,

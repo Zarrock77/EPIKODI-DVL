@@ -1,7 +1,7 @@
 # Desktop app: profiles (« Who is watching? »)
 
 Part of the [desktop app documentation](README.md). User story #130, tasks #301 (choose a profile at
-startup) and #302 (create, rename and delete a profile).
+startup), #302 (create, rename and delete a profile) and #303 (switch profile from the home screen).
 
 The daemon owns the profiles and knows which one is active ([daemon profiles](../daemon/profiles.md)).
 The app shows them, makes the chosen one active, and lets the household add, change and delete them.
@@ -19,7 +19,29 @@ It keeps no profile of its own: every screen reads them again from the daemon.
    `lib/profile_form.dart`). Back on the list, it is read again from the daemon.
 
 The app opens on this page at every start, and again after the daemon was restarted (the gate
-reloads the whole screen).
+reloads the whole screen). Once in the app, the profile chip of the header opens it again (below).
+
+## Switching profile from the app
+
+The header of the app shell shows the active profile on a chip ([app-shell.md](app-shell.md)). It
+takes the focus with Up from the first menu entry, and Enter opens the **profile menu** (`ProfileMenu`,
+`lib/profile_menu.dart`, dialog D1 of the [interface specification](../design/ui-spec.md)):
+
+- the avatar and the name of the active profile, then two options, « Switch profile » (which has the
+  focus) and « Manage profiles », then « Close ». Back or Close closes the menu and the focus goes
+  back to the chip.
+- **Switch profile** opens « Who is watching? » above the shell; **Manage profiles** opens it in the
+  manage mode. Opened that way, Back goes back to the app (it does not ask « Quit DVL? »), whatever
+  the mode, and Enter on a card makes that profile active and goes back to the app too.
+- When that page closes, the shell asks the daemon which profile is active (`GET /profiles/active`)
+  and gives it to `ProfileGate`, which keeps the active profile of the TV. The header follows a
+  renamed profile, and the profile the daemon made active after the deletion of the active one.
+- **Another profile** opens Home, which reads all its rows again in place for that profile
+  ([home-screen.md](home-screen.md#reading-again)), with the focus in it. The same profile leaves the
+  open section as it was.
+
+The data the switch changes is kept per profile by the daemon, never by the app
+([daemon profiles](../daemon/profiles.md#data-kept-per-profile)).
 
 ## « Who is watching? »
 
@@ -77,15 +99,19 @@ is not read out: the card around it carries the name.
   announced « <name>, avatar » with its selected state.
 - Refusals are announced with `SemanticsService.sendAnnouncement`, because Orca does not read live
   regions ([accessibility.md](accessibility.md)).
-- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the card that gets the
-  focus is read out.
+- The profile chip is a button announced « <name>, profile, opens a menu ». The profile menu is a
+  route named « <name>, profile menu », the name is a heading, and each option is a button named by
+  its label.
+- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the card, the chip and
+  the option of the menu that get the focus are read out.
 - Everything works with the arrows, Enter and Back; the cards and buttons have the focus look of
   [keyboard-navigation.md](keyboard-navigation.md).
 
 ## Tests
 
-`test/profiles_page_test.dart` and `test/profile_form_test.dart`, with the fake client of
-`fake_client.dart`, on a 1920 × 1080 screen; the profile calls of `HttpDaemonClient` are in
+`test/profiles_page_test.dart`, `test/profile_form_test.dart` and `test/profile_menu_test.dart` (the
+chip, the menu and the switch, through the whole app), with the fake client of `fake_client.dart`, on
+a 1920 × 1080 screen; the profile calls of `HttpDaemonClient` are in
 `test/daemon_client_test.dart`. They are listed in [run-and-test.md](run-and-test.md). The tests
 that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile first, as a
 user does.

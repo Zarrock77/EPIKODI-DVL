@@ -37,7 +37,7 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 
 | When | What is read again | How the app knows |
 |---|---|---|
-| The active profile changes | Every row | The shell gets another profile from « Who is watching? » (the switch of the header comes with #303) and gives its id to `HomeSection` |
+| The active profile changes | Every row | The shell gets another profile from « Who is watching? », opened by the profile menu of the header ([profiles.md](profiles.md#switching-profile-from-the-app)), and gives its id to `HomeSection` |
 | A source is added or removed anywhere in the app | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
 | The index that change started ends | Every row, once more | Its progress (`GET /sources/{id}/index`) is read every second while it runs: the items reach the catalogue only at its end |
 | A page above Home closes: the player, from Home or from a command of the phone, and also the series page, the sources page, a dialog | « Continue watching » | The `RouteObserver` of `SalonApp` (`didPopNext`): the player may have saved a new resume point |
