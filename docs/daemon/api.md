@@ -71,7 +71,8 @@ Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code`
 sent is never echoed, so a password cannot come back in an error), `internal` (500), and `error` for any other status.
 Some answers carry a more precise code instead of the one of their status: `name_taken` (409, a
 profile already has that name), `last_profile` (409, the last profile cannot be deleted),
-`no_active_profile` (409, the TV has not chosen a profile yet) and `unknown_avatar` (400).
+`no_active_profile` (409, the TV has not chosen a profile yet), `player_not_connected` (409, a player command while no
+desktop app is registered as the player) and `unknown_avatar` (400).
 
 `401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an

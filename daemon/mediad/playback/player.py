@@ -14,8 +14,10 @@ import logging
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, TypeAdapter
+
+from mediad.api.errors import ApiError
 
 log = logging.getLogger("mediad.playback")
 
@@ -195,11 +197,11 @@ class PlayerChannel:
 
     async def send(self, command: dict) -> dict:
         if self.player is None:
-            raise HTTPException(409, "no player is connected")
+            raise ApiError(409, "no player is connected", "player_not_connected")
         try:
             await self.player.send_json(command)
         except (WebSocketDisconnect, RuntimeError) as exc:  # the player left and we did not notice yet
-            raise HTTPException(409, "no player is connected") from exc
+            raise ApiError(409, "no player is connected", "player_not_connected") from exc
         return {"status": "sent"}
 
     def status(self) -> dict:

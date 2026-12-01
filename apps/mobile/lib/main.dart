@@ -1,18 +1,16 @@
 import 'package:flutter/material.dart';
 
-import 'discovery.dart';
-import 'pairing_client.dart';
-import 'qr_scan.dart';
-import 'reconnect.dart';
-import 'token_store.dart';
+import 'connection/daemon_session.dart';
+import 'connection/discovery.dart';
+import 'connection/token_store.dart';
+import 'screens/launch_screen.dart';
+import 'screens/qr_scan_screen.dart';
 
 void main() {
   runApp(
     RemoteApp(
       discovery: NsdDaemonDiscovery(),
-      pairingClient: HttpPairingClient(),
-      tokenStore: SecureTokenStore(),
-      probe: const HttpDaemonProbe(),
+      connector: DaemonConnector(store: SecureTokenStore()),
     ),
   );
 }
@@ -21,30 +19,24 @@ class RemoteApp extends StatelessWidget {
   const RemoteApp({
     super.key,
     required this.discovery,
-    required this.pairingClient,
-    required this.tokenStore,
-    required this.probe,
+    required this.connector,
     this.scanner = cameraScanner,
   });
 
   final DaemonDiscovery discovery;
-  final PairingClient pairingClient;
-  final TokenStore tokenStore;
-  final DaemonProbe probe;
+  final DaemonConnector connector;
   final ScannerView scanner;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Media center remote',
+      title: 'DVL',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
       ),
-      home: LaunchPage(
+      home: LaunchScreen(
         discovery: discovery,
-        pairingClient: pairingClient,
-        tokenStore: tokenStore,
-        probe: probe,
+        connector: connector,
         scanner: scanner,
       ),
     );

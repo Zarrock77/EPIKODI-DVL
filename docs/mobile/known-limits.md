@@ -5,8 +5,8 @@ Part of the [mobile app documentation](README.md).
 - shortcut: the reconnection at launch keys a daemon by its id, but the daemon gives none until #357
   is merged (`id` in the mDNS TXT record and in `GET /health`). Until then every daemon is keyed by
   `host:port`: a daemon whose IP changes is "not found" at launch and must be paired again. When #357
-  lands: regenerate `packages/api_client`, return the `id` of `Health` in `HttpDaemonProbe`
-  (`lib/reconnect.dart`), and learn the id after a pairing by typed or scanned address, so that
+  lands: regenerate `packages/api_client`, return the `id` of `Health` in `DaemonConnector.daemonId`
+  (`lib/connection/daemon_session.dart`), and learn the id after a pairing by typed or scanned address, so that
   such a daemon is followed too. The TXT `id` is already read by `NsdDaemonDiscovery`.
 - QR code scanning is tested with a fake scanner only: **not checked yet** on a real phone against the
   TV's QR code (steps in [run and test](run-and-test.md)).
@@ -27,5 +27,6 @@ Part of the [mobile app documentation](README.md).
   shows the address it connected to (the PC's LAN address); the "Pair a phone" dialog of the desktop
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
-- The sources are only listed: no playback command yet.
-- "Forget this media center" is on the daemon page: the app has no settings screen yet.
+- The four tabs of the remote are empty states: no playback command yet (#161 to #164).
+- shortcut: the "Connected" chip of the status line is static: the token is checked when the remote
+  opens, nothing watches the link afterwards; to upgrade with the player state of #162.

@@ -1,7 +1,7 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/discovery.dart';
-import 'package:salon_mobile/token_store.dart';
+import 'package:salon_mobile/connection/discovery.dart';
+import 'package:salon_mobile/connection/token_store.dart';
 
 import 'fakes.dart';
 

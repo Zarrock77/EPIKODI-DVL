@@ -2,35 +2,33 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'discovery.dart';
-import 'daemon_page.dart';
-import 'pairing_client.dart';
-import 'qr_scan.dart';
-import 'token_store.dart';
+import '../connection/daemon_session.dart';
+import '../connection/discovery.dart';
+import 'pairing_screen.dart';
+import 'qr_scan_screen.dart';
 
-class HomePage extends StatefulWidget {
-  const HomePage({
+/// First screen: the daemons found on the network, and the address typed by hand.
+class DiscoveryScreen extends StatefulWidget {
+  const DiscoveryScreen({
     super.key,
     required this.discovery,
-    required this.pairingClient,
-    required this.tokenStore,
+    required this.connector,
     this.scanner = cameraScanner,
     this.banner,
   });
 
   final DaemonDiscovery discovery;
-  final PairingClient pairingClient;
-  final TokenStore tokenStore;
+  final DaemonConnector connector;
   final ScannerView scanner;
 
   /// Shown above the list, for example when the daemon paired last was not found at launch.
   final Widget? banner;
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<DiscoveryScreen> createState() => _DiscoveryScreenState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _DiscoveryScreenState extends State<DiscoveryScreen> {
   StreamSubscription<List<DaemonEndpoint>>? _subscription;
   List<DaemonEndpoint> _daemons = const [];
   bool _discoveryFailed = false;
@@ -59,10 +57,9 @@ class _HomePageState extends State<HomePage> {
   void _open(DaemonEndpoint daemon, {String? code}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => DaemonPage(
+        builder: (_) => PairingScreen(
           daemon: daemon,
-          client: widget.pairingClient,
-          store: widget.tokenStore,
+          connector: widget.connector,
           scanner: widget.scanner,
           code: code,
         ),
@@ -87,7 +84,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Media center remote')),
+      appBar: AppBar(title: const Text('Choose a media center')),
       body: SafeArea(
         child: Column(
           children: [

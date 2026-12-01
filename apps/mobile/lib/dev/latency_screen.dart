@@ -1,35 +1,34 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'daemon_page.dart' show minTarget;
-import 'discovery.dart';
+import '../connection/app_error.dart';
+import '../connection/daemon_session.dart';
+import '../screens/pairing_screen.dart' show minTarget;
 import 'latency_stats.dart';
-import 'pairing_client.dart';
-import 'token_store.dart';
+
+/// Shows the developer tools (this benchmark) in Settings:
+/// `flutter run --dart-define=DVL_DEV_TOOLS=true`. Off in a normal build.
+const devToolsEnabled = bool.fromEnvironment('DVL_DEV_TOOLS');
 
 /// Measures, on the phone clock only, the time between sending pause/resume and
 /// seeing the player report the new state through `GET /player` (ADR 0002: 200 ms).
-class LatencyPage extends StatefulWidget {
-  const LatencyPage({
+class LatencyScreen extends StatefulWidget {
+  const LatencyScreen({
     super.key,
-    required this.daemon,
-    required this.client,
-    required this.store,
+    required this.session,
     this.runs = 50,
     this.runTimeout = const Duration(seconds: 2),
   });
 
-  final DaemonEndpoint daemon;
-  final PairingClient client;
-  final TokenStore store;
+  final DaemonSession session;
   final int runs;
   final Duration runTimeout;
 
   @override
-  State<LatencyPage> createState() => _LatencyPageState();
+  State<LatencyScreen> createState() => _LatencyScreenState();
 }
 
-class _LatencyPageState extends State<LatencyPage> {
+class _LatencyScreenState extends State<LatencyScreen> {
   // shortcut: polling adds up to one interval and one GET round trip (upper bound), use a
   // player-side timestamp if the figure must be split between network, daemon and player.
   static const _pollInterval = Duration(milliseconds: 10);
@@ -49,52 +48,51 @@ class _LatencyPageState extends State<LatencyPage> {
       _error = null;
     });
     try {
-      final token = await widget.store.read(widget.daemon);
-      if (token == null) throw PairingException(PairingFailure.tokenRejected);
       for (var i = 0; i < widget.runs && mounted; i++) {
-        await _run(token);
+        await _run();
         if (mounted) setState(() => _done = i + 1);
       }
-    } on PairingException catch (error) {
-      if (mounted) setState(() => _error = _message(error.failure));
+    } on AppError catch (error) {
+      if (mounted) setState(() => _error = error.message);
     }
     if (mounted) setState(() => _running = false);
   }
 
+  /// Whether the player plays; [AppErrorKind.playerNotConnected] when there is none.
+  Future<bool> _isPlaying() async {
+    final status = await widget.session.call(
+      (rest) => rest.player.playerStatus(),
+    );
+    final state = status.state;
+    if (!status.connected || state == null) {
+      throw const AppError(AppErrorKind.playerNotConnected);
+    }
+    return state.playing;
+  }
+
   /// One run: flips the player state and times how long the flip takes to show.
-  Future<void> _run(String token) async {
-    final client = widget.client;
-    final daemon = widget.daemon;
+  Future<void> _run() async {
     // The state is read again each run, so a timed-out run cannot desynchronise the next.
-    final current = await client.isPlaying(daemon, token);
-    if (current == null) throw PairingException(PairingFailure.noPlayer);
-    final target = !current;
+    final target = !await _isPlaying();
     final clock = Stopwatch()..start();
     try {
-      await client.setPlaying(daemon, token, target);
+      await widget.session.call(
+        (rest) => target ? rest.player.resume() : rest.player.pause(),
+      );
       do {
-        if (await client.isPlaying(daemon, token) == target) {
+        if (await _isPlaying() == target) {
           _samples.add(clock.elapsed);
           return;
         }
         await Future<void>.delayed(_pollInterval);
       } while (clock.elapsed < widget.runTimeout);
       _failures++;
-    } on PairingException catch (error) {
+    } on AppError catch (error) {
       // Only a transient network failure costs one run; the rest ends the benchmark.
-      if (error.failure != PairingFailure.unavailable) rethrow;
+      if (error.kind != AppErrorKind.unreachable) rethrow;
       _failures++;
     }
   }
-
-  static String _message(PairingFailure failure) => switch (failure) {
-    PairingFailure.noPlayer =>
-      'No player is connected, or nothing is playing: start a video in the '
-          'desktop app, then try again.',
-    PairingFailure.tokenRejected =>
-      'This phone is not paired with this media center: pair it first.',
-    _ => 'The media center is unreachable or answered something unexpected.',
-  };
 
   Future<void> _copy() async {
     await Clipboard.setData(

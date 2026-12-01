@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/daemon_page.dart';
-import 'package:salon_mobile/home_page.dart';
-import 'package:salon_mobile/pairing_client.dart';
-import 'package:salon_mobile/qr_scan.dart';
+import 'package:salon_mobile/connection/pairing_uri.dart';
+import 'package:salon_mobile/screens/discovery_screen.dart';
+import 'package:salon_mobile/screens/pairing_screen.dart';
+import 'package:salon_mobile/screens/remote_shell.dart';
 
 import 'fakes.dart';
 
@@ -60,19 +60,18 @@ void main() {
 
   group('scan flow', () {
     late FakeScanner scanner;
-    late FakeClient client;
+    late FakeDaemon daemon;
     late FakeStore store;
 
-    Future<void> pumpHome(WidgetTester tester) async {
+    Future<void> pumpDiscovery(WidgetTester tester) async {
       scanner = FakeScanner();
-      client = FakeClient();
+      daemon = FakeDaemon();
       store = FakeStore();
       await tester.pumpWidget(
         MaterialApp(
-          home: HomePage(
+          home: DiscoveryScreen(
             discovery: FakeDiscovery(),
-            pairingClient: client,
-            tokenStore: store,
+            connector: connector(daemon, store),
             scanner: scanner.call,
           ),
         ),
@@ -82,10 +81,9 @@ void main() {
     }
 
     testWidgets(
-      'a scanned code fills the form, then pairing opens the sources',
+      'a scanned code fills the form, then pairing opens the remote',
       (tester) async {
-        await pumpHome(tester);
-        expect(find.text('Camera preview'), findsNothing);
+        await pumpDiscovery(tester);
         expect(find.bySemanticsLabel('Camera preview'), findsOneWidget);
 
         await scanner.read(tester, _valid);
@@ -93,25 +91,25 @@ void main() {
         expect(find.text('192.168.1.20:8123'), findsOneWidget);
         expect(find.textContaining('QR code read'), findsOneWidget);
         expect(find.text('123456'), findsOneWidget);
-        expect(
-          client.paired,
-          isEmpty,
-          reason: 'the user checks the address first',
-        );
+        expect(daemon.requests, isEmpty, reason: 'the user checks the address');
 
         await tester.tap(find.text('Pair'));
         await tester.pumpAndSettle();
 
-        expect(client.paired, [('123456', 'My phone')]);
+        expect(daemon.requests.first.uri.authority, '192.168.1.20:8123');
+        expect(daemon.requests.first.data, {
+          'code': '123456',
+          'device_name': 'My phone',
+        });
         expect(store.tokens['192.168.1.20:8123'], 'device-token');
-        expect(find.text('http://nas.local/videos'), findsOneWidget);
+        expect(find.byType(RemoteShell), findsOneWidget);
       },
     );
 
     testWidgets(
       'a QR code of another version shows a message and keeps the typed path',
       (tester) async {
-        await pumpHome(tester);
+        await pumpDiscovery(tester);
 
         await scanner.read(tester, _valid.replaceFirst('v=1', 'v=2'));
         expect(find.textContaining('newer version of DVL'), findsOneWidget);
@@ -131,8 +129,8 @@ void main() {
     testWidgets('a refused code after a scan shows the usual message', (
       tester,
     ) async {
-      await pumpHome(tester);
-      client.pairFailure = PairingFailure.codeRefused;
+      await pumpDiscovery(tester);
+      daemon.routes['POST /pair'] = (_) => failure(401, 'unauthorized');
       await scanner.read(tester, _valid);
       await tester.tap(find.text('Pair'));
       await tester.pumpAndSettle();
@@ -146,10 +144,9 @@ void main() {
       final scanner = FakeScanner();
       await tester.pumpWidget(
         MaterialApp(
-          home: DaemonPage(
+          home: PairingScreen(
             daemon: salon,
-            client: FakeClient(),
-            store: FakeStore(),
+            connector: connector(FakeDaemon(), FakeStore()),
             scanner: scanner.call,
           ),
         ),
