@@ -174,7 +174,8 @@ jobs:
       - name: Installer
         run: |
           choco install innosetup --version="$INNO_SETUP_VERSION" -y --no-progress
-          iscc -Q "-DVersion=$VERSION" "-DBundle=$(cygpath -w "$PWD/apps/desktop/build/windows/x64/runner/Release")" \
+          # The Chocolatey package does not put iscc on the PATH.
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" -Q "-DVersion=$VERSION" "-DBundle=$(cygpath -w "$PWD/apps/desktop/build/windows/x64/runner/Release")" \
             "-DOutputName=$SETUP" packaging/windows/dvl.iss
       - name: Smoke check (install in a folder with a space, start the app, its daemon answers)
         shell: pwsh
