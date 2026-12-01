@@ -14,7 +14,7 @@ header of the [app shell](app-shell.md#how-it-works).
 
 | Row | Read from | Enter |
 |---|---|---|
-| Continue watching | `GET /continue-watching`: the movies and episodes the active profile stopped in the middle of, the last saved first ([progress](../daemon/progress.md)) | Plays from the resume point |
+| Continue watching | `GET /continue-watching`: the movies and episodes the active profile stopped in the middle of, the last saved first ([progress](../daemon/progress.md)) | Asks « Resume » or « Start over », then plays from there ([resume-choice.md](resume-choice.md)) |
 | Recently added | `GET /movies` and `GET /series` with `sort=added_at&order=desc`, merged newest first. A series counts from its newest episode file | A movie opens its page ([detail-pages.md](detail-pages.md)), a series too ([series-page.md](series-page.md)) |
 | Movies, Series | `GET /movies` or `GET /series` by title: the first ones of the section, in its order, then the entry « All movies » or « All series » | A movie or a series opens its page; the entry opens the section |
 | Music, Podcasts, Extensions | Nothing: their sections are not built yet | « Open Music », « Open Podcasts », « Open Extensions » open the section, as its menu entry does |
@@ -27,8 +27,9 @@ header of the [app shell](app-shell.md#how-it-works).
   it as open and the focus goes into it. Back goes to its menu entry, then to Home, on the entry.
 - `HomeSection` reads its rows when it is built (at start, as Home is the first section). It reads
   them again in the cases of [Reading again](#reading-again).
-- Enter on « Continue watching » pushes the player with the library `media_id` of the media and its
-  resume point, which libmpv uses as its start position ([playback](playback.md#starting-a-playback)).
+- Enter on « Continue watching » opens the resume dialog; « Resume » pushes the player with the
+  library `media_id` of the media and its resume point, which libmpv uses as its start position
+  ([playback](playback.md#starting-a-playback)), « Start over » with 0.
 
 ## Reading again
 
@@ -40,7 +41,7 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 | The active profile changes | Every row | The shell gets another profile from « Who is watching? », opened by the profile menu of the header ([profiles.md](profiles.md#switching-profile-from-the-app)), and gives its id to `HomeSection` |
 | A source is added or removed anywhere in the app | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
 | The index that change started ends | Every row, once more | Its progress (`GET /sources/{id}/index`) is read every second while it runs: the items reach the catalogue only at its end |
-| A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page, a dialog | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`): the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
+| A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page; not a dialog, which changes no progress | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`), which follows pages only: the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
 | « Retry » | Its row | The alert stays until the answer |
 
 When the new content takes away the focused element (« Retry », or a poster that left « Continue

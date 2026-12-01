@@ -117,7 +117,7 @@ class AppShell extends StatefulWidget {
   final ValueChanged<Profile> onProfileChanged;
 
   /// The route observer of the app: Home reads « Continue watching » again when the player closes.
-  final RouteObserver<ModalRoute<void>>? routes;
+  final RouteObserver<PageRoute<void>>? routes;
 
   /// The player channel: a movie started here is reported to the daemon and obeys pause and resume.
   final PlayerLink? link;

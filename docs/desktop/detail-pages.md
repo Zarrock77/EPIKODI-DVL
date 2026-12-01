@@ -60,6 +60,8 @@ The TMDB notice ends the page when the item carries TMDB data, with the text the
   `didPopNext`), in place: the state and the buttons follow, the focus stays.
 - Back closes the page: the focus goes back to the poster it came from, which shows the new state
   (the grid and the home rows are read again when a page above them closes).
+- An episode, or an item of « Continue watching » on Home, asks the same choice in a dialog
+  ([resume-choice.md](resume-choice.md)).
 
 ## States
 
@@ -106,7 +108,5 @@ movie row in the catalogue, so it has no page: it is listed by `GET /media?to_re
   measured on screen.
 - Down past the last button scrolls the page without moving the focus: after a long scroll the
   focused button can be out of view, until Up brings it back.
-- « Resume » or « Start over » is offered on this page only; a poster elsewhere still resumes or
-  starts without asking (#297).
 
 See [known-limits.md](known-limits.md).

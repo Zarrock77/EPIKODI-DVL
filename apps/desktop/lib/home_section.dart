@@ -7,6 +7,7 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_row.dart';
+import 'resume_dialog.dart';
 import 'speech.dart';
 import 'watch_marks.dart';
 
@@ -55,9 +56,9 @@ class HomeSection extends StatefulWidget {
   final Listenable sourcesChanged;
 
   /// Tells when a page pushed above Home closes. Null: the rows are not read again then.
-  final RouteObserver<ModalRoute<void>>? routes;
+  final RouteObserver<PageRoute<void>>? routes;
 
-  /// Enter on « Continue watching »: plays from the resume point.
+  /// Enter on « Continue watching », once « Resume » or « Start over » is chosen: plays from there.
   final PlayFrom onPlay;
 
   /// Enter on a movie or a series of a row.
@@ -109,6 +110,11 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// The next reading of the index progress, while an index runs.
   Timer? _indexWatch;
 
+  /// The resume dialog is open: a reading of the rows (an index that ends, a source that changes)
+  /// waits for it to close, so the poster that opened it is still there to get the focus back
+  /// (ui-spec 8). [_reloadWaiting]: one is waiting.
+  var _asking = false, _reloadWaiting = false;
+
   @override
   void initState() {
     super.initState();
@@ -119,7 +125,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.of(context) case final route?) {
+    if (ModalRoute.of(context) case final PageRoute<void> route) {
       widget.routes?.subscribe(this, route);
     }
   }
@@ -180,6 +186,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// Every row is read at the start; later, in place: each keeps what it shows until its answer, so
   /// the focus stays where it is.
   void _loadAll() {
+    _reloadWaiting = _asking;
+    if (_asking) return;
     _loadResume();
     _loadRecent();
     _loadSection(_Row.movies);
@@ -354,16 +362,35 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ].join(', '),
       icon: entry.isEpisode ? Icons.tv_outlined : Icons.movie_outlined,
       progress: entry.watch,
-      // shortcut: resumes without asking; the choice « Resume » or « Start over » comes with #297.
-      onOpen: () => widget.onPlay(
-        NowPlaying(
-          title: title,
-          kind: entry.isEpisode ? 'episode' : 'movie',
-          mediaId: '${entry.mediaId}',
-        ),
-        entry.streamUrl,
-        entry.resumeAt,
+      onOpen: () => _resume(entry, title),
+    );
+  }
+
+  /// Asks whether to resume [entry] or start it over, then plays it from there.
+  Future<void> _resume(ResumeEntry entry, String title) async {
+    _asking = true;
+    final start = await chooseStart(
+      context,
+      title: title,
+      progress: entry.watch,
+      speak: widget.speak,
+    );
+    _asking = false;
+    if (!mounted) return;
+    if (start == null) {
+      // Closed: the focus is back on the poster, the rows waiting are read from there. Played, they
+      // are read when the player closes ([didPopNext]).
+      if (_reloadWaiting) _loadAll();
+      return;
+    }
+    widget.onPlay(
+      NowPlaying(
+        title: title,
+        kind: entry.isEpisode ? 'episode' : 'movie',
+        mediaId: '${entry.mediaId}',
       ),
+      entry.streamUrl,
+      start,
     );
   }
 

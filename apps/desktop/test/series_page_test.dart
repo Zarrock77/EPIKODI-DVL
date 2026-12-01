@@ -247,7 +247,7 @@ void main() {
   );
 
   testWidgets(
-    'each episode shows and says its state, the focus starts on the one to continue, and Enter resumes it',
+    'each episode shows and says its state, the focus starts on the one to continue, and Enter then Resume resumes it',
     (tester) async {
       final semantics = tester.ensureSemantics();
       final played = <Duration>[];
@@ -294,6 +294,10 @@ void main() {
       expect(find.text('9 min left'), findsOneWidget);
 
       await press(tester, LogicalKeyboardKey.enter);
+      await press(
+        tester,
+        LogicalKeyboardKey.enter,
+      ); // Resume, focused in the dialog
       expect(played, [const Duration(minutes: 1)]);
       // Watched to its end meanwhile: the season is read again, in place.
       client.seasonEpisodes = {

@@ -56,6 +56,9 @@ String? spokenState(WatchProgress progress) =>
 /// « 9 minutes left », « 1 hour 32 minutes left », « less than a minute left ».
 String spokenTimeLeft(Duration left) => '${spokenDuration(left)} left';
 
+/// The spoken name of a « Resume » button: « Resume at 12 minutes ».
+String spokenResume(Duration at) => 'Resume at ${spokenDuration(at)}';
+
 /// « 9 minutes », « 1 hour 32 minutes », « less than a minute »: rounded up to the minute.
 String spokenDuration(Duration duration) {
   final minutes = (duration.inSeconds / 60).ceil();

@@ -5,6 +5,7 @@ import 'daemon_client.dart';
 import 'detail_page.dart';
 import 'focus_style.dart';
 import 'player_link.dart';
+import 'resume_dialog.dart';
 import 'speech.dart';
 import 'watch_marks.dart';
 
@@ -27,13 +28,13 @@ abstract final class _RowMeasures {
 /// The page of a series (screen T08): the header of a detail page, then its seasons and the episodes
 /// of the season chosen. The specials (season 0) come after the other seasons; a series with one
 /// season shows its episodes at once. Each episode shows its state; the focus starts on the one to
-/// continue: the first one in progress, else the first one not watched. Enter on an episode plays it,
-/// from its resume point; Back returns to the grid, on its poster.
+/// continue: the first one in progress, else the first one not watched. Enter on an episode plays it;
+/// on one stopped in the middle it first asks « Resume » or « Start over » ([chooseStart]). Back
+/// returns to the grid, on its poster.
 ///
 /// The episodes are read again when a page above it closes (the player): their states follow.
 // shortcut: the page opens on the first season, even when the episode to continue is in another one;
-// Enter resumes an episode without offering « Start over » (#297); the runtime of an episode is not in
-// the catalogue yet.
+// the runtime of an episode is not in the catalogue yet.
 class SeriesPage extends StatefulWidget {
   const SeriesPage({
     super.key,
@@ -51,7 +52,7 @@ class SeriesPage extends StatefulWidget {
   final PlayFrom onPlay;
 
   /// Tells when a page pushed above this one closes. Null: the episodes are read once.
-  final RouteObserver<ModalRoute<void>>? routes;
+  final RouteObserver<PageRoute<void>>? routes;
 
   /// Built-in speech synthesis: reads the season or the episode that gets the focus. Null: silent.
   final Speak? speak;
@@ -84,7 +85,7 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ModalRoute.of(context) case final route?) {
+    if (ModalRoute.of(context) case final PageRoute<void> route) {
       widget.routes?.subscribe(this, route);
     }
   }
@@ -141,16 +142,24 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
     }
   }
 
-  void _play(SeasonSummary season, EpisodeItem episode) {
+  /// Plays [episode]; one stopped in the middle asks first whether to resume it or start it over.
+  Future<void> _play(SeasonSummary season, EpisodeItem episode) async {
     final title = [
       _detail?.title ?? widget.series.title,
       'S${season.number} E${episode.number}',
       ?episode.title,
     ].join(' · ');
+    final start = await chooseStart(
+      context,
+      title: title,
+      progress: episode.progress,
+      speak: widget.speak,
+    );
+    if (start == null || !mounted) return;
     widget.onPlay(
       NowPlaying(title: title, kind: 'episode', mediaId: '${episode.mediaId}'),
       episode.streamUrl,
-      episode.progress.resumeAt ?? Duration.zero,
+      start,
     );
   }
 
