@@ -3,7 +3,8 @@
 The follow-up of the milestone « Follow-up (December) », due on **2026-12-13**. User story #198,
 tasks #400 (prepare and rehearse the demo) and #401 (record the feedback and turn it into issues).
 
-This page holds the demo script, the setup checklist, the status to present, and the rehearsal record. What was checked on `dev`, and how, is said in each step: nothing
+This page holds the demo script, the setup checklist, the status to present, the rehearsal record
+and the template of the feedback. What was checked on `dev`, and how, is said in each step: nothing
 here is described as working without that check. The stories shown depend on what is merged by then:
 **the PO decides**, and updates the « State on `dev` » column the day before.
 
@@ -33,7 +34,7 @@ Three roles; the PO writes who takes which one before the rehearsal.
 |---|---|---|
 | **A, presenter at the TV** | to fill | Speaks the status, drives the desktop app with the keyboard, shows the screen reader |
 | **B, presenter with the phone** | to fill | Discovery, pairing and the phone command; holds the phone so the jury sees it (or mirrors it) |
-| **C, notes and time** | to fill | Watches the clock, says when a step runs late, notes every remark and question for the feedback record (#401) |
+| **C, notes and time** | to fill | Watches the clock, says when a step runs late, notes every remark and question in the [feedback template](#feedback-record-template-401) |
 
 ## Setup checklist
 
@@ -101,6 +102,45 @@ One full, timed rehearsal with the three members, on the demo PC and phone (#400
 | Date | Duration | Steps that failed | Fix or plan B used | Who fixes it, by when |
 |---|---|---|---|---|
 | | | | | |
+
+## Feedback record template (#401)
+
+Used **after** the follow-up: C notes during it, and the same day the record is written in a comment
+on #198, grouped by theme. Each actionable item becomes an issue with the PO: a bug
+([bug template](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/.github/ISSUE_TEMPLATE/bug.md)), a new
+user story ([user story template](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/.github/ISSUE_TEMPLATE/user_story.md)),
+or a change to the acceptance criteria of an existing story; each with its epic, labels, sprint and
+milestone. The list goes to the next sprint planning.
+
+Copy this into the comment on #198:
+
+```
+## Follow-up feedback (2026-12-..)
+
+Present: ...   Reviewer(s): ...   Notes by: ...
+
+### Product (features, demo)
+| # | Remark or question | Actionable? | Issue |
+|---|---|---|---|
+| 1 | | yes / no (why) | #... (bug / new story / criteria of #...) |
+
+### Accessibility
+| # | Remark or question | Actionable? | Issue |
+|---|---|---|---|
+
+### Code, architecture, tests
+| # | Remark or question | Actionable? | Issue |
+|---|---|---|---|
+
+### Project management, documentation, process
+| # | Remark or question | Actionable? | Issue |
+|---|---|---|---|
+
+### Questions we could not answer
+- ...
+
+Brought to the sprint planning of: ...
+```
 
 ## Known limits
 
