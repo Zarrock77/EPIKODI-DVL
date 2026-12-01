@@ -2,28 +2,26 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'discovery.dart';
-import 'daemon_page.dart';
-import 'pairing_client.dart';
-import 'token_store.dart';
+import '../connection/daemon_session.dart';
+import '../connection/discovery.dart';
+import 'pairing_screen.dart';
 
-class HomePage extends StatefulWidget {
-  const HomePage({
+/// First screen: the daemons found on the network, and the address typed by hand.
+class DiscoveryScreen extends StatefulWidget {
+  const DiscoveryScreen({
     super.key,
     required this.discovery,
-    required this.pairingClient,
-    required this.tokenStore,
+    required this.connector,
   });
 
   final DaemonDiscovery discovery;
-  final PairingClient pairingClient;
-  final TokenStore tokenStore;
+  final DaemonConnector connector;
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<DiscoveryScreen> createState() => _DiscoveryScreenState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _DiscoveryScreenState extends State<DiscoveryScreen> {
   StreamSubscription<List<DaemonEndpoint>>? _subscription;
   List<DaemonEndpoint> _daemons = const [];
   bool _discoveryFailed = false;
@@ -52,11 +50,8 @@ class _HomePageState extends State<HomePage> {
   void _open(DaemonEndpoint daemon) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => DaemonPage(
-          daemon: daemon,
-          client: widget.pairingClient,
-          store: widget.tokenStore,
-        ),
+        builder: (_) =>
+            PairingScreen(daemon: daemon, connector: widget.connector),
       ),
     );
   }
@@ -73,7 +68,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Media center remote')),
+      appBar: AppBar(title: const Text('Choose a media center')),
       body: SafeArea(
         child: Column(
           children: [

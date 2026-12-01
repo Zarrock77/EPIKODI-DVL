@@ -21,4 +21,7 @@ Part of the [mobile app documentation](README.md).
   shows the address it connected to (the PC's LAN address); the "Pair a phone" dialog of the desktop
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
-- The sources are only listed: no playback command yet, and no persistence of the chosen daemon.
+- The four tabs of the remote are empty states: no playback command yet (#161 to #164), and no
+  persistence of the chosen daemon (#160).
+- shortcut: the "Connected" chip of the status line is static: the token is checked when the remote
+  opens, nothing watches the link afterwards; to upgrade with the player state of #162.

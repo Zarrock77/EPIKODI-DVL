@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/discovery.dart';
+import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/main.dart';
 
 import 'fakes.dart';
@@ -10,8 +10,7 @@ Future<FakeDiscovery> _pump(WidgetTester tester) async {
   await tester.pumpWidget(
     RemoteApp(
       discovery: discovery,
-      pairingClient: FakeClient(),
-      tokenStore: FakeStore(),
+      connector: connector(FakeDaemon(), FakeStore()),
     ),
   );
   return discovery;

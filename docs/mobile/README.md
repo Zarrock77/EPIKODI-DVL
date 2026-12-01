@@ -5,25 +5,66 @@
 The mobile app is the remote control of the media center (see
 `docs/adr/0002-daemon-clients-architecture.md`). It plays nothing and keeps no data of its own,
 only its device token. It **discovers the daemon over mDNS** (S0 criterion 4), **pairs** with it
-(`docs/adr/0004-pairing-and-authentication.md`) and proves the pairing with an authenticated
-`GET /sources`. Playback commands come later.
+(`docs/adr/0004-pairing-and-authentication.md`), then opens the **remote**: a status line and four
+tabs that the next user stories fill.
 
-Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Package id
-`dev.salon.salon_mobile`, a neutral placeholder until the group picks the product name.
+Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). The Android label is
+**DVL**; the package id stays `dev.salon.salon_mobile` (and the Dart package `salon_mobile`), a
+neutral placeholder that nobody sees.
 
-## Files
+## Structure
 
-| File | Role |
-|---|---|
-| `lib/main.dart` | Entry point and `RemoteApp` (theme), takes the discovery, the pairing client and the token store |
-| `lib/discovery.dart` | `DaemonEndpoint`, `DaemonDiscovery` interface, `NsdDaemonDiscovery`, `parseAddress` (manual entry), `defaultPort` |
-| `lib/pairing_client.dart` | `PairingClient` interface, `HttpPairingClient` (built on the generated `packages/api_client`), `PairingException` |
-| `lib/token_store.dart` | `TokenStore` interface, `SecureTokenStore` (`flutter_secure_storage`) |
-| `lib/home_page.dart` | List of daemons found, "Enter the address by hand" button and its dialog; either way opens the daemon page |
-| `lib/daemon_page.dart` | Pairing form, then the sources of the daemon and the entry to the benchmark |
-| `lib/latency_page.dart`, `lib/latency_stats.dart` | Latency benchmark screen, and its statistics (pure Dart) |
-| `test/fakes.dart` | Fake discovery, token store and pairing client shared by the widget tests |
-| `test/*_test.dart` | Offline tests: `MockClient` for the HTTP client, fakes for the screens |
+`lib/` is split by role. A folder only depends on the ones above it in this table.
+
+| Folder | Role | Files |
+|---|---|---|
+| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`) |
+| `lib/screens/` | One file per screen | `discovery_screen.dart` (daemons found, address typed by hand), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center and its sources) |
+| `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
+| `lib/main.dart` | Entry point: `RemoteApp` gets the discovery and the connector | |
+| `test/` | Offline tests | `fakes.dart` (fake discovery, token store and `FakeDaemon`, a Dio adapter that answers the daemon routes), one `*_test.dart` per file of `lib/` that has logic or a screen |
+
+### The session
+
+`DaemonConnector` opens the sessions: `pair` (`POST /pair`, then stores the token) or `stored`
+(the token already stored for that endpoint, no call). A `DaemonSession` holds the endpoint and one
+generated `RestClient` on a `Dio` built by `daemonDio`: base URL `http://host:port`, 5 s timeouts and
+the `Authorization: Bearer` header. Every screen after pairing calls the daemon through
+`session.call((rest) => rest.<group>.<route>())`, never with its own `Dio`. The connector also takes
+an optional `HttpClientAdapter`: the app passes none, tests pass a `FakeDaemon`, so every screen
+runs offline.
+
+### Errors
+
+`session.call` turns any failure into an `AppError` (`AppError.from`). It reads the `code` of the
+ADR 0003 error body, or falls back on the status when the body has none:
+
+| Answer | `AppErrorKind` | What the app does |
+|---|---|---|
+| `unauthorized` (401) | `unauthorized` | the session sets `unpaired`; the shell drops the token and goes back to pairing |
+| 401 or 403 on `POST /pair` | `codeRefused` | "Code refused" under the form |
+| `too_many_attempts` (429) | `tooManyAttempts` | "blocked for about N minutes", from `Retry-After` |
+| `player_not_connected` (409) | `playerNotConnected` | "No player is connected: open DVL on the TV" |
+| `source_unreachable` (502) | `sourceUnreachable` | "A source of the media center does not answer" |
+| no answer (network, timeout) | `unreachable` | "The media center does not answer", with Retry |
+| anything else, or a body outside the schema | `unexpected` | "answered something unexpected" |
+
+`AppError.message` gives the sentence for the user: what happened and what to do (ui-spec 12).
+
+### State
+
+No state management package. Each screen is a `StatefulWidget` that keeps what it shows and calls
+`setState`. The only state shared between screens is the session, passed to each screen, and its
+`unpaired` `ValueNotifier`, which the shell listens to. That is a few lines; a package would add a
+dependency and a concept for nothing yet. To reconsider when two screens must show the same live
+data (the player state of #162, for example).
+
+### The remote shell
+
+`RemoteShell` follows ui-spec section 9: the status line (media center name, "Connected" chip,
+Settings button) and the tab bar Remote, Library, Queue, Send. Each tab shows an empty state that
+names the user story that will fill it (#161, #163, #163, #164). Settings lists the sources of the
+media center, the proof that the session works, and the developer tools when enabled.
 
 ## Pages
 

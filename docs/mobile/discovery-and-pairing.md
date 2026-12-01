@@ -4,31 +4,33 @@ Part of the [mobile app documentation](README.md).
 
 ## How it works
 
-1. `HomePage` subscribes to `DaemonDiscovery.daemons()`, a stream that emits the full list of
-   daemons each time it changes. While it is empty it shows "Searching…". Each daemon is a row.
-2. Tapping a row opens `DaemonPage`. It reads the stored token of that daemon (`TokenStore`).
+1. `DiscoveryScreen` subscribes to `DaemonDiscovery.daemons()`, a stream that emits the full list
+   of daemons each time it changes. While it is empty it shows "Searching…". Each daemon is a row.
+2. Tapping a row opens `PairingScreen`. It asks `DaemonConnector.stored` for a session built on the
+   stored token of that daemon (`TokenStore`).
    - **No token**: pairing form. The user types the 6-digit code shown on the desktop app and a
-     device name (default "My phone"). `POST /pair {"code", "device_name"}`; on success the token
-     is stored, then the sources are loaded.
-   - **Token**: `GET /sources` with `Authorization: Bearer <token>`; the sources (id's `url`) are
-     listed. A Refresh button repeats the call.
-3. Errors, all shown as text in a live region:
+     device name (default "My phone"). `DaemonConnector.pair` sends `POST /pair {"code",
+     "device_name"}` and, on success, stores the token.
+   - **Token** (stored or just received): `GET /sources` with `Authorization: Bearer <token>`
+     checks it, then the remote ([`RemoteShell`](README.md#the-remote-shell)) replaces the screen.
+3. Errors, all shown as text in a live region, worded by `AppError.message`
+   ([error mapping](README.md#errors)):
    - The form shows the daemon address (`host:port`) in large text with a hint to compare it with
-    the address on the TV before typing the code, since a fake service on the Wi-Fi could steal it.
-  - `POST /pair` answers 429 (`PairingFailure.blocked`): "Too many wrong codes: pairing is blocked
-    for about N minutes", N coming from `Retry-After` (seconds, rounded up), or "for a few minutes"
-    when the header is absent or not a number.
-  - `POST /pair` answers 401 or 403: "Code refused: wrong, expired (a code lasts 2 minutes) or
+     the address on the TV before typing the code, since a fake service on the Wi-Fi could steal it.
+   - `POST /pair` answers 429 (`too_many_attempts`): "Too many wrong codes: pairing is blocked for
+     about N minutes", N coming from `Retry-After` (seconds, rounded up), or "for a few minutes"
+     when the header is absent or not a number.
+   - `POST /pair` answers 401 or 403: "Code refused: wrong, expired (a code lasts 2 minutes) or
      already used". The user fixes the code or asks for a new one on the TV.
    - `GET /sources` answers 401 (token revoked with `DELETE /devices/{id}`, or daemon started
-     with another database): the token is deleted and the form comes back with an
-     explanation.
-   - Network failure, timeout (5 s), another status or an unexpected body: "unreachable or
-     answered something unexpected". The token is kept.
+     with another database): the token is deleted and the form comes back with an explanation.
+     The same happens on any later screen: the shell sends the user back here.
+   - No answer (network failure, timeout of 5 s): "The media center does not answer", with a
+     Retry button; the token is kept. Another status or an unexpected body gets its own message.
 4. If the discovery itself fails (for example Wi-Fi off), a message and a Retry button appear.
 5. The **"Enter the address by hand"** button sits under the list in every state (searching, list,
    discovery failed). It opens a dialog; the typed address goes through `parseAddress` and, if valid,
-   opens the same `DaemonPage` as a tapped row. See the next section.
+   opens the same `PairingScreen` as a tapped row. See the next section.
 
 ## Connecting without discovery (manual address)
 
@@ -73,12 +75,8 @@ read on the desktop app of the daemon the user means to reach.
 `daemon/mediad/api/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
 OS has resolved its address and port.
 
-`DaemonDiscovery`, `PairingClient` and `TokenStore` are injected in `RemoteApp`, so tests use fakes
-and need neither a network, a daemon nor the Android keystore. The token is never logged, shown or
-put in a URL.
-
-`HttpPairingClient` is the only implementation of `PairingClient`. It calls the generated
-`packages/api_client` (see [generated client](../daemon/api-client.md)) through a `Dio` built per
-call, with the daemon base URL, 5 s timeouts and, once paired, the `Authorization: Bearer` header.
-`PairingClient` keeps the screens independent of it: they use the generated `SourceOut` model, and
-the client tests give `HttpPairingClient` a fake Dio `HttpClientAdapter`.
+`DaemonDiscovery` and `DaemonConnector` (which holds the `TokenStore`) are injected in `RemoteApp`,
+so tests use fakes and need neither a network, a daemon nor the Android keystore. The token is never
+logged, shown or put in a URL. The calls go through the generated `packages/api_client` (see
+[generated client](../daemon/api-client.md)); how the session is built is in the
+[README](README.md#the-session).

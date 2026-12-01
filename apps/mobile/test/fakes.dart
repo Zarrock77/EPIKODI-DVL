@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:api_client/export.dart'
-    show SourceOut, SourceOutContent, SourceOutKind;
-import 'package:salon_mobile/discovery.dart';
-import 'package:salon_mobile/pairing_client.dart';
-import 'package:salon_mobile/token_store.dart';
+import 'package:dio/dio.dart';
+import 'package:salon_mobile/connection/daemon_session.dart';
+import 'package:salon_mobile/connection/discovery.dart';
+import 'package:salon_mobile/connection/token_store.dart';
 
 const salon = DaemonEndpoint(
   name: 'Living room',
@@ -45,65 +45,73 @@ class FakeStore implements TokenStore {
       tokens.remove(daemon.baseUrl.authority);
 }
 
-/// Answers `pair` and `sources` with the given outcomes and records the calls.
-class FakeClient implements PairingClient {
-  FakeClient({
-    this.pairFailure,
-    this.pairRetryAfter,
-    this.sourcesFailure,
-    this.playing = true,
-    this.playerFailure,
-    this.stuck = false,
-  });
+/// A JSON answer of the daemon.
+ResponseBody reply(
+  Object? json, {
+  int status = 200,
+  Map<String, String> headers = const {},
+}) => ResponseBody.fromString(
+  jsonEncode(json),
+  status,
+  headers: {
+    Headers.contentTypeHeader: ['application/json'],
+    for (final e in headers.entries) e.key: [e.value],
+  },
+);
 
-  PairingFailure? pairFailure;
-  Duration? pairRetryAfter;
-  PairingFailure? sourcesFailure;
-  // Player state: [stuck] ignores commands, [playerFailure] makes every player call throw.
-  bool? playing;
-  PairingFailure? playerFailure;
-  bool stuck;
-  final paired = <(String, String)>[];
-  final tokensUsed = <String>[];
+/// An ADR 0003 error answer.
+ResponseBody failure(
+  int status,
+  String code, {
+  Map<String, String> headers = const {},
+}) => reply({'detail': 'test', 'code': code}, status: status, headers: headers);
+
+const sourceJson = {
+  'id': '1',
+  'kind': 'webdav',
+  'url': 'http://nas.local/videos',
+  'name': 'NAS',
+  'content': 'mixed',
+  'last_scan_at': null,
+};
+
+/// The daemon behind a Dio [HttpClientAdapter]: answers `'<METHOD> <path>'` from [routes], records
+/// every request; a missing route is a 404, [offline] fails like a dead network.
+class FakeDaemon implements HttpClientAdapter {
+  FakeDaemon([Map<String, ResponseBody Function(RequestOptions)>? routes])
+    : routes = {
+        'GET /sources': (_) => reply([sourceJson]),
+        'POST /pair': (_) =>
+            reply({'device_id': 'd1', 'token': 'device-token'}),
+        ...?routes,
+      };
+
+  final Map<String, ResponseBody Function(RequestOptions)> routes;
+  final requests = <RequestOptions>[];
+  bool offline = false;
 
   @override
-  Future<String> pair(DaemonEndpoint daemon, String code, String name) async {
-    paired.add((code, name));
-    if (pairFailure != null) {
-      throw PairingException(pairFailure!, retryAfter: pairRetryAfter);
-    }
-    return 'device-token';
-  }
-
-  @override
-  Future<List<SourceOut>> sources(DaemonEndpoint daemon, String token) async {
-    tokensUsed.add(token);
-    if (sourcesFailure != null) throw PairingException(sourcesFailure!);
-    return const [
-      SourceOut(
-        id: '1',
-        kind: SourceOutKind.webdav,
-        url: 'http://nas.local/videos',
-        name: 'NAS',
-        content: SourceOutContent.mixed,
-        lastScanAt: null,
-      ),
-    ];
-  }
-
-  @override
-  Future<void> setPlaying(
-    DaemonEndpoint daemon,
-    String token,
-    bool playing,
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
   ) async {
-    if (playerFailure != null) throw PairingException(playerFailure!);
-    if (!stuck) this.playing = playing;
+    requests.add(options);
+    if (offline) {
+      // What Dio's own adapter throws when the host does not answer.
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'offline',
+      );
+    }
+    final route = routes['${options.method} ${options.uri.path}'];
+    return route == null ? failure(404, 'not_found') : route(options);
   }
 
   @override
-  Future<bool?> isPlaying(DaemonEndpoint daemon, String token) async {
-    if (playerFailure != null) throw PairingException(playerFailure!);
-    return playing;
-  }
+  void close({bool force = false}) {}
 }
+
+/// A connector on [daemon] and [store].
+DaemonConnector connector(FakeDaemon daemon, FakeStore store) =>
+    DaemonConnector(store: store, httpAdapter: daemon);
