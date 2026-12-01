@@ -17,7 +17,6 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | GET | `/folders?path=...` | Folder picker for a local source (local token only): the sub folders of `path`, an absolute folder of the machine, or the roots (drives on Windows, `/` elsewhere) without `path`. Never lists or reads a file. Answer below. |
 | GET | `/sources` | The saved sources, oldest first. Never returns the login. |
 | DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
-| POST | `/sources/{source_id}/scan` | Walk the source and return its video files. |
 | POST | `/sources/{source_id}/index` | Start indexing the source in the background: `202` with the progress, `409` if already running. See [indexing.md](indexing.md). |
 | GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`, and `enrichment` (`state`, `matched`, `not_found`, `left`), the TMDB run that follows: see [enrichment.md](enrichment.md). |
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
@@ -62,11 +61,6 @@ never builds a path or an id itself. Any token may read them. `progress` is wher
 stands in the file: `resume_position_ms` (`null`: start from the beginning), `duration_ms` and
 `watched` ([progress.md](progress.md)). A metadata value TMDB did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the TMDB notice to display with the data, `null` when the answer holds no TMDB data ([enrichment.md](enrichment.md)). Images are daemon URLs too (`/images/{id}?size=thumb` for `poster`, `size=large` for `poster_large` and `backdrop`), `null` when TMDB gave none ([image-cache.md](image-cache.md)). Where the rows come from:
 [catalogue.md](catalogue.md).
-
-Scan response: `source`, `items` (each with `path` relative to the share root, `size`, `kind`,
-`title`, `year`, `season`, `episode` and `metadata`, which is `null` when no match or no TMDB
-answer), `errors` (skipped folders), `tmdb` (`ok`, `no_token`, or `unavailable`) and `attribution`
-(the TMDB notice the UI must display).
 
 ## Errors
 

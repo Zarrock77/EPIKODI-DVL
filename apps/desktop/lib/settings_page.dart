@@ -5,6 +5,7 @@ import 'daemon_client.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'pairing_dialog.dart';
+import 'sources_page.dart';
 
 /// Measures of the settings screen, in pixels of the design canvas (`docs/design/ui-spec.md`, 6.8).
 // shortcut: not scaled to the screen height and not read from the theme yet, like the app shell; both
@@ -36,24 +37,53 @@ abstract final class _Measures {
   static const sectionGap = 40.0;
 }
 
+/// A section of the settings: a tab of the list and its panel.
+enum _Section {
+  devices('Devices and remote', Icons.settings_remote_outlined),
+  // shortcut: the sources belong to the administration screens (T30, ui-spec 7); they sit here until
+  // those screens exist.
+  sources('Sources', Icons.folder_open);
+
+  const _Section(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
 /// The settings screen (ui-spec 6.8, T20 to T27): the list of sections on the left, the open one on
-/// the right. One section for now, « Devices and remote » (T26): pair a phone, list and revoke the
-/// paired ones (ADR 0004).
+/// the right. « Devices and remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004);
+/// « Sources »: the row that opens the sources page.
 ///
-/// The focus starts on the first row of the panel. Left goes to the section list, Back goes from the
-/// panel to the section list, then (through the app shell) to the menu.
+/// The focus starts on the first row of the panel. Enter on a tab opens its panel, on its first row.
+/// Left and Back go from the panel to the open tab, then (through the app shell) to the menu.
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key, required this.client});
+  const SettingsPage({
+    super.key,
+    required this.client,
+    required this.onSourcesChanged,
+    this.defaultShareUrl = 'http://127.0.0.1:8080/media',
+  });
 
   final DaemonClient client;
+
+  /// Called when the sources page closes: the library sections read the library again.
+  final VoidCallback onSourcesChanged;
+
+  /// The share URL proposed when adding a network source.
+  final String defaultShareUrl;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  final _tab = FocusNode(debugLabel: 'Settings tab: Devices and remote');
+  final _tabs = {
+    for (final section in _Section.values)
+      section: FocusNode(debugLabel: 'Settings tab: ${section.label}'),
+  };
+  var _open = _Section.devices;
   final _pair = FocusNode(debugLabel: 'Pair a phone');
+  final _sources = FocusNode(debugLabel: 'Manage the sources');
   final _retryNode = FocusNode(debugLabel: 'Retry');
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
@@ -76,7 +106,13 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
-    for (final node in [_tab, _pair, _retryNode, ..._rows.values]) {
+    for (final node in [
+      ..._tabs.values,
+      _pair,
+      _sources,
+      _retryNode,
+      ..._rows.values,
+    ]) {
       node.dispose();
     }
     super.dispose();
@@ -116,6 +152,32 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!mounted) return;
     // The Retry row is gone once the list is loaded.
     if (_loadError == null) _pair.requestFocus();
+  }
+
+  /// Opens the panel of [section] and focuses its first row, once the panel is built.
+  void _openSection(_Section section) {
+    setState(() => _open = section);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      switch (section) {
+        case _Section.devices:
+          _pair.requestFocus();
+        case _Section.sources:
+          _sources.requestFocus();
+      }
+    });
+  }
+
+  Future<void> _openSources() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SourcesPage(
+          client: widget.client,
+          defaultShareUrl: widget.defaultShareUrl,
+        ),
+      ),
+    );
+    widget.onSourcesChanged();
   }
 
   Future<void> _pairPhone() async {
@@ -209,11 +271,17 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(2),
-                  child: _Tab(
-                    label: 'Devices and remote',
-                    icon: Icons.settings_remote_outlined,
-                    node: _tab,
-                    onOpen: _pair.requestFocus,
+                  child: Column(
+                    children: [
+                      for (final section in _Section.values)
+                        _Tab(
+                          label: section.label,
+                          icon: section.icon,
+                          node: _tabs[section]!,
+                          open: section == _open,
+                          onOpen: () => _openSection(section),
+                        ),
+                    ],
                   ),
                 ),
                 // The tab already leaves room for its ring on the right.
@@ -229,8 +297,26 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: FocusTraversalOrder(
                     order: const NumericFocusOrder(1),
                     child: Actions(
-                      actions: {BackIntent: BackAction(_tab.requestFocus)},
-                      child: _panel(theme),
+                      actions: {
+                        BackIntent: BackAction(_tabs[_open]!.requestFocus),
+                        // Left goes to the open tab, not to the tab nearest to the row; the other
+                        // arrows keep their usual move.
+                        DirectionalFocusIntent:
+                            CallbackAction<DirectionalFocusIntent>(
+                              onInvoke: (intent) {
+                                if (intent.direction ==
+                                    TraversalDirection.left) {
+                                  _tabs[_open]!.requestFocus();
+                                  return null;
+                                }
+                                return Actions.maybeInvoke(context, intent);
+                              },
+                            ),
+                      },
+                      child: switch (_open) {
+                        _Section.devices => _devicesPanel(theme),
+                        _Section.sources => _sourcesPanel(theme),
+                      },
                     ),
                   ),
                 ),
@@ -242,7 +328,33 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _panel(ThemeData theme) {
+  /// The panel of « Sources »: one link row to the sources page (ui-spec 6.8).
+  Widget _sourcesPanel(ThemeData theme) {
+    return ListView(
+      // Room for the focus ring around the rows.
+      padding: const EdgeInsets.all(FocusRing.extent),
+      children: [
+        const _Eyebrow('Sources'),
+        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+        _SettingRow(
+          node: _sources,
+          label: 'Manage the sources',
+          icon: Icons.folder_open,
+          name: 'Manage the sources',
+          description: 'Add or remove a folder or a network share.',
+          trailing: Icon(
+            Icons.chevron_right,
+            size: _Measures.chevronSize,
+            color: theme.colorScheme.onSurface,
+          ),
+          onPressed: _openSources,
+        ),
+      ],
+    );
+  }
+
+  /// The panel of « Devices and remote »: pair a phone, and the paired ones.
+  Widget _devicesPanel(ThemeData theme) {
     final devices = _devices;
     final colors = theme.colorScheme;
     final body = theme.textTheme.titleLarge?.copyWith(color: colors.onSurface);
@@ -502,18 +614,22 @@ class _SettingRowState extends State<_SettingRow> {
 }
 
 /// A section of the list (ui-spec 6.8). The open one has a fill, a marker bar and a bold label, so it
-/// is not shown by colour alone. Enter goes into its panel.
+/// is not shown by colour alone. Enter opens its panel and goes into it.
 class _Tab extends StatefulWidget {
   const _Tab({
     required this.label,
     required this.icon,
     required this.node,
+    required this.open,
     required this.onOpen,
   });
 
   final String label;
   final IconData icon;
   final FocusNode node;
+
+  /// Whether its panel is the one shown.
+  final bool open;
   final VoidCallback onOpen;
 
   @override
@@ -544,7 +660,7 @@ class _TabState extends State<_Tab> {
         onFocusChange: (focused) => setState(() => _focused = focused),
         child: Semantics(
           button: true,
-          selected: true,
+          selected: widget.open,
           label: widget.label,
           onTap: widget.onOpen,
           excludeSemantics: true,
@@ -559,16 +675,17 @@ class _TabState extends State<_Tab> {
                   minHeight: _Measures.tabMinHeight,
                 ),
                 decoration: BoxDecoration(
-                  color: colors.surfaceContainerHighest,
+                  color: widget.open ? colors.surfaceContainerHighest : null,
                   borderRadius: BorderRadius.circular(_Measures.tabRadius),
                 ),
                 child: Row(
                   children: [
+                    // Kept, transparent, on the other tabs: their icons and labels stay aligned.
                     Container(
                       width: _Measures.markerWidth,
                       height: _Measures.markerHeight,
                       decoration: BoxDecoration(
-                        color: colors.primary,
+                        color: widget.open ? colors.primary : null,
                         borderRadius: BorderRadius.circular(
                           _Measures.markerRadius,
                         ),
@@ -592,7 +709,7 @@ class _TabState extends State<_Tab> {
                           widget.label,
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: colors.onSurface,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: widget.open ? FontWeight.w700 : null,
                           ),
                         ),
                       ),

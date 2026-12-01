@@ -7,8 +7,9 @@ backend, as described in ADR 0002. In its current state it does nine things:
 
 1. connects to a WebDAV share and lists its tree,
 2. recognizes movie and episode file names,
-3. looks the recognized titles up on TMDB (poster, overview, rating) and keeps their images in a
-   local cache, so the library shows without internet,
+3. indexes them into a catalogue of movies and series, enriched from TMDB (overview, rating, cast) and
+   listed page by page by the API, and keeps their images in a local cache, so the library shows
+   without internet,
 4. advertises itself over mDNS as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, keeps
    what it reports and broadcasts it to every client in real time,
@@ -39,19 +40,18 @@ and none of them imports `api`.
 ## How it works
 
 - `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL or a local folder, a name and a
-  content type) is saved in the database (its WebDAV login only in memory), then scanned on demand. Paired devices are kept in the
+  content type) is saved in the database (its WebDAV login only in memory), then indexed in the background ([indexing.md](indexing.md)). Paired devices are kept in the
   [database](database.md) (`MEDIAD_DB`, see [authentication.md](authentication.md)).
-- A scan walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively),
-  keeps the video files (`library/recognize.py`, by extension), recognizes each file name, and
-  asks TMDB (`library/tmdb.py`) for metadata. TMDB is queried once per distinct
-  (kind, title, year) in a scan, not once per file.
-- If TMDB fails once during a scan, the scan stops calling it and still returns every file, with
-  no metadata.
+- An index walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively) or the
+  folder, keeps the video files (`library/recognize.py`, by extension), applies what changed to the
+  database and recognizes each new file name ([catalogue.md](catalogue.md)). The TMDB enrichment
+  follows, once per distinct title ([enrichment.md](enrichment.md)); if TMDB fails, the library
+  stays usable without metadata.
 - At startup, the daemon reads its settings, opens the database and applies the missing migrations,
   then registers the service over mDNS (`api/mdns.py`) and unregisters it at
   shutdown, even when the lifespan ends with an error.
-- A failing sub folder on the share does not fail the scan: it is skipped and reported in the
-  `errors` list. Only an unreachable or refused root gives an error. The walk stops at 20 folders
+- A failing sub folder on the share does not fail the index: it is skipped and counted in the index
+  progress. Only an unreachable or refused root fails it. The walk stops at 20 folders
   deep (a symlink loop on the share), reported the same way.
 - The player channel (`/ws/player`) holds one registered player at a time, in memory. A newer
   registration replaces the previous one; the registration and what it played are forgotten when

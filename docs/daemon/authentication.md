@@ -19,7 +19,7 @@ and on the WebSocket handshake.
 
 | Route | Device token | Local token |
 |---|---|---|
-| `GET /sources`, `POST /sources/{id}/scan`, `POST` and `GET /sources/{id}/index`, `GET /sources/{id}/stream`, `GET /player`, `POST /player/play`, `/pause`, `/resume` | yes | yes |
+| `GET /sources`, `POST` and `GET /sources/{id}/index`, `GET /sources/{id}/stream`, `GET /player`, `POST /player/play`, `/pause`, `/resume` | yes | yes |
 | `POST /sources`, `DELETE /sources/{id}`, `GET /folders`, `POST /pairing`, `GET /devices`, `DELETE /devices/{id}`, `WS /ws/player` | no | yes |
 
 `GET /openapi.json` (the schema) takes any valid token. The built-in `/docs` and `/redoc` pages are

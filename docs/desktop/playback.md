@@ -8,8 +8,10 @@ what the daemon is told in [player-channel.md](player-channel.md).
 
 ## Starting a playback
 
-- From the library: Enter on an item pushes `PlayerPage` with the item's label and kind
-  (`NowPlaying`) and its stream URL ([library-and-player.md](library-and-player.md)).
+- From the library: Enter on a movie pushes `PlayerPage` with its title, the kind `movie` and its
+  library media id (`NowPlaying`), and its stream URL ([library-and-player.md](library-and-player.md)).
+  Enter on an episode of a series page does the same with the kind `episode` and a title such as
+  « Demo Show · S1 E2 · The title » ([series-page.md](series-page.md)).
 - From the daemon: a `play` command (sent by the phone through `POST /player/play`) makes `SalonApp`
   go back to the app shell (`popUntil` the first route) and push a `PlayerPage` for it, so a new
   command replaces the video that is playing. Such a media has no library id and the kind `video`.
@@ -21,10 +23,10 @@ libmpv (`media_kit`) does all the playback; there is no other player.
 
 ## Through the daemon
 
-`HomePage` keeps the id of the scanned source. To play an item it opens `PlayerPage` with
-`client.streamUrl(sourceId, item.path)` (`<daemon>/sources/<id>/stream?path=<path>`, the path
-percent-encoded) and `client.authHeaders` (`Authorization: Bearer <local token>`), which `PlayerPage`
-gives to `Media(url, httpHeaders:)`. libmpv therefore talks to the daemon only; the WebDAV address and
+Each catalogue item carries its `stream_url`, a route of the daemon
+(`/sources/<id>/stream?path=<path>`, the path percent-encoded) that the client makes absolute. To
+play a movie the app opens `PlayerPage` with it and `client.authHeaders` (`Authorization: Bearer
+<local token>`), which `PlayerPage` gives to `Media(url, httpHeaders:)`. libmpv therefore talks to the daemon only; the WebDAV address and
 credentials never leave it ([streaming](../daemon/streaming.md)).
 
 A play command may carry any URL, so `headersFor(client, url)` in `main.dart` adds the token only

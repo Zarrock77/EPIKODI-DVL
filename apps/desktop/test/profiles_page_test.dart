@@ -7,7 +7,7 @@ import 'package:salon_desktop/profiles_page.dart';
 
 import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'focus_navigation_test.dart' show focused, press;
-import 'home_page_test.dart' show FakeClient;
+import 'fake_client.dart' show FakeClient;
 
 /// The 1920 × 1080 canvas of the spec, so that the cards fit on one row as on a TV.
 void useTvScreen(WidgetTester tester) {

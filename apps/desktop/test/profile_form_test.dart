@@ -6,7 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 
 import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'focus_navigation_test.dart' show focused, press;
-import 'home_page_test.dart' show FakeClient;
+import 'fake_client.dart' show FakeClient;
 import 'profiles_page_test.dart' show card, openProfiles;
 
 /// From « Who is watching? », with the keys only: the third card is « Add a profile ».

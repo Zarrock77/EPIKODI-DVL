@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'home_page_test.dart' show FakeClient, open, scan, windows;
+import 'fake_client.dart' show FakeClient, pumpApp, spring, windows;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -26,11 +28,26 @@ const tree = <String?, FolderList>{
   'C:\\Films': FolderList('C:\\Films', 'C:\\', []),
 };
 
-/// From the library, with the keys only: Up reaches the buttons above the list, Sources is the first.
+/// Starts the app and opens [section] from the menu, with the keys only.
+Future<void> open(
+  WidgetTester tester,
+  FakeClient client,
+  ShellSection section,
+) async {
+  await pumpApp(tester, SalonApp(client: client));
+  for (var i = 0; i < section.index; i++) {
+    await press(tester, LogicalKeyboardKey.arrowDown);
+  }
+  await press(tester, LogicalKeyboardKey.enter);
+}
+
+/// From the « Sources » tab of Settings, the second one, with the keys only.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
-  await open(tester, client);
-  await press(tester, LogicalKeyboardKey.arrowUp);
-  expect(focused(tester, find.text('Sources')), isTrue);
+  await open(tester, client, ShellSection.settings);
+  await press(tester, LogicalKeyboardKey.arrowLeft); // to the tab list
+  await press(tester, LogicalKeyboardKey.arrowDown);
+  await press(tester, LogicalKeyboardKey.enter); // its panel
+  expect(focused(tester, find.text('Manage the sources')), isTrue);
   await press(tester, LogicalKeyboardKey.enter);
 }
 
@@ -39,8 +56,8 @@ void main() {
     'folder picker and content type: from the empty library, the arrows and Enter add a local folder',
     (tester) async {
       final semantics = tester.ensureSemantics();
-      final client = FakeClient(result: scan())..tree = tree;
-      await open(tester, client);
+      final client = FakeClient()..tree = tree;
+      await open(tester, client, ShellSection.movies);
 
       await press(
         tester,
@@ -83,6 +100,7 @@ void main() {
       expect(find.text('This folder has no sub folder.'), findsOneWidget);
       await press(tester, LogicalKeyboardKey.arrowUp);
       expect(focused(tester, find.text('Use this folder')), isTrue);
+      client.movieItems = [spring]; // what the index of the new folder found
       await press(tester, LogicalKeyboardKey.enter);
 
       expect(client.added, ['C:\\Films']);
@@ -90,7 +108,7 @@ void main() {
       expect(
         find.text('Spring'),
         findsOneWidget,
-      ); // back on the library, reloaded
+      ); // back on the movies, read again
       semantics.dispose();
     },
     variant: windows,
@@ -99,8 +117,8 @@ void main() {
   testWidgets('Back leaves the folder picker without adding anything', (
     tester,
   ) async {
-    final client = FakeClient(result: scan())..tree = tree;
-    await open(tester, client);
+    final client = FakeClient()..tree = tree;
+    await open(tester, client, ShellSection.movies);
     await press(tester, LogicalKeyboardKey.enter);
     await press(tester, LogicalKeyboardKey.enter);
     await press(tester, LogicalKeyboardKey.enter);
@@ -109,7 +127,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.escape);
 
     expect(client.added, isEmpty);
-    expect(find.text('The library is empty.'), findsOneWidget);
+    expect(find.text('The library is empty'), findsOneWidget);
   }, variant: windows);
 
   testWidgets('an unreadable folder is written out, the folder shown stays', (
@@ -179,7 +197,6 @@ void main() {
                   lastScanAt: DateTime.utc(2026, 11, 19, 10),
                 ),
               ],
-              result: scan(),
             )
             ..progress = [
               const IndexProgress('running', found: 2),
@@ -201,11 +218,10 @@ void main() {
   );
 
   testWidgets(
-    'removal confirmation: the focus is on Cancel, and the media leave the library',
+    'removal confirmation: the focus is on Cancel, and Back returns to the settings',
     (tester) async {
       final client = FakeClient(
         known: [const Source('s1', 'C:\\Films', name: 'Films', kind: 'local')],
-        result: scan(),
       );
       await openSources(tester, client);
       expect(focused(tester, find.text('Add a source')), isTrue);
@@ -231,12 +247,8 @@ void main() {
       expect(find.text('Films was removed.'), findsOneWidget);
       expect(find.text('No source yet: the library is empty.'), findsOneWidget);
 
-      await press(
-        tester,
-        LogicalKeyboardKey.escape,
-      ); // Back to the library, reloaded
-      expect(find.text('The library is empty.'), findsOneWidget);
-      expect(find.text('Spring'), findsNothing);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focused(tester, find.text('Manage the sources')), isTrue);
     },
     variant: windows,
   );
@@ -247,7 +259,6 @@ void main() {
             known: [
               const Source('s1', 'C:\\Films', name: 'Films', kind: 'local'),
             ],
-            result: scan(),
           )
           ..removeError =
               'this source is being indexed: remove it once the index is done';

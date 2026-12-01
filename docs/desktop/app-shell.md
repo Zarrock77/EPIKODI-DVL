@@ -5,18 +5,21 @@ Part of the [desktop app documentation](README.md).
 The app shell (`lib/app_shell.dart`, `AppShell`) is the frame around every screen, as drawn in the
 [interface specification](../design/ui-spec.md) (sections 3.2 and 6.3 to 6.5): the menu on the left,
 the header at the top, the content of the open section, and the key hint bar at the bottom.
-`SalonApp` opens it as its first page. Pages that cover the whole screen (the player, dialogs) are
-pushed over it.
+`SalonApp` opens it as its first page. Pages that cover the whole screen (the player, the page of a
+series, the sources page, dialogs) are pushed over it.
 
 ## Sections
 
 The menu lists the sections of `ShellSection`, in this order: Home, Movies, Series, Music, Podcasts,
 Favourites, Extensions, then Search and Settings at the bottom. The app opens on Home.
 
-A section that is not built yet shows its title and an empty state that says so. Movies shows the POC
-library ([library-and-player.md](library-and-player.md)) until the movie and series grids replace it
-(#115). Settings shows the settings screen ([settings.md](settings.md)), whose panel goes back to its
-tab list before the menu. Home becomes the home screen of user story #114.
+A section that is not built yet shows its title and an empty state that says so. Movies and Series
+are poster grids ([library-and-player.md](library-and-player.md)). Settings shows the settings screen
+([settings.md](settings.md)), whose panel goes back to its tab list before the menu. Home becomes the
+home screen of user story #114.
+
+When a source is added or removed (from the Sources tab of Settings, or from the empty or error state
+of a grid), the shell tells Movies and Series to read the library again (`SourcesChanged`).
 
 ## Keys
 
@@ -38,8 +41,8 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 - Every section opened once stays built, hidden (`Offstage`, `ExcludeFocus`, tickers off) while
   another one is shown. Its content sits in its own `FocusScope`, which remembers the focused element.
-  When a section opens for the first time, the element marked `autofocus` (the first tile of the
-  library) takes the focus once it is loaded.
+  When a section opens for the first time, the element marked `autofocus` (the first poster of a
+  grid, the first row of Settings) takes the focus once it is loaded.
 - That late autofocus never pulls the focus out of the menu (WCAG 3.2.1): it applies only while the
   user waits on the entry they opened (or after Right). A section whose content has not had the focus
   yet stays out of reach of the focus (`ExcludeFocus`) while the user moves on in the menu, so its
@@ -86,8 +89,9 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 ## Tests
 
-`test/app_shell_test.dart`, listed in [run-and-test.md](run-and-test.md). The tests run on the
-1920 × 1080 canvas (`useTvScreen` in `home_page_test.dart`).
+`test/app_shell_test.dart` and `test/settings_page_test.dart`, listed in
+[run-and-test.md](run-and-test.md). The tests run on the 1920 × 1080 canvas (`useTvScreen` in
+`test/fake_client.dart`).
 
 ## Limits
 

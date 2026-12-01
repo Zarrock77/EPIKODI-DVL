@@ -1,16 +1,14 @@
-import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
-import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 
-import 'home_page_test.dart'
-    show FakeClient, pumpApp, scan, useTvScreen, windows;
+import 'fake_client.dart'
+    show FakeClient, SlowClient, libraryClient, pumpApp, useTvScreen, windows;
 
 /// The debug label of the focused node: `Menu: <section>` for a menu entry.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
@@ -26,25 +24,6 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
-FakeClient oneSource() =>
-    FakeClient(known: [const Source('s1', 'http://nas/m')], result: scan());
-
-/// A slow daemon: the list of sources comes only when the test calls [answer].
-class SlowClient extends FakeClient {
-  SlowClient()
-    : super(known: [const Source('s1', 'http://nas/m')], result: scan());
-
-  final _answered = Completer<void>();
-
-  void answer() => _answered.complete();
-
-  @override
-  Future<List<Source>> sources() async {
-    await _answered.future;
-    return super.sources();
-  }
-}
-
 Future<void> openShell(
   WidgetTester tester, {
   List<String>? spoken,
@@ -54,13 +33,13 @@ Future<void> openShell(
   await pumpApp(
     tester,
     SalonApp(
-      client: client ?? oneSource(),
+      client: client ?? libraryClient(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
 }
 
-/// Sends [key] and draws one frame. While the library loads, its progress indicator never settles.
+/// Sends [key] and draws one frame, without waiting for a library that loads.
 Future<void> pressOnce(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
   await tester.pump();
@@ -74,9 +53,10 @@ Future<void> openSection(WidgetTester tester, ShellSection section) async {
   await press(tester, LogicalKeyboardKey.enter);
 }
 
+/// Whether the poster or the row named [title] has the focus.
 bool focusedTile(WidgetTester tester, String title) {
   final focus = FocusManager.instance.primaryFocus?.context;
-  final tile = find.widgetWithText(InkWell, title);
+  final tile = find.widgetWithText(FocusableActionDetector, title);
   if (focus == null || tile.evaluate().isEmpty) return false;
   final target = tester.element(tile);
   var inside = focus == target;
@@ -126,11 +106,16 @@ void main() {
 
       for (final section in ShellSection.values.skip(1)) {
         await openSection(tester, section);
-        if (section == ShellSection.movies) {
-          expect(focusedTile(tester, 'Big Buck Bunny (2008)'), isTrue);
+        final first = switch (section) {
+          ShellSection.movies => 'Big Buck Bunny',
+          ShellSection.series => 'Demo Show',
+          _ => null,
+        };
+        if (first != null) {
+          expect(focusedTile(tester, first), isTrue, reason: section.label);
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else if (section == ShellSection.settings) {
-          expect(find.text('Pair a phone'), findsOneWidget);
+          expect(focusedTile(tester, 'Pair a phone'), isTrue);
           await press(tester, LogicalKeyboardKey.escape); // to the tab list
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
@@ -152,7 +137,7 @@ void main() {
     (tester) async {
       await openShell(tester);
       await openSection(tester, ShellSection.movies);
-      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focusedTile(tester, 'Spring'), isTrue);
 
       await press(tester, LogicalKeyboardKey.escape);
@@ -160,7 +145,9 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focusedTile(tester, 'Spring'), isTrue);
 
-      // Spring is at the left edge of the library: Left goes to the menu.
+      // Big Buck Bunny is at the left edge of the grid: Left from it goes to the menu.
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(focusedTile(tester, 'Big Buck Bunny'), isTrue);
       await press(tester, LogicalKeyboardKey.arrowLeft);
       expect(focusedLabel(), 'Menu: Movies');
     },
@@ -172,12 +159,13 @@ void main() {
   ) async {
     await openShell(tester);
     await openSection(tester, ShellSection.movies);
-    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.arrowRight);
     await press(tester, LogicalKeyboardKey.escape);
 
     await press(tester, LogicalKeyboardKey.arrowDown);
     await press(tester, LogicalKeyboardKey.enter);
-    expect(find.text('Not available yet'), findsOneWidget); // Series
+    expect(focusedTile(tester, 'Demo Show'), isTrue); // Series
+    await press(tester, LogicalKeyboardKey.escape);
     await press(tester, LogicalKeyboardKey.arrowUp);
     await press(tester, LogicalKeyboardKey.enter);
 
@@ -203,12 +191,12 @@ void main() {
       expect(
         find.text('Spring'),
         findsOneWidget,
-      ); // the library is shown, loaded
+      ); // the movies are shown, loaded
       expect(focusedLabel(), 'Menu: Series');
 
       // Right still goes into the open section, to its first element.
       await press(tester, LogicalKeyboardKey.arrowRight);
-      expect(Focus.of(tester.element(find.text('Sources'))).hasFocus, isTrue);
+      expect(focusedTile(tester, 'Big Buck Bunny'), isTrue);
     },
     variant: windows,
   );
@@ -227,7 +215,7 @@ void main() {
       client.answer();
       await tester.pumpAndSettle();
 
-      expect(focusedTile(tester, 'Big Buck Bunny (2008)'), isTrue);
+      expect(focusedTile(tester, 'Big Buck Bunny'), isTrue);
     },
     variant: windows,
   );
@@ -238,7 +226,7 @@ void main() {
       tester.view.physicalSize = const Size(1920, 600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(SalonApp(client: oneSource()));
+      await tester.pumpWidget(SalonApp(client: libraryClient()));
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter); // the active profile
       await tester.pumpAndSettle();

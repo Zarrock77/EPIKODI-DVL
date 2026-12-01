@@ -9,7 +9,7 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 ## Sections
 
-There is one section for now, **Devices and remote** (T26). Its panel holds:
+There are two sections. **Devices and remote** (T26) is open when the screen opens; its panel holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
   is reloaded when the dialog closes, so a phone paired meanwhile shows up.
@@ -27,6 +27,11 @@ There is one section for now, **Devices and remote** (T26). Its panel holds:
 - The result of a revocation (« Pixel 8 was revoked. » or the refusal) is written under the list with
   an icon (a check or an error sign), so it is not shown by colour alone.
 
+**Sources** holds one link row, « Manage the sources » (« Add or remove a folder or a network
+share. »), that opens the [sources page](sources.md). When the page closes, the shell tells Movies
+and Series to read the library again (`onSourcesChanged`). The sources belong to the administration
+screens (T30); the tab stands for them until those exist (`shortcut:` in `settings_page.dart`).
+
 The other sections of T20 to T27 (accessibility, subtitles, display and themes, playback, profile,
 parental control, system) come with their own user stories; each one adds a tab and its panel.
 
@@ -36,10 +41,11 @@ parental control, system) come with their own user stories; each one adds a tab 
 |---|---|---|
 | Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Pair a phone »), as the specification asks (7, T20 to T27). |
 | Panel | Up, Down | Previous or next row. |
-| Panel | Left | To the tab list. |
-| Panel | Enter | Runs the row: opens the pairing dialog, or the confirmation of a revocation. |
-| Panel | Back | To the tab list. |
-| Tab list | Enter | Into the panel of the tab, on its first row. |
+| Panel | Left | To the open tab (not the tab nearest to the row). |
+| Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page. |
+| Panel | Back | To the open tab. |
+| Tab list | Up, Down | Previous or next tab. |
+| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources »). |
 | Tab list | Left, Back | To the menu ([app-shell.md](app-shell.md)), then Home. |
 | Dialog | Back | Closes it; the focus goes back to the row that opened it. |
 
@@ -49,14 +55,16 @@ phone, or the previous one for the last phone), or to « Pair a phone » when no
 How: the tab list and the panel are in a `FocusTraversalGroup` with an `OrderedTraversalPolicy`, the
 panel first, so the first focus of the section (what the shell looks for when it is opened) is the
 first row of the panel; Tab follows the same order (panel, then tabs, then the menu). The panel has
-its own `BackAction` (see [keyboard-navigation.md](keyboard-navigation.md)) that focuses the tab.
+its own `BackAction` (see [keyboard-navigation.md](keyboard-navigation.md)) and a Left action that
+focus the open tab: the default move of Left would go to the tab nearest to the row.
 
 ## Look
 
 Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (canvas pixels):
 
 - Tab 360 wide, at least 59 high, radius 16, icon 28, gap 16, padding 24; the open tab has the
-  `surface2` fill, a 6 × 36 marker bar in `accent` (radius 3) and a bold label.
+  `surface2` fill, a 6 × 36 marker bar in `accent` (radius 3) and a bold label. The other tabs have
+  none of them; their marker keeps its room, transparent, so the labels line up.
 - Separator 2 wide in `surface2`, 20 after the tab list; the panel 22 after it.
 - Setting row: `surface` fill, radius 16, padding 28, at least 78 high, gap 10 between rows; icon 32,
   name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row.
@@ -76,14 +84,15 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - The screen title « Settings » is a heading of level 1, each Eyebrow title a heading of level 2
   (read in normal case, « Devices and remote »).
 - Each row is one button whose name says what Enter does: « Pair a phone » (with its description as
-  hint), « Revoke Pixel 8 », « Retry ». The tab is a selected button.
+  hint), « Revoke Pixel 8 », « Retry », « Manage the sources ». Each tab is a button, selected when its panel
+  is open.
 - The result of a revocation is announced (`SemanticsService.sendAnnouncement`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
 - Every state is written in text with an icon (empty list, refusal, result).
 
 ## Tests
 
-`test/settings_page_test.dart`, with the `FakeClient` of `test/home_page_test.dart` (its
+`test/settings_page_test.dart`, with the `FakeClient` of `test/fake_client.dart` (its
 `revokeError` makes the daemon refuse a revocation):
 
 - the list, each row named « Revoke <name> », the focus on « Pair a phone » at opening;
@@ -98,10 +107,14 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
   shows, Back closes the dialog on its row), revoke a phone (Right from Cancel to Revoke), then Back
   to the tab list, the menu and Home;
 - Enter on the tab goes into the panel, Left goes back to it;
+- the Sources tab: selected in place of « Devices and remote » once opened, its row focused, Left
+  and Back back to it;
+- « Manage the sources » opens the sources page, and the movies are read again when it closes;
 - the text colours of the screen against their fills: 4.5:1 at least.
 
 ## Known limits
 
+- The « Sources » tab stands for the administration screen of the sources (T30) until it exists.
 - The measures are canvas pixels, not scaled to the screen height, and the colours are the Material
   roles listed above, like the app shell (#174).
 - The key hint bar of the shell says « Back: Menu » in the panel, where Back goes to the tab list.

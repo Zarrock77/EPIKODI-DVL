@@ -85,9 +85,9 @@ is not read out: the card around it carries the name.
 ## Tests
 
 `test/profiles_page_test.dart` and `test/profile_form_test.dart`, with the fake client of
-`home_page_test.dart`, on a 1920 × 1080 screen; the profile calls of `HttpDaemonClient` are in
+`fake_client.dart`, on a 1920 × 1080 screen; the profile calls of `HttpDaemonClient` are in
 `test/daemon_client_test.dart`. They are listed in [run-and-test.md](run-and-test.md). The tests
-that open the whole app (`pumpApp` in `home_page_test.dart`) choose the active profile first, as a
+that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile first, as a
 user does.
 
 ## Limits

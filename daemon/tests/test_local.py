@@ -47,16 +47,6 @@ def test_a_local_folder_is_indexed_when_added_then_follows_its_changes(library):
     assert _progress(client, source) == ("done", 0, 0, 1, 0, None)
 
 
-def test_the_scan_route_lists_the_videos_of_a_local_folder(library):
-    client = authed(create_app(LOCAL))
-    source = client.post("/sources", json=_folder(str(library))).json()["id"]
-    body = client.post(f"/sources/{source}/scan").json()
-    assert sorted(i["path"] for i in body["items"]) == [
-        "/Films/Big.Buck.Bunny.2008.mkv",
-        "/Séries/Some Show/some.show.S01E02.mkv",
-    ]
-
-
 def test_an_unreadable_sub_folder_is_skipped_reported_and_nothing_is_marked_missing(library, monkeypatch):
     client = authed(create_app(LOCAL))
     source = client.post("/sources", json=_folder(str(library))).json()["id"]

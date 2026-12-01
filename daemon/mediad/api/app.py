@@ -16,7 +16,7 @@ import secrets
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -38,7 +38,7 @@ from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
-from ..library.recognize import is_video, recognize
+from ..library.recognize import is_video
 from ..library.webdav import Entry, WebDavError, fingerprint, walk
 from ..playback.events import EventHub
 from ..playback.player import Playback, PlayerChannel, Queue, Volume
@@ -130,34 +130,6 @@ class SourceOut(BaseModel):
     name: str
     content: SourceContent
     last_scan_at: str | None  # end of the last complete index, ISO 8601 UTC
-
-
-class Metadata(BaseModel):
-    tmdb_id: int
-    title: str | None
-    year: int | None
-    overview: str
-    rating: float | None
-    poster_url: str | None
-
-
-class MediaItem(BaseModel):
-    path: str
-    size: int
-    kind: str  # "movie", "episode" or "unknown" (no rule recognised the name)
-    title: str
-    year: int | None = None
-    season: int | None = None
-    episode: int | None = None
-    metadata: Metadata | None
-
-
-class ScanResult(BaseModel):
-    source: str
-    items: list[MediaItem]
-    errors: list[str]
-    tmdb: Literal["ok", "no_token", "unavailable"]
-    attribution: str
 
 
 class EnrichmentProgress(BaseModel):
@@ -474,41 +446,6 @@ def create_app(
         indexing.pop(source.id, None)
         log.info("source removed: %s", source.id)
         return Response(status_code=204)
-
-    @app.post("/sources/{source_id}/scan", dependencies=[Depends(any_token)], tags=["sources"])
-    async def scan(source_id: str) -> ScanResult:
-        return await asyncio.to_thread(scan_source, get_source(source_id))
-
-    def scan_source(source: SourceOut) -> ScanResult:
-        errors: list[str] = []
-        try:
-            with read_source(source, errors) as (found, _):
-                files = [e for e in found if is_video(e.path)]
-        except (WebDavError, LocalError) as exc:
-            raise HTTPException(502, str(exc)) from exc
-
-        status = "ok" if tmdb_token else "no_token"
-        cache: dict[tuple, dict | None] = {}  # one lookup per distinct title in this scan
-        items = []
-        with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as api:
-            for entry in files:
-                found = recognize(entry.path)
-                key = (found.kind, found.title, found.year)
-                if status == "ok" and found.kind != "unknown" and key not in cache:
-                    try:
-                        cache[key] = tmdb.lookup(api, tmdb_token, found)
-                    except tmdb.TmdbUnavailable:
-                        status = "unavailable"  # stop asking: every call would wait for the timeout
-                info = cache.get(key)
-                items.append({"path": entry.path, "size": entry.size, **asdict(found), "metadata": info})
-        log.info("scan %s: %d videos, %d skipped folders, tmdb %s", source.id, len(items), len(errors), status)
-        return {
-            "source": source.id,
-            "items": items,
-            "errors": errors,
-            "tmdb": status,
-            "attribution": tmdb.ATTRIBUTION,
-        }
 
     @app.post("/sources/{source_id}/index", status_code=202, dependencies=[Depends(any_token)], tags=["sources"])
     async def start_index(source_id: str, background: BackgroundTasks) -> IndexProgress:

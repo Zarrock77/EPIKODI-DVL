@@ -51,7 +51,6 @@ def local(anon):
 # (method, path, body) of the routes a device may call, and of the local-only ones
 DEVICE_OK = [
     ("GET", "/sources", None),
-    ("POST", "/sources/x/scan", None),
     ("POST", "/sources/x/index", None),
     ("GET", "/sources/x/index", None),
     ("GET", "/player", None),

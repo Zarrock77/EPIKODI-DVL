@@ -3,11 +3,14 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
-import 'home_page.dart';
+import 'library_section.dart';
 import 'player_link.dart';
+import 'player_page.dart';
+import 'series_page.dart';
 import 'settings_page.dart';
 import 'speech.dart';
 
@@ -58,7 +61,6 @@ abstract final class _Frame {
   static const contentRight = 96.0;
   static const headerTop = 48.0;
   static const headerHeight = 56.0;
-  static const titleTop = 150.0;
   static const hintBarBottom = 43.0; // the bar starts at y 1000 and is 37 high
   static const hintGap = 40.0;
   static const hintKeyGap = 12.0;
@@ -82,14 +84,18 @@ class AppShell extends StatefulWidget {
     super.key,
     required this.client,
     this.link,
+    this.playerBuilder,
     this.speak,
     this.now = DateTime.now,
   });
 
   final DaemonClient client;
 
-  /// The player channel, passed to the library.
+  /// The player channel: a movie started here is reported to the daemon and obeys pause and resume.
   final PlayerLink? link;
+
+  /// Builds the page that plays a movie. Null: the [PlayerPage]. Tests replace it (no libmpv there).
+  final PlayerBuilder? playerBuilder;
 
   /// Built-in speech synthesis: reads the menu entry that gets the focus, and is passed to the library.
   final Speak? speak;
@@ -133,6 +139,9 @@ class _AppShellState extends State<AppShell> {
   /// scope (`focusedChild`) cannot tell it, because Tab out of a section clears it.
   final _focusedOnce = <ShellSection>{};
 
+  /// A source was added or removed: Movies and Series read the library again.
+  final _sourcesChanged = SourcesChanged();
+
   @override
   void initState() {
     super.initState();
@@ -148,7 +157,44 @@ class _AppShellState extends State<AppShell> {
     for (final node in [..._entries.values, ..._contents.values]) {
       node.dispose();
     }
+    _sourcesChanged.dispose();
     super.dispose();
+  }
+
+  /// Plays a movie full screen; the daemon is told which library media plays.
+  void _playMovie(CatalogueItem movie) => _play(
+    NowPlaying(title: movie.title, kind: 'movie', mediaId: '${movie.mediaId}'),
+    movie.streamUrl!,
+  );
+
+  /// Plays [media] full screen, over the page it was started from.
+  void _play(NowPlaying media, String url) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            widget.playerBuilder?.call(media, url) ??
+            PlayerPage(
+              media: media,
+              url: url,
+              headers: widget.client.authHeaders,
+              link: widget.link,
+            ),
+      ),
+    );
+  }
+
+  /// Opens the page of a series, over the shell; Back returns to its poster.
+  void _openSeries(CatalogueItem series) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SeriesPage(
+          client: widget.client,
+          series: series,
+          onPlay: _play,
+          speak: widget.speak,
+        ),
+      ),
+    );
   }
 
   void _followFocus() {
@@ -354,13 +400,26 @@ class _AppShellState extends State<AppShell> {
 
   /// The content of [section], or null while the section is not built yet.
   Widget? _sectionContent(ShellSection section) => switch (section) {
-    // shortcut: the POC library stands for Movies until the movie and series grids (#115).
-    ShellSection.movies => HomePage(
+    ShellSection.movies => LibrarySection(
       client: widget.client,
-      link: widget.link,
+      kind: LibraryKind.movies,
+      sourcesChanged: _sourcesChanged,
+      onSourcesChanged: _sourcesChanged.notify,
+      onOpen: _playMovie,
       speak: widget.speak,
     ),
-    ShellSection.settings => SettingsPage(client: widget.client),
+    ShellSection.series => LibrarySection(
+      client: widget.client,
+      kind: LibraryKind.series,
+      sourcesChanged: _sourcesChanged,
+      onSourcesChanged: _sourcesChanged.notify,
+      onOpen: _openSeries,
+      speak: widget.speak,
+    ),
+    ShellSection.settings => SettingsPage(
+      client: widget.client,
+      onSourcesChanged: _sourcesChanged.notify,
+    ),
     _ => null,
   };
 
@@ -718,19 +777,7 @@ class _NotBuilt extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(
-          height: _Frame.titleTop - _Frame.headerTop - _Frame.headerHeight,
-        ),
-        Semantics(
-          header: true,
-          headingLevel: 1,
-          child: Text(
-            section.label,
-            style: theme.textTheme.displayLarge?.copyWith(
-              color: colors.onSurface,
-            ),
-          ),
-        ),
+        ScreenTitle(section.label),
         Expanded(
           child: Center(
             child: Column(

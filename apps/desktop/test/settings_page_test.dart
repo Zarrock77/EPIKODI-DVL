@@ -6,7 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 
 import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
-import 'home_page_test.dart' show FakeClient, pumpApp, windows;
+import 'fake_client.dart' show FakeClient, libraryClient, pumpApp, windows;
 
 /// The focusable row (or tab) showing [text].
 Finder row(String text) => find.widgetWithText(FocusableActionDetector, text);
@@ -235,6 +235,84 @@ void main() {
     expect(focused(tester, row('Pair a phone')), isTrue);
   }, variant: windows);
 
+  testWidgets(
+    'the Sources tab opens its panel, selected in place of Devices and remote, and Left and Back return to it',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openSettings(tester, FakeClient());
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Devices and remote').first),
+        isSemantics(isButton: true, isSelected: true, hasSelectedState: true),
+      );
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Sources').first),
+        isSemantics(isButton: true, isSelected: false, hasSelectedState: true),
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, row('Sources')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(focused(tester, row('Manage the sources')), isTrue);
+      expect(find.text('Pair a phone'), findsNothing);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Sources').first),
+        isSemantics(
+          isButton: true,
+          isSelected: true,
+          hasSelectedState: true,
+          isFocusable: true,
+        ),
+      );
+
+      // The open tab, not « Devices and remote », the one nearest to the row.
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(focused(tester, row('Sources')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(focused(tester, row('Sources')), isTrue);
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Manage the sources opens the sources page, and the movies are read again when it closes',
+    (tester) async {
+      final client = libraryClient();
+      await pumpApp(tester, SalonApp(client: client));
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(
+        tester,
+        LogicalKeyboardKey.enter,
+      ); // Movies, built from now on
+      await press(tester, LogicalKeyboardKey.escape); // back to its menu entry
+      for (
+        var i = ShellSection.movies.index;
+        i < ShellSection.settings.index;
+        i++
+      ) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      await press(tester, LogicalKeyboardKey.enter); // Settings
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter); // the Sources tab
+      final before = client.asked.length;
+      expect(before, 1);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Add a source'), findsOneWidget); // on the sources page
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(focused(tester, row('Manage the sources')), isTrue);
+      expect(client.asked.length, greaterThan(before));
+      // First pages only: the grids start again.
+      expect(client.asked.skip(before), everyElement((0, 50)));
+    },
+    variant: windows,
+  );
+
   testWidgets('the text of the screen has a contrast of 4.5:1 at least', (
     tester,
   ) async {
@@ -246,7 +324,7 @@ void main() {
       (colors.onSurfaceVariant, colors.surfaceContainer), // descriptions
       (colors.onSurface, colors.surfaceContainerHighest), // the open section
       (colors.primary, colors.surface), // section titles
-      (colors.onSurface, colors.surface), // status lines
+      (colors.onSurface, colors.surface), // status lines, the other sections
     ]) {
       expect(contrast(text, fill), greaterThanOrEqualTo(4.5));
     }

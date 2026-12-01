@@ -66,6 +66,7 @@ nav:
           - desktop/keyboard-navigation.md
           - desktop/profiles.md
           - desktop/library-and-player.md
+          - desktop/series-page.md
           - desktop/playback.md
           - desktop/player-overlay.md
           - desktop/player-channel.md
@@ -75,6 +76,7 @@ nav:
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md
+          - desktop/grid-measurements.md
           - desktop/screen-reader-check.md
           - desktop/run-and-test.md
           - desktop/known-limits.md

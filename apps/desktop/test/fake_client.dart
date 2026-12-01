@@ -1,0 +1,419 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/player_link.dart';
+
+/// The movies of [libraryClient]: one with a year, one without.
+const bunny = CatalogueItem(
+  id: 1,
+  title: 'Big Buck Bunny',
+  year: 2008,
+  mediaId: 11,
+  streamUrl: 'http://daemon/sources/1/stream?path=/Films/Big.Buck.Bunny.mkv',
+);
+const spring = CatalogueItem(
+  id: 2,
+  title: 'Spring',
+  mediaId: 12,
+  streamUrl: 'http://daemon/sources/1/stream?path=/Films/Spring.mp4',
+);
+
+/// The series of [libraryClient].
+const demoShow = CatalogueItem(id: 1, title: 'Demo Show', year: 2019);
+
+/// An episode of [demoShowSeasons], streamed from its own path.
+EpisodeItem episode(int id, int number, {String? title, String? overview}) =>
+    EpisodeItem(
+      id: id,
+      number: number,
+      title: title,
+      overview: overview,
+      mediaId: 200 + id,
+      streamUrl: 'http://daemon/sources/1/stream?path=/Series/Demo/$id.mkv',
+    );
+
+/// [demoShow] as the daemon details it: the specials first (season 0), then seasons 1 and 2.
+const demoShowDetail = SeriesDetail(
+  id: 1,
+  title: 'Demo Show',
+  year: 2019,
+  overview: 'Two friends film their street.',
+  seasons: [
+    SeasonSummary(id: 30, number: 0, episodeCount: 1),
+    SeasonSummary(id: 10, number: 1, episodeCount: 2),
+    SeasonSummary(id: 20, number: 2, episodeCount: 1),
+  ],
+  attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+);
+
+/// The episodes of each season of [demoShowDetail], by season id.
+final demoShowSeasons = {
+  10: SeasonEpisodes([
+    episode(1, 1, title: 'Pilot', overview: 'The camera arrives.'),
+    episode(2, 2),
+  ]),
+  20: SeasonEpisodes([episode(3, 1, title: 'Back again')]),
+  30: SeasonEpisodes([episode(4, 1, title: 'Behind the scenes')]),
+};
+
+/// [count] movies named « Movie 1 » to « Movie [count] ».
+List<CatalogueItem> manyMovies(int count) => [
+  for (var i = 1; i <= count; i++)
+    CatalogueItem(
+      id: i,
+      title: 'Movie $i',
+      mediaId: 100 + i,
+      streamUrl: 'http://daemon/sources/1/stream?path=/Films/Movie.$i.mkv',
+    ),
+];
+
+/// A daemon with one indexed source, two movies and one series.
+FakeClient libraryClient() => FakeClient(
+  known: [const Source('s1', 'http://nas/m')],
+  movieItems: [bunny, spring],
+  seriesItems: [demoShow],
+  seriesDetails: {1: demoShowDetail},
+  seasonEpisodes: demoShowSeasons,
+);
+
+class FakeClient implements DaemonClient {
+  FakeClient({
+    this.known = const [],
+    this.movieItems = const [],
+    this.seriesItems = const [],
+    this.seriesDetails = const {},
+    this.seasonEpisodes = const {},
+    this.unreachable = false,
+    this.addError,
+    this.pairingError,
+  });
+
+  List<Source> known;
+  List<CatalogueItem> movieItems;
+  List<CatalogueItem> seriesItems;
+
+  /// The answers of `seriesDetail` by series id, and of `episodes` by season id.
+  Map<int, SeriesDetail> seriesDetails;
+  Map<int, SeasonEpisodes> seasonEpisodes;
+
+  /// The seasons whose episodes were asked, in order.
+  final askedSeasons = <int>[];
+  bool unreachable;
+  String? addError;
+  String? pairingError;
+  int pairings = 0;
+  final added = <String>[];
+  List<PairedDevice> paired = [
+    const PairedDevice('d1', 'Pixel 8'),
+    const PairedDevice('d2', 'Galaxy'),
+  ];
+  String? devicesError;
+  String? revokeError;
+
+  /// The daemon listens on loopback only: its pairing answer has no QR code content.
+  bool loopbackOnly = false;
+  final revoked = <String>[];
+
+  /// The kind, content and name of each source added, in order.
+  final addedAs = <(String, String, String)>[];
+  final removed = <String>[];
+  String? removeError;
+
+  /// The pages asked, as `(offset, limit)`, movies and series together.
+  final asked = <(int, int)>[];
+
+  /// Answers of `indexProgress`, one per call; the last one stays.
+  List<IndexProgress> progress = [const IndexProgress('done', found: 3)];
+
+  /// The folder listings by path (null: the roots); a missing path is refused as unreadable.
+  Map<String?, FolderList> tree = const {
+    null: FolderList(null, null, [Folder(r'C:\', r'C:\')]),
+  };
+
+  /// The profiles of the daemon, in creation order.
+  List<Profile> household = [
+    const Profile(1, 'Camille'),
+    const Profile(2, 'Sam', avatar: 'fox', avatarUrl: '/avatars/fox'),
+  ];
+
+  /// The active profile; null before the TV chose one.
+  int? activeId = 1;
+  String? profilesError;
+
+  /// The reasons the daemon gives to refuse an activation, a creation or change, a deletion.
+  String? activateError;
+  String? saveError;
+  String? deleteError;
+  final activated = <int>[];
+
+  /// The name and avatar of each profile created, in order.
+  final created = <(String, String?)>[];
+
+  /// The id, name and avatar of each change, in order.
+  final changed = <(int, String, String?)>[];
+  final deleted = <int>[];
+  List<AvatarChoice> avatarChoices = const [
+    AvatarChoice('dvl', 'DVL logo', '/avatars/dvl'),
+    AvatarChoice('fox', 'Fox', '/avatars/fox'),
+    AvatarChoice('owl', 'Owl', '/avatars/owl'),
+  ];
+  String? avatarsError;
+
+  @override
+  Future<List<Profile>> profiles() async {
+    if (profilesError != null) throw DaemonException(profilesError!);
+    return List.of(household);
+  }
+
+  @override
+  Future<Profile?> activeProfile() async =>
+      household.where((p) => p.id == activeId).firstOrNull;
+
+  @override
+  Future<Profile> activateProfile(int id) async {
+    if (activateError != null) throw DaemonException(activateError!);
+    activated.add(id);
+    activeId = id;
+    return household.firstWhere((p) => p.id == id);
+  }
+
+  @override
+  Future<Profile> createProfile(String name, {String? avatar}) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    created.add((name, avatar));
+    final id = household.map((p) => p.id).fold(0, (a, b) => a > b ? a : b) + 1;
+    final profile = Profile(id, name, avatar: avatar);
+    household = [...household, profile];
+    return profile;
+  }
+
+  @override
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+  }) async {
+    if (saveError != null) throw DaemonException(saveError!);
+    changed.add((id, name, avatar));
+    final profile = Profile(id, name, avatar: avatar);
+    household = [for (final p in household) p.id == id ? profile : p];
+    return profile;
+  }
+
+  @override
+  Future<void> deleteProfile(int id) async {
+    if (deleteError != null) throw DaemonException(deleteError!);
+    deleted.add(id);
+    household = [...household.where((p) => p.id != id)];
+  }
+
+  @override
+  Future<List<AvatarChoice>> avatars() async {
+    if (avatarsError != null) throw DaemonException(avatarsError!);
+    return avatarChoices;
+  }
+
+  @override
+  String get baseUrl => 'http://192.168.1.10:8000';
+
+  @override
+  Map<String, String> get authHeaders => {'Authorization': 'Bearer t0k'};
+
+  void _reach() {
+    if (unreachable) {
+      throw DaemonException('Cannot reach the daemon at http://test.');
+    }
+  }
+
+  CataloguePage _page(List<CatalogueItem> items, int offset, int limit) {
+    _reach();
+    asked.add((offset, limit));
+    return CataloguePage(items.skip(offset).take(limit).toList(), items.length);
+  }
+
+  @override
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+  }) async => _page(movieItems, offset, limit);
+
+  @override
+  Future<CataloguePage> series({
+    required int offset,
+    required int limit,
+  }) async => _page(seriesItems, offset, limit);
+
+  @override
+  Future<SeriesDetail> seriesDetail(int seriesId) async {
+    _reach();
+    return seriesDetails[seriesId] ?? (throw DaemonException('no such series'));
+  }
+
+  @override
+  Future<SeasonEpisodes> episodes(int seasonId) async {
+    _reach();
+    askedSeasons.add(seasonId);
+    return seasonEpisodes[seasonId] ??
+        (throw DaemonException('no such season'));
+  }
+
+  @override
+  Future<List<PairedDevice>> devices() async {
+    if (devicesError != null) throw DaemonException(devicesError!);
+    return List.of(paired);
+  }
+
+  @override
+  Future<void> revokeDevice(String id) async {
+    if (revokeError != null) throw DaemonException(revokeError!);
+    revoked.add(id);
+    paired.removeWhere((d) => d.id == id);
+  }
+
+  @override
+  Future<List<Source>> sources() async {
+    _reach();
+    return known;
+  }
+
+  @override
+  Future<Source> addSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  }) async {
+    if (addError != null) throw DaemonException(addError!);
+    added.add(url);
+    addedAs.add((kind, content, name));
+    final source = Source(
+      's${known.length + 1}',
+      url,
+      name: name,
+      kind: kind,
+      content: content,
+    );
+    known = [...known, source];
+    return source;
+  }
+
+  @override
+  Future<void> removeSource(String id) async {
+    if (removeError != null) throw DaemonException(removeError!);
+    removed.add(id);
+    known = [...known.where((s) => s.id != id)];
+  }
+
+  @override
+  Future<IndexProgress> indexProgress(String sourceId) async =>
+      progress.length > 1 ? progress.removeAt(0) : progress.single;
+
+  @override
+  Future<FolderList> folders([String? path]) async =>
+      tree[path] ?? (throw DaemonException('this folder cannot be read'));
+
+  @override
+  Future<PairingCode> createPairingCode() async {
+    if (pairingError != null) throw DaemonException(pairingError!);
+    final code = '12345${++pairings}';
+    return PairingCode(
+      code,
+      const Duration(seconds: 120),
+      pairingUri: loopbackOnly
+          ? null
+          : 'mediad://pair?v=1&host=192.168.1.10&port=8000&code=$code',
+    );
+  }
+}
+
+/// A slow daemon: the catalogue only answers when the test calls [answer].
+class SlowClient extends FakeClient {
+  SlowClient()
+    : super(
+        known: [const Source('s1', 'http://nas/m')],
+        movieItems: [bunny, spring],
+        seriesItems: [demoShow],
+      );
+
+  final _answered = Completer<void>();
+
+  void answer() => _answered.complete();
+
+  @override
+  Future<CataloguePage> movies({
+    required int offset,
+    required int limit,
+  }) async {
+    await _answered.future;
+    return super.movies(offset: offset, limit: limit);
+  }
+
+  @override
+  Future<CataloguePage> series({
+    required int offset,
+    required int limit,
+  }) async {
+    await _answered.future;
+    return super.series(offset: offset, limit: limit);
+  }
+}
+
+/// The 1920 × 1080 design canvas, so that the menu and the library are laid out as on the TV.
+void useTvScreen(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1920, 1080);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// Pumps the whole app on the TV canvas, then chooses the profile that has the focus on « Who is
+/// watching? » (the active one), as a user would, to reach the app shell.
+Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
+  useTvScreen(tester);
+  await tester.pumpWidget(app);
+  await tester.pumpAndSettle();
+  await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
+/// The daemon side of the player channel, replaced by a controller the test pushes commands into.
+class FakeLink implements PlayerLink {
+  final controller = StreamController<PlayCommand>.broadcast();
+
+  @override
+  Stream<PlayCommand> get commands => controller.stream;
+
+  @override
+  Stream<bool> get pauses => const Stream.empty();
+
+  @override
+  String? token;
+
+  @override
+  Duration get retryDelay => Duration.zero;
+
+  @override
+  void start() {}
+
+  /// Every volume reported, as `(level, muted)`.
+  final volumes = <(int, bool)>[];
+
+  @override
+  void reportVolume(int level, bool muted) => volumes.add((level, muted));
+
+  // Only a real PlayerPage starts a session, and the tests replace it (no libmpv there).
+  @override
+  PlaybackSession started(
+    NowPlaying media, {
+    Duration duration = Duration.zero,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> close() async {}
+}
+
+final windows = TargetPlatformVariant.only(TargetPlatform.windows);
