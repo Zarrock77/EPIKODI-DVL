@@ -4,8 +4,9 @@ Part of the [desktop app documentation](README.md). Screen T04 of the
 [interface specification](../design/ui-spec.md), sections 6.6 and 6.10; user story #114, tasks #283,
 #284 and #285.
 
-Home is the section of the [app shell](app-shell.md) the app opens on. It shows seven rows, in this
-order: « Continue watching », « Recently added », then one row per section: Movies, Series, Music,
+Home is the section of the [app shell](app-shell.md) the app opens on. The theme orders its rows and
+may hide some (`home.rows` of the [theme format](../design/theme-format.md#home-rows)); both shipped
+themes show the seven rows, in this order: « Continue watching », « Recently added », then one row per section: Movies, Series, Music,
 Podcasts and Extensions. The [slot of the extension widgets](#the-widget-slot) is reserved between
 « Recently added » and Movies. « Continue watching » is the one of the active profile, shown in the
 header of the [app shell](app-shell.md#how-it-works).
