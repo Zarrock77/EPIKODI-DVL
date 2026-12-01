@@ -100,6 +100,7 @@ CatalogueItem added(CatalogueItem item, DateTime at) => CatalogueItem(
   mediaId: item.mediaId,
   streamUrl: item.streamUrl,
   addedAt: at,
+  progress: item.progress,
 );
 
 /// Two media to continue; Spring added last, then Demo Show, then Big Buck Bunny.
@@ -112,6 +113,54 @@ FakeClient homeClient() => libraryClient()
   ..resumeEntries = [pilot, springResume];
 
 void main() {
+  testWidgets('the posters of the rows show and say the state of a movie', (
+    tester,
+  ) async {
+    final client = homeClient()
+      ..resumeEntries = []
+      ..movieItems = [
+        added(
+          const CatalogueItem(
+            id: 1,
+            title: 'Big Buck Bunny',
+            year: 2008,
+            mediaId: 11,
+            streamUrl: 'http://daemon/Big.Buck.Bunny.mkv',
+            progress: WatchProgress(watched: true),
+          ),
+          DateTime.utc(2026, 11, 1),
+        ),
+        added(
+          const CatalogueItem(
+            id: 2,
+            title: 'Spring',
+            mediaId: 12,
+            streamUrl: 'http://daemon/Spring.mp4',
+            progress: WatchProgress(
+              resumeAt: Duration(minutes: 2),
+              duration: Duration(minutes: 11),
+            ),
+          ),
+          DateTime.utc(2026, 11, 20),
+        ),
+      ];
+    await openHome(tester, client);
+
+    expect(
+      find.bySemanticsLabel(
+        'Spring, movie, in progress, 9 minutes left, 1 of 3',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel('Big Buck Bunny, 2008, movie, watched, 3 of 3'),
+      findsOneWidget,
+    );
+    // In Recently added and in the row of the movies.
+    expect(find.text('Started'), findsNWidgets(2));
+    expect(find.text('Watched'), findsNWidgets(2));
+  }, variant: windows);
+
   testWidgets(
     'Continue watching and Recently added show their posters and counts, the movies and series newest first',
     (tester) async {
@@ -370,7 +419,7 @@ void main() {
   );
 
   testWidgets(
-    'Enter resumes a media to continue, plays a recent movie from the start, and opens a recent series',
+    'Enter resumes a media to continue, opens the page of a recent movie, and opens a recent series',
     (tester) async {
       await openHome(
         tester,
@@ -392,12 +441,15 @@ void main() {
 
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Play'), findsOneWidget); // the page of Spring
+      await press(tester, LogicalKeyboardKey.enter);
       expect(
         find.text(
           'playing Spring (movie 12) from http://daemon/sources/1/stream?path=/Films/Spring.mp4 at 0 s',
         ),
         findsOneWidget,
       );
+      await press(tester, LogicalKeyboardKey.escape);
       await press(tester, LogicalKeyboardKey.escape);
 
       await press(tester, LogicalKeyboardKey.arrowRight);

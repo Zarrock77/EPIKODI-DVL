@@ -22,6 +22,9 @@ class NowPlaying {
   final String kind;
 }
 
+/// Plays [media] full screen from [url], from [start] on.
+typedef PlayFrom = void Function(NowPlaying media, String url, Duration start);
+
 /// Why a media is over, as the daemon is told in `stopped`.
 enum StopReason { stopped, ended, error }
 

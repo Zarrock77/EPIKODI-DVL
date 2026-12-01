@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'components.dart';
+import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'poster_grid.dart';
 import 'speech.dart';
@@ -81,7 +82,7 @@ class RowPoster {
     required this.label,
     required this.icon,
     required this.onOpen,
-    this.progress,
+    this.progress = WatchProgress.none,
   });
 
   /// Written on the poster.
@@ -93,8 +94,8 @@ class RowPoster {
   /// The type icon of a poster without an image.
   final IconData icon;
 
-  /// The part watched, from 0 to 1, drawn as a bar; null: no bar.
-  final double? progress;
+  /// Drawn as a badge, and as a bar when started.
+  final WatchProgress progress;
   final VoidCallback onOpen;
 }
 

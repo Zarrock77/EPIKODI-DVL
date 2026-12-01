@@ -8,12 +8,10 @@ import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_row.dart';
 import 'speech.dart';
+import 'watch_marks.dart';
 
 /// How many posters a row of the home screen shows at most.
 const homeRowLimit = 20;
-
-/// Plays [media] from [url], from [start] on.
-typedef PlayFrom = void Function(NowPlaying media, String url, Duration start);
 
 /// Between two rows, in pixels of the 1920 × 1080 design canvas (#174 scales it).
 const _rowGap = 24.0;
@@ -30,8 +28,8 @@ const _indexPoll = Duration(seconds: 1);
 /// had focused last. The first row that has something to focus takes the initial focus.
 ///
 /// The rows are read again, in place, when the active profile changes, when a source is added or
-/// removed and once its index ends, and « Continue watching » when a page above Home closes (the
-/// player, above all).
+/// removed and once its index ends, and when a page above Home closes (the player or a detail page:
+/// the progress and the « Watched » marks may have changed).
 class HomeSection extends StatefulWidget {
   const HomeSection({
     super.key,
@@ -56,7 +54,7 @@ class HomeSection extends StatefulWidget {
   /// index it started ends.
   final Listenable sourcesChanged;
 
-  /// Tells when a page pushed above Home closes. Null: « Continue watching » is not read again then.
+  /// Tells when a page pushed above Home closes. Null: the rows are not read again then.
   final RouteObserver<ModalRoute<void>>? routes;
 
   /// Enter on « Continue watching »: plays from the resume point.
@@ -146,9 +144,10 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     super.dispose();
   }
 
-  /// A page above Home closed: the player may have saved a new resume point.
+  /// A page above Home closed: the player may have saved a new resume point, or marked a media
+  /// watched, so every row is read again, in place.
   @override
-  void didPopNext() => _loadResume();
+  void didPopNext() => _loadAll();
 
   void _onSourcesChanged() {
     _loadAll();
@@ -341,7 +340,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       if (entry.isEpisode) 'S${entry.season} E${entry.episode}',
       ?entry.episodeTitle,
     ].join(' · ');
-    final left = entry.timeLeft;
     return RowPoster(
       title: title,
       label: [
@@ -352,11 +350,10 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
           ?entry.episodeTitle,
         ] else
           'movie',
-        'in progress',
-        if (left != null) _timeLeft(left),
+        ?spokenState(entry.watch),
       ].join(', '),
       icon: entry.isEpisode ? Icons.tv_outlined : Icons.movie_outlined,
-      progress: entry.progress,
+      progress: entry.watch,
       // shortcut: resumes without asking; the choice « Resume » or « Start over » comes with #297.
       onOpen: () => widget.onPlay(
         NowPlaying(
@@ -381,8 +378,10 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       item.title,
       if (item.year != null) '${item.year}',
       if (sayKind) isSeries ? 'series' : 'movie',
+      ?spokenState(item.progress),
     ].join(', '),
     icon: isSeries ? Icons.tv_outlined : Icons.movie_outlined,
+    progress: item.progress,
     onOpen: () =>
         isSeries ? widget.onOpenSeries(item) : widget.onOpenMovie(item),
   );
@@ -499,17 +498,4 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ],
     );
   }
-}
-
-/// « 9 minutes left », « 1 hour 32 minutes left », « less than a minute left ».
-String _timeLeft(Duration left) {
-  final minutes = (left.inSeconds / 60).ceil();
-  if (minutes < 1) return 'less than a minute left';
-  String count(int n, String unit) => '$n $unit${n == 1 ? '' : 's'}';
-  final (hours, rest) = (minutes ~/ 60, minutes % 60);
-  final parts = [
-    if (hours > 0) count(hours, 'hour'),
-    if (rest > 0) count(rest, 'minute'),
-  ];
-  return '${parts.join(' ')} left';
 }

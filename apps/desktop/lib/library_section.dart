@@ -43,6 +43,7 @@ class LibrarySection extends StatefulWidget {
     required this.sourcesChanged,
     required this.onSourcesChanged,
     this.onOpen,
+    this.routes,
     this.speak,
     this.defaultShareUrl = 'http://127.0.0.1:8080/media',
     this.pollEvery = const Duration(seconds: 1),
@@ -60,6 +61,10 @@ class LibrarySection extends StatefulWidget {
 
   /// Enter on a poster. Null: the posters cannot be opened yet.
   final ValueChanged<CatalogueItem>? onOpen;
+
+  /// Tells when a page pushed above the section closes (a movie page, the player): the library is
+  /// read again, in place, as the states of its posters may have changed. Null: it is not.
+  final RouteObserver<ModalRoute<void>>? routes;
   final Speak? speak;
 
   /// The share URL proposed when adding a network source.
@@ -105,7 +110,7 @@ class _Ready extends _State {
   final CataloguePage first;
 }
 
-class _LibrarySectionState extends State<LibrarySection> {
+class _LibrarySectionState extends State<LibrarySection> with RouteAware {
   _State _state = const _Loading();
   Timer? _poll;
 
@@ -121,11 +126,23 @@ class _LibrarySectionState extends State<LibrarySection> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context) case final route?) {
+      widget.routes?.subscribe(this, route);
+    }
+  }
+
+  @override
   void dispose() {
     widget.sourcesChanged.removeListener(_load);
+    widget.routes?.unsubscribe(this);
     _poll?.cancel();
     super.dispose();
   }
+
+  @override
+  void didPopNext() => _load();
 
   PageLoader get _list => switch (widget.kind) {
     LibraryKind.movies => widget.client.movies,

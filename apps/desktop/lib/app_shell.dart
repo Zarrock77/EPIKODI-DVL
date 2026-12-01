@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
+import 'detail_page.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'home_section.dart';
@@ -179,13 +180,8 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  /// Plays a movie full screen; the daemon is told which library media plays.
-  void _playMovie(CatalogueItem movie) => _play(
-    NowPlaying(title: movie.title, kind: 'movie', mediaId: '${movie.mediaId}'),
-    movie.streamUrl!,
-  );
-
-  /// Plays [media] full screen from [start], over the page it was started from.
+  /// Plays [media] full screen from [start], over the page it was started from. The daemon is told
+  /// which library media plays through [NowPlaying.mediaId].
   void _play(NowPlaying media, String url, [Duration start = Duration.zero]) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -202,6 +198,21 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  /// Opens the page of a movie, over the shell; Back returns to its poster.
+  void _openMovie(CatalogueItem movie) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MoviePage(
+          client: widget.client,
+          movie: movie,
+          onPlay: _play,
+          routes: widget.routes,
+          speak: widget.speak,
+        ),
+      ),
+    );
+  }
+
   /// Opens the page of a series, over the shell; Back returns to its poster.
   void _openSeries(CatalogueItem series) {
     Navigator.of(context).push(
@@ -210,6 +221,7 @@ class _AppShellState extends State<AppShell> {
           client: widget.client,
           series: series,
           onPlay: _play,
+          routes: widget.routes,
           speak: widget.speak,
         ),
       ),
@@ -429,7 +441,7 @@ class _AppShellState extends State<AppShell> {
       sourcesChanged: _sourcesChanged,
       routes: widget.routes,
       onPlay: _play,
-      onOpenMovie: _playMovie,
+      onOpenMovie: _openMovie,
       onOpenSeries: _openSeries,
       onOpenSection: _open,
       onLeftEdge: _focusMenu,
@@ -440,7 +452,8 @@ class _AppShellState extends State<AppShell> {
       kind: LibraryKind.movies,
       sourcesChanged: _sourcesChanged,
       onSourcesChanged: _sourcesChanged.notify,
-      onOpen: _playMovie,
+      onOpen: _openMovie,
+      routes: widget.routes,
       speak: widget.speak,
     ),
     ShellSection.series => LibrarySection(

@@ -2,44 +2,45 @@ import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
+import 'detail_page.dart';
 import 'focus_style.dart';
 import 'player_link.dart';
 import 'speech.dart';
+import 'watch_marks.dart';
 
-/// Measures of the series page, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
-/// 3.2, 6.8 and 6.10).
+/// Measures of the episode rows, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
+/// 6.8).
 // shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
-abstract final class _PageMeasures {
-  static const side = 96.0; // the margins of a full-screen screen
-  static const top = 48.0;
-  static const gap = 24.0;
-  static const synopsisWidth = 800.0;
-  static const synopsisLines = 3;
+abstract final class _RowMeasures {
   static const listWidth = 1048.0; // the panel of the setting rows
-  static const rowHeight = 78.0;
-  static const rowWithTextHeight = 108.0;
-  static const rowRadius = 16.0;
-  static const rowPadding = 28.0;
-  static const rowGap = 10.0;
-  static const rowTextGap = 6.0;
-  static const rowTextLines = 2;
+  static const height = 78.0;
+  static const withTextHeight = 108.0;
+  static const radius = 16.0;
+  static const padding = 28.0;
+  static const gap = 10.0;
+  static const textGap = 6.0;
+  static const textLines = 2;
+  static const synopsisLines =
+      3; // of the series, as in the home hero: the episodes come next
 }
 
-/// Plays a media of the library from the URL that streams it.
-typedef PlayMedia = void Function(NowPlaying media, String url);
-
-/// The page of a series (screen T08): its title, year and synopsis, its seasons, and the episodes of the
-/// season chosen. The specials (season 0) come after the other seasons; a series with one season shows
-/// its episodes at once. Enter on an episode plays it; Back returns to the grid, on its poster.
-// shortcut: no state on the episodes (in progress, watched) and the focus starts on the first episode,
-// not on the one to continue: both come with the progress of the catalogue (#296, #289); the runtime
-// of an episode is not in the catalogue yet. The page covers the menu of the app shell.
+/// The page of a series (screen T08): the header of a detail page, then its seasons and the episodes
+/// of the season chosen. The specials (season 0) come after the other seasons; a series with one
+/// season shows its episodes at once. Each episode shows its state; the focus starts on the one to
+/// continue: the first one in progress, else the first one not watched. Enter on an episode plays it,
+/// from its resume point; Back returns to the grid, on its poster.
+///
+/// The episodes are read again when a page above it closes (the player): their states follow.
+// shortcut: the page opens on the first season, even when the episode to continue is in another one;
+// Enter resumes an episode without offering « Start over » (#297); the runtime of an episode is not in
+// the catalogue yet.
 class SeriesPage extends StatefulWidget {
   const SeriesPage({
     super.key,
     required this.client,
     required this.series,
     required this.onPlay,
+    this.routes,
     this.speak,
   });
 
@@ -47,7 +48,10 @@ class SeriesPage extends StatefulWidget {
 
   /// The poster it was opened from: its title and year show while the details load.
   final CatalogueItem series;
-  final PlayMedia onPlay;
+  final PlayFrom onPlay;
+
+  /// Tells when a page pushed above this one closes. Null: the episodes are read once.
+  final RouteObserver<ModalRoute<void>>? routes;
 
   /// Built-in speech synthesis: reads the season or the episode that gets the focus. Null: silent.
   final Speak? speak;
@@ -56,7 +60,7 @@ class SeriesPage extends StatefulWidget {
   State<SeriesPage> createState() => _SeriesPageState();
 }
 
-class _SeriesPageState extends State<SeriesPage> {
+class _SeriesPageState extends State<SeriesPage> with RouteAware {
   SeriesDetail? _detail;
   String? _error;
 
@@ -78,11 +82,27 @@ class _SeriesPageState extends State<SeriesPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ModalRoute.of(context) case final route?) {
+      widget.routes?.subscribe(this, route);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.routes?.unsubscribe(this);
     for (final node in _chips.values) {
       node.dispose();
     }
     super.dispose();
+  }
+
+  /// The player closed: the episodes of the season shown are read again, in place, so the focus
+  /// stays on its row.
+  @override
+  void didPopNext() {
+    if (_season case final season?) _readEpisodes(season);
   }
 
   Future<void> _load() async {
@@ -109,7 +129,10 @@ class _SeriesPageState extends State<SeriesPage> {
       _season = season;
       _episodeErrors.remove(season.id);
     });
-    if (_episodes.containsKey(season.id)) return;
+    if (!_episodes.containsKey(season.id)) await _readEpisodes(season);
+  }
+
+  Future<void> _readEpisodes(SeasonSummary season) async {
     try {
       final episodes = await widget.client.episodes(season.id);
       if (mounted) setState(() => _episodes[season.id] = episodes);
@@ -127,175 +150,118 @@ class _SeriesPageState extends State<SeriesPage> {
     widget.onPlay(
       NowPlaying(title: title, kind: 'episode', mediaId: '${episode.mediaId}'),
       episode.streamUrl,
+      episode.progress.resumeAt ?? Duration.zero,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final detail = _detail;
+    final error = _error;
     final regular = _seasons.where((s) => s.number > 0).length;
-    final facts = [
-      if ((detail?.year ?? widget.series.year) case final year?) '$year',
-      if (regular > 0) regular == 1 ? '1 season' : '$regular seasons',
-    ];
-    final overview = detail?.overview;
     final season = _season;
     final attribution =
         detail?.attribution ?? _episodes[season?.id]?.attribution;
-    return Scaffold(
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          _PageMeasures.side,
-          _PageMeasures.top,
-          _PageMeasures.side,
-          0,
+    return DetailFrame(
+      backdrop: detail?.backdrop,
+      headers: widget.client.authHeaders,
+      children: [
+        DetailHeader(
+          title: widget.series.title,
+          year: widget.series.year,
+          detail: detail,
+          icon: Icons.tv_outlined,
+          headers: widget.client.authHeaders,
+          length: switch (regular) {
+            0 => null,
+            1 => '1 season',
+            _ => '$regular seasons',
+          },
+          overviewLines: _RowMeasures.synopsisLines,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              headingLevel: 1,
-              child: Text(
-                detail?.title ?? widget.series.title,
-                style: theme.textTheme.displayLarge?.copyWith(
-                  color: colors.onSurface,
-                ),
+        const SizedBox(height: DetailMeasures.gap),
+        if (error != null)
+          ErrorAlert(
+            title: 'The series cannot be shown',
+            message: '$error Retry, or go back to the series.',
+            actions: [
+              DvlButton(
+                label: 'Retry',
+                icon: Icons.refresh,
+                primary: true,
+                autofocus: true,
+                onPressed: _load,
               ),
-            ),
-            if (facts.isNotEmpty)
-              Text(
-                facts.join(' · '),
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            if (overview != null) ...[
-              const SizedBox(height: _PageMeasures.gap),
-              ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: _PageMeasures.synopsisWidth,
-                ),
-                child: Text(
-                  overview,
-                  maxLines: _PageMeasures.synopsisLines,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
+              DvlButton(
+                label: 'Back',
+                icon: Icons.arrow_back,
+                onPressed: () => Navigator.of(context).maybePop(),
               ),
             ],
-            const SizedBox(height: _PageMeasures.gap),
-            Expanded(
-              child: switch ((_error, detail)) {
-                (final error?, _) => Align(
-                  alignment: Alignment.topLeft,
-                  child: ErrorAlert(
-                    title: 'The series cannot be shown',
-                    message: '$error Retry, or go back to the series.',
-                    actions: [
-                      DvlButton(
-                        label: 'Retry',
-                        icon: Icons.refresh,
-                        primary: true,
-                        autofocus: true,
-                        onPressed: _load,
-                      ),
-                      DvlButton(
-                        label: 'Back',
-                        icon: Icons.arrow_back,
-                        onPressed: () => Navigator.of(context).maybePop(),
-                      ),
-                    ],
-                  ),
-                ),
-                (_, null) => const _Waiting('Loading the seasons…'),
-                _ => _seasonsAndEpisodes(season),
-              },
-            ),
-            if (attribution != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: _PageMeasures.gap,
-                ),
-                child: Text(
-                  attribution,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+          )
+        else if (detail == null)
+          const Waiting('Loading the seasons…')
+        else
+          ..._seasonsAndEpisodes(season),
+        if (attribution != null) Attribution(attribution),
+      ],
     );
   }
 
-  Widget _seasonsAndEpisodes(SeasonSummary? season) {
+  List<Widget> _seasonsAndEpisodes(SeasonSummary? season) {
     final episodes = _episodes[season?.id];
     final error = _episodeErrors[season?.id];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (_seasons.length > 1)
-          Padding(
-            // Room for the ring of a focused chip.
-            padding: const EdgeInsets.all(FocusRing.extent),
-            child: Wrap(
-              spacing: ScreenMeasures.chipGap,
-              runSpacing: ScreenMeasures.chipGap,
-              children: [
-                for (final s in _seasons)
-                  DvlChip(
-                    label: _seasonName(s),
-                    selected: s == season,
-                    onSelected: () => _select(s),
-                    focusNode: _chips[s.id] ??= FocusNode(
-                      debugLabel: 'Season ${s.number}',
-                    ),
-                    onFocused: () => widget.speak?.call(
-                      s == season
-                          ? '${_seasonName(s)}, selected'
-                          : _seasonName(s),
-                    ),
+    return [
+      if (_seasons.length > 1)
+        Padding(
+          // Room for the ring of a focused chip.
+          padding: const EdgeInsets.all(FocusRing.extent),
+          child: Wrap(
+            spacing: ScreenMeasures.chipGap,
+            runSpacing: ScreenMeasures.chipGap,
+            children: [
+              for (final s in _seasons)
+                DvlChip(
+                  label: _seasonName(s),
+                  selected: s == season,
+                  onSelected: () => _select(s),
+                  focusNode: _chips[s.id] ??= FocusNode(
+                    debugLabel: 'Season ${s.number}',
                   ),
-              ],
-            ),
+                  onFocused: () => widget.speak?.call(
+                    s == season
+                        ? '${_seasonName(s)}, selected'
+                        : _seasonName(s),
+                  ),
+                ),
+            ],
           ),
-        Expanded(
-          child: switch ((error, episodes)) {
-            (final error?, _) => Align(
-              alignment: Alignment.topLeft,
-              child: ErrorAlert(
-                title: 'The episodes cannot be shown',
-                message: '$error Retry, or choose another season.',
-                actions: [
-                  DvlButton(
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    primary: true,
-                    autofocus: true,
-                    onPressed: () => _select(season!),
-                  ),
-                ],
-              ),
-            ),
-            (_, null) => const _Waiting('Loading the episodes…'),
-            (_, final episodes?) => _EpisodeList(
-              episodes: episodes.items,
-              onPlay: (episode) => _play(season!, episode),
-              onUpFromFirst: _seasons.length > 1
-                  ? () => _chips[season!.id]?.requestFocus()
-                  : null,
-              speak: widget.speak,
-            ),
-          },
         ),
-      ],
-    );
+      switch ((error, episodes)) {
+        (final error?, _) => ErrorAlert(
+          title: 'The episodes cannot be shown',
+          message: '$error Retry, or choose another season.',
+          actions: [
+            DvlButton(
+              label: 'Retry',
+              icon: Icons.refresh,
+              primary: true,
+              autofocus: true,
+              onPressed: () => _select(season!),
+            ),
+          ],
+        ),
+        (_, null) => const Waiting('Loading the episodes…'),
+        (_, final episodes?) => _EpisodeList(
+          episodes: episodes.items,
+          onPlay: (episode) => _play(season!, episode),
+          onUpFromFirst: _seasons.length > 1
+              ? () => _chips[season!.id]?.requestFocus()
+              : null,
+          speak: widget.speak,
+        ),
+      },
+    ];
   }
 
   static String _seasonName(SeasonSummary season) =>
@@ -303,28 +269,7 @@ class _SeriesPageState extends State<SeriesPage> {
       (season.number == 0 ? 'Specials' : 'Season ${season.number}');
 }
 
-/// A sentence that says what is loading, read once by the screen reader. Never a spinner alone.
-class _Waiting extends StatelessWidget {
-  const _Waiting(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      liveRegion: true,
-      child: Text(
-        text,
-        style: theme.textTheme.titleLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
-}
-
-/// The episodes of a season, one row each; the first one has the focus when the page opens.
+/// The episodes of a season, one row each; the episode to continue has the focus when the page opens.
 class _EpisodeList extends StatefulWidget {
   const _EpisodeList({
     required this.episodes,
@@ -362,43 +307,57 @@ class _EpisodeListState extends State<_EpisodeList> {
       up();
       return;
     }
-    primaryFocus?.focusInDirection(intent.direction);
+    // The page decides: the next row, or a scroll at the end of the list.
+    Actions.maybeInvoke(context, intent);
+  }
+
+  /// The first episode in progress, else the first one not watched, else the first one.
+  static int _toContinue(List<EpisodeItem> episodes) {
+    final started = episodes.indexWhere((e) => e.progress.inProgress);
+    if (started >= 0) return started;
+    final next = episodes.indexWhere((e) => !e.progress.watched);
+    return next >= 0 ? next : 0;
   }
 
   @override
   Widget build(BuildContext context) {
     final episodes = widget.episodes;
+    final initial = _toContinue(episodes);
     return Actions(
       actions: {DirectionalFocusIntent: _MoveAction(_move)},
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: _PageMeasures.listWidth + 2 * FocusRing.extent,
-          ),
-          child: ListView.separated(
-            // Room for the ring of the first and last rows.
-            padding: const EdgeInsets.all(FocusRing.extent),
-            itemCount: episodes.length,
-            separatorBuilder: (_, _) =>
-                const SizedBox(height: _PageMeasures.rowGap),
-            itemBuilder: (context, i) {
-              final episode = episodes[i];
-              final number = 'Episode ${episode.number}';
-              final title = episode.title;
-              return _EpisodeRow(
-                node: i == 0 ? _first : null,
-                name: title == null ? number : '$number · $title',
-                label: title == null ? number : '$number, $title',
-                text: episode.overview,
-                autofocus: i == 0,
-                onPlay: () => widget.onPlay(episode),
-                speak: widget.speak,
-              );
-            },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: _RowMeasures.listWidth + 2 * FocusRing.extent,
+        ),
+        child: Padding(
+          // Room for the ring of the first and last rows.
+          padding: const EdgeInsets.all(FocusRing.extent),
+          child: Column(
+            children: [
+              for (final (i, episode) in episodes.indexed) ...[
+                if (i > 0) const SizedBox(height: _RowMeasures.gap),
+                _episodeRow(episode, i, autofocus: i == initial),
+              ],
+            ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _episodeRow(EpisodeItem episode, int i, {required bool autofocus}) {
+    final number = 'Episode ${episode.number}';
+    final title = episode.title;
+    return _EpisodeRow(
+      key: ValueKey(episode.id),
+      node: i == 0 ? _first : null,
+      name: title == null ? number : '$number · $title',
+      label: [number, ?title, ?spokenState(episode.progress)].join(', '),
+      text: episode.overview,
+      progress: episode.progress,
+      autofocus: autofocus,
+      onPlay: () => widget.onPlay(episode),
+      speak: widget.speak,
     );
   }
 }
@@ -413,14 +372,16 @@ class _MoveAction extends Action<DirectionalFocusIntent> {
   void invoke(DirectionalFocusIntent intent) => onMove(intent);
 }
 
-/// An episode (ui-spec 6.8 row): its number and title, and its synopsis under them. Announced with its
-/// number and its title; the ring goes around the whole row.
+/// An episode (ui-spec 6.8 row): its number and title, its state, and its synopsis under them.
+/// Announced with its number, its title and its state; the ring goes around the whole row.
 class _EpisodeRow extends StatefulWidget {
   const _EpisodeRow({
+    super.key,
     this.node,
     required this.name,
     required this.label,
     required this.text,
+    required this.progress,
     required this.autofocus,
     required this.onPlay,
     this.speak,
@@ -430,6 +391,7 @@ class _EpisodeRow extends StatefulWidget {
   final String name;
   final String label;
   final String? text;
+  final WatchProgress progress;
   final bool autofocus;
   final VoidCallback onPlay;
   final Speak? speak;
@@ -446,6 +408,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final text = widget.text;
+    final state = WatchState.of(widget.progress);
     return FocusableActionDetector(
       focusNode: widget.node,
       autofocus: widget.autofocus,
@@ -478,19 +441,19 @@ class _EpisodeRowState extends State<_EpisodeRow> {
           onTap: widget.onPlay,
           child: FocusRing(
             focused: _focused,
-            radius: _PageMeasures.rowRadius,
+            radius: _RowMeasures.radius,
             // The full width of the list: the ring is drawn at that width.
             child: Container(
               width: double.infinity,
               constraints: BoxConstraints(
                 minHeight: text == null
-                    ? _PageMeasures.rowHeight
-                    : _PageMeasures.rowWithTextHeight,
+                    ? _RowMeasures.height
+                    : _RowMeasures.withTextHeight,
               ),
-              padding: const EdgeInsets.all(_PageMeasures.rowPadding),
+              padding: const EdgeInsets.all(_RowMeasures.padding),
               decoration: BoxDecoration(
                 color: colors.surfaceContainer,
-                borderRadius: BorderRadius.circular(_PageMeasures.rowRadius),
+                borderRadius: BorderRadius.circular(_RowMeasures.radius),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,11 +466,24 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (state != null) ...[
+                    const SizedBox(height: _RowMeasures.textGap),
+                    Wrap(
+                      spacing: DetailMeasures.gap,
+                      runSpacing: _RowMeasures.textGap,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        WatchBadge(state),
+                        if (state == WatchState.inProgress)
+                          WatchBar(widget.progress),
+                      ],
+                    ),
+                  ],
                   if (text != null) ...[
-                    const SizedBox(height: _PageMeasures.rowTextGap),
+                    const SizedBox(height: _RowMeasures.textGap),
                     Text(
                       text,
-                      maxLines: _PageMeasures.rowTextLines,
+                      maxLines: _RowMeasures.textLines,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodyLarge?.copyWith(
                         color: colors.onSurfaceVariant,

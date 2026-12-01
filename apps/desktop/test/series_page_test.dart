@@ -66,8 +66,9 @@ void main() {
       final semantics = tester.ensureSemantics();
       await openSeries(tester, libraryClient());
 
+      // The poster without image repeats the title, but is not read out.
       expect(
-        tester.getSemantics(find.text('Demo Show')),
+        tester.getSemantics(find.bySemanticsLabel('Demo Show')),
         isSemantics(isHeader: true),
       );
       expect(find.text('2019 · 2 seasons'), findsOneWidget);
@@ -244,6 +245,96 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'each episode shows and says its state, the focus starts on the one to continue, and Enter resumes it',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final played = <Duration>[];
+      const halfway = WatchProgress(
+        resumeAt: Duration(minutes: 1),
+        duration: Duration(minutes: 10),
+      );
+      const done = WatchProgress(watched: true);
+      final client = libraryClient()
+        ..seasonEpisodes = {
+          ...demoShowSeasons,
+          10: SeasonEpisodes([
+            episode(1, 1, title: 'Pilot', progress: done),
+            episode(2, 2, progress: halfway),
+            episode(5, 3),
+          ]),
+        };
+      await openSeries(
+        tester,
+        client,
+        playerBuilder: (media, url, start) {
+          played.add(start);
+          return TextButton(
+            autofocus: true,
+            onPressed: () {},
+            child: const Text('player'),
+          );
+        },
+      );
+
+      expect(
+        find.bySemanticsLabel('Episode 1, Pilot, watched'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSemantics(
+          find.bySemanticsLabel('Episode 2, in progress, 9 minutes left'),
+        ),
+        isSemantics(isButton: true, isFocused: true),
+      );
+      expect(find.bySemanticsLabel('Episode 3'), findsOneWidget);
+      expect(find.text('Watched'), findsOneWidget);
+      expect(find.text('Started'), findsOneWidget);
+      expect(find.text('9 min left'), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(played, [const Duration(minutes: 1)]);
+      // Watched to its end meanwhile: the season is read again, in place.
+      client.seasonEpisodes = {
+        ...client.seasonEpisodes,
+        10: SeasonEpisodes([
+          episode(1, 1, title: 'Pilot', progress: done),
+          episode(2, 2, progress: done),
+          episode(5, 3),
+        ]),
+      };
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(client.askedSeasons, [10, 10]);
+      expect(find.text('Watched'), findsNWidgets(2));
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Episode 2, watched')),
+        isSemantics(isFocused: true),
+      );
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets('with every episode watched, the focus starts on the first one', (
+    tester,
+  ) async {
+    const done = WatchProgress(watched: true);
+    await openSeries(
+      tester,
+      libraryClient()
+        ..seasonEpisodes = {
+          ...demoShowSeasons,
+          10: SeasonEpisodes([
+            episode(1, 1, title: 'Pilot', progress: done),
+            episode(2, 2, progress: done),
+          ]),
+        },
+    );
+
+    expect(focusedOn(tester, 'Episode 1 · Pilot'), isTrue);
+  }, variant: windows);
 
   testWidgets(
     'the built-in speech reads the episode or the season that gets the focus',
