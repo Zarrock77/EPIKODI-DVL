@@ -30,6 +30,31 @@ Part of the [mobile app documentation](README.md).
    discovery failed). It opens a dialog; the typed address goes through `parseAddress` and, if valid,
    opens the same `DaemonPage` as a tapped row. See the next section.
 
+## Pairing by scanning the QR code
+
+The "Pair a phone" window of the desktop app shows a QR code of `mediad://pair?v=1&host=...&port=...&code=...`
+(format in ADR 0004). The phone reads it instead of making the user find the daemon and type the code.
+
+1. **Entry points**: a "Scan the QR code" button on the discovery screen (above "Enter the address by
+   hand") and under the pairing form. Both open `QrScanPage` (`lib/qr_scan.dart`): a short
+   explanation, the camera preview, and a "Type the code instead" button that goes back.
+2. **Camera permission**: asked by the scanner plugin when the preview starts, so only after the tap.
+   If it is refused, or the camera cannot start, the preview is replaced by a message that points
+   to the typed code and to the phone settings.
+3. **Parsing** (`parsePairingUri`): the scheme must be `mediad` and the host `pair`; `v` must be `1`;
+   `host` and `port` go through `parseAddress`, the same strict check as a typed address; `code`
+   must be 6 digits. Another `v` shows "newer version of DVL ... type the code"; any other text
+   shows "not a DVL pairing QR code". The scan screen stays open in both cases.
+4. **Pairing**: a valid code opens the daemon page of the scanned address with the code filled in
+   and the text "QR code read: the code is filled in. Check the address, then pair." The user taps
+   Pair: the scan does not pair by itself, because ADR 0004 accepts the risk of a QR code printed
+   by someone else only because the phone shows the address before pairing. Then the flow is the
+   one of a typed code: `POST /pair` with the wrong-code limits, the token stored, the sources shown.
+   Scanning from the pairing form of another daemon replaces that page with the scanned one.
+
+The typed code stays a complete path for every screen reader user and every phone without a camera.
+Opening the app from the system camera (a deep link on `mediad://`) is out of scope.
+
 ## Connecting without discovery (manual address)
 
 mDNS is multicast, and multicast does not always get through: Android emulators sit behind a

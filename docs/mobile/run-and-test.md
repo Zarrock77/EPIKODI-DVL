@@ -36,5 +36,21 @@ emulator -avd <name> -gpu swiftshader_indirect
 #    type 10.0.2.2:8000, then the code from step 2
 ```
 
+## Checking the QR code scan on a phone
+
+The tests use a fake scanner; the camera needs a real phone. Steps:
+
+1. Start the desktop app with a daemon reachable from the phone (`MEDIAD_HOST=0.0.0.0`): the
+   "Pair a phone" window shows a QR code only then.
+2. `flutter run` on the phone (same Wi-Fi), tap "Scan the QR code", refuse the camera: the message
+   about the refused camera appears and "Type the code instead" goes back. Allow it in the phone
+   settings and tap again.
+3. Aim at the QR code: the pairing page opens with the PC's LAN address and the code filled in.
+   Tap Pair: the sources appear and the desktop app lists the phone.
+4. Aim at any other QR code (a web link): "not a DVL pairing QR code" is shown and announced by
+   TalkBack.
+5. Put the phone in airplane mode with Wi-Fi back on: scanning still works (bundled model).
+6. Note the phone model and Android version in the pull request.
+
 With the desktop app instead of `curl`, the code is shown by its "Pair a phone" dialog; the desktop
 app starts its own daemon, so the daemon of step 1 is not needed.

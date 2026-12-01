@@ -77,14 +77,16 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('the retry button is at least 48 dp', (tester) async {
+  testWidgets('the retry and scan buttons are at least 48 dp', (tester) async {
     final discovery = await _pump(tester);
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
 
-    final size = tester.getSize(find.byType(FilledButton));
-    expect(size.width, greaterThanOrEqualTo(48));
-    expect(size.height, greaterThanOrEqualTo(48));
+    for (final label in ['Retry', 'Scan the QR code']) {
+      final size = tester.getSize(find.widgetWithText(FilledButton, label));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
   });
 
   test('parseAddress reads host or host:port and refuses the rest', () {

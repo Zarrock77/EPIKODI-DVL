@@ -156,9 +156,11 @@ void main() {
       final field = find.byType(TextFormField).at(i);
       expect(tester.getSize(field).height, greaterThanOrEqualTo(48));
     }
-    final button = tester.getSize(find.byType(FilledButton));
-    expect(button.width, greaterThanOrEqualTo(48));
-    expect(button.height, greaterThanOrEqualTo(48));
+    for (final label in ['Pair', 'Scan the QR code']) {
+      final button = tester.getSize(find.widgetWithText(FilledButton, label));
+      expect(button.width, greaterThanOrEqualTo(48));
+      expect(button.height, greaterThanOrEqualTo(48));
+    }
     handle.dispose();
   });
 

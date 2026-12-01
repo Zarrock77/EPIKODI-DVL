@@ -11,4 +11,8 @@ Part of the [mobile app documentation](README.md).
   the fields), checked by widget tests.
 - Colors come from the Material 3 scheme; tests check that text/background pairs, including the
   error text, reach 4.5:1. Errors are text, never a color alone.
+- Scanning the QR code is optional: the typed code is a complete path. The scan screen explains
+  what to aim at, labels the preview "Camera preview", and announces as live regions a refused
+  camera, a QR code that is not ours or of another version, and, on the pairing page, "QR code
+  read" once the code is filled in.
 - Not done yet: a test with large system text, and a TalkBack pass on a device.

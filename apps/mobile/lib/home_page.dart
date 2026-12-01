@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'discovery.dart';
 import 'daemon_page.dart';
 import 'pairing_client.dart';
+import 'qr_scan.dart';
 import 'token_store.dart';
 
 class HomePage extends StatefulWidget {
@@ -13,11 +14,13 @@ class HomePage extends StatefulWidget {
     required this.discovery,
     required this.pairingClient,
     required this.tokenStore,
+    this.scanner = cameraScanner,
   });
 
   final DaemonDiscovery discovery;
   final PairingClient pairingClient;
   final TokenStore tokenStore;
+  final ScannerView scanner;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -49,16 +52,23 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _open(DaemonEndpoint daemon) {
+  void _open(DaemonEndpoint daemon, {String? code}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => DaemonPage(
           daemon: daemon,
           client: widget.pairingClient,
           store: widget.tokenStore,
+          scanner: widget.scanner,
+          code: code,
         ),
       ),
     );
+  }
+
+  Future<void> _scan() async {
+    final invite = await scanPairingQr(context, widget.scanner);
+    if (invite != null && mounted) _open(invite.daemon, code: invite.code);
   }
 
   Future<void> _enterAddress() async {
@@ -79,7 +89,17 @@ class _HomePageState extends State<HomePage> {
           children: [
             Expanded(child: _body()),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(minTarget, minTarget),
+                ),
+                onPressed: _scan,
+                child: const Text('Scan the QR code'),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(minTarget, minTarget),

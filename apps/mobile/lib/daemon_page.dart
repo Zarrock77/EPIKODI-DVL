@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'discovery.dart';
 import 'latency_page.dart';
 import 'pairing_client.dart';
+import 'qr_scan.dart';
 import 'token_store.dart';
 
 /// Minimum touch target (dp), CLAUDE.md accessibility rule.
@@ -16,11 +17,17 @@ class DaemonPage extends StatefulWidget {
     required this.daemon,
     required this.client,
     required this.store,
+    this.scanner = cameraScanner,
+    this.code,
   });
 
   final DaemonEndpoint daemon;
   final PairingClient client;
   final TokenStore store;
+  final ScannerView scanner;
+
+  /// The code read from the QR code: the form is filled, the user checks the address and pairs.
+  final String? code;
 
   @override
   State<DaemonPage> createState() => _DaemonPageState();
@@ -28,7 +35,7 @@ class DaemonPage extends StatefulWidget {
 
 class _DaemonPageState extends State<DaemonPage> {
   final _formKey = GlobalKey<FormState>();
-  final _code = TextEditingController();
+  late final _code = TextEditingController(text: widget.code);
   final _name = TextEditingController(text: 'My phone');
 
   bool _loading = true;
@@ -94,6 +101,23 @@ class _DaemonPageState extends State<DaemonPage> {
     } on PairingException catch (error) {
       _show(paired: false, message: _pairingMessage(error));
     }
+  }
+
+  // The QR code may name another daemon than this page: open a page for it.
+  Future<void> _scan() async {
+    final invite = await scanPairingQr(context, widget.scanner);
+    if (invite == null || !mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => DaemonPage(
+          daemon: invite.daemon,
+          client: widget.client,
+          store: widget.store,
+          scanner: widget.scanner,
+          code: invite.code,
+        ),
+      ),
+    );
   }
 
   static String _pairingMessage(
@@ -192,7 +216,16 @@ class _DaemonPageState extends State<DaemonPage> {
             'the code: a fake service on the Wi-Fi could steal it.',
           ),
           const SizedBox(height: 8),
-          const Text('Enter the 6-digit code shown on the media center.'),
+          if (widget.code == null)
+            const Text('Enter the 6-digit code shown on the media center.')
+          else
+            Semantics(
+              liveRegion: true,
+              child: const Text(
+                'QR code read: the code is filled in. Check the address, '
+                'then pair.',
+              ),
+            ),
           if (message != null) _liveMessage(message),
           const SizedBox(height: 16),
           TextFormField(
@@ -212,6 +245,8 @@ class _DaemonPageState extends State<DaemonPage> {
           ),
           const SizedBox(height: 16),
           _button('Pair', _pair),
+          const SizedBox(height: 8),
+          _button('Scan the QR code', _scan),
         ],
       ),
     );

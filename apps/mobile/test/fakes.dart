@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:api_client/export.dart'
     show SourceOut, SourceOutContent, SourceOutKind;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/discovery.dart';
 import 'package:salon_mobile/pairing_client.dart';
 import 'package:salon_mobile/token_store.dart';
@@ -105,5 +107,20 @@ class FakeClient implements PairingClient {
   Future<bool?> isPlaying(DaemonEndpoint daemon, String token) async {
     if (playerFailure != null) throw PairingException(playerFailure!);
     return playing;
+  }
+}
+
+/// Stands for the camera: [read] hands a text to the scan screen as if a QR code was seen.
+class FakeScanner {
+  ValueChanged<String>? _onScanned;
+
+  Widget call(ValueChanged<String> onScanned) {
+    _onScanned = onScanned;
+    return const SizedBox.expand();
+  }
+
+  Future<void> read(WidgetTester tester, String text) async {
+    _onScanned!(text);
+    await tester.pumpAndSettle();
   }
 }
