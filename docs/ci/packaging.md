@@ -95,6 +95,39 @@ the Linux `mediad` and a placeholder app: its contents are as above and `apt` re
 dependencies. `flutter build apk --release` gave a 48.5 MB APK (not installed on a phone yet). The
 full Linux package and the workflow itself only run once pushed.
 
+## Clean-machine test (#356)
+
+What the story asks: « the package installs and starts on a clean machine (tested) ». Take the three
+artifacts of **one** run of *Packages* on `main`.
+
+Machines: Windows in Windows Sandbox or a fresh VM, Linux in a fresh Ubuntu 24.04 LTS VM; nothing of
+the project installed (no Python, uv, Flutter or mpv). An Android phone on the same Wi-Fi as the
+machine (a VM needs a bridged network adapter, or mDNS will not reach the phone).
+
+On each OS:
+
+1. Install the package ([user guide](../user/install.md)). Note the warnings shown (SmartScreen,
+   firewall).
+2. Start DVL from the Start menu or the applications menu. Pass: the startup screen, then the
+   library, without the « daemon is not available » screen.
+3. Add a local folder of free media (for example the [demo library](../demo-library/install.md),
+   copied onto the machine) and play a video. Pass: the picture and the sound.
+4. Install the APK on the phone, open it. Pass: the PC appears in the list of the discovery screen,
+   and pairing with the code shown by DVL succeeds.
+5. Close DVL. Pass: no `mediad` process left (Task Manager, or `pgrep mediad`).
+6. Uninstall. Note what is left (`~/.mediad` is expected to stay).
+
+Each failure gets a bug issue (bug template), linked in the table below.
+
+### Clean-machine results
+
+| Date | Who | OS and version | Package | Install | Start and daemon | Playback | Phone (mDNS, pairing) | Left after uninstall | Bugs |
+|---|---|---|---|---|---|---|---|---|---|
+| | | Windows (Sandbox or VM) | | not run yet | | | | | |
+| | | Ubuntu 24.04 LTS (VM) | | not run yet | | | | | |
+
+Phone used for the APK (model, Android version): not run yet.
+
 ## Known limits
 
 - shortcut: no Deno runtime in the packages yet; the workflow adds it next to `mediad` once #381 pins
