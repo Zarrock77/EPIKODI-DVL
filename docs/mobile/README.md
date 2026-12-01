@@ -69,6 +69,23 @@ Settings button) and the tab bar Remote, Library, Queue, Send. Each tab shows an
 names the user story that will fill it (#161, #163, #163, #164). Settings lists the sources of the
 media center, the proof that the session works, and the developer tools when enabled.
 
+### Adding a screen
+
+1. Create `lib/screens/<name>_screen.dart`, a `StatefulWidget` that takes the `DaemonSession` (and
+   nothing else it can get from it). A tab of the shell replaces its empty state in
+   `remote_shell.dart`.
+2. Call the daemon only through `session.call((rest) => ...)` and catch `AppError`: show
+   `AlertBox(title: error.title, message: error.message)`. Do not handle `unauthorized`: the
+   shell already sends the user back to pairing. A route missing from `RestClient` means the
+   daemon's OpenAPI schema changed: regenerate `packages/api_client`, never write the call by hand.
+3. Build it from the theme: colours from `DvlTheme.of(context).color`, text styles from `.text`,
+   sizes from `DvlSizes`, actions with `DvlButton`, never a hex code or a size of your own
+   ([theme](theme.md)). Give every interactive widget a label and a 48 dp target.
+4. Test it offline: `test/<name>_screen_test.dart` pumps it in `themed(...)` with a session on a
+   `FakeDaemon` that answers the routes it calls; add it to the map of
+   `test/accessibility_test.dart`, which checks the guidelines and the 200 % text size.
+5. Document it here (the structure table) or on its own page listed below and in `mkdocs.yml`.
+
 ## Pages
 
 | Page | What is in it |
@@ -78,5 +95,5 @@ media center, the proof that the session works, and the developer tools when ena
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
 | [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |
-| [run-and-test.md](run-and-test.md) | Commands, and the three ways to try the app (phone, emulator, network without multicast) |
+| [run-and-test.md](run-and-test.md) | Run on an emulator (manual address `10.0.2.2:8000`, no mDNS) or a real phone, the tests and the CI job |
 | [known-limits.md](known-limits.md) | Shortcuts, and what is verified or not |
