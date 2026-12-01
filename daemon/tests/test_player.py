@@ -11,7 +11,7 @@ REPORT = {"type": "position", "position_ms": 12000, "duration_ms": 90000, "playi
 def test_play_without_a_player_is_a_409():
     client = authed(create_app(LOCAL))
     response = client.post("/player/play", json=PLAY)
-    assert response.status_code == 409
+    assert (response.status_code, response.json()["code"]) == (409, "player_not_connected")
     assert client.get("/player").json() == {
         "connected": False,
         "state": None,
