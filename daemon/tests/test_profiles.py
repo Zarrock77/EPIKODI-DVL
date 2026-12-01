@@ -243,6 +243,21 @@ def test_the_settings_belong_to_their_profile_and_go_with_it(client):
     assert client.get(f"/profiles/{again}/settings").json() == DEFAULT_SETTINGS
 
 
+def test_a_stored_value_no_longer_valid_gives_the_default_of_its_key(tmp_path):
+    path = tmp_path / "mediad.db"
+    client = authed(create_app(LOCAL, db_path=path))
+    client.patch("/profiles/1/settings", json={"subtitle_delay_ms": 500})
+    with closing(sqlite3.connect(path)) as db:  # a theme removed since, and a value that is not JSON
+        db.execute("""INSERT INTO profile_setting VALUES (1, 'theme', '"neon"'), (1, 'subtitle_color', 'white')""")
+        db.commit()
+
+    expected = {**DEFAULT_SETTINGS, "subtitle_delay_ms": 500}
+    assert client.get("/profiles/1/settings").json() == expected
+    changed = client.patch("/profiles/1/settings", json={"subtitle_size": 150})
+    assert changed.status_code == 200
+    assert changed.json() == {**expected, "subtitle_size": 150}
+
+
 def test_a_change_is_published_on_the_events_channel():
     # Entered: every WebSocket session runs on one event loop, as under uvicorn (see test_events.py).
     with authed(create_app(LOCAL)) as client, client.websocket_connect("/ws/events", headers=client.headers) as ws:

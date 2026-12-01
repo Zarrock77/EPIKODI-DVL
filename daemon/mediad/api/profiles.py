@@ -11,6 +11,7 @@ so a phone never sends a profile id. The routes are `async def` without any `awa
 whole on the event loop, so the transaction of a deletion never mixes with another profile request.
 """
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -20,7 +21,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.responses import FileResponse
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from ..profiles import AVATAR_FOLDER, AVATARS
 from .errors import ApiError
@@ -163,9 +164,19 @@ def add_profile_routes(
         return chosen
 
     def settings_of(profile_id: int) -> ProfileSettings:
-        # A key the model no longer has (left by an older version) is ignored.
+        # A key the model no longer has, or a value it no longer accepts (a theme removed, a range made
+        # smaller, a value left by an older version), is ignored: that key keeps its default.
         rows = db.execute("SELECT key, value FROM profile_setting WHERE profile_id = ?", (profile_id,)).fetchall()
-        return ProfileSettings(**{key: json.loads(value) for key, value in rows if key in ProfileSettings.model_fields})
+        stored = {}
+        for key, value in rows:
+            if key in ProfileSettings.model_fields:
+                with contextlib.suppress(json.JSONDecodeError):
+                    stored[key] = json.loads(value)
+        try:
+            return ProfileSettings(**stored)
+        except ValidationError as exc:
+            invalid = {error["loc"][0] for error in exc.errors()}
+            return ProfileSettings(**{key: value for key, value in stored.items() if key not in invalid})
 
     @app.get("/profiles/{profile_id}/settings", **read)
     async def profile_settings(profile_id: int) -> ProfileSettings:
