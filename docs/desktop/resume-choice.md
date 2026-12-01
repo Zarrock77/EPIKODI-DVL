@@ -45,6 +45,7 @@ The dialog follows ui-spec 6.11, over the background at 70 %:
 | Enter on « Resume » | Closes the dialog, plays from the resume point |
 | Enter on « Start over » | Closes the dialog, plays from the beginning |
 | Enter on « Cancel », Back | Closes the dialog without playing; the focus goes back to the poster or the episode |
+| Enter held | Opens the dialog only: its repeats are dropped there, so choosing takes a new press |
 
 When the player closes, the focus is back on the poster or the episode it was started from.
 
@@ -55,9 +56,15 @@ The screens below the player read the progress again when a page above them clos
 (`RouteObserver<PageRoute<void>>`), not dialogs: closing this dialog, or any other, changes no
 progress, and reading Home again at that moment lost the element it was giving the focus back to.
 
+Home also reads its rows again on its own: when an index ends or a source changes. While the dialog
+is open, such a reading waits: it runs once the dialog is closed and the focus is back on the poster,
+so the row keeps the focus as when it is read with the focus in it ([home-screen.md](home-screen.md)).
+After « Resume » or « Start over », the reading on the player's close covers it.
+
 ## Screen reader and speech
 
-- The dialog is a named route: the screen reader reads its title first, then the focused button.
+- The dialog is a route named by its title, a heading: the screen reader reads the title once,
+  first, then the line under it and the focused button.
 - « Resume » is named with its position: « Resume at 30 minutes », as on the movie page
   (`spokenResume` in `lib/watch_marks.dart`). The other buttons are named with their label.
 - The line under the title is read in words: « Stopped at 30 minutes, 1 hour 32 minutes left ».
@@ -73,7 +80,10 @@ a fake player page (`SalonApp(playerBuilder:)`) that writes the position it was 
   position, and Enter that plays at 1800 s;
 - « Start over » that plays at 0 s;
 - « Cancel » and Back that play nothing and give the focus back to the poster;
-- the route named with the title, the built-in speech, no overflow at 150 % text, the contrast of
+- Enter held on the poster, which opens the dialog without choosing in it;
+- a source that changes while the dialog is open: Home reads its rows once the dialog is closed,
+  and the focus stays in the row;
+- the route named by the title, read once, the built-in speech, no overflow at 150 % text, the contrast of
   its text on its box;
 - on a series page: an episode never played and an episode watched play at 0 s without a dialog;
   an episode stopped in the middle asks, and « Start over » plays it at 0 s.
@@ -85,6 +95,8 @@ resume an item; `test/detail_page_test.dart` covers the two buttons of the movie
 
 - The buttons are 68 high, the standard height, not the 64 of ui-spec 6.11 for a dialog, as in the
   profile menu; the measures are canvas pixels, not scaled to the screen (#174).
+- The line under the title uses Flutter's `bodyLarge`, not Body small 24 of ui-spec 6.11: until the
+  type scale comes with the default theme (#174), Flutter's `bodySmall` is 12, as on the detail page.
 - The phone cannot choose: a playback it starts carries only a URL, with no resume point.
 - The manual check of #297 (stop a film after ten minutes, come back, « Resume » lands within a few
   seconds of that point) is done on the real app with the daemon, not in the widget tests.

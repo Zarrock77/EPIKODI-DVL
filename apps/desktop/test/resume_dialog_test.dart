@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/home_section.dart';
+import 'package:salon_desktop/library_section.dart' show SourcesChanged;
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/resume_dialog.dart';
 
@@ -9,7 +12,7 @@ import 'daemon_gate_test.dart' show contrast;
 import 'detail_page_test.dart' show Played, expectFocused;
 import 'fake_client.dart';
 import 'home_section_test.dart'
-    show focusedLabel, homeClient, openHome, pilot, press;
+    show focusedLabel, focusedOn, homeClient, openHome, pilot, press;
 import 'series_page_test.dart' show openSeries;
 
 /// The dialog of [pilot], started from « Continue watching » (its first poster, focused on Home).
@@ -130,6 +133,75 @@ void main() {
     variant: windows,
   );
 
+  testWidgets(
+    'Enter held on the poster opens the dialog but does not choose in it',
+    (tester) async {
+      final played = Played();
+      await openHome(tester, homeClient(), playerBuilder: played.build);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+      }
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ResumeDialog), findsOneWidget);
+      expect(played.items, isEmpty);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'rows read again while the dialog is open wait for it: the focus goes back to the poster, then follows the row',
+    (tester) async {
+      final client = homeClient();
+      final sourcesChanged = SourcesChanged();
+      addTearDown(sourcesChanged.dispose);
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appTheme,
+          home: Scaffold(
+            body: HomeSection(
+              client: client,
+              profileId: 1,
+              sourcesChanged: sourcesChanged,
+              onPlay: (_, _, _) {},
+              onOpenMovie: (_) {},
+              onOpenSeries: (_) {},
+              onOpenSection: (_) {},
+              onLeftEdge: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(focusedLabel(), 'Continue watching: poster 0');
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(ResumeDialog), findsOneWidget);
+
+      // A source changes behind the dialog; « Continue watching » can no longer be read.
+      final asked = client.askedResume;
+      client.resumeError = 'The daemon refused the request (500).';
+      sourcesChanged.notify();
+      await tester.pumpAndSettle();
+      expect(client.askedResume, asked); // not yet: the poster stays
+      expect(find.byType(ResumeDialog), findsOneWidget);
+
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.arrowLeft); // Cancel
+      await press(tester, LogicalKeyboardKey.enter);
+
+      // Read once the dialog is closed, from the poster: the focus stays in its row, on Retry.
+      expect(client.askedResume, asked + 1);
+      expect(focusedOn(tester, 'Retry'), isTrue);
+    },
+    variant: windows,
+  );
+
   testWidgets('the screen reader reads the title of the dialog first', (
     tester,
   ) async {
@@ -143,14 +215,28 @@ void main() {
             widget is Semantics && widget.properties.scopesRoute == true,
       ),
     );
+    final node = tester.getSemantics(route);
+    expect(node, isSemantics(label: '', scopesRoute: true));
+    // The title names the route; it is read once, as the heading, before the stop position.
+    final labelled = <SemanticsNode>[];
+    void collect(SemanticsNode node) {
+      if (node.label.isNotEmpty) labelled.add(node);
+      node.visitChildren((child) {
+        collect(child);
+        return true;
+      });
+    }
+
+    collect(node);
     expect(
-      tester.getSemantics(route),
+      labelled.first,
       isSemantics(
         label: 'Demo Show · S1 E1 · Pilot',
-        scopesRoute: true,
+        isHeader: true,
         namesRoute: true,
       ),
     );
+    expect(labelled.where((n) => n.label.contains('Demo Show')), hasLength(1));
     semantics.dispose();
   }, variant: windows);
 

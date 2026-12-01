@@ -110,6 +110,11 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// The next reading of the index progress, while an index runs.
   Timer? _indexWatch;
 
+  /// The resume dialog is open: a reading of the rows (an index that ends, a source that changes)
+  /// waits for it to close, so the poster that opened it is still there to get the focus back
+  /// (ui-spec 8). [_reloadWaiting]: one is waiting.
+  var _asking = false, _reloadWaiting = false;
+
   @override
   void initState() {
     super.initState();
@@ -181,6 +186,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// Every row is read at the start; later, in place: each keeps what it shows until its answer, so
   /// the focus stays where it is.
   void _loadAll() {
+    _reloadWaiting = _asking;
+    if (_asking) return;
     _loadResume();
     _loadRecent();
     _loadSection(_Row.movies);
@@ -361,13 +368,21 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
 
   /// Asks whether to resume [entry] or start it over, then plays it from there.
   Future<void> _resume(ResumeEntry entry, String title) async {
+    _asking = true;
     final start = await chooseStart(
       context,
       title: title,
       progress: entry.watch,
       speak: widget.speak,
     );
-    if (start == null || !mounted) return;
+    _asking = false;
+    if (!mounted) return;
+    if (start == null) {
+      // Closed: the focus is back on the poster, the rows waiting are read from there. Played, they
+      // are read when the player closes ([didPopNext]).
+      if (_reloadWaiting) _loadAll();
+      return;
+    }
     widget.onPlay(
       NowPlaying(
         title: title,
