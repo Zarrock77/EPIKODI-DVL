@@ -15,4 +15,6 @@ Part of the [mobile app documentation](README.md).
   what to aim at, labels the preview "Camera preview", and announces as live regions a refused
   camera, a QR code that is not ours or of another version, and, on the pairing page, "QR code
   read" once the code is filled in.
+- At launch, "Connecting to <name>…" and "<name> not found" are live regions; the reconnect button
+  is at least 48 dp, checked by a widget test.
 - Not done yet: a test with large system text, and a TalkBack pass on a device.

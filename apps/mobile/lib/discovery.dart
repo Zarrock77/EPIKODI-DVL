@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:nsd/nsd.dart' as nsd;
 
@@ -11,11 +12,16 @@ class DaemonEndpoint {
     required this.name,
     required this.host,
     required this.port,
+    this.id,
   });
 
   final String name;
   final String host;
   final int port;
+
+  /// Stable id of the daemon (`id` of the mDNS TXT record, #357); null when the daemon does not
+  /// give one, or when the address was typed or scanned.
+  final String? id;
 
   Uri get baseUrl => Uri(scheme: 'http', host: host, port: port);
 }
@@ -86,10 +92,14 @@ class NsdDaemonDiscovery implements DaemonDiscovery {
     final address = service.addresses?.firstOrNull?.address ?? service.host;
     final port = service.port;
     if (address == null || port == null) return null;
+    final id = service.txt?['id'];
     return DaemonEndpoint(
       name: service.name ?? address,
       host: address,
       port: port,
+      id: id == null || id.isEmpty
+          ? null
+          : utf8.decode(id, allowMalformed: true),
     );
   }
 }

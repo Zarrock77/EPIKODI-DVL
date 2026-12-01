@@ -15,12 +15,16 @@ class HomePage extends StatefulWidget {
     required this.pairingClient,
     required this.tokenStore,
     this.scanner = cameraScanner,
+    this.banner,
   });
 
   final DaemonDiscovery discovery;
   final PairingClient pairingClient;
   final TokenStore tokenStore;
   final ScannerView scanner;
+
+  /// Shown above the list, for example when the daemon paired last was not found at launch.
+  final Widget? banner;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -87,6 +91,7 @@ class _HomePageState extends State<HomePage> {
       body: SafeArea(
         child: Column(
           children: [
+            ?widget.banner,
             Expanded(child: _body()),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),

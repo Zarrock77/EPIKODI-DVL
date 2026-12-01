@@ -2,8 +2,14 @@
 
 Part of the [mobile app documentation](README.md).
 
-- shortcut: the token is keyed by `host:port`, so a daemon whose IP changes must be paired again;
-  to upgrade with a stable daemon id from the discovery.
+- shortcut: the reconnection at launch keys a daemon by its id, but the daemon gives none until #357
+  is merged (`id` in the mDNS TXT record and in `GET /health`). Until then every daemon is keyed by
+  `host:port`: a daemon whose IP changes is "not found" at launch and must be paired again. When #357
+  lands: regenerate `packages/api_client`, return the `id` of `Health` in `HttpDaemonProbe`
+  (`lib/reconnect.dart`), and learn the id after a pairing by typed or scanned address, so that
+  such a daemon is followed too. The TXT `id` is already read by `NsdDaemonDiscovery`.
+- QR code scanning is tested with a fake scanner only: **not checked yet** on a real phone against the
+  TV's QR code (steps in [run and test](run-and-test.md)).
 - ADR 0004 gives no status for a wrong versus an expired code, so both are one message. The app
   treats 401 and 403 on `/pair` as "code refused".
 - Verified: offline tests, `flutter analyze` and `flutter build apk --debug` succeed. The earlier
@@ -14,11 +20,12 @@ Part of the [mobile app documentation](README.md).
   at `127.0.0.1:8000`, the address the daemon advertises when bound to loopback; from the emulator
   that address is the emulator itself, so that row is not usable (not tapped to confirm). Why the
   emulator saw an advertisement at all was not investigated.
-- The manual address is plain HTTP like the rest (no TLS yet) and is not remembered between launches:
-  the paired token is, but the address has to be typed again if discovery does not list the daemon.
+- The manual address is plain HTTP like the rest (no TLS yet). The last paired daemon's address is
+  remembered for the reconnection at launch; other daemons paired by hand must be typed again.
 - The daemon advertises one address (see the `shortcut:` in `daemon/mediad/api/mdns.py`): it is usable
   from the phone only when bound to `0.0.0.0` or to a LAN address. The pairing screen of the phone
   shows the address it connected to (the PC's LAN address); the "Pair a phone" dialog of the desktop
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
-- The sources are only listed: no playback command yet, and no persistence of the chosen daemon.
+- The sources are only listed: no playback command yet.
+- "Forget this media center" is on the daemon page: the app has no settings screen yet.

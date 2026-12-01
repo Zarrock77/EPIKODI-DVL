@@ -15,22 +15,23 @@ Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Pack
 
 | File | Role |
 |---|---|
-| `lib/main.dart` | Entry point and `RemoteApp` (theme), takes the discovery, the pairing client and the token store |
+| `lib/main.dart` | Entry point and `RemoteApp` (theme), takes the discovery, the pairing client, the token store, the probe and the scanner |
 | `lib/discovery.dart` | `DaemonEndpoint`, `DaemonDiscovery` interface, `NsdDaemonDiscovery`, `parseAddress` (manual entry), `defaultPort` |
 | `lib/pairing_client.dart` | `PairingClient` interface, `HttpPairingClient` (built on the generated `packages/api_client`), `PairingException` |
-| `lib/token_store.dart` | `TokenStore` interface, `SecureTokenStore` (`flutter_secure_storage`) |
+| `lib/token_store.dart` | `TokenStore` interface, `SecureTokenStore` (`flutter_secure_storage`): tokens by daemon id or `host:port`, and the last daemon |
+| `lib/reconnect.dart` | `LaunchPage` (first screen), `findLastDaemon`, `DaemonProbe` and `HttpDaemonProbe` (`GET /health`) |
 | `lib/home_page.dart` | List of daemons found, "Scan the QR code" and "Enter the address by hand" buttons; each opens the daemon page |
 | `lib/qr_scan.dart` | `parsePairingUri` (ADR 0004 URI), `QrScanPage`, `cameraScanner` (`mobile_scanner`) |
 | `lib/daemon_page.dart` | Pairing form, then the sources of the daemon and the entry to the benchmark |
 | `lib/latency_page.dart`, `lib/latency_stats.dart` | Latency benchmark screen, and its statistics (pure Dart) |
-| `test/fakes.dart` | Fake discovery, token store, pairing client and scanner shared by the widget tests |
+| `test/fakes.dart` | Fake discovery, token store, pairing client, probe and scanner shared by the widget tests |
 | `test/*_test.dart` | Offline tests: `MockClient` for the HTTP client, fakes for the screens |
 
 ## Pages
 
 | Page | What is in it |
 |---|---|
-| [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon, and the manual address used when discovery does not work |
+| [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
 | [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |

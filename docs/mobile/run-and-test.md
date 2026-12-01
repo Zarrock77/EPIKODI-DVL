@@ -52,5 +52,15 @@ The tests use a fake scanner; the camera needs a real phone. Steps:
 5. Put the phone in airplane mode with Wi-Fi back on: scanning still works (bundled model).
 6. Note the phone model and Android version in the pull request.
 
+## Checking the reconnection at launch on a phone
+
+1. Pair the phone, then close the app (swipe it away) and open it again: "Connecting to <name>…",
+   then the sources, with no code.
+2. Stop the desktop app, open the phone app: within 6 seconds the list shows "<name> not found" and
+   "Reconnect to <name>". Start the desktop app again and tap it: the sources appear.
+3. Revoke the phone on the TV, open the phone app: the pairing form says "no longer paired".
+4. Pair again, tap "Forget this media center", reopen the app: it goes straight to the list.
+5. After #357: change the PC's IP (another Wi-Fi or a DHCP lease) and check that step 1 still works.
+
 With the desktop app instead of `curl`, the code is shown by its "Pair a phone" dialog; the desktop
 app starts its own daemon, so the daemon of step 1 is not needed.

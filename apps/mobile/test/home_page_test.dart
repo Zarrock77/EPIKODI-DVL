@@ -12,8 +12,10 @@ Future<FakeDiscovery> _pump(WidgetTester tester) async {
       discovery: discovery,
       pairingClient: FakeClient(),
       tokenStore: FakeStore(),
+      probe: FakeProbe(),
     ),
   );
+  await tester.pump(); // the launch screen finds no daemon paired before
   return discovery;
 }
 

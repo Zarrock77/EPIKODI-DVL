@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/discovery.dart';
 import 'package:salon_mobile/pairing_client.dart';
+import 'package:salon_mobile/reconnect.dart';
 import 'package:salon_mobile/token_store.dart';
 
 const salon = DaemonEndpoint(
@@ -27,24 +28,50 @@ class FakeDiscovery implements DaemonDiscovery {
   }
 }
 
+/// Same rules as `SecureTokenStore`: keyed by id, else by `host:port`.
 class FakeStore implements TokenStore {
   FakeStore([String? token]) {
     if (token != null) tokens[salon.baseUrl.authority] = token;
   }
 
   final tokens = <String, String>{};
+  DaemonEndpoint? lastDaemon;
+
+  static String _key(DaemonEndpoint d) => d.id ?? d.baseUrl.authority;
 
   @override
   Future<String?> read(DaemonEndpoint daemon) async =>
-      tokens[daemon.baseUrl.authority];
+      tokens[_key(daemon)] ?? tokens[daemon.baseUrl.authority];
 
   @override
-  Future<void> write(DaemonEndpoint daemon, String token) async =>
-      tokens[daemon.baseUrl.authority] = token;
+  Future<void> write(DaemonEndpoint daemon, String token) async {
+    tokens[_key(daemon)] = token;
+    lastDaemon = daemon;
+  }
 
   @override
-  Future<void> delete(DaemonEndpoint daemon) async =>
-      tokens.remove(daemon.baseUrl.authority);
+  Future<void> delete(DaemonEndpoint daemon) async {
+    tokens.remove(_key(daemon));
+    tokens.remove(daemon.baseUrl.authority);
+    if (lastDaemon != null && _key(lastDaemon!) == _key(daemon)) {
+      lastDaemon = null;
+    }
+  }
+
+  @override
+  Future<DaemonEndpoint?> last() async => lastDaemon;
+}
+
+/// `GET /health`: answers the id set for an address (`host:port`), throws for any other address.
+class FakeProbe implements DaemonProbe {
+  final ids = <String, String?>{};
+
+  @override
+  Future<String?> daemonId(DaemonEndpoint daemon) async {
+    final authority = daemon.baseUrl.authority;
+    if (!ids.containsKey(authority)) throw StateError('unreachable');
+    return ids[authority];
+  }
 }
 
 /// Answers `pair` and `sources` with the given outcomes and records the calls.

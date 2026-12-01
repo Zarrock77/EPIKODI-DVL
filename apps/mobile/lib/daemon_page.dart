@@ -120,6 +120,12 @@ class _DaemonPageState extends State<DaemonPage> {
     );
   }
 
+  // Only this phone forgets: the TV still lists it until it is revoked there.
+  Future<void> _forget() async {
+    await widget.store.delete(widget.daemon);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   static String _pairingMessage(
     PairingException error,
   ) => switch (error.failure) {
@@ -191,6 +197,8 @@ class _DaemonPageState extends State<DaemonPage> {
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        _button('Forget this media center', _forget),
       ],
     );
   }

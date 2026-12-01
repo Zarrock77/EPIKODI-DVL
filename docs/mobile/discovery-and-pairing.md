@@ -4,6 +4,9 @@ Part of the [mobile app documentation](README.md).
 
 ## How it works
 
+0. At launch, `LaunchPage` first tries to reconnect to the media center paired last (see
+   [Reconnecting at launch](#reconnecting-at-launch)); the steps below are what follows when there
+   is none, or when it was not found.
 1. `HomePage` subscribes to `DaemonDiscovery.daemons()`, a stream that emits the full list of
    daemons each time it changes. While it is empty it shows "Searching…". Each daemon is a row.
 2. Tapping a row opens `DaemonPage`. It reads the stored token of that daemon (`TokenStore`).
@@ -55,6 +58,33 @@ The "Pair a phone" window of the desktop app shows a QR code of `mediad://pair?v
 The typed code stays a complete path for every screen reader user and every phone without a camera.
 Opening the app from the system camera (a deep link on `mediad://`) is out of scope.
 
+## Reconnecting at launch
+
+`TokenStore` (`lib/token_store.dart`) keeps, in the Android Keystore, the token of each daemon and the
+**last daemon** written: its id, name and address. A daemon is keyed by its id (`id` of the mDNS TXT
+record) when it has one, otherwise by `host:port`. Writing a token makes that daemon the last one;
+deleting a token forgets it.
+
+`LaunchPage` (`lib/reconnect.dart`) is the first screen. With no last daemon it shows the discovery
+list at once. Otherwise it shows "Connecting to <name>…" while `findLastDaemon` runs, for 6 seconds at
+most:
+
+1. `GET /health` on the last address (`DaemonProbe`). It is taken when it answers with the same id,
+   or when one side has no id.
+2. At the same time, when the last daemon has an id, mDNS is browsed for that id: a daemon that moved
+   is taken at its new address, and the stored address is updated.
+3. Found: the daemon page opens on top of the discovery list. Its usual flow checks the token with
+   `GET /sources`: the sources appear, or, on `401` (the phone was revoked on the TV), the token is
+   deleted and the pairing form says "This phone is no longer paired".
+4. Not found in time, or another daemon answers at the last address: the discovery list, with
+   "<name> not found. Check that the media center is on and on the same Wi-Fi..." and a
+   "Reconnect to <name>" button. Never an endless spinner.
+
+**Forget**: "Forget this media center", on the daemon page once paired, deletes the token and the last
+daemon on the phone and goes back to the list. The TV still lists the phone until it is revoked there.
+
+The daemon id comes from #357, not merged yet: see [known limits](known-limits.md).
+
 ## Connecting without discovery (manual address)
 
 mDNS is multicast, and multicast does not always get through: Android emulators sit behind a
@@ -81,9 +111,9 @@ that receives the pairing code, and nothing else than a host and a port can be p
 
 **What happens next**: the entry becomes a `DaemonEndpoint` named after its host, then the flow is
 exactly the one of a discovered daemon: the form shows the address in large text (compare it with the
-one on the desktop app), the user types the 6-digit code, the token is stored under `host:port` in
-the `TokenStore`. A phone paired once by hand and then discovered at the same `host:port` finds its
-token again.
+one on the desktop app), the user types the 6-digit code, the token is stored in the `TokenStore`
+(by `host:port`, since a typed address carries no daemon id). A phone paired once by hand and then
+discovered at the same `host:port` finds its token again, even when mDNS gives an id.
 
 **Accessibility**: the dialog field has a visible label ("Address") and a helper text with an
 example; an invalid entry shows its error under the field; the three buttons (open, Cancel,
@@ -98,7 +128,7 @@ read on the desktop app of the daemon the user means to reach.
 `daemon/mediad/api/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
 OS has resolved its address and port.
 
-`DaemonDiscovery`, `PairingClient` and `TokenStore` are injected in `RemoteApp`, so tests use fakes
+`DaemonDiscovery`, `PairingClient`, `TokenStore`, `DaemonProbe` and the QR scanner are injected in `RemoteApp`, so tests use fakes
 and need neither a network, a daemon nor the Android keystore. The token is never logged, shown or
 put in a URL.
 
