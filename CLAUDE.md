@@ -48,6 +48,7 @@ apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
 packages/api_client/  Dart client generated from the OpenAPI schema (used by both apps)
 extensions/           the 3 delivered extensions + examples (to do)
+packaging/            Linux .deb and Windows installer scripts (built on every merge into main)
 docs/                 MkDocs site (mkdocs.yml at the root): user guide, technical, ADRs, extension guide
 ```
 
