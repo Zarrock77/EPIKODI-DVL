@@ -37,4 +37,5 @@ media-demo/
 Thumbs.db
 
 # Installers built locally (packaging/)
+packaging/windows/Output/
 *.deb

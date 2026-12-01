@@ -96,3 +96,100 @@ jobs:
           name: ${{ env.DEB }}
           path: ${{ env.DEB }}
           if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SETUP: dvl-${{ needs.version.outputs.name }}-windows-x64-setup
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Daemon executable
+        working-directory: daemon
+        run: |
+          uv sync --locked
+          uv run python scripts/build_exe.py
+      # shortcut: no Deno runtime yet; once #381 pins a version, download deno.exe here from its
+      # release, check its checksum and put it next to mediad.exe (ADR 0007).
+      - run: flutter pub get
+        working-directory: apps/desktop
+      # Same as the Windows desktop job of ci.yml (docs/ci/pipeline.md): the media_kit archives are
+      # fetched with retries and cached, so that CMake downloads nothing.
+      - name: media_kit archives
+        uses: actions/cache@v5
+        with:
+          path: |
+            apps/desktop/build/windows/x64/*.7z
+          key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
+      - name: Download the media_kit archives
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          cmake=windows/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video/windows/CMakeLists.txt
+          dir=build/windows/x64
+          mkdir -p "$dir"
+          value() { sed -n "s/^set($1 \"\(.*\)\")\r\?$/\1/p" "$cmake"; }
+          for archive in LIBMPV ANGLE; do
+            name=$(value "$archive")
+            url=$(value "${archive}_URL")
+            url=${url//"\${$archive}"/$name}
+            md5=$(value "${archive}_MD5")
+            test -n "$name" -a -n "$url" -a -n "$md5"
+            file="$dir/$name"
+            if [ -f "$file" ] && [ "$(md5sum "$file" | cut -d' ' -f1)" = "$md5" ]; then
+              echo "$name: from the cache"
+              continue
+            fi
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 10 \
+              --output "$file" "$url"
+            echo "$md5  $file" | md5sum --check
+          done
+      - name: Desktop app
+        working-directory: apps/desktop
+        run: flutter build windows --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+      - name: Bundle
+        run: |
+          bundle=apps/desktop/build/windows/x64/runner/Release
+          cp daemon/dist/mediad.exe "$bundle/"
+          # The app must play without any mpv install: libmpv comes with media_kit.
+          test -f "$bundle/libmpv-2.dll"
+          test -f "$bundle/dvl.exe"
+      - name: Installer
+        run: |
+          choco install innosetup --version="$INNO_SETUP_VERSION" -y --no-progress
+          iscc -Q "-DVersion=$VERSION" "-DBundle=$(cygpath -w "$PWD/apps/desktop/build/windows/x64/runner/Release")" \
+            "-DOutputName=$SETUP" packaging/windows/dvl.iss
+      - name: Smoke check (install in a folder with a space, start the app, its daemon answers)
+        shell: pwsh
+        run: |
+          $dir = "C:\DVL smoke test\DVL"
+          Start-Process "packaging\windows\Output\$env:SETUP.exe" -Wait `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$dir`""
+          $app = Start-Process "$dir\dvl.exe" -PassThru
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { Invoke-RestMethod http://127.0.0.1:8000/health; $ok = $true; break } catch { Start-Sleep 1 }
+          }
+          taskkill /PID $app.Id /T /F
+          if (-not $ok) { throw 'The daemon of the installed app did not answer /health within 60 s.' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.SETUP }}
+          path: packaging/windows/Output/${{ env.SETUP }}.exe
+          if-no-files-found: error
