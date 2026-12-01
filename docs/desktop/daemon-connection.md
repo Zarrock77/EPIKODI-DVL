@@ -67,7 +67,10 @@ charset.
    console, line by line, with our token replaced by `<token>`.
 4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` sets it on
    `HttpDaemonClient` and `PlayerLink`.
-5. `stop()` kills the process tree if this launcher started it. On Windows it uses
+5. `stop()` stops the daemon if this launcher started it (`stopProcess`). It first closes the
+   daemon's standard input: with `MEDIAD_EXIT_WITH_PARENT=1` the daemon then shuts down cleanly and
+   sends its mDNS goodbye, so the phones drop it at once ([discovery.md](../daemon/discovery.md#stop-and-goodbye)).
+   A daemon still running 3 s later is killed with its whole tree. On Windows that uses
    `taskkill /T /F`, because the daemon is a tree (`uv` or the PyInstaller bootloader spawn the real
    Python process) and killing the root alone leaves the daemon running; elsewhere `kill()`.
 
@@ -145,9 +148,10 @@ file of the daemon is not loaded by this default command) and its output is forw
 of the app, if any, without the token.
 
 Its standard input is a pipe that the app keeps open and never writes to, and `MEDIAD_EXIT_WITH_PARENT=1`
-is set. When the app process ends in any way (crash, kill, `flutter run` stopped) the OS closes the
-pipe and the daemon shuts down by itself, so no orphan daemon keeps a token that the next launch does
-not know (which would answer 401 forever). See [the daemon configuration](../daemon/configuration.md).
+is set. `stop()` closes it to ask for a clean stop (step 5 above). When the app process ends in any
+way (crash, kill, `flutter run` stopped) the OS closes the pipe and the daemon shuts down by itself,
+so no orphan daemon keeps a token that the next launch does not know (which would answer 401
+forever). See [the daemon configuration](../daemon/configuration.md).
 
 shortcut: a hot restart keeps the same process, so the pipe stays open and the restarted app finds a
 daemon whose token it lost (401). Stop the app instead of hot-restarting when the daemon matters; not
