@@ -2631,6 +2631,10 @@
             "type": "integer",
             "title": "Episode Count"
           },
+          "added_at": {
+            "type": "string",
+            "title": "Added At"
+          },
           "poster": {
             "anyOf": [
               {
@@ -2650,6 +2654,7 @@
           "year",
           "season_count",
           "episode_count",
+          "added_at",
           "poster"
         ],
         "title": "Series"

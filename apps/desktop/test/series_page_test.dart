@@ -31,6 +31,7 @@ Future<void> openSeries(
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
+  await backToMenu(tester);
   for (var i = 0; i < ShellSection.series.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -217,7 +218,7 @@ void main() {
       await openSeries(
         tester,
         libraryClient(),
-        playerBuilder: (media, url) {
+        playerBuilder: (media, url, _) {
           played.add((media, url));
           return TextButton(
             autofocus: true,
@@ -271,6 +272,7 @@ void main() {
           30: demoShowSeasons[30]!,
         }; // season 2 cannot be read
       await pumpApp(tester, SalonApp(client: client));
+      await backToMenu(tester);
       for (var i = 0; i < ShellSection.series.index; i++) {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }

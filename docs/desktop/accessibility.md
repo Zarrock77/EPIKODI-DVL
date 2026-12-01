@@ -4,7 +4,8 @@ Part of the [desktop app documentation](README.md).
 
 - Keyboard: the arrows move the focus, Enter activates, Escape (or Backspace, or Browser Back) goes
   back, on every screen, without a focus trap ([keyboard-navigation.md](keyboard-navigation.md)). The
-  app opens with the focus on the Home entry of the menu; in a section, the first poster or row, the
+  app opens on Home, with the focus on its menu entry until the rows are read, then on the first
+  poster of the first row that has one ([home-screen.md](home-screen.md)); in a section, the first poster or row, the
   « Add a source » or Retry button and the first text field receive the focus when it opens, Play/Pause when the player opens,
   and « Back to the library » on a playback error; closing a page or a dialog gives the focus back to
   the control that opened it, and each section of the app shell keeps its last focused element
@@ -23,6 +24,9 @@ Part of the [desktop app documentation](README.md).
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
   player is a header; icon buttons have a tooltip and the same text as the semantic label of their icon,
   which is their spoken name (NVDA on Windows does not read a tooltip).
+- Home: each row title is a heading of level 2, and each poster says its kind (the row mixes movies
+  and series), its state and the time left (« Spring, movie, in progress, 9 minutes left, 2 of 2 »);
+  the progress bar is never the only sign of the state ([home-screen.md](home-screen.md#screen-reader)).
 - Player: every control has a spoken name (« Back 10 seconds », « Volume up », « Mute »...); the seek
   bar is a slider whose value is « 6:12 of 14:48 », with the values after Left and Right; a seek, a
   volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,

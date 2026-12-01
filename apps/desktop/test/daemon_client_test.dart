@@ -135,6 +135,7 @@ void main() {
                 'year': 2019,
                 'season_count': 2,
                 'episode_count': 9,
+                'added_at': '2026-11-21T08:30:00Z',
               },
             ],
             'total': 1,
@@ -166,6 +167,146 @@ void main() {
       '/movies?limit=50&offset=50&sort=title&order=asc',
       '/series?limit=50&offset=0&sort=title&order=asc',
     ]);
+  });
+
+  test('the newest first are asked sorted by the date they were added, which is read', () async {
+    final asked = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter((request) {
+        asked.add('${request.path}?${request.uri.query}');
+        return reply({
+          'items': [
+            if (request.path == '/movies')
+              {
+                'id': 4,
+                'title': 'Spring',
+                'year': 2019,
+                'media_id': 12,
+                'stream_url': '/sources/1/stream?path=/Spring.mp4',
+                'progress': unwatched,
+                'added_at': '2026-11-20T10:00:00Z',
+              }
+            else
+              {
+                'id': 7,
+                'title': 'Demo Show',
+                'year': 2019,
+                'season_count': 1,
+                'episode_count': 1,
+                'added_at': '2026-11-21T08:30:00+00:00',
+              },
+          ],
+          'total': 1,
+          'limit': 20,
+          'offset': 0,
+        }, 200);
+      }),
+    );
+
+    final movie = (await client.movies(
+      offset: 0,
+      limit: 20,
+      newestFirst: true,
+    )).items.single;
+    final series = (await client.series(
+      offset: 0,
+      limit: 20,
+      newestFirst: true,
+    )).items.single;
+
+    expect(movie.addedAt, DateTime.utc(2026, 11, 20, 10));
+    expect(series.addedAt, DateTime.utc(2026, 11, 21, 8, 30));
+    expect(asked, [
+      '/movies?limit=20&offset=0&sort=added_at&order=desc',
+      '/series?limit=20&offset=0&sort=added_at&order=desc',
+    ]);
+  });
+
+  test('continue watching gives movies and episodes with their resume point, and says when no profile is active', () async {
+    var active = true;
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      adapter: FakeAdapter((request) {
+        if (!active) {
+          return reply({
+            'detail': 'no active profile: choose one first',
+            'code': 'no_active_profile',
+          }, 409);
+        }
+        expect(request.uri.query, 'limit=20&offset=0');
+        return reply({
+          'items': [
+            {
+              'kind': 'episode',
+              'id': 3,
+              'title': 'Demo Show',
+              'year': 2019,
+              'series_id': 1,
+              'season_number': 1,
+              'episode_number': 2,
+              'episode_title': 'Pilot',
+              'media_id': 202,
+              'stream_url': '/sources/1/stream?path=/S/2.mkv',
+              'progress': {
+                'resume_position_ms': 60000,
+                'duration_ms': 600000,
+                'watched': false,
+              },
+              'updated_at': '2026-11-26T20:00:00Z',
+            },
+            {
+              'kind': 'movie',
+              'id': 4,
+              'title': 'Spring',
+              'year': null,
+              'series_id': null,
+              'season_number': null,
+              'episode_number': null,
+              'episode_title': null,
+              'media_id': 12,
+              'stream_url': '/sources/1/stream?path=/Spring.mp4',
+              'progress': {
+                'resume_position_ms': 45000,
+                'duration_ms': null,
+                'watched': false,
+              },
+              'updated_at': '2026-11-25T20:00:00Z',
+            },
+          ],
+          'total': 2,
+          'limit': 20,
+          'offset': 0,
+        }, 200);
+      }),
+    );
+
+    final [episode, movie] = await client.continueWatching(limit: 20);
+
+    expect(
+      (episode.isEpisode, episode.title, episode.season, episode.episode),
+      (true, 'Demo Show', 1, 2),
+    );
+    expect((episode.episodeTitle, episode.mediaId), ('Pilot', 202));
+    expect(episode.streamUrl, 'http://d:8000/sources/1/stream?path=/S/2.mkv');
+    expect(episode.resumeAt, const Duration(minutes: 1));
+    expect(episode.timeLeft, const Duration(minutes: 9));
+    expect(episode.progress, 0.1);
+    expect((movie.isEpisode, movie.title, movie.year), (false, 'Spring', null));
+    expect(movie.resumeAt, const Duration(seconds: 45));
+    expect((movie.timeLeft, movie.progress), (null, null)); // no duration
+
+    active = false;
+    await expectLater(
+      client.continueWatching(limit: 20),
+      throwsA(
+        isA<DaemonException>().having(
+          (e) => e.code,
+          'code',
+          'no_active_profile',
+        ),
+      ),
+    );
   });
 
   test('a series comes with its seasons, and a season with all its episodes, page after page', () async {

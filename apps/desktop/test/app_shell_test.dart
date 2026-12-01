@@ -4,11 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/daemon_client.dart' show Profile;
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 
 import 'fake_client.dart'
-    show FakeClient, SlowClient, libraryClient, pumpApp, useTvScreen, windows;
+    show
+        FakeClient,
+        SlowClient,
+        backToMenu,
+        libraryClient,
+        pumpApp,
+        useTvScreen,
+        windows;
 
 /// The debug label of the focused node: `Menu: <section>` for a menu entry.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
@@ -24,6 +32,7 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
+/// Starts the app on the TV canvas, and goes from Home to its menu entry.
 Future<void> openShell(
   WidgetTester tester, {
   List<String>? spoken,
@@ -37,6 +46,7 @@ Future<void> openShell(
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
+  await backToMenu(tester);
 }
 
 /// Sends [key] and draws one frame, without waiting for a library that loads.
@@ -68,16 +78,30 @@ bool focusedTile(WidgetTester tester, String title) {
 }
 
 void main() {
-  testWidgets('opens on Home, with the focus on its menu entry', (
+  testWidgets(
+    'opens on Home: the focus is on its menu entry, then on its first poster once it is read',
+    (tester) async {
+      final client = SlowClient();
+      await pumpApp(tester, SalonApp(client: client));
+
+      for (final section in ShellSection.values) {
+        expect(entry(section.label), findsOneWidget, reason: section.label);
+      }
+      expect(focusedLabel(), 'Menu: Home');
+
+      client.answer();
+      await tester.pumpAndSettle();
+      expect(focusedLabel(), 'Recently added: poster 0');
+    },
+  );
+
+  testWidgets('a Home with nothing to focus keeps the focus on its entry', (
     tester,
   ) async {
-    await openShell(tester);
+    await pumpApp(tester, SalonApp(client: FakeClient()));
 
-    for (final section in ShellSection.values) {
-      expect(entry(section.label), findsOneWidget, reason: section.label);
-    }
+    expect(find.text('Recently added'), findsOneWidget);
     expect(focusedLabel(), 'Menu: Home');
-    expect(find.text('Not available yet'), findsOneWidget);
   });
 
   testWidgets('Up and Down move in the menu and stop at its ends', (
@@ -125,8 +149,14 @@ void main() {
           // Nothing to focus in it: the focus stays on its entry.
           expect(focusedLabel(), 'Menu: ${section.label}');
         }
-        await press(tester, LogicalKeyboardKey.escape); // from the menu to Home
-        expect(focusedLabel(), 'Menu: Home', reason: section.label);
+        // From the menu to Home, which takes the focus as Enter does, on its poster focused last.
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(
+          focusedLabel(),
+          'Recently added: poster 0',
+          reason: section.label,
+        );
+        await backToMenu(tester);
       }
     },
     variant: windows,
@@ -230,6 +260,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.sendKeyEvent(LogicalKeyboardKey.enter); // the active profile
       await tester.pumpAndSettle();
+      await backToMenu(tester); // from the first poster of Home
 
       final menu = tester.getRect(
         find.ancestor(of: entry('Home'), matching: find.byType(Scrollable)),
@@ -261,7 +292,7 @@ void main() {
 
     await press(tester, LogicalKeyboardKey.escape);
     expect(focusedLabel(), 'Menu: Home');
-    expect(find.text('Not available yet'), findsOneWidget);
+    expect(find.text('Recently added'), findsOneWidget);
   });
 
   testWidgets(
@@ -340,17 +371,18 @@ void main() {
     await openShell(tester);
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Back'), findsNothing); // Back does nothing on Home
-    expect(
-      find.text('↑ ↓'),
-      findsOneWidget,
-    ); // Home is not built: nothing on the right
+    expect(find.text('↑ ↓ →'), findsOneWidget); // Right goes into Home
 
     await openSection(tester, ShellSection.music);
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Back'), findsOneWidget);
-    expect(find.text('↑ ↓ →'), findsNothing);
+    expect(
+      find.text('↑ ↓'),
+      findsOneWidget,
+    ); // Music is not built: nothing on the right
 
-    await press(tester, LogicalKeyboardKey.escape);
+    await press(tester, LogicalKeyboardKey.escape); // Home, in its content
+    await backToMenu(tester);
     await openSection(tester, ShellSection.movies);
     expect(find.text('← ↑ → ↓'), findsOneWidget);
     expect(find.text('Choose'), findsOneWidget);
@@ -368,10 +400,17 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openShell(tester, spoken: spoken);
-      expect(spoken, ['Camille, profile', 'Home, selected']);
+      // The profile chosen, Home, its first poster once read, then back to the menu.
+      expect(spoken, [
+        'Camille, profile',
+        'Home, selected',
+        'Big Buck Bunny, 2008, movie, 1 of 3',
+        'Home, selected',
+      ]);
 
+      spoken.clear();
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(spoken, ['Camille, profile', 'Home, selected', 'Movies']);
+      expect(spoken, ['Movies']);
     },
   );
 
@@ -382,7 +421,11 @@ void main() {
     useTvScreen(tester);
     await tester.pumpWidget(
       MaterialApp(
-        home: AppShell(client: FakeClient(), now: () => now),
+        home: AppShell(
+          client: FakeClient(),
+          profile: const Profile(1, 'Camille'),
+          now: () => now,
+        ),
       ),
     );
     expect(find.text('20:45'), findsOneWidget);

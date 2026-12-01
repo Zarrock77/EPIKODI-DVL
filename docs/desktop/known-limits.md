@@ -113,17 +113,44 @@ Limits found by reading the code (not marked in the code yet):
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
 
+## Home screen
+
+Notes written in the code (`shortcut:`):
+
+- `home_section.dart`: the daemon publishes no event for the end of an index nor for a profile
+  change, so Home follows the index progress itself (one reading per second while it runs), and
+  only after a source changed in the app: an index running when the app starts is not followed.
+- `home_section.dart`: Enter on « Continue watching » resumes without asking; the choice « Resume »
+  or « Start over » comes with #297. Enter on an in-progress movie of « Recently added » starts it from
+  the beginning, as in the Movies grid.
+- `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
+  « Resume » and « Start over »); no task builds the hero yet.
+- `poster_grid.dart` (`Poster`): the « In progress » and « Watched » marks of ui-spec 6.6 come with
+  #289; in English, « In progress » does not fit a poster at the size of the spec. Only « Continue
+  watching » has the progress bar; its state and the time left are in the spoken label.
+- `home_section.dart` (`_Row`): the slot of the extension widgets is only a place and measures in
+  [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
+
+Limits found by reading the code:
+
+- The count of « Continue watching » and « Recently added » is the number of their posters (20 at
+  most), not the total the daemon knows; Movies and Series show the total of the section.
+- The rows of Music, Podcasts and Extensions lead to sections that only say « Not available yet ».
+- The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
+  grid does.
+- The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
+
 ## Profiles
 
 [profiles.md](profiles.md), user story #130.
 
 - `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
   keyboard. The on-screen keyboard driven by the arrows comes with #117.
-- The header of the app shell has no profile entry yet: to switch profile or open the manage mode
-  once a profile is chosen, the app has to be started again. The header entry and its menu come with
-  #303.
-- The library is the same for every profile: what is kept per profile (progress, history, settings)
-  is not shown yet (#285, #123).
+- `app_shell.dart` (`shortcut:`): the header shows the active profile, but the pill is not
+  focusable and has no chevron yet: to switch profile or open the manage mode once a profile is
+  chosen, the app has to be started again. Its menu comes with #303.
+- Only « Continue watching » follows the active profile; the progress marks on the other posters
+  come with #289.
 - The interface specification gives no measures for screen T01: the cards use the existing
   `FocusableCard` (its 4 px outline, not the 5 px ring 6 px away of the spec), a 96 avatar and a
   180 wide content (a poster in a row), the seeded Material theme and English texts, like the other
@@ -157,7 +184,8 @@ Limits found by reading the code:
 - The icons are Material icons standing in for the icon set of the specification.
 - Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
   roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
-- The header has no profile entry yet (#303), and Up from the content does not reach the header.
+- The profile in the header is not focusable yet (#303), and Up from the content does not reach the
+  header.
 - A section left while it was still loading has not had the focus yet, so it stays out of reach of
   the focus while the user is in the menu (that keeps its late autofocus from pulling the focus out
   of the menu): Tab from the menu skips it, and Right or Enter go into it at its first element.

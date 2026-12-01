@@ -138,6 +138,9 @@ class SalonApp extends StatefulWidget {
 
 class _SalonAppState extends State<SalonApp> {
   final _navigator = GlobalKey<NavigatorState>();
+
+  /// Tells the home screen when the player, or any page above it, closes.
+  final _routes = RouteObserver<ModalRoute<void>>();
   final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
 
@@ -170,7 +173,7 @@ class _SalonAppState extends State<SalonApp> {
     navigator.push(
       MaterialPageRoute<void>(
         builder: (_) =>
-            widget.playerBuilder?.call(media, command.url) ??
+            widget.playerBuilder?.call(media, command.url, Duration.zero) ??
             PlayerPage(
               media: media,
               url: command.url,
@@ -196,6 +199,7 @@ class _SalonAppState extends State<SalonApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigator,
+      navigatorObservers: [_routes],
       title: 'Media center',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
@@ -219,8 +223,10 @@ class _SalonAppState extends State<SalonApp> {
         ProfileGate(
           client: widget.client,
           speak: widget.speak,
-          home: (_) => AppShell(
+          home: (profile) => AppShell(
             client: widget.client,
+            profile: profile,
+            routes: _routes,
             link: widget.link,
             playerBuilder: widget.playerBuilder,
             speak: widget.speak,

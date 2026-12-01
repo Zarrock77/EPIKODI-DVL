@@ -8,7 +8,8 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
-import 'fake_client.dart' show FakeLink, libraryClient, pumpApp, windows;
+import 'fake_client.dart'
+    show FakeLink, backToMenu, libraryClient, pumpApp, windows;
 
 /// The poster, or the settings row, named [title].
 Finder tile(String title) =>
@@ -43,13 +44,14 @@ Future<FakeLink> openLibrary(
     SalonApp(
       client: libraryClient(),
       link: link,
-      playerBuilder: (media, url) => TextButton(
+      playerBuilder: (media, url, _) => TextButton(
         autofocus: true,
         onPressed: () {},
         child: Text('playing ${media.title}'),
       ),
     ),
   );
+  await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }

@@ -60,6 +60,7 @@ nav:
       - Desktop app:
           - desktop/README.md
           - desktop/app-shell.md
+          - desktop/home-screen.md
           - desktop/accessibility.md
           - desktop/configuration.md
           - desktop/daemon-connection.md

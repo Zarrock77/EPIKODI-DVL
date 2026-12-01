@@ -50,9 +50,11 @@ posters are not loaded in them.
   [library-and-player.md](library-and-player.md#tests).
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
-- `app_shell_test.dart` (15 tests): the app opens on Home with the focus on its entry; Up and Down
+- `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
+- `app_shell_test.dart` (16 tests): the app opens on Home with the focus on its entry, then on its
+  first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
-  returns to Home (Movies, Series and Settings with the focus on their first element); Back goes from
+  returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
   the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
   entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
@@ -88,8 +90,9 @@ posters are not loaded in them.
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
   refusal message; Close focused at start.
-- `daemon_client_test.dart` also covers (6 more tests): the catalogue pages, with the stream URL made
-  absolute; a series and the episodes of a season read page after page, and an empty page that ends
+- `daemon_client_test.dart` also covers (8 more tests): the catalogue pages, with the stream URL made
+  absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
+  episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
 - `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.

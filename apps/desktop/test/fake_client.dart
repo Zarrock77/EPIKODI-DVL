@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
+import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
 
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(
@@ -86,6 +87,7 @@ class FakeClient implements DaemonClient {
     this.seriesItems = const [],
     this.seriesDetails = const {},
     this.seasonEpisodes = const {},
+    this.resumeEntries = const [],
     this.unreachable = false,
     this.addError,
     this.pairingError,
@@ -98,6 +100,16 @@ class FakeClient implements DaemonClient {
   /// The answers of `seriesDetail` by series id, and of `episodes` by season id.
   Map<int, SeriesDetail> seriesDetails;
   Map<int, SeasonEpisodes> seasonEpisodes;
+
+  /// The answer of `continueWatching`, the last saved first.
+  List<ResumeEntry> resumeEntries;
+
+  /// `continueWatching` answers `409` `no_active_profile`, as before the TV chose a profile.
+  bool noActiveProfile = false;
+
+  /// Refuses only `continueWatching`, or only the lists newest first (« Recently added »).
+  String? resumeError;
+  String? newestError;
 
   /// The seasons whose episodes were asked, in order.
   final askedSeasons = <int>[];
@@ -122,8 +134,17 @@ class FakeClient implements DaemonClient {
   final removed = <String>[];
   String? removeError;
 
-  /// The pages asked, as `(offset, limit)`, movies and series together.
+  /// The pages asked by title, as `(offset, limit)`, movies and series together.
   final asked = <(int, int)>[];
+
+  /// The pages of the grids only: the rows of the home screen ask for their first items by title too.
+  List<(int, int)> get gridPages => [
+    for (final page in asked)
+      if (page.$2 == gridPageSize) page,
+  ];
+
+  /// How many times the lists newest first and `continueWatching` were asked (the home screen).
+  int askedNewest = 0, askedResume = 0;
 
   /// Answers of `indexProgress`, one per call; the last one stays.
   List<IndexProgress> progress = [const IndexProgress('done', found: 3)];
@@ -228,9 +249,22 @@ class FakeClient implements DaemonClient {
     }
   }
 
-  CataloguePage _page(List<CatalogueItem> items, int offset, int limit) {
+  CataloguePage _page(
+    List<CatalogueItem> items,
+    int offset,
+    int limit,
+    bool newestFirst,
+  ) {
     _reach();
-    asked.add((offset, limit));
+    if (newestFirst) {
+      askedNewest++;
+      if (newestError != null) throw DaemonException(newestError!);
+      final never = DateTime.utc(0);
+      items = [...items]
+        ..sort((a, b) => (b.addedAt ?? never).compareTo(a.addedAt ?? never));
+    } else {
+      asked.add((offset, limit));
+    }
     return CataloguePage(items.skip(offset).take(limit).toList(), items.length);
   }
 
@@ -238,13 +272,29 @@ class FakeClient implements DaemonClient {
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
-  }) async => _page(movieItems, offset, limit);
+    bool newestFirst = false,
+  }) async => _page(movieItems, offset, limit, newestFirst);
 
   @override
   Future<CataloguePage> series({
     required int offset,
     required int limit,
-  }) async => _page(seriesItems, offset, limit);
+    bool newestFirst = false,
+  }) async => _page(seriesItems, offset, limit, newestFirst);
+
+  @override
+  Future<List<ResumeEntry>> continueWatching({required int limit}) async {
+    _reach();
+    askedResume++;
+    if (noActiveProfile) {
+      throw DaemonException(
+        'no active profile: choose one first',
+        code: 'no_active_profile',
+      );
+    }
+    if (resumeError != null) throw DaemonException(resumeError!);
+    return resumeEntries.take(limit).toList();
+  }
 
   @override
   Future<SeriesDetail> seriesDetail(int seriesId) async {
@@ -348,18 +398,20 @@ class SlowClient extends FakeClient {
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
     await _answered.future;
-    return super.movies(offset: offset, limit: limit);
+    return super.movies(offset: offset, limit: limit, newestFirst: newestFirst);
   }
 
   @override
   Future<CataloguePage> series({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
     await _answered.future;
-    return super.series(offset: offset, limit: limit);
+    return super.series(offset: offset, limit: limit, newestFirst: newestFirst);
   }
 }
 
@@ -377,6 +429,14 @@ Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
   await tester.pumpWidget(app);
   await tester.pumpAndSettle();
   await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+  await tester.pumpAndSettle();
+}
+
+/// The app shell opens with the focus in Home, on its first poster once its rows are read. Back
+/// brings it to the Home entry of the menu (and does nothing there), where the tests that go to
+/// another section start.
+Future<void> backToMenu(WidgetTester tester) async {
+  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
   await tester.pumpAndSettle();
 }
 

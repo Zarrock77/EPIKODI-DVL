@@ -12,8 +12,13 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_link.dart';
 
-/// Builds the page that plays [media] from [url]: the [PlayerPage], or a stand-in in the tests.
-typedef PlayerBuilder = Widget Function(NowPlaying media, String url);
+/// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
+/// the tests.
+typedef PlayerBuilder = Widget Function(
+  NowPlaying media,
+  String url,
+  Duration start,
+);
 
 /// Full-screen playback of [media] through libmpv (media_kit). [url] is an http URL or a file path,
 /// fetched with [headers] (the daemon's Bearer token). The volume is the one of [PlayerVolumeScope], so
@@ -24,12 +29,16 @@ class PlayerPage extends StatefulWidget {
     super.key,
     required this.media,
     required this.url,
+    this.start = Duration.zero,
     this.headers,
     this.link,
   });
 
   final NowPlaying media;
   final String url;
+
+  /// Where playback starts: a resume point, or the beginning.
+  final Duration start;
   final Map<String, String>? headers;
 
   /// The player channel: it is told when the media starts, where it is, and when it stops (page
@@ -69,7 +78,14 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
-    _player.open(Media(widget.url, httpHeaders: widget.headers));
+    _player.open(
+      Media(
+        widget.url,
+        httpHeaders: widget.headers,
+        // libmpv's own `start` option: the file opens there, with no seek after it started.
+        start: widget.start > Duration.zero ? widget.start : null,
+      ),
+    );
     _subscriptions.addAll([
       _player.stream.position.listen((_) => _monitor.onChange()),
       _player.stream.playing.listen((_) => _monitor.onChange()),

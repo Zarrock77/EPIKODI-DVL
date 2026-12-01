@@ -6,7 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'fake_client.dart' show FakeClient, pumpApp, spring, windows;
+import 'fake_client.dart' show FakeClient, backToMenu, pumpApp, spring, windows;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -35,6 +35,7 @@ Future<void> open(
   ShellSection section,
 ) async {
   await pumpApp(tester, SalonApp(client: client));
+  await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }

@@ -35,6 +35,7 @@ Future<void> openLibrary(
       speak: spoken == null ? null : (text) async => spoken.add(text),
     ),
   );
+  await backToMenu(tester);
   for (var i = 0; i < section.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -134,7 +135,7 @@ void main() {
         movieItems: manyMovies(120),
       );
       await openLibrary(tester, client);
-      expect(client.asked, [(0, 50)]);
+      expect(client.gridPages, [(0, 50)]);
 
       final grid = tester.getRect(find.byType(Scrollable).last);
       for (var row = 1; row <= 8; row++) {
@@ -154,7 +155,7 @@ void main() {
         );
       }
       // Poster 57 is on the second page: it was asked before the focus got there.
-      expect(client.asked, [(0, 50), (50, 50)]);
+      expect(client.gridPages, [(0, 50), (50, 50)]);
       expect(find.bySemanticsLabel('Movie 57, 57 of 120'), findsOneWidget);
     },
     variant: windows,
@@ -392,7 +393,7 @@ void main() {
       await openLibrary(
         tester,
         libraryClient(),
-        playerBuilder: (media, url) {
+        playerBuilder: (media, url, _) {
           played.add((media, url));
           return const Text('player');
         },
@@ -554,13 +555,14 @@ class _FailsOnce extends FakeClient {
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
-    if (offset == 50 && !_failed) {
+    if (offset == 50 && !newestFirst && !_failed) {
       _failed = true;
       asked.add((offset, limit));
       throw DaemonException('the daemon is busy');
     }
-    return super.movies(offset: offset, limit: limit);
+    return super.movies(offset: offset, limit: limit, newestFirst: newestFirst);
   }
 }
 
@@ -575,10 +577,15 @@ class _Gated extends FakeClient {
   Future<CataloguePage> movies({
     required int offset,
     required int limit,
+    bool newestFirst = false,
   }) async {
     final gate = moviesGate;
     // Read now: the answer is the library as it was when it was asked.
-    final page = await super.movies(offset: offset, limit: limit);
+    final page = await super.movies(
+      offset: offset,
+      limit: limit,
+      newestFirst: newestFirst,
+    );
     if (gate != null) await gate.future;
     return page;
   }

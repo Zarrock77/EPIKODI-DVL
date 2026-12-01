@@ -6,7 +6,8 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 
 import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
-import 'fake_client.dart' show FakeClient, libraryClient, pumpApp, windows;
+import 'fake_client.dart'
+    show FakeClient, backToMenu, libraryClient, pumpApp, windows;
 
 /// The focusable row (or tab) showing [text].
 Finder row(String text) => find.widgetWithText(FocusableActionDetector, text);
@@ -33,6 +34,7 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 /// arrows and Enter only.
 Future<void> openSettings(WidgetTester tester, FakeClient client) async {
   await pumpApp(tester, SalonApp(client: client));
+  await backToMenu(tester);
   for (var i = 0; i < ShellSection.settings.index; i++) {
     await press(tester, LogicalKeyboardKey.arrowDown);
   }
@@ -218,8 +220,10 @@ void main() {
       expect(focused(tester, row('Devices and remote')), isTrue);
       await press(tester, LogicalKeyboardKey.escape);
       expect(FocusManager.instance.primaryFocus?.debugLabel, 'Menu: Settings');
+      // Home opens with the focus in it, as Enter does: on its first element, the entry of the empty
+      // Movies row (the library of this test is empty).
       await press(tester, LogicalKeyboardKey.escape);
-      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Menu: Home');
+      expect(focused(tester, row('Open Movies')), isTrue);
     },
     variant: windows,
   );
@@ -281,6 +285,7 @@ void main() {
     (tester) async {
       final client = libraryClient();
       await pumpApp(tester, SalonApp(client: client));
+      await backToMenu(tester);
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(
         tester,
@@ -298,7 +303,7 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.enter); // the Sources tab
-      final before = client.asked.length;
+      final before = client.gridPages.length;
       expect(before, 1);
 
       await press(tester, LogicalKeyboardKey.enter);
@@ -306,9 +311,9 @@ void main() {
       await press(tester, LogicalKeyboardKey.escape);
 
       expect(focused(tester, row('Manage the sources')), isTrue);
-      expect(client.asked.length, greaterThan(before));
+      expect(client.gridPages.length, greaterThan(before));
       // First pages only: the grids start again.
-      expect(client.asked.skip(before), everyElement((0, 50)));
+      expect(client.gridPages.skip(before), everyElement((0, 50)));
     },
     variant: windows,
   );

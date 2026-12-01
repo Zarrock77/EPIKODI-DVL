@@ -76,6 +76,7 @@ class Series(BaseModel):
     year: int | None
     season_count: int
     episode_count: int
+    added_at: str  # of its newest present episode file
     poster: str | None  # thumbnail
 
 
@@ -229,8 +230,16 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             offset,
         )
         items = [
-            {"id": i, "title": t, "year": y, "season_count": n, "episode_count": e, "poster": image_url(p, "thumb")}
-            for i, t, y, n, e, _, p, _ in rows
+            {
+                "id": i,
+                "title": t,
+                "year": y,
+                "season_count": n,
+                "episode_count": e,
+                "added_at": a,
+                "poster": image_url(p, "thumb"),
+            }
+            for i, t, y, n, e, a, p, _ in rows
         ]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 

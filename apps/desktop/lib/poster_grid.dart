@@ -19,8 +19,13 @@ typedef PageLoader = Future<CataloguePage> Function({
 // shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
 // app shell; both come with the default theme (#174).
 abstract final class PosterMeasures {
+  /// A poster in a grid.
   static const width = 176.0;
   static const height = 264.0;
+
+  /// A poster in a row of the home screen.
+  static const rowWidth = 180.0;
+  static const rowHeight = 246.0;
   static const columnGap = 24.0;
   static const rowGap = 38.0;
   static const radius = 18.0;
@@ -28,6 +33,10 @@ abstract final class PosterMeasures {
   static const iconSize = 35.0;
   static const veilHeight = 0.55; // of the poster, from its bottom
   static const veilOpacity = 0.82;
+  static const barHeight = 6.0;
+  static const barSide = 14.0;
+  static const barBottom = 12.0;
+  static const barTrackOpacity = 0.2; // white
   static const focusedScale = 1.05;
   static const focusDuration = Duration(milliseconds: 150);
   static const scrollDuration = Duration(milliseconds: 200);
@@ -302,7 +311,7 @@ class _PosterGridState extends State<PosterGrid> {
                   final page = index ~/ gridPageSize;
                   if (item == null && !_failed.contains(page)) _ask(page);
                   final onOpen = widget.onOpen;
-                  return _PosterCell(
+                  return PosterCell(
                     node: _node(index),
                     autofocus: index == 0,
                     label: _label(index, item),
@@ -311,7 +320,7 @@ class _PosterGridState extends State<PosterGrid> {
                         ? null
                         : () => onOpen(item),
                     child: item != null
-                        ? _Poster(item: item, icon: widget.icon)
+                        ? Poster(title: item.title, icon: widget.icon)
                         : _failed.contains(page)
                         ? const _NotLoaded()
                         : const _Skeleton(),
@@ -337,9 +346,10 @@ class _GridMoveAction extends Action<DirectionalFocusIntent> {
 }
 
 /// One focusable poster: the ring 6 px outside it and a growth to 1.05 (instant when animations are
-/// off), so the focus never relies on colour.
-class _PosterCell extends StatefulWidget {
-  const _PosterCell({
+/// off), so the focus never relies on colour. A button named [label]; its content is not read.
+class PosterCell extends StatefulWidget {
+  const PosterCell({
+    super.key,
     required this.node,
     required this.autofocus,
     required this.label,
@@ -351,15 +361,19 @@ class _PosterCell extends StatefulWidget {
   final FocusNode node;
   final bool autofocus;
   final String label;
+
+  /// Gets the focus: [cell] is the context to scroll into view.
   final void Function(BuildContext cell) onFocused;
+
+  /// Enter or a click. Null: the poster cannot be opened yet (announced as disabled).
   final VoidCallback? onOpen;
   final Widget child;
 
   @override
-  State<_PosterCell> createState() => _PosterCellState();
+  State<PosterCell> createState() => _PosterCellState();
 }
 
-class _PosterCellState extends State<_PosterCell> {
+class _PosterCellState extends State<PosterCell> {
   var _focused = false;
 
   @override
@@ -411,15 +425,30 @@ class _PosterCellState extends State<_PosterCell> {
   }
 }
 
-/// A poster without its image yet: the title on a gradient, with the type icon.
+/// A poster without its image yet: the title on a gradient, with the type icon, and how much of it
+/// was watched when [progress] is set (ui-spec 6.6).
 // shortcut: no image until the daemon serves them (#102, #279), and the gradient is drawn with the
 // colour roles of the current theme: the item colour and the « motif » circle of ui-spec 6.6 come with
-// the image cache and the default theme (#174).
-class _Poster extends StatelessWidget {
-  const _Poster({required this.item, required this.icon});
+// the image cache and the default theme (#174). The « In progress » and « Watched » marks come with
+// #289: written in English at the size of the spec, « In progress » does not fit a poster.
+class Poster extends StatelessWidget {
+  const Poster({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.size = const Size(PosterMeasures.width, PosterMeasures.height),
+    this.progress,
+  });
 
-  final CatalogueItem item;
+  final String title;
   final IconData icon;
+
+  /// The size of a poster in a grid, or [PosterMeasures.rowWidth] × [PosterMeasures.rowHeight] in a
+  /// row.
+  final Size size;
+
+  /// The part watched, from 0 to 1, drawn as a bar at the bottom; null: no bar.
+  final double? progress;
 
   static const _radius = Radius.circular(PosterMeasures.radius);
 
@@ -427,6 +456,8 @@ class _Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final progress = this.progress;
+    final veil = Size(size.width, size.height * PosterMeasures.veilHeight);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -434,7 +465,7 @@ class _Poster extends StatelessWidget {
           colors: [colors.primaryContainer, colors.surfaceContainerLowest],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          size: const Size(PosterMeasures.width, PosterMeasures.height),
+          size: size,
           borderRadius: const BorderRadius.all(_radius),
         ),
         Positioned(
@@ -443,31 +474,33 @@ class _Poster extends StatelessWidget {
           child: Icon(icon, size: PosterMeasures.iconSize, color: Colors.white),
         ),
         // The title always sits on the dark veil, never on the bare picture.
-        const Positioned(
+        Positioned(
           left: 0,
           right: 0,
           bottom: 0,
-          height: PosterMeasures.height * PosterMeasures.veilHeight,
+          height: veil.height,
           child: _Gradient(
-            colors: [
+            colors: const [
               Colors.transparent,
               Color.fromRGBO(0, 0, 0, PosterMeasures.veilOpacity),
             ],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            size: Size(
-              PosterMeasures.width,
-              PosterMeasures.height * PosterMeasures.veilHeight,
-            ),
-            borderRadius: BorderRadius.vertical(bottom: _radius),
+            size: veil,
+            borderRadius: const BorderRadius.vertical(bottom: _radius),
           ),
         ),
         Positioned(
           left: PosterMeasures.titleInset,
           right: PosterMeasures.titleInset,
-          bottom: PosterMeasures.titleInset,
+          // Above the bar when there is one.
+          bottom: progress == null
+              ? PosterMeasures.titleInset
+              : PosterMeasures.barBottom +
+                    PosterMeasures.barHeight +
+                    PosterMeasures.titleInset,
           child: Text(
-            item.title,
+            title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleLarge?.copyWith(
@@ -476,6 +509,26 @@ class _Poster extends StatelessWidget {
             ),
           ),
         ),
+        if (progress != null)
+          Positioned(
+            left: PosterMeasures.barSide,
+            right: PosterMeasures.barSide,
+            bottom: PosterMeasures.barBottom,
+            height: PosterMeasures.barHeight,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(PosterMeasures.barHeight / 2),
+              child: ColoredBox(
+                color: Colors.white.withValues(
+                  alpha: PosterMeasures.barTrackOpacity,
+                ),
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: progress,
+                  child: ColoredBox(color: colors.primary),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -600,7 +653,7 @@ class _NotLoaded extends StatelessWidget {
               color: colors.error,
             ),
             const SizedBox(height: PosterMeasures.titleInset),
-            // Each text gives way to the other in a narrow poster, as the title of [_Poster] does.
+            // Each text gives way to the other in a narrow poster, as the title of [Poster] does.
             Flexible(
               child: Text(
                 'Not loaded',

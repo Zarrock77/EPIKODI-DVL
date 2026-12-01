@@ -2,13 +2,15 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does ten things:
+The desktop app is the living-room screen of the media center. In this POC it does eleven things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon, and
   profiles are added, renamed, given an avatar and deleted there ([profiles.md](profiles.md));
-- then on the app shell: a menu of the sections, a header with the clock, and the open section
-  ([app-shell.md](app-shell.md));
+- then on the app shell: a menu of the sections, a header with the clock and the active profile,
+  and the open section ([app-shell.md](app-shell.md));
+- its home screen shows what the active profile can continue watching, resumed where it stopped,
+  what entered the library last, and a row per section that opens it ([home-screen.md](home-screen.md));
 - it shows the movies and the series of the daemon's catalogue as poster grids, loaded page by page
   ([library-and-player.md](library-and-player.md)), and a series by season and episode
   ([series-page.md](series-page.md));
@@ -39,8 +41,10 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_gate.dart` | `DaemonGate`: the startup screen while the daemon starts, the error screen (Retry, Quit) when it cannot, the notice and reload after a restart |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/app_shell.dart` | `AppShell`: the menu, the header, the open section and the key hint bar; `ShellSection` |
+| `lib/home_section.dart` | `HomeSection`: the home screen, its rows, how they are read, and the arrows between them |
+| `lib/poster_row.dart` | `PosterRow`: a row of posters with its title, count and the entry to its section (`RowLink`), or its loading, empty or error state (`RowContent`) |
 | `lib/library_section.dart` | `LibrarySection`: the Movies or Series section, its loading, indexing, empty and error states; `SourcesChanged` |
-| `lib/poster_grid.dart` | `PosterGrid`: the poster grid, its pages, its keys and the posters |
+| `lib/poster_grid.dart` | `PosterGrid`: the poster grid, its pages and its keys; the posters (`Poster`, `PosterCell`), also used by the rows |
 | `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `DvlButton` (ui-spec 6.2) |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
@@ -62,6 +66,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones), the TV canvas, `pumpApp`, a fake player link |
+| `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
 | `test/poster_grid_test.dart` | Widget tests of the poster grid alone: answers after a new read, the focus, the failed page |
 | `test/series_page_test.dart` | Widget tests of the series page |
@@ -119,6 +124,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | Page | What is in it |
 |---|---|
 | [app-shell.md](app-shell.md) | The frame of every screen: menu, header, sections, keys, focus memory, key hint bar |
+| [home-screen.md](home-screen.md) | The home screen: its seven rows, their states, keys and labels, and the slot of the extension widgets |
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [profiles.md](profiles.md) | « Who is watching? », the manage mode, the profile form and the avatars |
 | [library-and-player.md](library-and-player.md) | The Movies and Series sections: states, the poster grid, its keys and labels, playing a movie |

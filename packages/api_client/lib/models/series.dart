@@ -14,6 +14,7 @@ class Series {
     required this.year,
     required this.seasonCount,
     required this.episodeCount,
+    required this.addedAt,
     required this.poster,
   });
 
@@ -26,6 +27,8 @@ class Series {
   final int seasonCount;
   @JsonKey(name: 'episode_count')
   final int episodeCount;
+  @JsonKey(name: 'added_at')
+  final String addedAt;
   final String? poster;
 
   Map<String, Object?> toJson() => _$SeriesToJson(this);
