@@ -1,0 +1,98 @@
+# Builds the installable packages on every merge into main, uploaded as workflow artifacts.
+# Decided in ADR 0007, documented in docs/ci/packaging.md.
+name: Packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Same versions as ci.yml.
+  FLUTTER_VERSION: 3.47.7
+  UV_VERSION: 0.9.28
+  INNO_SETUP_VERSION: 6.7.1
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version from the changelog, short commit
+        id: version
+        # The release pull request adds the "## [x.y.z]" section before it is merged into main; the
+        # tag only comes after the merge.
+        run: |
+          version=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=$version-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux package
+    needs: version
+    # The .deb depends on the libmpv2 and libgtk-3-0t64 of Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      DEB: dvl-${{ needs.version.outputs.name }}-linux-amd64.deb
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev xvfb
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Daemon executable
+        working-directory: daemon
+        run: |
+          uv sync --locked
+          uv run python scripts/build_exe.py
+      # shortcut: no Deno runtime yet; once #381 pins a version, download it here from its release,
+      # check its checksum and put it next to mediad (ADR 0007).
+      - name: Desktop app
+        working-directory: apps/desktop
+        run: |
+          flutter pub get
+          flutter build linux --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+      - name: Package
+        run: |
+          packaging/linux/build_deb.sh "$VERSION" apps/desktop/build/linux/x64/release/bundle \
+            daemon/dist/mediad "$DEB"
+          dpkg-deb --info "$DEB"
+      - name: Smoke check (install, start the app, its daemon answers)
+        run: |
+          sudo apt-get install -y "./$DEB"
+          xvfb-run -a dvl > app.log 2>&1 &
+          for _ in $(seq 60); do
+            if curl -sf http://127.0.0.1:8000/health; then ok=1; break; fi
+            sleep 1
+          done
+          kill %1 || true
+          if [ -z "${ok:-}" ]; then cat app.log; exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.DEB }}
+          path: ${{ env.DEB }}
+          if-no-files-found: error
