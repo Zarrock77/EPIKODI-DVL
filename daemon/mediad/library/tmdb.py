@@ -3,12 +3,16 @@
 `Tmdb` reads the details the enrichment stores (docs/daemon/enrichment.md).
 """
 
+import re
 import time
 from dataclasses import dataclass, field
 
 import httpx
 
 API = "https://api.themoviedb.org/3"
+IMAGES = "https://image.tmdb.org/t/p/"
+IMAGE_SIZES = {"thumb": "w185", "large": "w780"}  # sizes TMDB offers: the daemon never resizes (ADR 0005)
+_FILE_PATH = re.compile(r"/[A-Za-z0-9_-]+\.[a-z0-9]{1,5}")  # what TMDB gives, e.g. "/abc.jpg"
 ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB."
 LANGUAGE = "en-US"  # default of MEDIAD_TMDB_LANGUAGE
 CAST_SIZE = 10  # main cast members kept per movie or series
@@ -28,6 +32,16 @@ class TmdbUnavailable(Exception):
     """TMDB cannot answer (offline, down, token rejected): callers should stop asking."""
 
 
+def image_url(file_path: str | None) -> str | None:
+    """The URL of a TMDB image file path at its original size (the `image.url` key); None for anything else."""
+    return IMAGES + "original" + file_path if file_path and _FILE_PATH.fullmatch(file_path) else None
+
+
+def image_sizes(url: str) -> dict[str, str]:
+    """The URL of each cached size of an image URL made by `image_url`."""
+    return {size: url.replace("/original/", f"/{name}/", 1) for size, name in IMAGE_SIZES.items()}
+
+
 @dataclass
 class Details:
     """What the enrichment stores for a movie or a series."""
@@ -37,7 +51,7 @@ class Details:
     runtime_ms: int | None = None  # movies only
     age_rating: int | None = None
     rating: float | None = None
-    poster_path: str | None = None  # provider file path, e.g. "/abc.jpg" (the image cache is #279)
+    poster_path: str | None = None  # provider file path, e.g. "/abc.jpg": see image_url
     backdrop_path: str | None = None
     genres: list[str] = field(default_factory=list)
     cast: list[tuple[str, str | None]] = field(default_factory=list)  # (name, character), billing order
@@ -120,12 +134,14 @@ class Tmdb:
         before or after (a release date that differs by country); never a result of another year, since
         a wrong match is stored as found and not asked again (a remake, a wrong year in the file name).
         """
-        found = (self._get(f"/search/{kind}", query=title) or {}).get("results")
+        found = (self._get(f"/search/{kind}", query=title) or {}).get("results") or []
         results = (
             [r for r in found if isinstance(r, dict) and isinstance(r.get("id"), int)]
             if isinstance(found, list)
             else []
         )
+        if found and not results:  # an answer we cannot read is not "not found", which is never asked again
+            raise TmdbUnavailable("TMDB answered a search without any usable result")
         if year is None:
             return results[0]["id"] if results else None
         date = "release_date" if kind == "movie" else "first_air_date"

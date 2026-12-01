@@ -15,8 +15,8 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   before the login is saved.
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
-- **No images from TMDB yet.** The enrichment stores the TMDB file paths of the posters and backdrops;
-  the image cache (#279) downloads and serves them. See [enrichment.md](enrichment.md#known-limits).
+- **The image cache keeps unused images until they are evicted**, caches TMDB images only, and
+  cannot fetch again offline what it evicted. See [image-cache.md](image-cache.md#known-limits).
 - **mDNS advertises one IPv4 address.** The bind address, or for `0.0.0.0` the address of the interface
   holding the default route (`advertised_address` in `api/mdns.py`). With the default `127.0.0.1`, other
   devices discover the daemon but cannot reach it. A machine reachable on several networks announces

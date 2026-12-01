@@ -20,9 +20,12 @@ class SeriesDetail {
     required this.cast,
     required this.match,
     required this.attribution,
+    required this.posterLarge,
+    required this.backdrop,
     required this.id,
     required this.title,
     required this.year,
+    required this.poster,
     required this.seasons,
   });
 
@@ -37,9 +40,13 @@ class SeriesDetail {
   final List<CastMember> cast;
   final SeriesDetailMatch? match;
   final String? attribution;
+  @JsonKey(name: 'poster_large')
+  final String? posterLarge;
+  final String? backdrop;
   final int id;
   final String title;
   final int? year;
+  final String? poster;
   final List<Season> seasons;
 
   Map<String, Object?> toJson() => _$SeriesDetailToJson(this);

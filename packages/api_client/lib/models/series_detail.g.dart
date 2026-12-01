@@ -18,9 +18,12 @@ SeriesDetail _$SeriesDetailFromJson(Map<String, dynamic> json) => SeriesDetail(
       ? null
       : SeriesDetailMatch.fromJson(json['match'] as String),
   attribution: json['attribution'] as String?,
+  posterLarge: json['poster_large'] as String?,
+  backdrop: json['backdrop'] as String?,
   id: (json['id'] as num).toInt(),
   title: json['title'] as String,
   year: (json['year'] as num?)?.toInt(),
+  poster: json['poster'] as String?,
   seasons: (json['seasons'] as List<dynamic>)
       .map((e) => Season.fromJson(e as Map<String, dynamic>))
       .toList(),
@@ -35,9 +38,12 @@ Map<String, dynamic> _$SeriesDetailToJson(SeriesDetail instance) =>
       'cast': instance.cast,
       'match': _$SeriesDetailMatchEnumMap[instance.match],
       'attribution': instance.attribution,
+      'poster_large': instance.posterLarge,
+      'backdrop': instance.backdrop,
       'id': instance.id,
       'title': instance.title,
       'year': instance.year,
+      'poster': instance.poster,
       'seasons': instance.seasons,
     };
 
