@@ -85,11 +85,12 @@ jobs:
         run: |
           sudo apt-get install -y "./$DEB"
           xvfb-run -a dvl > app.log 2>&1 &
+          app=$!
           for _ in $(seq 60); do
             if curl -sf http://127.0.0.1:8000/health; then ok=1; break; fi
             sleep 1
           done
-          kill %1 || true
+          kill "$app" || true
           if [ -z "${ok:-}" ]; then cat app.log; exit 1; fi
       - uses: actions/upload-artifact@v7
         with:
