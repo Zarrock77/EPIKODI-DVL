@@ -70,12 +70,20 @@ class SecureTokenStore implements TokenStore {
   Future<DaemonEndpoint?> last() async {
     final text = await _storage.read(key: _lastKey);
     if (text == null) return null;
-    final json = jsonDecode(text) as Map<String, dynamic>;
-    return DaemonEndpoint(
-      id: json['id'] as String?,
-      name: json['name'] as String,
-      host: json['host'] as String,
-      port: json['port'] as int,
-    );
+    try {
+      if (jsonDecode(text) case {
+        'id': final String? id,
+        'name': final String name,
+        'host': final String host,
+        'port': final int port,
+      }) {
+        return DaemonEndpoint(id: id, name: name, host: host, port: port);
+      }
+    } on FormatException {
+      // Not JSON: dropped below like a value with a missing or wrong field.
+    }
+    // A damaged or older value must not stop the launch: forget it, discovery takes over.
+    await _storage.delete(key: _lastKey);
+    return null;
   }
 }

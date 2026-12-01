@@ -1,7 +1,9 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_mobile/connection/daemon_session.dart';
 import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/connection/token_store.dart';
+import 'package:salon_mobile/main.dart';
 
 import 'fakes.dart';
 
@@ -59,5 +61,42 @@ void main() {
     await store.delete(_withId);
     expect(await store.read(_withId), isNull);
     expect(await store.last(), isNull);
+  });
+
+  for (final damaged in [
+    'not json',
+    '[1, 2]',
+    '{"name": "Living room", "host": "192.168.1.10"}',
+    '{"id": null, "name": "Living room", "host": "192.168.1.10", "port": "8000"}',
+  ]) {
+    test('a damaged last daemon is ignored and deleted: $damaged', () async {
+      FlutterSecureStorage.setMockInitialValues({'last_daemon': damaged});
+      store = SecureTokenStore();
+
+      expect(await store.last(), isNull);
+      expect(
+        await const FlutterSecureStorage().read(key: 'last_daemon'),
+        isNull,
+      );
+    });
+  }
+
+  testWidgets('a damaged last daemon at launch shows the discovery screen', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({'last_daemon': '{broken'});
+    await tester.pumpWidget(
+      RemoteApp(
+        discovery: FakeDiscovery(),
+        connector: DaemonConnector(
+          store: SecureTokenStore(),
+          httpAdapter: FakeDaemon(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Searching'), findsOneWidget);
+    expect(find.textContaining('not found'), findsNothing);
   });
 }
