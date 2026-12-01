@@ -12,6 +12,21 @@ class FakeProcess implements Process {
   final exit = Completer<int>();
   final errors = StreamController<List<int>>();
 
+  /// Exits by itself when its stdin is closed, as the daemon does (`MEDIAD_EXIT_WITH_PARENT`).
+  bool quitsOnEndOfInput = false;
+  bool inputClosed = false;
+  late final input = StreamController<List<int>>()
+    ..stream.listen(
+      null,
+      onDone: () {
+        inputClosed = true;
+        if (quitsOnEndOfInput) die(0);
+      },
+    );
+
+  @override
+  late final IOSink stdin = IOSink(input);
+
   /// Writes [line] on the error output, closes it and exits with [code].
   void die(int code, [String? line]) {
     if (exit.isCompleted) return;
@@ -110,6 +125,36 @@ class Harness {
 }
 
 void main() {
+  group('stopProcess', () {
+    test(
+      'closes stdin, and a daemon that quits by itself is not killed',
+      () async {
+        final process = FakeProcess()..quitsOnEndOfInput = true;
+        final forced = <Process>[];
+
+        await stopProcess(process, force: (p) async => forced.add(p));
+
+        expect(process.inputClosed, isTrue);
+        expect(process.exit.isCompleted, isTrue);
+        expect(forced, isEmpty);
+      },
+    );
+
+    test('kills a daemon still running after the grace delay', () async {
+      final process = FakeProcess();
+      final forced = <Process>[];
+
+      await stopProcess(
+        process,
+        grace: const Duration(milliseconds: 50),
+        force: (p) async => forced.add(p),
+      );
+
+      expect(process.inputClosed, isTrue);
+      expect(forced, [process]);
+    });
+  });
+
   test('a daemon that is already running is reused and left alone', () async {
     final h = Harness()..up = true;
     final launcher = h.launcher();
