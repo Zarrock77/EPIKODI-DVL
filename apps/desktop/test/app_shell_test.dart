@@ -104,24 +104,29 @@ void main() {
     expect(focusedLabel(), 'Menu: Home');
   });
 
-  testWidgets('Up and Down move in the menu and stop at its ends', (
-    tester,
-  ) async {
-    await openShell(tester);
+  testWidgets(
+    'Up and Down move in the menu and stop at its ends; above Home is the profile chip',
+    (tester) async {
+      await openShell(tester);
 
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(focusedLabel(), 'Menu: Home');
-    for (var i = 1; i < ShellSection.values.length; i++) {
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedLabel(), 'Header: profile');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedLabel(), 'Header: profile');
       await press(tester, LogicalKeyboardKey.arrowDown);
-    }
-    expect(focusedLabel(), 'Menu: Settings');
-    await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(focusedLabel(), 'Menu: Settings');
-    await press(tester, LogicalKeyboardKey.arrowLeft);
-    expect(focusedLabel(), 'Menu: Settings');
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(focusedLabel(), 'Menu: Search');
-  });
+      expect(focusedLabel(), 'Menu: Home');
+      for (var i = 1; i < ShellSection.values.length; i++) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(focusedLabel(), 'Menu: Settings');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focusedLabel(), 'Menu: Settings');
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      expect(focusedLabel(), 'Menu: Settings');
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      expect(focusedLabel(), 'Menu: Search');
+    },
+  );
 
   testWidgets(
     'every section opens from Home with the arrows and Enter, and Back returns Home',
@@ -424,6 +429,7 @@ void main() {
         home: AppShell(
           client: FakeClient(),
           profile: const Profile(1, 'Camille'),
+          onProfileChanged: (_) {},
           now: () => now,
         ),
       ),

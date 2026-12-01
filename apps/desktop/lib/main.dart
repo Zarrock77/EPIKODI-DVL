@@ -223,9 +223,10 @@ class _SalonAppState extends State<SalonApp> {
         ProfileGate(
           client: widget.client,
           speak: widget.speak,
-          home: (profile) => AppShell(
+          home: (profile, onChanged) => AppShell(
             client: widget.client,
             profile: profile,
+            onProfileChanged: onChanged,
             routes: _routes,
             link: widget.link,
             playerBuilder: widget.playerBuilder,

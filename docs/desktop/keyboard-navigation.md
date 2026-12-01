@@ -11,8 +11,8 @@ screen.
 |---|---|
 | Arrows | Move the focus to the nearest control in that direction. With nothing in that direction, the focus stays. |
 | Enter, numpad Enter, Space, Select | Activate the focused control (play the item, press the button). |
-| Escape, Browser Back (the Back key of a PC remote), Backspace outside a text field | Back: close the dialog or the page on top. On « Who is watching? », the first screen, it asks « Quit DVL? » ([profiles.md](profiles.md)); on the app shell, it goes from the content to the menu, then to Home ([app-shell.md](app-shell.md)); in Settings, from the panel to the tab list first ([settings.md](settings.md)). |
-| Tab, Shift+Tab | Next or previous control, in reading order (row by row, left to right); at the end of a section, on to the menu. |
+| Escape, Browser Back (the Back key of a PC remote), Backspace outside a text field | Back: close the dialog or the page on top. On « Who is watching? », the first screen, it asks « Quit DVL? »; opened from the profile menu, it goes back to the app ([profiles.md](profiles.md)); on the app shell, it goes from the content to the menu, then to Home ([app-shell.md](app-shell.md)); in Settings, from the panel to the tab list first ([settings.md](settings.md)). |
+| Tab, Shift+Tab | Next or previous control, in reading order (row by row, left to right); at the end of a section, on to the profile chip of the header, then the menu. |
 
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the
 field.

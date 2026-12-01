@@ -69,6 +69,13 @@ posters are not loaded in them.
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
 - `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
+- `profile_menu_test.dart` (6 tests): Up from the first menu entry reaches the profile chip, a
+  button that opens the profile menu, with the focus on « Switch profile », and Back gives the focus
+  back to the chip; Close changes nothing; a switch activates the other profile and reloads Home
+  with its own « Continue watching », the focus in it; Back on « Who is watching? » goes back to the
+  same profile without asking to quit; « Manage profiles » opens the manage mode, and the header
+  follows a rename, then the deletion of the active profile; the speech synthesis of the chip and
+  the options.
 - `profiles_page_test.dart` (8 tests): the cards, the title announced and the focus on the profile
   used last; an avatar fetched from the daemon with the token, the initial without one; the first
   profile focused on a fresh install; the arrows, the focus look and Enter that opens the home screen
@@ -113,8 +120,8 @@ posters are not loaded in them.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
-- `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the menu at
-  the end of the grid; Escape, Browser Back and Backspace close the pairing dialog of Settings and
+- `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the profile
+  chip and the menu at the end of the grid; Escape, Browser Back and Backspace close the pairing dialog of Settings and
   give the focus back to its row; Back leaves a player opened by a play command for the poster that
   had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from

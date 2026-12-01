@@ -243,6 +243,8 @@ class FakeClient implements DaemonClient {
     if (deleteError != null) throw DaemonException(deleteError!);
     deleted.add(id);
     household = [...household.where((p) => p.id != id)];
+    // As the daemon does: deleting the active profile makes the oldest remaining one active.
+    if (activeId == id) activeId = household.first.id;
   }
 
   @override
