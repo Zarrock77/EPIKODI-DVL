@@ -9,7 +9,8 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 ## Sections
 
-There are two sections. **Devices and remote** (T26) is open when the screen opens; its panel holds:
+There are three sections, in this order: Devices and remote, Sources, Display and themes.
+**Devices and remote** (T26) is open when the screen opens; its panel holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
   is reloaded when the dialog closes, so a phone paired meanwhile shows up.
@@ -32,8 +33,28 @@ share. »), that opens the [sources page](sources.md). When the page closes, the
 and Series to read the library again (`onSourcesChanged`). The sources belong to the administration
 screens (T30); the tab stands for them until those exist (`shortcut:` in `settings_page.dart`).
 
-The other sections of T20 to T27 (accessibility, subtitles, display and themes, playback, profile,
-parental control, system) come with their own user stories; each one adds a tab and its panel.
+## Display and themes
+
+**Display and themes** (T22, user story #154, task #388) lists the themes of the app by name, one
+row each, the default theme first ([themes.md](themes.md)):
+
+- The theme shown has a check icon and « Active » at the right, and is announced as selected: it is
+  not shown by colour alone. Each row is a button named « Theme <name> ».
+- Enter on a row switches the whole app at once, without a restart and without animation: every
+  screen takes the new colours, the focus stays on the row with its ring, and « Setting applied. » is
+  read out. The choice is then saved for the active profile (`saveProfileTheme`, `PATCH
+  /profiles/{id}/settings`).
+- When the daemon refuses the save, « The theme could not be saved: <reason> » is written under the
+  list with an error icon and read out; the theme stays shown until the app starts again.
+- Opening the tab puts the focus on the row of the theme shown.
+- The theme of a profile is applied when the app shell opens and when another profile is chosen
+  (« Who is watching? »); a theme the app no longer has, or a daemon that cannot answer at start,
+  gives the default theme, Veillée.
+
+## Other sections
+
+The other sections of T20 to T27 (accessibility, subtitles, playback, profile, parental control,
+system) come with their own user stories; each one adds a tab and its panel.
 
 ## Keys
 
@@ -42,10 +63,10 @@ parental control, system) come with their own user stories; each one adds a tab 
 | Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Pair a phone »), as the specification asks (7, T20 to T27). |
 | Panel | Up, Down | Previous or next row. |
 | Panel | Left | To the open tab (not the tab nearest to the row). |
-| Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page. |
+| Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page, or shows a theme. |
 | Panel | Back | To the open tab. |
 | Tab list | Up, Down | Previous or next tab. |
-| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources »). |
+| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources »), or to the theme shown. |
 | Tab list | Left, Back | To the menu ([app-shell.md](app-shell.md)), then Home. |
 | Dialog | Back | Closes it; the focus goes back to the row that opened it. |
 
@@ -75,9 +96,9 @@ Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (
 - The confirmation dialog keeps the current `AlertDialog` and the 4 px `focusRing` of the other
   dialogs.
 
-Colour roles come from the Material colour scheme until the default theme (#174), mapped as in the
-app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer`, `accent` =
-`primary`, `text` = `onSurface`, `textSecondary` = `onSurfaceVariant`.
+Colour roles come from the Material colour scheme, which the theme maps from its roles
+([themes.md](themes.md#how-it-works)): `surface2` = `surfaceContainerHighest`, `surface` =
+`surfaceContainer`, `accent` = `primary`, `text` = `onSurface`, `textSecondary` = `onSurfaceVariant`.
 
 ## Accessibility
 
@@ -89,11 +110,14 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - The result of a revocation is announced (`SemanticsService.sendAnnouncement`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
 - Every state is written in text with an icon (empty list, refusal, result).
+- The theme rows are buttons « Theme <name> », the one shown announced as selected; a theme switch
+  is announced « Setting applied. », and the focus and its ring stay on the row.
 
 ## Tests
 
 `test/settings_page_test.dart`, with the `FakeClient` of `test/fake_client.dart` (its
-`revokeError` makes the daemon refuse a revocation):
+`revokeError` makes the daemon refuse a revocation, `themes` holds the theme of each profile, and
+`settingsError` and `saveSettingsError` make the daemon refuse to read or save it):
 
 - the list, each row named « Revoke <name> », the focus on « Pair a phone » at opening;
 - the empty list;
@@ -110,13 +134,17 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - the Sources tab: selected in place of « Devices and remote » once opened, its row focused, Left
   and Back back to it;
 - « Manage the sources » opens the sources page, and the movies are read again when it closes;
-- the text colours of the screen against their fills: 4.5:1 at least.
+- the text colours of the screen against their fills: 4.5:1 at least;
+- « Display and themes »: the list, the theme shown selected and « Active »; Enter switches the app
+  at once, announced, saved for the profile, the focus kept on the row; a refused save written and
+  announced; the theme of the profile shown from the start; an unknown theme or a daemon that cannot
+  answer gives the default theme. Switching profile is tested in `profile_menu_test.dart`.
 
 ## Known limits
 
 - The « Sources » tab stands for the administration screen of the sources (T30) until it exists.
 - The measures are canvas pixels, not scaled to the screen height, and the colours are the Material
-  roles listed above, like the app shell (#174).
+  roles listed above, like the app shell (#174, #395).
 - The key hint bar of the shell says « Back: Menu » in the panel, where Back goes to the tab list.
 - The built-in speech synthesis (`SPEECH=true`) does not read the settings rows.
 - Checked with tests only: not yet with a real screen reader, and the contrast is computed from the
