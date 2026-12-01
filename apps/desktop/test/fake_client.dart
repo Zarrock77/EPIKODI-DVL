@@ -253,6 +253,25 @@ class FakeClient implements DaemonClient {
     return avatarChoices;
   }
 
+  /// The theme saved for each profile; a profile not listed has the default one.
+  final themes = <int, String>{};
+
+  /// The reasons the daemon gives to refuse reading or saving the settings of a profile.
+  String? settingsError;
+  String? saveSettingsError;
+
+  @override
+  Future<String> profileTheme(int id) async {
+    if (settingsError != null) throw DaemonException(settingsError!);
+    return themes[id] ?? 'veillee';
+  }
+
+  @override
+  Future<void> saveProfileTheme(int id, String theme) async {
+    if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
+    themes[id] = theme;
+  }
+
   @override
   String get baseUrl => 'http://192.168.1.10:8000';
 

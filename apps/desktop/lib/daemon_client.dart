@@ -479,6 +479,13 @@ abstract class DaemonClient {
   /// Its history, progress and settings are deleted with it. The last profile is refused.
   Future<void> deleteProfile(int id);
   Future<List<AvatarChoice>> avatars();
+
+  /// The theme id saved for profile [id] (`GET /profiles/{id}/settings`); it may be a theme this app
+  /// does not have.
+  Future<String> profileTheme(int id);
+
+  /// Saves [theme] for profile [id]. The other settings of the profile stay as they are.
+  Future<void> saveProfileTheme(int id, String theme);
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -817,6 +824,28 @@ class HttpDaemonClient implements DaemonClient {
     for (final a in (await _send(_api.profiles.listAvatars)).items)
       AvatarChoice(a.name, a.label, a.url),
   ];
+
+  @override
+  Future<String> profileTheme(int id) async =>
+      (await _send(() => _api.profiles.profileSettings(profileId: id))).theme;
+
+  @override
+  Future<void> saveProfileTheme(int id, String theme) async {
+    // The generated client sends every key, null included (a reset): the others are sent back as read.
+    final now = await _send(() => _api.profiles.profileSettings(profileId: id));
+    await _send(
+      () => _api.profiles.changeProfileSettings(
+        profileId: id,
+        body: api.ProfileSettingsChange(
+          theme: theme,
+          subtitleSize: now.subtitleSize,
+          subtitleColor: now.subtitleColor,
+          subtitleBackground: now.subtitleBackground,
+          subtitleDelayMs: now.subtitleDelayMs,
+        ),
+      ),
+    );
+  }
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {

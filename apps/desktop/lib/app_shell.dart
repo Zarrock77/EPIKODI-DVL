@@ -18,6 +18,7 @@ import 'profiles_page.dart';
 import 'series_page.dart';
 import 'settings_page.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// The sections of the app, in the order of the menu.
 enum ShellSection {
@@ -99,6 +100,7 @@ class AppShell extends StatefulWidget {
     required this.client,
     required this.profile,
     required this.onProfileChanged,
+    required this.themes,
     this.routes,
     this.link,
     this.playerBuilder,
@@ -115,6 +117,9 @@ class AppShell extends StatefulWidget {
   /// Called with the profile active on the daemon once the profile menu led to « Who is watching? »
   /// and back: another profile, or the same one, renamed for example.
   final ValueChanged<Profile> onProfileChanged;
+
+  /// The theme of the app: the shell applies the one saved for [profile], and Settings switches it.
+  final ThemeSelection themes;
 
   /// The route observer of the app: Home reads « Continue watching » again when the player closes.
   final RouteObserver<PageRoute<void>>? routes;
@@ -183,6 +188,25 @@ class _AppShellState extends State<AppShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _enter(_active);
     });
+    _applyTheme();
+  }
+
+  @override
+  void didUpdateWidget(AppShell old) {
+    super.didUpdateWidget(old);
+    if (old.profile.id != widget.profile.id) _applyTheme();
+  }
+
+  /// Shows the theme saved for the profile. When the daemon cannot say, the theme shown stays.
+  Future<void> _applyTheme() async {
+    final id = widget.profile.id;
+    try {
+      final theme = await widget.client.profileTheme(id);
+      // Another profile may have been chosen meanwhile.
+      if (mounted && widget.profile.id == id) widget.themes.select(theme);
+    } on DaemonException catch (e) {
+      debugPrint('The theme of profile $id could not be read: ${e.message}');
+    }
   }
 
   @override
@@ -552,6 +576,8 @@ class _AppShellState extends State<AppShell> {
     ),
     ShellSection.settings => SettingsPage(
       client: widget.client,
+      profile: widget.profile,
+      themes: widget.themes,
       onSourcesChanged: _sourcesChanged.notify,
     ),
     _ => null,

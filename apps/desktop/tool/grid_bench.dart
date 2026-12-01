@@ -12,12 +12,13 @@ import 'dart:ui' show FramePhase;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/library_section.dart';
-import 'package:salon_desktop/main.dart' show appTheme;
+import 'package:salon_desktop/theme.dart';
 
 const _items = int.fromEnvironment('ITEMS', defaultValue: 1000);
 
@@ -30,10 +31,11 @@ const _contentRight = 96.0;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  ThemeCatalog.shipped = await ThemeCatalog.load(rootBundle);
   final client = _MemoryClient(_items);
   runApp(
     MaterialApp(
-      theme: appTheme,
+      theme: ThemeCatalog.shipped.defaultTheme.data,
       debugShowCheckedModeBanner: false,
       builder: (context, child) => FocusNavigation(child: child!),
       home: Scaffold(

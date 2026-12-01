@@ -7,6 +7,7 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_row.dart';
+import 'theme.dart';
 import 'resume_dialog.dart';
 import 'speech.dart';
 import 'watch_marks.dart';
@@ -76,23 +77,22 @@ class HomeSection extends StatefulWidget {
   State<HomeSection> createState() => _HomeSectionState();
 }
 
-/// The rows, from top to bottom. The slot of the extension widgets goes between [recent] and
-/// [movies] (`docs/desktop/home-screen.md`): while no extension draws a widget, it is empty, so it is
-/// neither drawn nor focused.
+// The rows and their order come from the theme (DvlTheme.homeRows). The slot of the extension widgets
+// goes between « Recently added » and « Movies » (`docs/desktop/home-screen.md`): while no extension
+// draws a widget, it is empty, so it is neither drawn nor focused.
 // shortcut: no widget can be installed yet; the slot is drawn with the first widget (#153).
-enum _Row { resume, recent, movies, series, music, podcasts, extensions }
 
 class _HomeSectionState extends State<HomeSection> with RouteAware {
-  final _content = <_Row, RowContent>{
-    _Row.resume: const RowLoading('Loading what you were watching…'),
-    _Row.recent: const RowLoading('Loading the latest additions…'),
-    _Row.movies: const RowLoading('Loading the movies…'),
-    _Row.series: const RowLoading('Loading the series…'),
+  final _content = <HomeRow, RowContent>{
+    HomeRow.resume: const RowLoading('Loading what you were watching…'),
+    HomeRow.recent: const RowLoading('Loading the latest additions…'),
+    HomeRow.movies: const RowLoading('Loading the movies…'),
+    HomeRow.series: const RowLoading('Loading the series…'),
   };
 
   /// One node around each row, to know which row has the focus.
   final _rows = {
-    for (final row in _Row.values)
+    for (final row in HomeRow.values)
       row: FocusNode(
         debugLabel: 'Home row ${row.name}',
         canRequestFocus: false,
@@ -101,7 +101,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   };
 
   /// The element each row had focused when Up or Down left it.
-  final _left = <_Row, FocusNode>{};
+  final _left = <HomeRow, FocusNode>{};
 
   /// Every row was read once. Until then nothing here takes the focus: the entries of the sections
   /// that are there from the start would take it before the first poster (the initial focus).
@@ -190,11 +190,11 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     if (_asking) return;
     _loadResume();
     _loadRecent();
-    _loadSection(_Row.movies);
-    _loadSection(_Row.series);
+    _loadSection(HomeRow.movies);
+    _loadSection(HomeRow.series);
   }
 
-  void _show(_Row row, RowContent content) {
+  void _show(HomeRow row, RowContent content) {
     if (!mounted) return;
     final hadFocus = _rows[row]!.hasFocus;
     setState(() {
@@ -214,7 +214,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     try {
       final entries = await widget.client.continueWatching(limit: homeRowLimit);
       _show(
-        _Row.resume,
+        HomeRow.resume,
         entries.isEmpty
             ? const RowEmpty(
                 'Nothing to continue yet: a movie or an episode stopped before its end shows here.',
@@ -223,7 +223,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       );
     } on DaemonException catch (e) {
       _show(
-        _Row.resume,
+        HomeRow.resume,
         e.code == 'no_active_profile'
             ? const RowEmpty(
                 'No profile is chosen yet: once one is, what it stopped in the middle shows here.',
@@ -241,7 +241,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ]);
       final recent = _newestFirst(movies.items, series.items);
       _show(
-        _Row.recent,
+        HomeRow.recent,
         recent.isEmpty
             ? const RowEmpty(
                 'The library is empty: add a source in Settings, and its movies and series show here.',
@@ -252,13 +252,13 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
               ]),
       );
     } on DaemonException catch (e) {
-      _show(_Row.recent, RowFailed(e.message, _loadRecent));
+      _show(HomeRow.recent, RowFailed(e.message, _loadRecent));
     }
   }
 
   /// The first movies or series by title, as in their section, and the entry to the section.
-  Future<void> _loadSection(_Row row) async {
-    final isSeries = row == _Row.series;
+  Future<void> _loadSection(HomeRow row) async {
+    final isSeries = row == HomeRow.series;
     final (noun, section) = isSeries
         ? ('series', ShellSection.series)
         : ('movies', ShellSection.movies);
@@ -305,16 +305,16 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     ),
   );
 
-  RowContent _contentOf(_Row row) => switch (row) {
-    _Row.music => _comingSoon(
+  RowContent _contentOf(HomeRow row) => switch (row) {
+    HomeRow.music => _comingSoon(
       ShellSection.music,
       'No music yet: the albums and artists of your sources show here once DVL plays music.',
     ),
-    _Row.podcasts => _comingSoon(
+    HomeRow.podcasts => _comingSoon(
       ShellSection.podcasts,
       'No podcasts yet: the podcasts you follow show here once DVL has podcasts.',
     ),
-    _Row.extensions => _comingSoon(
+    HomeRow.extensions => _comingSoon(
       ShellSection.extensions,
       'No extensions yet: the extensions you install show here once DVL takes extensions.',
     ),
@@ -416,7 +416,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// The arrows inside the rows; see [HomeSection].
   void _move(DirectionalFocusIntent intent) {
     // Only the rows are under these actions: one of them has the focus.
-    final from = _Row.values.firstWhere((row) => _rows[row]!.hasFocus);
+    final from = _order.firstWhere((row) => _rows[row]!.hasFocus);
     switch (intent.direction) {
       case TraversalDirection.left || TraversalDirection.right:
         final targets = _targets(from);
@@ -430,24 +430,25 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       case TraversalDirection.up || TraversalDirection.down:
         _left[from] = FocusManager.instance.primaryFocus!;
         final step = intent.direction == TraversalDirection.up ? -1 : 1;
+        final order = _order;
         for (
-          var i = from.index + step;
-          i >= 0 && i < _Row.values.length;
+          var i = order.indexOf(from) + step;
+          i >= 0 && i < order.length;
           i += step
         ) {
-          if (_focusRow(_Row.values[i])) return;
+          if (_focusRow(order[i])) return;
         }
       // Nothing to focus beyond: the focus stays.
     }
   }
 
   /// The elements of [row] that take the focus, from left to right.
-  List<FocusNode> _targets(_Row row) =>
+  List<FocusNode> _targets(HomeRow row) =>
       _rows[row]!.traversalDescendants.toList()
         ..sort((a, b) => a.rect.left.compareTo(b.rect.left));
 
   /// Focuses the element [row] had focused last, or its first one. False when it has none.
-  bool _focusRow(_Row row) {
+  bool _focusRow(HomeRow row) {
     final targets = _targets(row);
     final last = _left[row];
     final target = last != null && targets.contains(last)
@@ -457,14 +458,17 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     return target != null;
   }
 
-  void _focusFirstRow() => _Row.values.any(_focusRow);
+  void _focusFirstRow() => _order.any(_focusRow);
+
+  /// The rows shown, from top to bottom, as the theme orders them.
+  List<HomeRow> get _order => DvlTheme.of(context).homeRows;
 
   @override
   Widget build(BuildContext context) {
     // The initial focus, once every row is read: the first row that has a poster, or « Retry ». An
     // entry to a section does not count: with no poster at all, the focus stays on the menu.
     final first = _read
-        ? _Row.values
+        ? _order
               .where(
                 (row) => switch (_contentOf(row)) {
                   RowPosters() || RowFailed() => true,
@@ -494,7 +498,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final row in _Row.values) ...[
+                    for (final row in _order) ...[
                       const SizedBox(height: _rowGap),
                       Focus(
                         focusNode: _rows[row],
@@ -502,13 +506,13 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                         includeSemantics: false,
                         child: PosterRow(
                           title: switch (row) {
-                            _Row.resume => 'Continue watching',
-                            _Row.recent => 'Recently added',
-                            _Row.movies => 'Movies',
-                            _Row.series => 'Series',
-                            _Row.music => 'Music',
-                            _Row.podcasts => 'Podcasts',
-                            _Row.extensions => 'Extensions',
+                            HomeRow.resume => 'Continue watching',
+                            HomeRow.recent => 'Recently added',
+                            HomeRow.movies => 'Movies',
+                            HomeRow.series => 'Series',
+                            HomeRow.music => 'Music',
+                            HomeRow.podcasts => 'Podcasts',
+                            HomeRow.extensions => 'Extensions',
                           },
                           content: _contentOf(row),
                           autofocus: row == first,

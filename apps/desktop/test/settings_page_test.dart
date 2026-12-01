@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/settings_page.dart';
+import 'package:salon_desktop/theme.dart';
 
-import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
+import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'fake_client.dart'
     show FakeClient, backToMenu, libraryClient, pumpApp, windows;
 
@@ -333,5 +335,115 @@ void main() {
     ]) {
       expect(contrast(text, fill), greaterThanOrEqualTo(4.5));
     }
+  });
+
+  group('Display and themes', () {
+    /// From the first row of the settings, opens « Display and themes », on the row of the theme shown.
+    Future<void> openThemes(WidgetTester tester) async {
+      await press(tester, LogicalKeyboardKey.arrowLeft); // the open tab
+      await press(tester, LogicalKeyboardKey.arrowDown); // Sources
+      await press(tester, LogicalKeyboardKey.arrowDown); // Display and themes
+      await press(tester, LogicalKeyboardKey.enter);
+    }
+
+    /// The background of the screen now.
+    Color background(WidgetTester tester) =>
+        Theme.of(tester.element(find.byType(SettingsPage)))
+            .scaffoldBackgroundColor;
+
+    final repere = ThemeCatalog.shipped['repere'];
+    final veillee = ThemeCatalog.shipped.defaultTheme;
+
+    testWidgets(
+      'lists the themes by name, the one shown selected and marked « Active »',
+      (tester) async {
+        await openSettings(tester, FakeClient());
+        await openThemes(tester);
+
+        expect(find.text('THEMES'), findsOneWidget);
+        expect(focused(tester, row(veillee.name)), isTrue);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Theme ${veillee.name}')),
+          isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+        );
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Theme ${repere.name}')),
+          isSemantics(isButton: true, isSelected: false, hasTapAction: true),
+        );
+        expect(find.text('Active'), findsOneWidget);
+        expect(background(tester), veillee.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Enter switches the whole app at once, announced, saved for the profile, the focus kept',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient();
+        await openSettings(tester, client);
+        await openThemes(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(background(tester), repere.color(ColorRole.background));
+        expect(
+          Theme.of(tester.element(row(repere.name))).colorScheme.primary,
+          repere.color(ColorRole.accent),
+        );
+        expect(announced, contains('Setting applied.'));
+        expect(client.themes, {1: 'repere'});
+        expect(focused(tester, row(repere.name)), isTrue);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Theme ${repere.name}')),
+          isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+        );
+
+        // The arrows still work from the row: the focus was not lost by the switch.
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focused(tester, row(veillee.name)), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a theme the daemon cannot save stays shown, and the refusal is written and read out',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient()..saveSettingsError = 'disk full';
+        await openSettings(tester, client);
+        await openThemes(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        const message = 'The theme could not be saved: disk full';
+        expect(find.text(message), findsOneWidget);
+        expect(announced, contains(message));
+        expect(background(tester), repere.color(ColorRole.background));
+        expect(focused(tester, row(repere.name)), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets('the theme saved for the profile is shown from the start', (
+      tester,
+    ) async {
+      await openSettings(tester, FakeClient()..themes[1] = 'repere');
+      expect(background(tester), repere.color(ColorRole.background));
+    }, variant: windows);
+
+    testWidgets(
+      'a theme that no longer exists, or a daemon that cannot say, gives the default theme',
+      (tester) async {
+        await openSettings(tester, FakeClient()..themes[1] = 'removed-since');
+        expect(background(tester), veillee.color(ColorRole.background));
+
+        await openSettings(tester, FakeClient()..settingsError = 'offline');
+        expect(background(tester), veillee.color(ColorRole.background));
+      },
+      variant: windows,
+    );
   });
 }

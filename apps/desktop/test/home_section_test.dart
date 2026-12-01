@@ -9,8 +9,10 @@ import 'package:salon_desktop/library_section.dart' show SourcesChanged;
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
+import 'theme_test.dart' show veillee;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -659,6 +661,7 @@ void main() {
           client: client,
           profile: profile,
           onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
         ),
       );
       useTvScreen(tester);
@@ -782,6 +785,49 @@ void main() {
       expect(client.askedNewest, 6);
       expect(countOf(tester, 'Recently added'), '1 item');
       expect(countOf(tester, 'Movies'), '1 item');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the theme orders the rows and hides the ones it does not list; Down follows its order',
+    (tester) async {
+      final theme = DvlTheme.fromJson(
+        veillee((json) => json['home']['rows'] = ['movies', 'resume']),
+      );
+      final sourcesChanged = SourcesChanged();
+      addTearDown(sourcesChanged.dispose);
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme.data,
+          home: Scaffold(
+            body: HomeSection(
+              client: homeClient(),
+              profileId: 1,
+              sourcesChanged: sourcesChanged,
+              onPlay: (_, _, _) {},
+              onOpenMovie: (_) {},
+              onOpenSeries: (_) {},
+              onOpenSection: (_) {},
+              onLeftEdge: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(rowTitle('Recently added'), findsNothing);
+      expect(rowTitle('Series'), findsNothing);
+      expect(
+        tester.getTopLeft(rowTitle('Movies')).dy,
+        lessThan(tester.getTopLeft(rowTitle('Continue watching')).dy),
+      );
+      // The first row listed takes the initial focus, and Down goes to the next one listed.
+      expect(focusedLabel(), 'Movies: poster 0');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(focusedLabel(), 'Continue watching: poster 0');
     },
     variant: windows,
   );
