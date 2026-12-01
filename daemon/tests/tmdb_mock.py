@@ -1,4 +1,4 @@
-"""A fake TMDB for the tests: a few movies and one series with two seasons, and a log of the calls."""
+"""A fake TMDB for the tests: a few movies and one series with two seasons, its image host, and a log of the calls."""
 
 import httpx
 
@@ -38,7 +38,15 @@ MOVIE_DETAILS = {
     2001: {"id": 2001, "overview": "Another Alien.", "genres": []},
     949: {"id": 949, "overview": "A heist.", "genres": []},
     666: {"overview": "A details answer without its id."},
-    10378: {"id": 10378, "overview": "A rabbit.", "runtime": 10, "vote_average": 0, "vote_count": 0, "genres": []},
+    10378: {
+        "id": 10378,
+        "overview": "A rabbit.",
+        "runtime": 10,
+        "vote_average": 0,
+        "vote_count": 0,
+        "poster_path": "/bunny.jpg",
+        "genres": [],
+    },
 }
 SERIES = {"Show": [{"id": 77, "name": "Show", "first_air_date": "2020-01-10"}]}
 SERIES_DETAILS = {
@@ -71,16 +79,32 @@ SEASONS = {
 }
 
 
+def image_bytes(path: str) -> bytes:
+    """What the fake image host answers for `path`, e.g. "/t/p/w185/alien.jpg"."""
+    return f"image {path}".encode()
+
+
 class FakeTmdb:
-    """`transport` answers like TMDB; `calls` lists the paths asked; `down` makes every call a 503."""
+    """`transport` answers like TMDB and its image host.
+
+    `calls` lists the API paths asked and `images` the image paths; `down` makes every API call a 503,
+    `images_down` makes the image host unreachable.
+    """
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.images: list[str] = []
         self.requests: list[httpx.Request] = []
         self.down = False
+        self.images_down = False
         self.transport = httpx.MockTransport(self._handle)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
+        if request.url.host == "image.tmdb.org":
+            self.images.append(request.url.path)
+            if self.images_down:
+                raise httpx.ConnectError("no route to the image host", request=request)
+            return httpx.Response(200, content=image_bytes(request.url.path), headers={"content-type": "image/jpeg"})
         path = request.url.path.removeprefix("/3")
         self.calls.append(path)
         self.requests.append(request)

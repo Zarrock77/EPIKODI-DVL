@@ -24,6 +24,11 @@ All notable changes are listed here, newest first. The format follows
 - The desktop app reports playback on the player channel: the media that starts, its position, its
   pauses, its stop with the reason, errors and the volume, sent again after a reconnection.
 - MP4, MKV and WebM playback checked on Windows with `apps/desktop/tool/format_check.dart`.
+- Local image cache: posters and backdrops downloaded once in two sizes into `cache/images/` next to
+  the database and served by `GET /images/{id}?size=thumb|large`; the catalogue answers carry their
+  URLs; `MEDIAD_IMAGE_CACHE_MB` cap (500 MB by default) with eviction of the least recently used
+  images; the library is browsed from the database and the cache when a provider fails or the network
+  is off.
 
 ## [0.2.0] - 2026-11-17
 

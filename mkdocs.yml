@@ -51,6 +51,7 @@ nav:
           - daemon/enrichment.md
           - daemon/profiles.md
           - daemon/progress.md
+          - daemon/image-cache.md
           - daemon/player-channel.md
           - daemon/events.md
           - daemon/streaming.md

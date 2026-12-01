@@ -32,7 +32,7 @@ from starlette.responses import FileResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..library import local, tmdb
+from ..library import images, local, tmdb
 from ..library.catalogue import update_catalogue
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
@@ -51,6 +51,7 @@ from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
 TIMEOUT = httpx.Timeout(10.0)
+MB = 1024 * 1024
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
 
@@ -213,9 +214,17 @@ def create_app(
     db_path: Path | None = None,
     host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
     port: int = 8000,
+    image_cache_bytes: int = Settings.image_cache_mb * MB,
 ) -> FastAPI:
-    """The API; the database at `db_path` is created or migrated here (in memory when None)."""
+    """The API; the database at `db_path` is created or migrated here (in memory when None).
+
+    The image cache is the folder `cache/images/` next to the database; in memory, no image is kept.
+    """
     db = open_database(db_path)
+    image_folder = images.folder_of(db_path) if db_path else None
+    if image_folder:
+        image_folder.mkdir(parents=True, exist_ok=True)
+        images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
 
     async def any_token(conn: HTTPConnection) -> None:
@@ -249,7 +258,7 @@ def create_app(
         redoc_url=None,
     )
     install_error_codes(app)
-    add_catalogue_routes(app, db, any_token)
+    add_catalogue_routes(app, db, any_token, image_folder)
     add_profile_routes(app, db, any_token, local_only)
     logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     events = EventHub(lambda: player.snapshot())
@@ -263,6 +272,8 @@ def create_app(
     player = PlayerChannel(publish)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
+    # Downloads and eviction work on the whole image table, not on one source: one run at a time.
+    image_lock = asyncio.Lock()
 
     async def run_enrichment(source_id: str) -> None:
         """Ask TMDB for what the index run found; a run that is already going takes it in turn."""
@@ -286,6 +297,15 @@ def create_app(
                 except Exception:
                     log.exception("enrichment %s failed", source_id)
                     progress.state = "failed"
+                if image_folder:
+                    # Images are asked only from a provider that answered; a failed download fails nothing.
+                    # A second source waits here, then finds the files the first one fetched.
+                    async with image_lock:
+                        if progress.state == "done" and not await images.download(
+                            db, http, image_folder, image_cache_bytes
+                        ):
+                            progress.state = "unavailable"
+                        images.evict(db, image_folder, image_cache_bytes)
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",
                     source_id, progress.matched, progress.not_found, progress.left, progress.state,
@@ -629,4 +649,5 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         # mDNS off (a container): its own address is not the one phones reach, so no QR code.
         host=settings.host if settings.mdns else None,
         port=settings.port,
+        image_cache_bytes=settings.image_cache_mb * MB,
     )

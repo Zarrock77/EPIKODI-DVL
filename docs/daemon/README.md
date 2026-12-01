@@ -7,7 +7,8 @@ backend, as described in ADR 0002. In its current state it does nine things:
 
 1. connects to a WebDAV share and lists its tree,
 2. recognizes movie and episode file names,
-3. looks the recognized titles up on TMDB (poster, overview, rating),
+3. looks the recognized titles up on TMDB (poster, overview, rating) and keeps their images in a
+   local cache, so the library shows without internet,
 4. advertises itself over mDNS as `_mediad._tcp`,
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, keeps
    what it reports and broadcasts it to every client in real time,
@@ -27,7 +28,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`, `catalogue.py`, `profiles.py`), error codes (`errors.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
+| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)), playback progress and resume (`progress.py`, [progress.md](progress.md)); parental control comes with #131 |
 | `extensions/` | Empty: extension system (#134, #135, #137) |
@@ -83,6 +84,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [enrichment.md](enrichment.md) | TMDB details after each index run: key, language, attribution, when an item is asked |
 | [profiles.md](profiles.md) | Profiles of the household: rules, routes, avatars and their licences |
 | [progress.md](progress.md) | Playback progress per profile: when it is saved, the watched rules, resume and « continue watching » |
+| [image-cache.md](image-cache.md) | Posters and backdrops downloaded once, `GET /images/{id}`, the cap and the eviction, offline behaviour |
 | [database.md](database.md) | SQLite file, connection settings, migrations and how to add one |
 | [configuration.md](configuration.md) | Environment variables and the event log |
 | [run-and-test.md](run-and-test.md) | Commands to run, test, package and containerize the daemon |

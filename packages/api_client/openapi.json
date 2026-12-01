@@ -338,6 +338,58 @@
         }
       }
     },
+    "/images/{image_id}": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "Get Image",
+        "description": "One cached image; 404 when it was never downloaded or was evicted (the UI shows a placeholder).",
+        "operationId": "get_image",
+        "parameters": [
+          {
+            "name": "image_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Image Id"
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "thumb",
+                "large"
+              ],
+              "type": "string",
+              "title": "Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image file",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/media": {
       "get": {
         "tags": [
@@ -1926,6 +1978,17 @@
           },
           "progress": {
             "$ref": "#/components/schemas/Progress"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
           }
         },
         "type": "object",
@@ -1936,7 +1999,8 @@
           "media_id",
           "stream_url",
           "added_at",
-          "progress"
+          "progress",
+          "poster"
         ],
         "title": "Movie"
       },
@@ -2016,6 +2080,28 @@
             ],
             "title": "Attribution"
           },
+          "poster_large": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Large"
+          },
+          "backdrop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -2050,6 +2136,17 @@
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          },
           "runtime_ms": {
             "anyOf": [
               {
@@ -2071,6 +2168,8 @@
           "cast",
           "match",
           "attribution",
+          "poster_large",
+          "backdrop",
           "id",
           "title",
           "year",
@@ -2078,6 +2177,7 @@
           "stream_url",
           "added_at",
           "progress",
+          "poster",
           "runtime_ms"
         ],
         "title": "MovieDetail"
@@ -2689,6 +2789,17 @@
           "episode_count": {
             "type": "integer",
             "title": "Episode Count"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
           }
         },
         "type": "object",
@@ -2697,7 +2808,8 @@
           "number",
           "title",
           "overview",
-          "episode_count"
+          "episode_count",
+          "poster"
         ],
         "title": "Season"
       },
@@ -2742,6 +2854,17 @@
           "episode_count": {
             "type": "integer",
             "title": "Episode Count"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
           }
         },
         "type": "object",
@@ -2750,7 +2873,8 @@
           "title",
           "year",
           "season_count",
-          "episode_count"
+          "episode_count",
+          "poster"
         ],
         "title": "Series"
       },
@@ -2830,6 +2954,28 @@
             ],
             "title": "Attribution"
           },
+          "poster_large": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster Large"
+          },
+          "backdrop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Backdrop"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -2849,6 +2995,17 @@
             ],
             "title": "Year"
           },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
+          },
           "seasons": {
             "items": {
               "$ref": "#/components/schemas/Season"
@@ -2866,9 +3023,12 @@
           "cast",
           "match",
           "attribution",
+          "poster_large",
+          "backdrop",
           "id",
           "title",
           "year",
+          "poster",
           "seasons"
         ],
         "title": "SeriesDetail"

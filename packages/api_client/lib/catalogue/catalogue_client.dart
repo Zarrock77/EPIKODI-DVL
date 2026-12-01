@@ -13,6 +13,7 @@ import '../models/order.dart';
 import '../models/resume_page.dart';
 import '../models/series_detail.dart';
 import '../models/series_page.dart';
+import '../models/size.dart';
 import '../models/sort.dart';
 
 part 'catalogue_client.g.dart';
@@ -54,6 +55,15 @@ abstract class CatalogueClient {
     @Query('limit') int? limit = 50,
     @Query('offset') int? offset = 0,
     @Query('order') Order? order = Order.asc,
+  });
+
+  /// Get Image.
+  ///
+  /// One cached image; 404 when it was never downloaded or was evicted (the UI shows a placeholder).
+  @GET('/images/{image_id}')
+  Future<void> getImage({
+    @Path('image_id') required int imageId,
+    @Query('size') required Size size,
   });
 
   /// List Media.

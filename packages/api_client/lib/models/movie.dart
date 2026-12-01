@@ -18,6 +18,7 @@ class Movie {
     required this.streamUrl,
     required this.addedAt,
     required this.progress,
+    required this.poster,
   });
 
   factory Movie.fromJson(Map<String, Object?> json) => _$MovieFromJson(json);
@@ -32,6 +33,7 @@ class Movie {
   @JsonKey(name: 'added_at')
   final String addedAt;
   final Progress progress;
+  final String? poster;
 
   Map<String, Object?> toJson() => _$MovieToJson(this);
 }
