@@ -12,14 +12,14 @@ import 'devices/devices_client.dart';
 import 'sources/sources_client.dart';
 import 'player/player_client.dart';
 
-/// mediad (POC) `v0.1.0`
+/// mediad (POC) `v1`
 class RestClient {
   RestClient(Dio dio, {String? baseUrl}) : _dio = dio, _baseUrl = baseUrl;
 
   final Dio _dio;
   final String? _baseUrl;
 
-  static String get version => '0.1.0';
+  static String get version => '1';
 
   CatalogueClient? _catalogue;
   ProfilesClient? _profiles;

@@ -1,6 +1,7 @@
 # Discovery, pairing and manual address
 
-Part of the [mobile app documentation](README.md).
+Part of the [mobile app documentation](README.md). What the daemon announces, and when it
+disappears from the list: [discovery.md](../daemon/discovery.md).
 
 ## How it works
 

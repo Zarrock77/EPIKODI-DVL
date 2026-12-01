@@ -10,7 +10,8 @@ backend, as described in ADR 0002. In its current state it does nine things:
 3. indexes them into a catalogue of movies and series, enriched from TMDB (overview, rating, cast) and
    listed page by page by the API, and keeps their images in a local cache, so the library shows
    without internet,
-4. advertises itself over mDNS as `_mediad._tcp`,
+4. advertises itself over mDNS as `_mediad._tcp`, with its API version and a stable id
+   ([discovery.md](discovery.md)),
 5. relays play commands to the desktop app, which registers as the player on a WebSocket, keeps
    what it reports and broadcasts it to every client in real time,
 6. authenticates every call with a local token or a device token obtained by pairing (ADR 0004),
@@ -49,7 +50,7 @@ and none of them imports `api`.
   stays usable without metadata.
 - At startup, the daemon reads its settings, opens the database and applies the missing migrations,
   then registers the service over mDNS (`api/mdns.py`) and unregisters it at
-  shutdown, even when the lifespan ends with an error.
+  shutdown, even when the lifespan ends with an error ([discovery.md](discovery.md)).
 - A failing sub folder on the share does not fail the index: it is skipped and counted in the index
   progress. Only an unreachable or refused root fails it. The walk stops at 20 folders
   deep (a symlink loop on the share), reported the same way.
@@ -75,6 +76,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [api.md](api.md) | The routes, who may call them, and the error format |
 | [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
+| [discovery.md](discovery.md) | mDNS announcement: service, TXT record (`api`, `id`), address rules, goodbye on stop, how to check it |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [events.md](events.md) | `/ws/events`: the snapshot and the real-time events every client receives |
