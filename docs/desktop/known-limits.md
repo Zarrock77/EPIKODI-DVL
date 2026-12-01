@@ -60,7 +60,8 @@ Limits found by reading the code (not marked in the code yet):
 - A local source is named after its folder; there is no field to rename it, nor to name a share
   (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
-  `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
+  `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script (the bundled
+  `mediad` next to the app is not split, so an install folder with a space works); the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through
   the window) leaves the daemon it started running, and the next start reuses it.
 - Closing the window is the only exit path checked. The exit hook gives up after 5 s (closing the

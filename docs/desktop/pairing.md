@@ -23,7 +23,8 @@ once per code, not on every tick of the countdown. When `pairing_uri` is null (t
 on loopback, the default `MEDIAD_HOST=127.0.0.1`, or mDNS is off as in a container), a sentence takes
 its place: phones cannot reach the media center; quit the
 app and start it again with `MEDIAD_HOST=0.0.0.0` (the daemon it starts inherits its environment, see
-[configuration.md](configuration.md)), or restart a daemon started by hand with it. The 6 digits are
+[configuration.md](configuration.md)), or restart a daemon started by hand with it. The installed
+app needs nothing: its bundled daemon gets `0.0.0.0` ([daemon command](daemon-connection.md#the-daemon-command)). The 6 digits are
 shown in every case.
 
 Accessibility: the title is a header; the code is spoken digit by digit ("Pairing code: 1 2 3 4 5 6");
