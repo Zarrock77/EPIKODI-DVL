@@ -66,6 +66,7 @@ DEVICE_OK = [
     ("GET", "/profiles/active", None),
     ("GET", "/avatars", None),
     ("GET", "/avatars/x", None),
+    ("GET", "/images/1?size=thumb", None),
 ]
 LOCAL_ONLY = [
     # A local folder: the index that adding starts stays offline (a share URL would be resolved).
@@ -116,7 +117,7 @@ def test_the_local_token_is_allowed_everywhere(local, method, path, body):
 def test_every_route_is_listed_here_or_open(anon):
     """A new route must be added to the tables above (or be /health, /pair): no route is forgotten."""
     open_routes = {"/health", "/pair"}
-    known = {re.sub(r"/\d+(?=/|$)", "/x", path) for _, path, _ in DEVICE_OK + LOCAL_ONLY}
+    known = {re.sub(r"/\d+(?=/|$)", "/x", path.partition("?")[0]) for _, path, _ in DEVICE_OK + LOCAL_ONLY}
     for route in anon.app.routes:
         path = re.sub(r"\{[^}]+\}", "x", route.path)
         assert path in open_routes | known | {

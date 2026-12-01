@@ -18,6 +18,8 @@ MovieDetail _$MovieDetailFromJson(Map<String, dynamic> json) => MovieDetail(
       ? null
       : MovieDetailMatch.fromJson(json['match'] as String),
   attribution: json['attribution'] as String?,
+  posterLarge: json['poster_large'] as String?,
+  backdrop: json['backdrop'] as String?,
   id: (json['id'] as num).toInt(),
   title: json['title'] as String,
   year: (json['year'] as num?)?.toInt(),
@@ -25,6 +27,7 @@ MovieDetail _$MovieDetailFromJson(Map<String, dynamic> json) => MovieDetail(
   streamUrl: json['stream_url'] as String,
   addedAt: json['added_at'] as String,
   progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
+  poster: json['poster'] as String?,
   runtimeMs: (json['runtime_ms'] as num?)?.toInt(),
 );
 
@@ -37,6 +40,8 @@ Map<String, dynamic> _$MovieDetailToJson(MovieDetail instance) =>
       'cast': instance.cast,
       'match': _$MovieDetailMatchEnumMap[instance.match],
       'attribution': instance.attribution,
+      'poster_large': instance.posterLarge,
+      'backdrop': instance.backdrop,
       'id': instance.id,
       'title': instance.title,
       'year': instance.year,
@@ -44,6 +49,7 @@ Map<String, dynamic> _$MovieDetailToJson(MovieDetail instance) =>
       'stream_url': instance.streamUrl,
       'added_at': instance.addedAt,
       'progress': instance.progress,
+      'poster': instance.poster,
       'runtime_ms': instance.runtimeMs,
     };
 
