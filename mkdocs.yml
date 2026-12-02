@@ -126,3 +126,4 @@ nav:
       - adr/0007-packaging-and-daemon-lifecycle.md
   - Extensions:
       - extensions/README.md
+      - extensions/package-format.md
