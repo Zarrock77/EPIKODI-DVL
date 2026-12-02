@@ -148,6 +148,12 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
       homeRows: rows,
     );
     for (final (fore, back, minimum) in contrastPairs) {
+      // The luminance ignores alpha: a translucent colour would pass and be drawn fainter.
+      for (final role in [fore, back]) {
+        if (theme.color(role).a < 1) {
+          throw FormatException('colour ${role.name} must be opaque (#RRGGBB)');
+        }
+      }
       final ratio = contrast(theme.color(fore), theme.color(back));
       if (ratio < minimum) {
         throw FormatException(
@@ -302,6 +308,13 @@ class ThemeSelection extends ValueNotifier<DvlTheme> {
 
   final ThemeCatalog catalog;
 
+  /// How many times [select] ran: an answer read before a later choice must not undo it.
+  int get switches => _switches;
+  var _switches = 0;
+
   /// Shows the theme [id], or the default one when it does not exist.
-  void select(String? id) => value = catalog[id];
+  void select(String? id) {
+    _switches++;
+    value = catalog[id];
+  }
 }

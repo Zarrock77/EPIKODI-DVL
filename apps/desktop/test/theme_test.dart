@@ -41,11 +41,16 @@ void main() {
     for (final MapEntry(key: path, value: text) in themeFiles().entries) {
       test('$path reaches the contrast of every pair it is used in', () {
         final colors = (jsonDecode(text) as Map)['color'] as Map;
-        Color color(ColorRole role) => Color(
-          int.parse((colors[role.name] as String).substring(1, 7), radix: 16) |
-              0xFF000000,
-        );
+        Color color(ColorRole role) {
+          final hex = colors[role.name] as String;
+          // #RRGGBB[AA] to 0xAARRGGBB: the alpha counts, a translucent text is drawn fainter.
+          final alpha = hex.length == 9 ? hex.substring(7) : 'FF';
+          return Color(int.parse('$alpha${hex.substring(1, 7)}', radix: 16));
+        }
+
         for (final (fore, back, minimum) in contrastPairs) {
+          expect(color(fore).a, 1, reason: '${fore.name} must be opaque');
+          expect(color(back).a, 1, reason: '${back.name} must be opaque');
           expect(
             contrast(color(fore), color(back)),
             greaterThanOrEqualTo(minimum),
@@ -113,6 +118,10 @@ void main() {
       'a text below 4.5:1': (
         (json) => json['color']['textSecondary'] = '#555555',
         'textSecondary on background has a contrast of',
+      ),
+      'a translucent text, which the luminance would not see': (
+        (json) => json['color']['text'] = '#F4F1EA33',
+        'colour text must be opaque',
       ),
       'a title weight out of range': (
         (json) => json['font']['title']['weight'] = 650,
