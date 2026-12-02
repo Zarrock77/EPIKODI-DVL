@@ -78,8 +78,8 @@ From the folder of the part, the same commands as the table above. The lint job 
 
 - shortcut: the extensions have no job yet, because `extensions/` has no code; add one with the
   first extension.
-- shortcut: the builds are thrown away; the installable packages produced on each merge are a
-  separate story.
+- The builds of this workflow are thrown away: the installable packages are built by the separate
+  *Packages* workflow on every merge into `main` ([packaging.md](packaging.md)).
 - shortcut: `dorny/paths-filter` is a third-party action on its moving `v3` tag; pin it to a commit
   if the supply chain becomes a concern.
 - A part only reacts to its own folder and to `packages/api_client/`: a change elsewhere that

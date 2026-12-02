@@ -59,7 +59,7 @@ def test_position_reports_are_kept_and_garbage_is_ignored():
         unknown_media = {"media_id": None, "title": None, "kind": None}
         assert client.get("/player").json() == {
             "connected": True,
-            "state": {**unknown_media, "position_ms": 13000, "duration_ms": 90000, "playing": True},
+            "state": {**unknown_media, "position_ms": 13000, "duration_ms": 90000, "playing": True, "tracks": None},
             "volume": None,
             "queue": {"items": [{"media_id": None, "title": None}], "index": 0},
         }

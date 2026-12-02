@@ -60,7 +60,8 @@ Limits found by reading the code (not marked in the code yet):
 - A local source is named after its folder; there is no field to rename it, nor to name a share
   (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
-  `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script; the default
+  `MEDIAD_COMMAND` is split on spaces, so a path with spaces needs a wrapper script (the bundled
+  `mediad` next to the app is not split, so an install folder with a space works); the default
   `uv run` command is relative to the working directory; an app killed from the outside (not through
   the window) leaves the daemon it started running, and the next start reuses it.
 - Closing the window is the only exit path checked. The exit hook gives up after 5 s (closing the
@@ -81,8 +82,11 @@ Limits found by reading the code (not marked in the code yet):
 - The startup and error screens use the seeded Material theme of the app, not the Veillée tokens
   of `docs/design/ui-spec.md` (true of every screen today), and the buttons keep the 4 px outline
   of `focus_style.dart`.
-- Commands other than `play` (pause, seek, volume, tracks) are not handled, and a command is not
-  acknowledged: the daemon answers `200` once the message is sent, not once playback started.
+- A command is not acknowledged: the daemon answers `200` once the message is sent, not once the
+  player obeyed it.
+- The tracks and the selection read from libmpv (`aid`, `sid`) and the commands from the phone are
+  covered by tests with fakes; they have not been checked by hand yet with a media of several audio
+  and subtitle tracks.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
   `DaemonException`: a library section only catches that type, so it can stay in its loading state.
 - The grids read the catalogue when their section is first opened, after a source is added or removed

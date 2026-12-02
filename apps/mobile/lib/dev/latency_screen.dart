@@ -39,7 +39,7 @@ class _LatencyScreenState extends State<LatencyScreen> {
   int _done = 0;
   int _failures = 0;
   final _samples = <Duration>[];
-  AppError? _error;
+  ({String title, String message})? _error;
 
   Future<void> _start() async {
     setState(() {
@@ -55,20 +55,35 @@ class _LatencyScreenState extends State<LatencyScreen> {
         if (mounted) setState(() => _done = i + 1);
       }
     } on AppError catch (error) {
-      if (mounted) setState(() => _error = error);
+      if (mounted) {
+        setState(() => _error = (title: error.title, message: error.message));
+      }
+    } on _NothingPlaying {
+      if (mounted) {
+        setState(
+          () => _error = (
+            title: 'Nothing playing',
+            message:
+                'DVL is open on the TV but plays nothing: start a video, '
+                'then try again.',
+          ),
+        );
+      }
     }
     if (mounted) setState(() => _running = false);
   }
 
-  /// Whether the player plays; [AppErrorKind.playerNotConnected] when there is none.
+  /// Whether the player plays; [AppErrorKind.playerNotConnected] when there is none,
+  /// [_NothingPlaying] when it is connected with nothing open.
   Future<bool> _isPlaying() async {
     final status = await widget.session.call(
       (rest) => rest.player.playerStatus(),
     );
     final state = status.state;
-    if (!status.connected || state == null) {
+    if (!status.connected) {
       throw const AppError(AppErrorKind.playerNotConnected);
     }
+    if (state == null) throw const _NothingPlaying();
     return state.playing;
   }
 
@@ -168,4 +183,9 @@ class _LatencyScreenState extends State<LatencyScreen> {
       DvlButton.secondary(label: 'Copy results', onPressed: _copy),
     ];
   }
+}
+
+/// The player is connected but has no media open: nothing to pause or resume.
+class _NothingPlaying implements Exception {
+  const _NothingPlaying();
 }

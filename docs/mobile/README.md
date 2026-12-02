@@ -50,7 +50,7 @@ ADR 0003 error body, or falls back on the status when the body has none:
 | `too_many_attempts` (429) | `tooManyAttempts` | "blocked for about N minutes", from `Retry-After` |
 | `player_not_connected` (409) | `playerNotConnected` | "No player is connected: open DVL on the TV" |
 | `source_unreachable` (502) | `sourceUnreachable` | "A source of the media center does not answer" |
-| no answer (network, timeout) | `unreachable` | "The media center does not answer", with Retry |
+| no answer (network, timeout), or the connection lost during a call | `unreachable` | "The media center does not answer", with Retry |
 | anything else, or a body outside the schema | `unexpected` | "answered something unexpected" |
 
 `AppError.message` gives the sentence for the user: what happened and what to do (ui-spec 12).

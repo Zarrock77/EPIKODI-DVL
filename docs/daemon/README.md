@@ -74,6 +74,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | Page | What is in it |
 |---|---|
 | [api.md](api.md) | The routes, who may call them, and the error format |
+| [control-api.md](control-api.md) | Control API reference: the playback commands and the remote keys with examples, the messages and events they lead to, every error code |
 | [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
 | [discovery.md](discovery.md) | mDNS announcement: service, TXT record (`api`, `id`), address rules, goodbye on stop, how to check it |

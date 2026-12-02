@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 /// How the app reacts to a failed call to the daemon (ADR 0003 error codes).
@@ -36,9 +38,12 @@ class AppError implements Exception {
     if (error is! DioException) return const AppError(AppErrorKind.unexpected);
     final response = error.response;
     if (response == null) {
-      // `unknown` without an answer: the body could not be read as the expected type.
+      // Dio rethrows a socket error after the connection opened (reset, Wi-Fi lost) as
+      // `unknown`; any other `unknown` without an answer is a body of the wrong type.
+      final lost =
+          error.error is SocketException || error.error is HttpException;
       return AppError(
-        error.type == DioExceptionType.unknown
+        error.type == DioExceptionType.unknown && !lost
             ? AppErrorKind.unexpected
             : AppErrorKind.unreachable,
       );

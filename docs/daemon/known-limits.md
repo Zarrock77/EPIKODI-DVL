@@ -20,7 +20,9 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
 - **mDNS advertises one IPv4 address**, resolved once at startup, and a hard kill leaves the service
   in the phones' lists for up to 75 min. See [discovery.md](discovery.md#known-limits).
 - **The player channel is open and minimal.** Local token only, one player at a time, no ping: a player that vanishes without closing is only
-  noticed when the next send fails (`409`). Only `play`, `pause` and `resume` go down. The desktop app
+  noticed when the next send fails (`409`). A seek or volume delta starts from the last report, so two
+  deltas sent before the player reports the first one give the same value. A track id is not checked
+  against the reported tracks. The desktop app
   still sends only `position` (#294 adds the other reports), so until then the events carry no title.
 - **Events are not replayed.** `/ws/events` keeps nothing for a client that was away: it gets a new
   snapshot when it reconnects. The queue is only the item that plays until the queue routes (#125).

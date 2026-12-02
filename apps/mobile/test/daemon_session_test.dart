@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/app_error.dart';
@@ -105,6 +107,25 @@ void main() {
         (await _errorOf(reply({'not': 'a list'}))).kind,
         AppErrorKind.unexpected,
       );
+    });
+
+    test('a connection lost during a call is unreachable', () async {
+      for (final lost in <Exception>[
+        const SocketException('Software caused connection abort'),
+        const HttpException('Connection reset by peer'),
+      ]) {
+        final session = DaemonSession(
+          salon,
+          'token',
+          // The adapter throws as is: Dio wraps it as `unknown`, like a reset socket.
+          httpAdapter: FakeDaemon({'GET /sources': (_) => throw lost}),
+        );
+        await expectLater(
+          session.call((rest) => rest.sources.listSources()),
+          _fails(AppErrorKind.unreachable),
+          reason: '$lost',
+        );
+      }
     });
 
     test('reads Retry-After in seconds, and ignores the rest', () async {
