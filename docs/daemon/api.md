@@ -21,7 +21,12 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`, and `enrichment` (`state`, `matched`, `not_found`, `left`), the TMDB run that follows: see [enrichment.md](enrichment.md). |
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
 | POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
-| POST | `/player/pause`, `/player/resume` | Pause or resume the video of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
+| POST | `/player/pause`, `/player/resume`, `/player/stop` | Pause, resume or stop the media of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
+| POST | `/player/seek` | Body: exactly one of `{"position_ms": 60000}` or `{"delta_ms": -10000}`. `409` `nothing_playing` while nothing plays. How a delta is computed: [control-api.md](control-api.md#post-playerseek). |
+| POST | `/player/volume` | Body: exactly one of `{"level": 40}` (0 to 100), `{"delta": -5}` (-100 to 100) or `{"muted": true}`. `409` `volume_unknown` before the player reported its volume. |
+| POST | `/player/audio-track` | Body: `{"id": "2"}`, an id of the `playback.tracks` event. `409` `nothing_playing` while nothing plays. |
+| POST | `/player/subtitles` | Body: `{"id": "3"}`, or `{"id": null}` to turn them off (`id` is required). `409` `nothing_playing` while nothing plays. |
+| POST | `/remote/key` | A key of the phone's remote, relayed to the player. Body: `{"key": "down"}`, one of `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `play_pause` (anything else is a `422`). Never queued: without a player it is a `409` `player_not_connected`. See [control-api.md](control-api.md#the-remote-post-remotekey). |
 | GET | `/player` | `{"connected": bool, "state": ..., "volume": ..., "queue": ...}`: whether a player is registered, what it plays (`null` when nothing plays), its last volume (`null` before the first report) and the queue. The same state as the snapshot of `/ws/events`. |
 | GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`, `progress`, `poster`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
 | GET | `/movies/{movie_id}` | One movie, same fields plus its metadata: `runtime_ms`, `overview`, `age_rating`, `rating`, `genres`, `cast` (`name`, `character`), `match`, `attribution`, `poster_large` and `backdrop`; `404` `not_found`. |
@@ -64,16 +69,14 @@ stands in the file: `resume_position_ms` (`null`: start from the beginning), `du
 
 ## Errors
 
-Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code` is `unauthorized`
-(401), `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409),
-`range_not_satisfiable` (416), `too_many_attempts` (429), `source_unreachable` (502), `invalid_body`
-(422, with FastAPI's list of errors in `detail`, each reduced to `type`, `loc` and `msg`: what was
-sent is never echoed, so a password cannot come back in an error), `internal` (500), and `error` for any other status.
-Some answers carry a more precise code instead of the one of their status: `name_taken` (409, a
-profile already has that name), `last_profile` (409, the last profile cannot be deleted),
-`no_active_profile` (409, the TV has not chosen a profile yet) and `unknown_avatar` (400).
+Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3). `code` is stable: each
+status has its own (`unauthorized` for 401, `invalid_body` for 422, with FastAPI's list of errors in
+`detail`, each reduced to `type`, `loc` and `msg`: what was sent is never echoed, so a password cannot
+come back in an error), and some answers carry a more precise one (`player_not_connected`,
+`last_profile`...). The full list, and when each code is returned:
+[control-api.md](control-api.md#error-codes).
 
-`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
+`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when a `POST /player/...` route or `POST /remote/key` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
 empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
 local source, a local folder that is relative, missing or unreadable (these location checks answer

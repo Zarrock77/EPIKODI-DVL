@@ -11,6 +11,7 @@ import 'pairing/pairing_client.dart';
 import 'devices/devices_client.dart';
 import 'sources/sources_client.dart';
 import 'player/player_client.dart';
+import 'remote/remote_client.dart';
 
 /// mediad (POC) `v1`
 class RestClient {
@@ -28,6 +29,7 @@ class RestClient {
   DevicesClient? _devices;
   SourcesClient? _sources;
   PlayerClient? _player;
+  RemoteClient? _remote;
 
   CatalogueClient get catalogue =>
       _catalogue ??= CatalogueClient(_dio, baseUrl: _baseUrl);
@@ -47,4 +49,6 @@ class RestClient {
       _sources ??= SourcesClient(_dio, baseUrl: _baseUrl);
 
   PlayerClient get player => _player ??= PlayerClient(_dio, baseUrl: _baseUrl);
+
+  RemoteClient get remote => _remote ??= RemoteClient(_dio, baseUrl: _baseUrl);
 }

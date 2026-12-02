@@ -41,6 +41,7 @@ nav:
       - Daemon:
           - daemon/README.md
           - daemon/api.md
+          - daemon/control-api.md
           - daemon/api-client.md
           - daemon/authentication.md
           - daemon/discovery.md

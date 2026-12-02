@@ -13,6 +13,9 @@ Playback _$PlaybackFromJson(Map<String, dynamic> json) => Playback(
   mediaId: json['media_id'] as String?,
   title: json['title'] as String?,
   kind: json['kind'] as String?,
+  tracks: json['tracks'] == null
+      ? null
+      : Tracks.fromJson(json['tracks'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$PlaybackToJson(Playback instance) => <String, dynamic>{
@@ -22,4 +25,5 @@ Map<String, dynamic> _$PlaybackToJson(Playback instance) => <String, dynamic>{
   'position_ms': instance.positionMs,
   'duration_ms': instance.durationMs,
   'playing': instance.playing,
+  'tracks': instance.tracks,
 };

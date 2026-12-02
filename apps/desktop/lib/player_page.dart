@@ -10,6 +10,7 @@ import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'playback_failure.dart';
 import 'playback_monitor.dart';
+import 'player_commands.dart';
 import 'player_link.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
@@ -41,8 +42,8 @@ class PlayerPage extends StatefulWidget {
   final Duration start;
   final Map<String, String>? headers;
 
-  /// The player channel: it is told when the media starts, where it is, and when it stops (page
-  /// closed or end of the media); its `pause` and `resume` commands apply here. Null: no report.
+  /// The player channel: it is told when the media starts, where it is, its tracks, and when it stops
+  /// (page closed or end of the media); its commands for the media apply here. Null: no report.
   final PlayerLink? link;
 
   @override
@@ -62,17 +63,30 @@ class _PlayerPageState extends State<PlayerPage> {
     stopPlayer: _player.stop,
     onFailure: (failure) => setState(() => _failure = failure),
   );
+  late final _commands = PlayerCommands(
+    player: _player,
+    leave: _leave,
+    announce: (message) => SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      TextDirection.ltr,
+    ),
+  );
   final _subscriptions = <StreamSubscription<dynamic>>[];
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
-  void _onCompleted(bool completed) {
-    _monitor.onChange();
-    // Back to the screen it was started from, unless this page is already leaving (a play command
-    // replaced it).
-    if (completed && mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
+  /// Back to the screen the media was started from, unless this page is already leaving (a play
+  /// command replaced it).
+  void _leave() {
+    if (mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
       Navigator.of(context).pop();
     }
+  }
+
+  void _onCompleted(bool completed) {
+    _monitor.onChange();
+    if (completed) _leave();
   }
 
   @override
@@ -91,9 +105,32 @@ class _PlayerPageState extends State<PlayerPage> {
       _player.stream.playing.listen((_) => _monitor.onChange()),
       _player.stream.completed.listen(_onCompleted),
       _player.stream.error.listen(_monitor.onError),
+      _player.stream.tracks.listen((_) => _monitor.onTracks()),
       if (widget.link case final link?)
-        link.pauses.listen((pause) => pause ? _player.pause() : _player.play()),
+        // Only the page on top obeys: one that a play command replaced is closing.
+        link.playback.listen((command) {
+          if (mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
+            _commands.apply(command);
+          }
+        }),
     ]);
+    // The tracks libmpv plays, also when it chose them itself (`auto`): media_kit only knows the ones
+    // set through it.
+    if (widget.link != null && _player.platform is NativePlayer) {
+      final native = _player.platform! as NativePlayer;
+      unawaited(
+        native.observeProperty(
+          'aid',
+          (id) async => _monitor.onAudioSelected(id),
+        ),
+      );
+      unawaited(
+        native.observeProperty(
+          'sid',
+          (id) async => _monitor.onSubtitleSelected(id),
+        ),
+      );
+    }
   }
 
   @override
@@ -196,6 +233,18 @@ class PlayerVolume extends ChangeNotifier {
     _muted = !_muted;
     notifyListeners();
   }
+
+  /// Sets the level (clamped to 0 to 100) and the mute at once, as the phone does. Returns what the
+  /// keyboard would announce for the same change: « Muted », « Sound on, volume 40 % » or « Volume 40 % ».
+  String set(int level, {required bool muted}) {
+    final soundBack = _muted && !muted && level == _level;
+    _level = level.clamp(0, 100);
+    _muted = muted;
+    notifyListeners();
+    return muted
+        ? 'Muted'
+        : (soundBack ? 'Sound on, volume $_level %' : 'Volume $_level %');
+  }
 }
 
 /// Gives every page the volume of the app. `SalonApp` puts it above the navigator.
@@ -280,8 +329,9 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   void initState() {
     super.initState();
     // Every key restarts the delay, also the ones a control handles (the seek bar takes Left and
-    // Right): a global handler sees them all, and lets them through.
+    // Right): a global handler sees them all, and lets them through. The keys of the phone too.
     HardwareKeyboard.instance.addHandler(_onAnyKey);
+    remoteKeyHandlers.add(_onAnyKey);
     SemanticsBinding.instance.addSemanticsEnabledListener(_update);
   }
 
@@ -303,6 +353,7 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    remoteKeyHandlers.remove(_onAnyKey);
     SemanticsBinding.instance.removeSemanticsEnabledListener(_update);
     _timer?.cancel();
     _playFocus.dispose();
