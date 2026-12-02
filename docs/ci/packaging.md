@@ -117,6 +117,14 @@ On each OS:
 5. Close DVL. Pass: no `mediad` process left (Task Manager, or `pgrep mediad`).
 6. Uninstall. Note what is left (`~/.mediad` is expected to stay).
 
+Debian 12 (glibc 2.36, older than the 2.39 of the Ubuntu 24.04 build runner): once installed, check
+the newest glibc symbol the binaries need; 2.36 or lower means the package can run there, then run
+steps 2 to 6 as on Ubuntu:
+
+```
+objdump -T /opt/dvl/dvl /opt/dvl/lib/*.so /opt/dvl/mediad | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -1
+```
+
 Each failure gets a bug issue (bug template), linked in the table below.
 
 ### Clean-machine results
@@ -125,6 +133,7 @@ Each failure gets a bug issue (bug template), linked in the table below.
 |---|---|---|---|---|---|---|---|---|---|
 | | | Windows (Sandbox or VM) | | not run yet | | | | | |
 | | | Ubuntu 24.04 LTS (VM) | | not run yet | | | | | |
+| | | Debian 12 (VM), newest glibc symbol: | | not run yet | | | | | |
 
 Phone used for the APK (model, Android version): not run yet.
 
@@ -139,6 +148,7 @@ Phone used for the APK (model, Android version): not run yet.
   PC », *More info*, *Run anyway*).
 - The first start of the daemon on Windows shows the firewall prompt; it must be allowed on private
   networks for the phone to connect.
-- The `.deb` is for Ubuntu 24.04, Debian 12 and later; other distributions build from the sources.
+- The `.deb` is for Ubuntu 24.04 and later; Debian 12 is not checked yet (see the clean-machine
+  test), and other distributions build from the sources.
 - The smoke checks only test that the daemon answers; playback and the phone are tested by hand
   (#356).

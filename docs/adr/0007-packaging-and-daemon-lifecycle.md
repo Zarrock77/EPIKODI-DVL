@@ -52,7 +52,9 @@ Windows:
 
 ### 1. Formats
 
-- **Linux: a `.deb`** for Ubuntu 24.04 and Debian 12 or later (they ship `libmpv2` and GTK 3).
+- **Linux: a `.deb`** for Ubuntu 24.04 and later (it ships `libmpv2` and GTK 3). It is built on
+  Ubuntu 24.04 (glibc 2.39); Debian 12 (glibc 2.36) also ships `libmpv2`, but is only supported once
+  the clean-machine test (#356) shows that no binary needs a newer glibc.
   libmpv is a **system dependency** (`Depends: libgtk-3-0t64 | libgtk-3-0, libmpv2`), not bundled.
   Built by `packaging/linux/build_deb.sh`.
 - **Windows: an Inno Setup installer** (`packaging/windows/dvl.iss`), for all users by default

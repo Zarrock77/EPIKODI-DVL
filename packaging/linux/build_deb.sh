@@ -19,7 +19,7 @@ ln -s /opt/dvl/dvl "$pkg/usr/bin/dvl"
 install -m 644 "$here/dev.mediacenter.dvl.desktop" "$pkg/usr/share/applications/"
 install -m 644 "$logo" "$pkg/usr/share/icons/hicolor/256x256/apps/dev.mediacenter.dvl.png"
 
-# libmpv is the system one (media_kit on Linux): libmpv2 is in Ubuntu 24.04 and Debian 12 and later.
+# libmpv is the system one (media_kit on Linux): libmpv2 is in Ubuntu 24.04 and later.
 cat > "$pkg/DEBIAN/control" <<CONTROL
 Package: dvl
 Version: $version

@@ -12,7 +12,7 @@ At the bottom of the run summary, *Artifacts* lists three downloads (a GitHub ac
 | Download | For |
 |---|---|
 | `dvl-<version>-<commit>-windows-x64-setup.exe` | Windows 10 or 11, 64-bit |
-| `dvl-<version>-<commit>-linux-amd64.deb` | Ubuntu 24.04, Debian 12 or later, 64-bit |
+| `dvl-<version>-<commit>-linux-amd64.deb` | Ubuntu 24.04 or later, 64-bit |
 | `dvl-remote-<version>-<commit>-android.apk` | An Android phone |
 
 Each download is a zip: extract the file inside it.
