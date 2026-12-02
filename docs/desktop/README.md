@@ -56,7 +56,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
-| `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
+| `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
 | `lib/focus_style.dart` | The focus look: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and the `focusRing` button style |
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |

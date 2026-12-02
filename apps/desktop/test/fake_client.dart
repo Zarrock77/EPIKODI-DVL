@@ -145,6 +145,16 @@ class FakeClient implements DaemonClient {
 
   /// The kind, content and name of each source added, in order.
   final addedAs = <(String, String, String)>[];
+
+  /// The user name and password of each source added, in order.
+  final addedLogins = <(String?, String?)>[];
+
+  /// How a share fails its check, in `checkSource` and in `addSource` of a share as on the daemon;
+  /// null: it answers.
+  DaemonException? shareRefusal;
+
+  /// The url, user name and password of each check, in order.
+  final checked = <(String, String?, String?)>[];
   final removed = <String>[];
   String? removeError;
 
@@ -373,8 +383,10 @@ class FakeClient implements DaemonClient {
     String? password,
   }) async {
     if (addError != null) throw DaemonException(addError!);
+    if (kind == 'webdav' && shareRefusal != null) throw shareRefusal!;
     added.add(url);
     addedAs.add((kind, content, name));
+    addedLogins.add((username, password));
     final source = Source(
       's${known.length + 1}',
       url,
@@ -384,6 +396,19 @@ class FakeClient implements DaemonClient {
     );
     known = [...known, source];
     return source;
+  }
+
+  @override
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  }) async {
+    checked.add((url, username, password));
+    if (shareRefusal != null) throw shareRefusal!;
   }
 
   @override

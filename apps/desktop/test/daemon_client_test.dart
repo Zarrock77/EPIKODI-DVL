@@ -640,6 +640,54 @@ void main() {
     },
   );
 
+  test(
+    'a share is checked with POST /sources/check, and a refusal keeps its code',
+    () async {
+      final calls = <(String, Object?)>[];
+      var refuse = false;
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter((options) {
+          calls.add(('${options.method} ${options.uri}', options.data));
+          return refuse
+              ? reply({
+                  'detail': 'http://nas/m refused the login (401)',
+                  'code': 'share_login_refused',
+                }, 502)
+              : ResponseBody.fromString('', 204);
+        }),
+      );
+
+      await client.checkSource(
+        'http://nas/m',
+        name: 'NAS',
+        username: 'u',
+        password: 'p',
+      );
+      expect(calls.single.$1, 'POST http://d/sources/check');
+      expect(jsonDecode(jsonEncode(calls.single.$2)), {
+        'kind': 'webdav',
+        'url': 'http://nas/m',
+        'name': 'NAS',
+        'content': 'mixed',
+        'username': 'u',
+        'password': 'p',
+      });
+
+      refuse = true;
+      await expectLater(
+        client.checkSource('http://nas/m', name: 'NAS'),
+        throwsA(
+          isA<DaemonException>().having(
+            (e) => e.code,
+            'code',
+            'share_login_refused',
+          ),
+        ),
+      );
+    },
+  );
+
   test('without a token no Authorization header is sent, and a 401 says what to do', () async {
     String? header = 'unset';
     final client = HttpDaemonClient(
