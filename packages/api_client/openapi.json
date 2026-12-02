@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "mediad (POC)",
-    "version": "0.1.0"
+    "version": "1"
   },
   "paths": {
     "/movies": {
@@ -1635,6 +1635,22 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "api_version": {
+            "type": "integer",
+            "title": "Api Version",
+            "default": 1
+          },
+          "daemon_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daemon Id"
           }
         },
         "type": "object",

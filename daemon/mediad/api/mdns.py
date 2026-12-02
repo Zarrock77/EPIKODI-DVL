@@ -12,7 +12,7 @@ SERVICE_TYPE = "_mediad._tcp.local."
 class Registrar(Protocol):
     """What the app lifespan needs; tests inject a fake one."""
 
-    async def register(self) -> None: ...
+    async def register(self, properties: dict[str, str]) -> None: ...
 
     async def unregister(self) -> None: ...
 
@@ -33,19 +33,30 @@ def advertised_address(host: str) -> str:
 
 class ZeroconfRegistrar:
     def __init__(self, name: str, host: str, port: int) -> None:
-        self._info = ServiceInfo(
-            SERVICE_TYPE,
-            f"{name}.{SERVICE_TYPE}",
-            port=port,
-            addresses=[socket.inet_aton(advertised_address(host))],
-        )
+        self._name = name
+        self._port = port
+        self._address = socket.inet_aton(advertised_address(host))
+        self._info: ServiceInfo | None = None
         self._zc: AsyncZeroconf | None = None
 
-    async def register(self) -> None:
+    def service_info(self, properties: dict[str, str]) -> ServiceInfo:
+        """The announced service: its name, port and address, and `properties` as its TXT record."""
+        return ServiceInfo(
+            SERVICE_TYPE,
+            f"{self._name}.{SERVICE_TYPE}",
+            port=self._port,
+            addresses=[self._address],
+            properties=properties,
+        )
+
+    async def register(self, properties: dict[str, str]) -> None:
+        self._info = self.service_info(properties)
         self._zc = AsyncZeroconf()
         await self._zc.async_register_service(self._info)
 
     async def unregister(self) -> None:
-        if self._zc is not None:
-            await self._zc.async_unregister_service(self._info)
+        """Sends the goodbye packets, so browsers drop the service at once instead of at its TTL."""
+        if self._zc is not None and self._info is not None:
+            # The call only schedules the goodbye: closing before that task ends would never send it.
+            await (await self._zc.async_unregister_service(self._info))
             await self._zc.async_close()
