@@ -18,12 +18,12 @@ before anything starts, with a message naming the variable and exit code 2.
 | `MEDIAD_HOST` | `127.0.0.1` | Address to bind. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. `0.0.0.0` listens on every interface (loopback included, so the desktop app still reaches it on `127.0.0.1`) and is what a phone needs. An explicit LAN address does **not** listen on loopback: the desktop app, which asks `127.0.0.1`, would not find the daemon. With a loopback address, or with `MEDIAD_MDNS=off`, `POST /pairing` gives no QR code (`pairing_uri` is `null`, see [authentication.md](authentication.md#pairing-a-phone)). |
 | (advertised address) | the bind address | What mDNS announces. For `0.0.0.0`, the address of the interface holding the default route (found with a UDP socket that sends nothing); `127.0.0.1` when the machine has no route at all. Also the `host` of the pairing QR code, computed again at each `POST /pairing`. |
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
-| `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service. |
+| `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service, shown in the phone list. Two daemons on one network need two names ([discovery.md](discovery.md)). |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
 | `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). |
 | `MEDIAD_IMAGE_CACHE_MB` | `500` | Cap of the image cache (`cache/images/` in the data folder), in MB of 1,048,576 bytes; a whole number, 1 or more. Above it the least recently used images are evicted ([image-cache.md](image-cache.md)). |
 | `MEDIAD_LOG_LEVEL` | `INFO` | Lowest level written to the log: `DEBUG`, `INFO`, `WARNING` or `ERROR` (any case). |
-| `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app. Leave it unset when running from a terminal or a container. |
+| `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app; it also closes the pipe to stop the daemon cleanly. Leave it unset when running from a terminal or a container. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 

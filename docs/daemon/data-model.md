@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), and `progress` (`0008_progress.sql`, see [progress.md](progress.md)) exist. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)) and `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -200,7 +200,7 @@ erDiagram
 
 </details>
 
-`devices` (ADR 0004) links to nothing.
+`devices` (ADR 0004) links to nothing. Neither does `daemon` (one row, the daemon id), which is not drawn.
 
 ## Conventions
 
@@ -286,6 +286,7 @@ erDiagram
 | | `installed_at` | |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
+| `daemon` | `id` | The daemon id: 32 hexadecimal characters, created once by the migration, one row ([discovery.md](discovery.md)) |
 
 ## Cleaning rules
 

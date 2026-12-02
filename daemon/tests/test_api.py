@@ -8,7 +8,9 @@ def _add_source(client, url):
 
 
 def test_health():
-    assert authed(create_app(LOCAL)).get("/health").json() == {"status": "ok"}
+    health = authed(create_app(LOCAL)).get("/health").json()
+    assert health == {"status": "ok", "api_version": 1, "daemon_id": health["daemon_id"]}
+    assert health["daemon_id"]
 
 
 def test_passwords_are_never_returned(webdav_url):
