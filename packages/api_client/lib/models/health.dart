@@ -8,11 +8,15 @@ part 'health.g.dart';
 
 @JsonSerializable()
 class Health {
-  const Health({required this.status});
+  const Health({required this.status, this.daemonId, this.apiVersion = 1});
 
   factory Health.fromJson(Map<String, Object?> json) => _$HealthFromJson(json);
 
   final String status;
+  @JsonKey(name: 'api_version')
+  final int apiVersion;
+  @JsonKey(name: 'daemon_id')
+  final String? daemonId;
 
   Map<String, Object?> toJson() => _$HealthToJson(this);
 }

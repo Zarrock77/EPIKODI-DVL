@@ -64,8 +64,9 @@ Limits found by reading the code (not marked in the code yet):
   `uv run` command is relative to the working directory; an app killed from the outside (not through
   the window) leaves the daemon it started running, and the next start reuses it.
 - Closing the window is the only exit path checked. The exit hook gives up after 5 s (closing the
-  link and stopping the daemon): a daemon that could not be killed then quits by itself once our
-  stdin pipe closes, which was not checked by hand.
+  link and stopping the daemon). `stop()` with the default `uv run` command was checked by hand on
+  Windows: the daemon quit cleanly about 0.6 s after its stdin closed, with its mDNS goodbye, and was
+  not killed. Not checked with `mediad.exe` nor on Linux.
 - Restart after a crash: checked by hand once on Windows with the default `uv run` command (the
   Python process killed with `taskkill /F`: a new daemon process answered, `GET /sources` was
   accepted with the new token and the player channel reconnected 2 s after), not on Linux, not with

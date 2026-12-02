@@ -17,12 +17,8 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   [recognition.md](recognition.md#known-limits).
 - **The image cache keeps unused images until they are evicted**, caches TMDB images only, and
   cannot fetch again offline what it evicted. See [image-cache.md](image-cache.md#known-limits).
-- **mDNS advertises one IPv4 address.** The bind address, or for `0.0.0.0` the address of the interface
-  holding the default route (`advertised_address` in `api/mdns.py`). With the default `127.0.0.1`, other
-  devices discover the daemon but cannot reach it. A machine reachable on several networks announces
-  only one of them, and a VPN or a virtual adapter holding the default route would make it the wrong
-  one. The mDNS address is resolved once, when the app is created, so it is stale if the PC changes network;
-  the QR code address is resolved again at each `POST /pairing`, with the same one-address rule.
+- **mDNS advertises one IPv4 address**, resolved once at startup, and a hard kill leaves the service
+  in the phones' lists for up to 75 min. See [discovery.md](discovery.md#known-limits).
 - **The player channel is open and minimal.** Local token only, one player at a time, no ping: a player that vanishes without closing is only
   noticed when the next send fails (`409`). Only `play`, `pause` and `resume` go down. The desktop app
   still sends only `position` (#294 adds the other reports), so until then the events carry no title.
