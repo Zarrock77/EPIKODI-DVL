@@ -247,12 +247,15 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openPilotDialog(tester, Played(), spoken: spoken);
-      expect(spoken.last, 'Demo Show · S1 E1 · Pilot. Resume at 30 minutes');
+      expect(
+        spoken.last,
+        'Demo Show · S1 E1 · Pilot. Resume at 30 minutes, button',
+      );
 
       await press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(spoken.last, 'Start over');
+      expect(spoken.last, 'Start over, button');
       await press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(spoken.last, 'Cancel');
+      expect(spoken.last, 'Cancel, button');
     },
     variant: windows,
   );

@@ -66,8 +66,8 @@ movie.
   « Episode 2, The title, 2 of 8 », « Episode 2, The title, in progress, 9 minutes left, 2 of 8 »,
   « Episode 1, Pilot, watched, 1 of 8 ».
 - A season chip is a button with its name and the selected state.
-- The built-in speech synthesis reads the episode or the chip that gets the focus (« Season 1,
-  selected » for the chosen one).
+- The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the episode or the chip that gets the focus (« Season 1, button,
+  selected » for the chosen one), after the title of the series on the way in.
 
 ## Tests
 

@@ -474,6 +474,19 @@ Future<void> backToMenu(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// From the first row of Settings (« Accessibility » is open), opens « Devices and remote », the second
+/// tab, with the focus on « Pair a phone ».
+Future<void> openDevicesTab(WidgetTester tester) async {
+  for (final key in [
+    LogicalKeyboardKey.arrowLeft, // to the open tab
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.enter,
+  ]) {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+}
+
 /// The daemon side of the player channel, replaced by a controller the test pushes commands into.
 class FakeLink implements PlayerLink {
   final controller = StreamController<PlayCommand>.broadcast();

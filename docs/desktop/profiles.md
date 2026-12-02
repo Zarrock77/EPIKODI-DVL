@@ -102,8 +102,9 @@ is not read out: the card around it carries the name.
 - The profile chip is a button announced « <name>, profile, opens a menu ». The profile menu is a
   route named « <name>, profile menu », the name is a heading, and each option is a button named by
   its label.
-- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the card, the chip and
-  the option of the menu that get the focus are read out.
+- With the [built-in speech](screen-reader-check.md#built-in-speech-synthesis) on, the card, the chip and the option of the menu that get the focus are
+  read out, after the title of the screen or the name of the menu on the way in (« Who is watching?
+  Camille, profile, 1 of 2, button »).
 - Everything works with the arrows, Enter and Back; the cards and buttons have the focus look of
   [keyboard-navigation.md](keyboard-navigation.md).
 

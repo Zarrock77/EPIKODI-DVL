@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
@@ -81,6 +82,7 @@ Future<void> openMovie(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -310,9 +312,9 @@ void main() {
       libraryClient()..movieItems = [bunnyWith(started), spring],
       spoken: spoken,
     );
-    expect(spoken.last, 'Big Buck Bunny. Resume at 2 minutes');
+    expect(spoken.last, 'Big Buck Bunny. Resume at 2 minutes, button');
 
     await press(tester, LogicalKeyboardKey.arrowRight);
-    expect(spoken.last, 'Start over');
+    expect(spoken.last, 'Start over, button');
   }, variant: windows);
 }

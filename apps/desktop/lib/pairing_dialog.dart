@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'speech.dart';
 
 /// Measures of the pairing dialog (D4 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
 // shortcut: not scaled to the screen yet, like the settings screen; comes with the default theme (#174).
@@ -65,11 +65,7 @@ class _PairingDialogState extends State<PairingDialog> {
         _left = code.expiresIn.inSeconds;
       });
       // The focus is on Close and a live region is not read by Orca: announce the code when it appears.
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        'Pairing code: ${code.code.split('').join(' ')}',
-        TextDirection.ltr,
-      );
+      announce(context, 'Pairing code: ${code.code.split('').join(' ')}');
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
         setState(() => _left--);
         if (_left <= 0) timer.cancel();

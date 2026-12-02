@@ -226,10 +226,11 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       await press(tester, LogicalKeyboardKey.arrowDown);
 
+      // The menu is named on the way in.
       expect(spoken, [
-        'Camille, profile, opens a menu',
-        'Switch profile',
-        'Manage profiles',
+        'Camille, profile, opens a menu, button',
+        'Camille, profile menu. Switch profile, button',
+        'Manage profiles, button',
       ]);
     },
     variant: windows,

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
+import 'package:salon_desktop/main.dart' show SalonApp;
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/profiles_page.dart';
 
@@ -207,22 +209,21 @@ void main() {
       final spoken = <String>[];
       useTvScreen(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: ProfilesPage(
-            client: FakeClient(),
-            onChosen: (_) {},
-            speak: (text) async => spoken.add(text),
-          ),
+        SalonApp(
+          client: FakeClient(),
+          speak: (text) async => spoken.add(text),
+          settings: DeviceSettings(speech: true),
         ),
       );
       await tester.pumpAndSettle();
       await press(tester, LogicalKeyboardKey.arrowRight);
       await press(tester, LogicalKeyboardKey.arrowRight);
 
+      // The title the screen announces, read once, with the first card.
       expect(spoken, [
-        'Camille, profile, 1 of 2',
-        'Sam, profile, 2 of 2',
-        'Add a profile',
+        'Who is watching? Camille, profile, 1 of 2, button',
+        'Sam, profile, 2 of 2, button',
+        'Add a profile, button',
       ]);
     },
   );

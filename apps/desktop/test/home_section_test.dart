@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
@@ -40,6 +41,7 @@ Future<void> openHome(
     client: client,
     playerBuilder: playerBuilder,
     speak: spoken == null ? null : (text) async => spoken.add(text),
+    settings: DeviceSettings(speech: spoken != null),
   ),
 );
 
@@ -419,7 +421,7 @@ void main() {
       // Retry left with the alert: the focus is back in the row, without passing by another one.
       expect(focusedLabel(), 'Continue watching: poster 0');
       expect(spoken, [
-        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2',
+        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2, button',
       ]);
       semantics.dispose();
     },
@@ -516,7 +518,7 @@ void main() {
 
     spoken.clear();
     await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(spoken, ['Spring, movie, 1 of 3']);
+    expect(spoken, ['Spring, movie, 1 of 3, button']);
   }, variant: windows);
 
   testWidgets(

@@ -68,8 +68,8 @@ After « Resume » or « Start over », the reading on the player's close covers
 - « Resume » is named with its position: « Resume at 30 minutes », as on the movie page
   (`spokenResume` in `lib/watch_marks.dart`). The other buttons are named with their label.
 - The line under the title is read in words: « Stopped at 30 minutes, 1 hour 32 minutes left ».
-- The built-in speech synthesis reads the title with « Resume » when the dialog opens (« Demo Show ·
-  S1 E1 · Pilot. Resume at 30 minutes »), then each button that gets the focus.
+- The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the title with « Resume » when the dialog opens (« Demo Show · S1 E1 ·
+  Pilot. Resume at 30 minutes, button »), then each button that gets the focus.
 
 ## Tests
 

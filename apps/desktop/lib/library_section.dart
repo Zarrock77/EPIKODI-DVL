@@ -6,7 +6,6 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'poster_grid.dart';
 import 'sources_page.dart';
-import 'speech.dart';
 
 /// What a library section lists.
 enum LibraryKind {
@@ -44,7 +43,6 @@ class LibrarySection extends StatefulWidget {
     required this.onSourcesChanged,
     this.onOpen,
     this.routes,
-    this.speak,
     this.defaultShareUrl = 'http://127.0.0.1:8080/media',
     this.pollEvery = const Duration(seconds: 1),
   });
@@ -65,7 +63,6 @@ class LibrarySection extends StatefulWidget {
   /// Tells when a page pushed above the section closes (a movie page, the player): the library is
   /// read again, in place, as the states of its posters may have changed. Null: it is not.
   final RouteObserver<PageRoute<void>>? routes;
-  final Speak? speak;
 
   /// The share URL proposed when adding a network source.
   final String defaultShareUrl;
@@ -267,7 +264,6 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
               load: _list,
               icon: kind.icon,
               onOpen: widget.onOpen,
-              speak: widget.speak,
             ),
           },
         ),

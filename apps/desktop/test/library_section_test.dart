@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
@@ -34,6 +35,7 @@ Future<void> openLibrary(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -428,10 +430,11 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openLibrary(tester, libraryClient(), spoken: spoken);
-      expect(spoken.last, 'Big Buck Bunny, 2008, 1 of 2');
+      // The section is named on the way in.
+      expect(spoken.last, 'Movies. Big Buck Bunny, 2008, 1 of 2, button');
 
       await press(tester, LogicalKeyboardKey.arrowRight);
-      expect(spoken.last, 'Spring, 2 of 2');
+      expect(spoken.last, 'Spring, 2 of 2, button');
     },
     variant: windows,
   );

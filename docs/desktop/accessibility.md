@@ -73,8 +73,10 @@ Part of the [desktop app documentation](README.md).
   and the avatar choices are fixed sets of controls and do not.
 
 Checked with NVDA on Windows and Orca on Linux: see [screen-reader-check.md](screen-reader-check.md).
-On Linux, `--dart-define=SPEECH=true` also turns on a built-in speech synthesis for the posters
-(for a person with no screen reader, see the same page).
+For a person with no screen reader, the « Speech » switch of Settings, « Accessibility », turns on a
+built-in speech synthesis that reads the focus and the announcements on every screen, on Windows and
+Linux ([screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)). A change that
+does not follow a key is announced with `announce` (`lib/speech.dart`), which also feeds it.
 
 ## Rules for new widgets
 
@@ -85,7 +87,7 @@ Learnt from the NVDA check; a label alone is not enough.
 - `excludeSemantics: true` also drops the focused and selected states of the children: a custom
   widget that uses it sets `focusable`, `focused` and `selected` itself.
 - A change that does not follow a key press (an error, a command from the phone) must be announced:
-  `SemanticsService.sendAnnouncement`. A `liveRegion` alone is not read by Orca on Linux (checked
+  `announce(context, text)` (`lib/speech.dart`), which also reaches the built-in speech. A `liveRegion` alone is not read by Orca on Linux (checked
   on the pairing code), so announce explicitly.
 - A new button is a `DvlButton` (`lib/components.dart`), a new focusable element draws `FocusRing`;
   a new screen needs nothing more to get the keys ([keyboard-navigation.md](keyboard-navigation.md)).

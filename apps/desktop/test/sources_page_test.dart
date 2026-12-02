@@ -43,10 +43,11 @@ Future<void> open(
   await press(tester, LogicalKeyboardKey.enter);
 }
 
-/// From the « Sources » tab of Settings, the second one, with the keys only.
+/// From the « Sources » tab of Settings, the third one, with the keys only.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
   await open(tester, client, ShellSection.settings);
   await press(tester, LogicalKeyboardKey.arrowLeft); // to the tab list
+  await press(tester, LogicalKeyboardKey.arrowDown);
   await press(tester, LogicalKeyboardKey.arrowDown);
   await press(tester, LogicalKeyboardKey.enter); // its panel
   expect(focused(tester, find.text('Manage the sources')), isTrue);

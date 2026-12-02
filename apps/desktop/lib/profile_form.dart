@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
+import 'speech.dart';
 
 /// Creates a profile, or changes the name and the avatar of [profile] and deletes it. Pops the saved
 /// profile; pops nothing after a deletion or when the user goes back. The daemon checks the name (one
@@ -56,11 +56,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     super.dispose();
   }
 
-  void _announce(String text) => SemanticsService.sendAnnouncement(
-    View.of(context),
-    text,
-    TextDirection.ltr,
-  );
+  void _announce(String text) => announce(context, text);
 
   Future<void> _loadAvatars() async {
     try {

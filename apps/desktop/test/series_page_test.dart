@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/components.dart';
 import 'package:salon_desktop/daemon_client.dart';
@@ -30,6 +31,7 @@ Future<void> openSeries(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -351,15 +353,15 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openSeries(tester, libraryClient(), spoken: spoken);
-      expect(spoken.last, 'Episode 1, Pilot, 1 of 2');
+      expect(spoken.last, 'Demo Show. Episode 1, Pilot, 1 of 2, button');
 
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(spoken.last, 'Episode 2, 2 of 2');
+      expect(spoken.last, 'Episode 2, 2 of 2, button');
       await press(tester, LogicalKeyboardKey.arrowUp);
       await press(tester, LogicalKeyboardKey.arrowUp);
-      expect(spoken.last, 'Season 1, selected');
+      expect(spoken.last, 'Season 1, button, selected');
       await press(tester, LogicalKeyboardKey.arrowRight);
-      expect(spoken.last, 'Season 2');
+      expect(spoken.last, 'Season 2, button');
     },
     variant: windows,
   );

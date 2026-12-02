@@ -104,7 +104,10 @@ posters are not loaded in them.
   absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
-- `settings_page_test.dart` (15 tests): see [settings.md](settings.md#tests).
+- `settings_page_test.dart` (18 tests): see [settings.md](settings.md#tests).
+- `speech_test.dart` (4 tests) and `device_settings_test.dart` (4 tests): see
+  [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
+  [settings.md](settings.md#built-in-speech-setting).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,

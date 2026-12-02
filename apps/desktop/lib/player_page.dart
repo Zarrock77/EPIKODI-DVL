@@ -12,6 +12,7 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'speech.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
 /// the tests.
@@ -66,11 +67,7 @@ class _PlayerPageState extends State<PlayerPage> {
   late final _commands = PlayerCommands(
     player: _player,
     leave: _leave,
-    announce: (message) => SemanticsService.sendAnnouncement(
-      View.of(context),
-      message,
-      TextDirection.ltr,
-    ),
+    announce: (message) => announce(context, message),
   );
   final _subscriptions = <StreamSubscription<dynamic>>[];
   // Once the cause is known: shown instead of the overlay.
@@ -531,11 +528,7 @@ class PlayerOverlay extends StatelessWidget {
   bool get _canSeek => duration > Duration.zero;
 
   void _announce(BuildContext context, String message) =>
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        message,
-        TextDirection.ltr,
-      );
+      announce(context, message);
 
   void _playPause(BuildContext context) {
     onPlayPause();
@@ -808,13 +801,10 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
     // the button only reads the button).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          '${widget.failure.title}. ${widget.failure.advice}',
-          TextDirection.ltr,
-          assertiveness: Assertiveness.assertive,
-        ),
+      announce(
+        context,
+        '${widget.failure.title}. ${widget.failure.advice}',
+        assertiveness: Assertiveness.assertive,
       );
     });
   }

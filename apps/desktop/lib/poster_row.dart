@@ -4,7 +4,6 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'poster_grid.dart';
-import 'speech.dart';
 
 /// Measures of a row of posters, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.6 and 6.10).
@@ -108,7 +107,6 @@ class PosterRow extends StatefulWidget {
     required this.title,
     required this.content,
     this.autofocus = false,
-    this.speak,
   });
 
   final String title;
@@ -116,9 +114,6 @@ class PosterRow extends StatefulWidget {
 
   /// The first poster, or « Retry », takes the focus: this row holds the initial focus of the screen.
   final bool autofocus;
-
-  /// Built-in speech synthesis: reads the poster that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   State<PosterRow> createState() => _PosterRowState();
@@ -147,7 +142,6 @@ class _PosterRowState extends State<PosterRow> {
       PosterMeasures.rowHeight * (PosterMeasures.focusedScale - 1) / 2;
 
   void _focused(String label, BuildContext cell) {
-    widget.speak?.call(label);
     final duration = MediaQuery.disableAnimationsOf(cell)
         ? Duration.zero
         : PosterMeasures.scrollDuration;

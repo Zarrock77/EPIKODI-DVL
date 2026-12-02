@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:ui' show AppExitType;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'speech.dart';
 
 /// Shows a startup screen while [start] runs, then [builder]. When [start] fails, a full-screen
 /// error says why, with Retry (focused) and Quit. After a restart on [events], a notice is shown and
@@ -94,11 +94,7 @@ class _DaemonGateState extends State<DaemonGate> {
     _announce(message);
   }
 
-  void _announce(String text) => SemanticsService.sendAnnouncement(
-    View.of(context),
-    text,
-    TextDirection.ltr,
-  );
+  void _announce(String text) => announce(context, text);
 
   Future<void> _start() async {
     setState(() {

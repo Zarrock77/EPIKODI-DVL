@@ -9,7 +9,8 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 ## Sections
 
-There are two sections. **Devices and remote** (T26) is open when the screen opens; its panel holds:
+There are three sections. **Accessibility** (T20) is the first one, open when the screen opens, see
+[below](#built-in-speech-setting). **Devices and remote** (T26) holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
   is reloaded when the dialog closes, so a phone paired meanwhile shows up.
@@ -32,20 +33,41 @@ share. »), that opens the [sources page](sources.md). When the page closes, the
 and Series to read the library again (`onSourcesChanged`). The sources belong to the administration
 screens (T30); the tab stands for them until those exist (`shortcut:` in `settings_page.dart`).
 
-The other sections of T20 to T27 (accessibility, subtitles, display and themes, playback, profile,
-parental control, system) come with their own user stories; each one adds a tab and its panel.
+The other sections of T20 to T27 (subtitles, display and themes, playback, profile, parental
+control, system) come with their own user stories; each one adds a tab and its panel.
+
+## Built-in speech setting
+
+Under the Eyebrow title « Reading and vision », one switch row (ui-spec 6.8): **Speech**, « Reads
+aloud the element that gets the focus. Not with a screen reader (NVDA, Orca): both would speak. »,
+off by default. Enter (or a click) turns it on or off at once, and « Setting applied. » is
+announced; turned on, the speech reads the row straight away. What it reads is described in
+[screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis).
+
+The switch is the one of ui-spec 6.8: a track of 84 × 44 with its knob (a check on it when on), and
+its state written at its left, « On » or « Off », so the state is never told by the knob or the
+colour alone. The row is read « Speech, switch, off » with its description as the hint.
+
+The setting belongs to **this device**, not to a profile and not to the daemon (`DeviceSettings`,
+`lib/device_settings.dart`): a blind person needs it before choosing a profile, and on the startup
+error screen, before the daemon answers. It is a small JSON file, `{"speech": true}`, in the user's
+configuration folder: `%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json`
+(by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
+unreadable file gives the defaults. A file that cannot be written leaves the setting on until the
+app quits, and says so under the row, with an icon, announced (« The setting could not be saved:
+… »).
 
 ## Keys
 
 | Where the focus is | Key | Effect |
 |---|---|---|
-| Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Pair a phone »), as the specification asks (7, T20 to T27). |
+| Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Speech »), as the specification asks (7, T20 to T27). |
 | Panel | Up, Down | Previous or next row. |
 | Panel | Left | To the open tab (not the tab nearest to the row). |
 | Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page. |
 | Panel | Back | To the open tab. |
 | Tab list | Up, Down | Previous or next tab. |
-| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources »). |
+| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Speech », « Pair a phone », « Manage the sources »). |
 | Tab list | Left, Back | To the menu ([app-shell.md](app-shell.md)), then Home. |
 | Dialog | Back | Closes it; the focus goes back to the row that opened it. |
 
@@ -85,9 +107,9 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
   (read in normal case, « Devices and remote »).
 - Each row is one button whose name says what Enter does: « Pair a phone » (with its description as
   hint), « Revoke Pixel 8, 1 of 2 » (a phone row says its place in the list), « Retry », « Manage
-  the sources ». Each tab is a button, selected when its panel
+  the sources »; « Speech » is a switch with its toggled state. Each tab is a button, selected when its panel
   is open.
-- The result of a revocation is announced (`SemanticsService.sendAnnouncement`): the focus stays on a
+- The result of a revocation is announced (`announce`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
 - Every state is written in text with an icon (empty list, refusal, result).
 
@@ -96,8 +118,12 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 `test/settings_page_test.dart`, with the `FakeClient` of `test/fake_client.dart` (its
 `revokeError` makes the daemon refuse a revocation):
 
-- the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » at
-  opening;
+- « Accessibility » opens first, its Speech switch off, read « Speech » with its toggled state and
+  its hint, « Off » written; Enter turns it on (« On », announced « Setting applied. ») and off;
+- turned on, the speech reads the switch at once; turned off, it is silent;
+- a setting that cannot be saved is written and announced, and still applies;
+- the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » once
+  its tab is open;
 - the empty list;
 - the confirmation: Cancel focused, Cancel keeps the phone and the focus on its row;
 - Revoke removes the phone, writes and announces it, and focuses the next row;
@@ -123,6 +149,5 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - The measures are canvas pixels, not scaled to the screen height, and the colours are the Material
   roles listed above, like the app shell (#174).
 - The key hint bar of the shell says « Back: Menu » in the panel, where Back goes to the tab list.
-- The built-in speech synthesis (`SPEECH=true`) does not read the settings rows.
 - Checked with tests only: not yet with a real screen reader, and the contrast is computed from the
   Material scheme, not measured on a screen.

@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
-import 'speech.dart';
 import 'watch_marks.dart';
 
 /// Loads [limit] items of a catalogue list from [offset].
@@ -62,7 +61,6 @@ class PosterGrid extends StatefulWidget {
     required this.load,
     required this.icon,
     required this.onOpen,
-    this.speak,
   });
 
   final CataloguePage first;
@@ -73,9 +71,6 @@ class PosterGrid extends StatefulWidget {
 
   /// Enter on a loaded poster. Null: the posters cannot be opened yet.
   final ValueChanged<CatalogueItem>? onOpen;
-
-  /// Built-in speech synthesis: reads the poster that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   State<PosterGrid> createState() => _PosterGridState();
@@ -245,8 +240,6 @@ class _PosterGridState extends State<PosterGrid> {
         () {},
       ); // its posters are loading again, no longer « Not loaded »
     }
-    final item = _items[index];
-    widget.speak?.call(_label(index, item));
     // Just enough scroll to show the poster with its ring, grown or not.
     final box = cell.findRenderObject()! as RenderBox;
     box.showOnScreen(

@@ -17,7 +17,6 @@ import 'profile_menu.dart';
 import 'profiles_page.dart';
 import 'series_page.dart';
 import 'settings_page.dart';
-import 'speech.dart';
 
 /// The sections of the app, in the order of the menu.
 enum ShellSection {
@@ -102,7 +101,6 @@ class AppShell extends StatefulWidget {
     this.routes,
     this.link,
     this.playerBuilder,
-    this.speak,
     this.now = DateTime.now,
   });
 
@@ -125,9 +123,6 @@ class AppShell extends StatefulWidget {
 
   /// Builds the page that plays a movie. Null: the [PlayerPage]. Tests replace it (no libmpv there).
   final PlayerBuilder? playerBuilder;
-
-  /// Built-in speech synthesis: reads the menu entry that gets the focus, and is passed to the library.
-  final Speak? speak;
 
   /// The time shown in the header. Tests replace it.
   final DateTime Function() now;
@@ -233,7 +228,6 @@ class _AppShellState extends State<AppShell> {
           movie: movie,
           onPlay: _play,
           routes: widget.routes,
-          speak: widget.speak,
         ),
       ),
     );
@@ -248,7 +242,6 @@ class _AppShellState extends State<AppShell> {
           series: series,
           onPlay: _play,
           routes: widget.routes,
-          speak: widget.speak,
         ),
       ),
     );
@@ -262,7 +255,6 @@ class _AppShellState extends State<AppShell> {
       context,
       client: widget.client,
       profile: widget.profile,
-      speak: widget.speak,
     );
     if (choice == null || !mounted) return;
     await Navigator.of(context).push(
@@ -272,7 +264,6 @@ class _AppShellState extends State<AppShell> {
           managing: choice == ProfileMenuChoice.manage,
           onChosen: (_) => Navigator.of(page).pop(),
           onClose: () => Navigator.of(page).pop(),
-          speak: widget.speak,
         ),
       ),
     );
@@ -401,7 +392,6 @@ class _AppShellState extends State<AppShell> {
             node: _entries[section]!,
             active: section == _active,
             onOpen: () => _open(section),
-            speak: widget.speak,
           ),
         ),
       ],
@@ -498,7 +488,6 @@ class _AppShellState extends State<AppShell> {
                 profile: widget.profile,
                 chip: _profileChip,
                 onOpenProfileMenu: _openProfileMenu,
-                speak: widget.speak,
               ),
             ),
           ),
@@ -538,7 +527,6 @@ class _AppShellState extends State<AppShell> {
       onOpenSeries: _openSeries,
       onOpenSection: _open,
       onLeftEdge: _focusMenu,
-      speak: widget.speak,
     ),
     ShellSection.movies => LibrarySection(
       client: widget.client,
@@ -547,7 +535,6 @@ class _AppShellState extends State<AppShell> {
       onSourcesChanged: _sourcesChanged.notify,
       onOpen: _openMovie,
       routes: widget.routes,
-      speak: widget.speak,
     ),
     ShellSection.series => LibrarySection(
       client: widget.client,
@@ -555,7 +542,6 @@ class _AppShellState extends State<AppShell> {
       sourcesChanged: _sourcesChanged,
       onSourcesChanged: _sourcesChanged.notify,
       onOpen: _openSeries,
-      speak: widget.speak,
     ),
     ShellSection.settings => SettingsPage(
       client: widget.client,
@@ -645,14 +631,12 @@ class _MenuEntry extends StatefulWidget {
     required this.node,
     required this.active,
     required this.onOpen,
-    this.speak,
   });
 
   final ShellSection section;
   final FocusNode node;
   final bool active;
   final VoidCallback onOpen;
-  final Speak? speak;
 
   @override
   State<_MenuEntry> createState() => _MenuEntryState();
@@ -681,8 +665,6 @@ class _MenuEntryState extends State<_MenuEntry> {
       onFocusChange: (focused) {
         setState(() => _focused = focused);
         if (focused) {
-          final label = widget.section.label;
-          widget.speak?.call(active ? '$label, selected' : label);
           // When the menu scrolls: just enough to show the entry with its ring around it.
           final box = context.findRenderObject()! as RenderBox;
           box.showOnScreen(
@@ -764,7 +746,6 @@ class _Header extends StatelessWidget {
     required this.profile,
     required this.chip,
     required this.onOpenProfileMenu,
-    this.speak,
   });
 
   final DateTime Function() now;
@@ -772,7 +753,6 @@ class _Header extends StatelessWidget {
   final Profile profile;
   final FocusNode chip;
   final VoidCallback onOpenProfileMenu;
-  final Speak? speak;
 
   @override
   Widget build(BuildContext context) {
@@ -786,7 +766,6 @@ class _Header extends StatelessWidget {
           profile: profile,
           node: chip,
           onOpen: onOpenProfileMenu,
-          speak: speak,
         ),
       ],
     );
@@ -801,14 +780,12 @@ class _ProfileChip extends StatefulWidget {
     required this.profile,
     required this.node,
     required this.onOpen,
-    this.speak,
   });
 
   final DaemonClient client;
   final Profile profile;
   final FocusNode node;
   final VoidCallback onOpen;
-  final Speak? speak;
 
   @override
   State<_ProfileChip> createState() => _ProfileChipState();
@@ -835,10 +812,7 @@ class _ProfileChipState extends State<_ProfileChip> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.speak?.call(_label);
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,
