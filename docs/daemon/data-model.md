@@ -220,7 +220,7 @@ erDiagram
 | `source` | `kind` | `local` (folder) or `webdav` |
 | | `url` | Folder path or share URL, never with a login inside |
 | | `name` | Label shown to the user |
-| | `content` | What the user says the source holds: `movies`, `series` or `mixed` (both). Only video for now, like the recognition (`movie` or `episode`); music gets its own value with #98 |
+| | `content` | What the user says the source holds: `movies`, `series` or `mixed`. A hint only: video and audio files are indexed whatever it says, so a music folder is `mixed` (#98, [music.md](music.md)) |
 | | `credential_ref` | Reference to the protected secret (#91), `NULL` without login (always `NULL` until #91: the login stays in memory) |
 | | `last_scan_at` | End of the last complete scan (index without a skipped folder) |
 | `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
@@ -245,7 +245,7 @@ erDiagram
 | `season` | `series_id`, `number`, `title`, `overview`, `poster_image_id`, `match` | Season `0` holds the specials; `match` goes back to `NULL` when an episode joins it |
 | `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one (not stored yet: TMDB gives none) |
 | `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
-| `album` | `artist_id`, `title`, `year`, `mbid`, `cover_image_id`, `locked` | `artist_id` is the album artist |
+| `album` | `artist_id`, `title`, `sort_title`, `year`, `mbid`, `cover_image_id`, `locked` | `artist_id` is the album artist (`NULL` when unknown); one album per album artist and title |
 | `track` | `album_id`, `artist_id`, `media_id`, `title`, `disc`, `number`, `duration_ms`, `mbid`, `lyrics` | From the audio tags (#98); `lyrics` text when available (#126) |
 | `genre` | `name` | Unique; linked through `movie_genre`, `series_genre`, `album_genre` (two ids each) |
 | `movie_cast`, `series_cast` | `movie_id` or `series_id`, `position`, `name`, `character` | Main cast in billing order (position `0` first), from TMDB |
@@ -292,7 +292,8 @@ erDiagram
 
 - Deleting a source deletes its `media`, then their `movie`, `episode` and `track` rows (cascade);
   `progress` rows of those files go too. Today the `source` to `media` cascade (`0005_source.sql`), the `media` to `movie` and `episode`
-  cascades (`0004_catalogue.sql`) and the `media` and `profile` to `progress` cascades (`0008_progress.sql`) exist.
+  cascades (`0004_catalogue.sql`), the `media` and `profile` to `progress` cascades (`0008_progress.sql`)
+  and the `media` to `track` cascade (`0011_music.sql`) exist.
 - `favourite` and `playlist_item` cannot be foreign keys to several tables: the daemon deletes the
   rows that point to a deleted item in the same transaction.
 - A file not seen by a scan is marked `missing`, not deleted, until the user removes the source or a
