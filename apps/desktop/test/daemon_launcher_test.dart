@@ -588,6 +588,23 @@ void main() {
     });
   });
 
+  test(
+    'a daemon started from the sources keeps the loopback default',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('app'); // no mediad in it
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final h = Harness();
+      final launcher = h.launcher(appDir: dir.path);
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      expect(h.started.single[0], 'uv');
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env.containsKey('MEDIAD_HOST'), isFalse);
+    },
+  );
+
   group('the bundled daemon', () {
     late Directory dir;
     setUp(() {
