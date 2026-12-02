@@ -76,11 +76,12 @@ has the focus:
 | OK | Enter |
 | Back | Escape |
 | Play/Pause | The Play/Pause media key |
-| Home | None: closes every page and dialog above the app shell (the player too, which stops the video) and opens Home, with the focus in it |
+| Home | None: closes every page and dialog above the first screen (the player too, which stops the video); on the app shell, opens Home with the focus in it |
 
 `SalonApp` listens to `PlayerLink.keys` and calls `pressKey` (`lib/focus_navigation.dart`) with the
-keyboard key of `remoteKeyboardKeys` (`lib/main.dart`); the app shell listens for Home itself, since it
-alone knows its sections.
+keyboard key of `remoteKeyboardKeys` (`lib/main.dart`). For Home it closes the pages itself, so Home
+also stops a video cast on « Who is watching? » or on the daemon error screen, before the app shell
+exists; the app shell then opens its Home section, since it alone knows its sections.
 
 `pressKey` gives the key the path the keyboard does: a key down then a key up, to the focused node then
 up its ancestors until one handles it, the walk `FocusManager` does with a real key. The same
@@ -94,6 +95,12 @@ keyboard does, and the screen reader announces the same focus. Two choices:
   (`DirectionalFocusIntent`, `ActivateIntent`, `BackIntent`) was not enough either: the seek bar and
   the hidden overlay read the keys themselves (`onKeyEvent`), and they would act differently from the
   keyboard.
+- **While the window is not in front.** Another window in front (a click elsewhere, a notification)
+  makes the app `inactive`, and `FocusManager` then parks the focus on its root scope until the window
+  comes back: a phone key would reach no widget, and `Shortcuts` read the primary focus anyway.
+  `pressKey` first asks the root scope for the focus, which finds the widget its scopes remember (the
+  one that had the focus, or the one before it if that page closed), so the phone keeps working; back
+  in front, the window keeps that focus.
 - **The global key handlers.** A widget that watches every key with `HardwareKeyboard.addHandler` does
   not see a phone key, so it adds the same handler to `remoteKeyHandlers`: the player overlay does,
   so that a phone key also keeps it shown.

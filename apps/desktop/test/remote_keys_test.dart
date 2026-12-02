@@ -25,6 +25,16 @@ Future<void> pressFromPhone(WidgetTester tester, RemoteKey key) async {
   await settle(tester);
 }
 
+/// Another window in front: the app is inactive, until the end of the test.
+void loseWindowFocus(WidgetTester tester) {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+  addTearDown(
+    () => tester.binding.handleAppLifecycleStateChanged(
+      AppLifecycleState.resumed,
+    ),
+  );
+}
+
 bool inHome() =>
     FocusManager.instance.primaryFocus?.ancestors.any(
       (node) => node.debugLabel == 'Content: Home',
@@ -102,6 +112,72 @@ void main() {
     expect(find.text('playing A'), findsNothing);
     expect(inHome(), isTrue);
   }, variant: windows);
+
+  testWidgets('Home closes a video cast on « Who is watching? »', (
+    tester,
+  ) async {
+    final link = FakeLink();
+    // Not pumpApp: the profile is not chosen, so the app shell does not exist yet.
+    await tester.pumpWidget(
+      SalonApp(
+        client: libraryClient(),
+        link: link,
+        playerBuilder: (media, url, _) => Text('playing ${media.title}'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    link.controller.add(const PlayCommand(url: 'http://nas/a', title: 'A'));
+    await tester.pumpAndSettle();
+    expect(find.text('playing A'), findsOneWidget);
+
+    await remote(tester, link, RemoteKey.home);
+    await tester.pumpAndSettle();
+    expect(find.text('playing A'), findsNothing);
+    expect(find.text('Who is watching?'), findsOneWidget);
+  }, variant: windows);
+
+  testWidgets(
+    'the keys of the phone still act while the window is not the foreground one',
+    (tester) async {
+      final link = FakeLink();
+      await pumpApp(tester, SalonApp(client: libraryClient(), link: link));
+      final start = FocusManager.instance.primaryFocus;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      final below = FocusManager.instance.primaryFocus;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+
+      // Another window in front: Flutter parks the focus on its root scope.
+      loseWindowFocus(tester);
+      expect(FocusManager.instance.primaryFocus, isNot(start));
+
+      await remote(tester, link, RemoteKey.down);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, below);
+
+      // Back in front, the window keeps the focus the phone moved.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, below);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'Back from the phone closes the player while the window is not the foreground one',
+    (tester) async {
+      final link = await openLibrary(tester);
+      link.controller.add(const PlayCommand(url: 'http://nas/a', title: 'A'));
+      await tester.pumpAndSettle();
+      loseWindowFocus(tester);
+
+      await remote(tester, link, RemoteKey.back);
+      await tester.pumpAndSettle();
+      expect(find.text('playing A'), findsNothing);
+    },
+    variant: windows,
+  );
 
   testWidgets(
     'in the player, the keys of the phone act as their keys and keep the controls shown',

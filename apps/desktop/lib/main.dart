@@ -91,7 +91,8 @@ final appTheme = ThemeData(
   ),
 );
 
-/// The keyboard key each key of the phone's remote stands for. Home has none: the app shell opens it.
+/// The keyboard key each key of the phone's remote stands for. Home has none: [SalonApp] closes every
+/// page above the first screen, and the app shell, when it is that screen, opens its Home section.
 const remoteKeyboardKeys = {
   RemoteKey.up: (LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp),
   RemoteKey.down: (LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown),
@@ -223,10 +224,14 @@ class _SalonAppState extends State<SalonApp> {
     );
   }
 
-  /// A key of the phone's remote acts as its keyboard key, on whatever screen has the focus.
+  /// A key of the phone's remote acts as its keyboard key, on whatever screen has the focus. Home
+  /// closes whatever is above the first screen (a page, the player, a dialog), so it also stops a video
+  /// cast on « Who is watching? » or on the error screen, before the app shell exists.
   void _press(RemoteKey key) {
     if (remoteKeyboardKeys[key] case (final logical, final physical)) {
       pressKey(logical, physical);
+    } else if (key == RemoteKey.home) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
     }
   }
 
