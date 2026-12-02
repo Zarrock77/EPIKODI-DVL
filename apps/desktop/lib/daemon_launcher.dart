@@ -35,7 +35,7 @@ class DaemonLauncher {
   }) : _environment = environment ?? Platform.environment,
        _http = client ?? http.Client(),
        _start = start ?? _startProcess,
-       _kill = kill ?? _killTree;
+       _kill = kill ?? stopProcess;
 
   final String baseUrl;
 
@@ -304,7 +304,7 @@ class DaemonLauncher {
     });
   }
 
-  /// Kills [process] if it is still the current one. Forgotten first, so its exit is not a crash.
+  /// Stops [process] if it is still the current one. Forgotten first, so its exit is not a crash.
   Future<void> _forget(Process process) async {
     if (!identical(_process, process)) return;
     _process = null;
@@ -320,7 +320,8 @@ class DaemonLauncher {
   }
 }
 
-/// stdin stays an open pipe (never written): its end of file tells the daemon that we are gone.
+/// stdin stays an open pipe (never written): its end of file tells the daemon that we are gone, or
+/// that [stopProcess] asks it to stop.
 /// stdout and stderr are read by [DaemonLauncher], which forwards them without the token.
 // shortcut: a hot restart keeps this process and the pipe, so the restarted app loses the token of a
 // daemon that keeps running (401); stop the app instead, until the token survives a restart.
@@ -330,6 +331,26 @@ Future<Process> _startProcess(
   Map<String, String> environment,
 ) async {
   return Process.start(executable, arguments, environment: environment);
+}
+
+/// Stops [process] cleanly first: closing its stdin makes the daemon quit by itself
+/// (`MEDIAD_EXIT_WITH_PARENT`), which runs its shutdown, so its mDNS goodbye tells the phones at once
+/// that it is gone; a kill would leave it in their lists until the record expires. A process still
+/// running after [grace] is killed with [force].
+Future<void> stopProcess(
+  Process process, {
+  Duration grace = const Duration(seconds: 3),
+  Future<void> Function(Process) force = _killTree,
+}) async {
+  final exited = process.exitCode.then((_) => true);
+  try {
+    await process.stdin.close();
+  } on Object {
+    // The pipe is already broken: the process is gone or going, its exit code tells.
+  }
+  if (!await exited.timeout(grace, onTimeout: () => false)) {
+    await force(process);
+  }
 }
 
 /// On Windows the daemon is a tree (the PyInstaller bootloader or `uv` spawns the real process),

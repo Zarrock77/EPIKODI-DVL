@@ -42,6 +42,7 @@ nav:
           - daemon/api.md
           - daemon/api-client.md
           - daemon/authentication.md
+          - daemon/discovery.md
           - daemon/configuration.md
           - daemon/data-model.md
           - daemon/database.md
