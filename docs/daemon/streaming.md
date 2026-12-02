@@ -13,13 +13,13 @@ from the disk, see [Local sources](#local-sources).
   raw bytes (`Accept-Encoding: identity`), chunk by chunk.
 - `404` for an unknown source, or a file the share does not have; `416` for a range the share
   refuses; `400` for a `path` that is not clean; `502` when the share is unreachable, redirects or
-  answers anything else.
+  answers anything else, or when the stored login cannot be decrypted ([credentials.md](credentials.md)).
 - A clean path starts with `/` and has no `..` or `.` segment (also once percent-decoded, so `%2e%2e`
   is refused), no backslash, no control character and no `://`. The URL sent to the share is always
   the registered source URL plus the percent-encoded path, so the host cannot change; redirects are
   not followed. Only `Range` is copied from the client request, nothing else.
 - The upstream response is closed when the body ends, fails, or the client leaves. The path, the
-  source password and the tokens are never logged (a `502` logs the source id and the error class).
+  source login and the tokens are never logged (a `502` logs the source id and the error class).
 
 ## Local sources
 

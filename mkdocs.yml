@@ -58,6 +58,7 @@ nav:
           - daemon/player-channel.md
           - daemon/events.md
           - daemon/streaming.md
+          - daemon/credentials.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
       - Desktop app:
