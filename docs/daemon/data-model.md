@@ -284,7 +284,7 @@ erDiagram
 | | `path` | Install folder |
 | | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
-| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
+| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142); deleted with its extension. Created by `0011_extensions.sql` ([extension-runtime.md](extension-runtime.md)) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
 | `daemon` | `id` | The daemon id: 32 hexadecimal characters, created once by the migration, one row ([discovery.md](discovery.md)) |
 

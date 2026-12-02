@@ -1,0 +1,280 @@
+"""Install, start, stop and remove extensions while the daemon runs (ADR 0006 section 7, story #137).
+
+`ExtensionManager` is owned by the app lifespan. Each extension is a Deno process (`runtime`), spoken to
+through a `rpc.Channel`. Its code is copied to `extensions/<id>/` of the data folder and its own data
+folder is `extension-data/<id>/`; nothing is shared between extensions. Every change of state is
+published as `extension.changed` (ADR 0003, section 6). docs/daemon/extension-runtime.md explains it.
+"""
+
+import asyncio
+import logging
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import zipfile
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+from .manifest import MANIFEST, Manifest
+from .package import validate_package
+from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, RpcError
+from .runtime import launch_command
+
+log = logging.getLogger("mediad.extensions")
+
+State = Literal["installed", "running", "stopped", "failed"]
+STOP_GRACE = 2.0  # seconds `shutdown` has before the process is killed
+# The first call includes Deno's start and the transpile of the code; a virus scan of a fresh binary
+# took about 5 s on Windows, the timeout of the other calls.
+INITIALIZE_TIMEOUT = 15.0
+# The daemon methods offered to extensions; the library and player ones come with #139.
+METHODS = {"dvl.version": Method(None, lambda params: {"protocol": PROTOCOL_VERSION})}
+
+
+class ExtensionError(Exception):
+    """A request the manager refuses; `status` and `code` are those of the API answer (ADR 0003)."""
+
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+class ExtensionManager:
+    def __init__(
+        self,
+        db: sqlite3.Connection,
+        folder: Path,
+        deno: Path | None,
+        publish: Callable[..., None],
+        methods: dict[str, Method] = METHODS,
+    ) -> None:
+        """`folder` is the daemon data folder; `deno` None means no runtime: nothing can start."""
+        self._db, self._deno, self._publish, self._methods = db, deno, publish, methods
+        self.code_root, self.data_root, self.deno_dir = (
+            folder / "extensions",
+            folder / "extension-data",
+            folder / "deno",
+        )
+        self._running: dict[str, Channel] = {}
+        self._lock = asyncio.Lock()  # one install, start, stop or remove at a time
+
+    # --- Reading ------------------------------------------------------------------------------
+
+    def list(self) -> list[dict]:
+        rows = self._db.execute("SELECT id, name, version, type, state FROM extension ORDER BY name, id").fetchall()
+        return [
+            {"id": i, "name": n, "version": v, "type": t, "state": s, "permissions": self._permissions(i)}
+            for i, n, v, t, s in rows
+        ]
+
+    def get(self, extension_id: str) -> dict:
+        found = [e for e in self.list() if e["id"] == extension_id]
+        if not found:
+            raise ExtensionError(404, "not_found", "unknown extension")
+        return found[0]
+
+    def _permissions(self, extension_id: str) -> list[str]:
+        rows = self._db.execute(
+            "SELECT permission FROM extension_permission WHERE extension_id = ? ORDER BY permission", (extension_id,)
+        )
+        return [p for (p,) in rows]
+
+    # --- Changing -----------------------------------------------------------------------------
+
+    async def install(self, package: Path, accepted: list[str]) -> dict:
+        """Validate, copy, record, spawn and initialize; any failure leaves no row, no file and no process."""
+        manifest = await asyncio.to_thread(validate_package, package)  # PackageError: 422 with every problem
+        if sorted(set(accepted)) != sorted(set(manifest.permissions)):
+            # shortcut: until the permission screen of #142, the user accepts all the declared ones or none.
+            raise ExtensionError(
+                422, "permissions_not_accepted", "accept exactly the permissions the extension declares"
+            )
+        async with self._lock:
+            if self._db.execute("SELECT 1 FROM extension WHERE id = ?", (manifest.id,)).fetchone():
+                raise ExtensionError(409, "conflict", f"{manifest.id} is already installed: remove it first")
+            self._runtime()
+            code = self.code_root / manifest.id
+            await asyncio.to_thread(_extract, package, code)
+            try:
+                self._record(manifest, code)
+            except Exception:
+                shutil.rmtree(code, ignore_errors=True)
+                raise
+            try:
+                await self._spawn(manifest.id)
+            except ExtensionError:
+                self._db.execute("DELETE FROM extension WHERE id = ?", (manifest.id,))
+                await asyncio.to_thread(self._delete_files, manifest.id)
+                self._publish("extension.changed", extension_id=manifest.id, state="removed")
+                raise
+            log.info("extension installed: %s %s", manifest.id, manifest.version)
+        return self.get(manifest.id)
+
+    async def start(self, extension_id: str) -> dict:
+        async with self._lock:
+            if self.get(extension_id)["state"] != "running":
+                self._runtime()
+                await self._spawn(extension_id)
+        return self.get(extension_id)
+
+    async def stop(self, extension_id: str) -> dict:
+        async with self._lock:
+            self.get(extension_id)
+            await self._stop_process(extension_id)
+            self._set_state(extension_id, "stopped")
+        return self.get(extension_id)
+
+    async def remove(self, extension_id: str) -> None:
+        async with self._lock:
+            self.get(extension_id)
+            await self._stop_process(extension_id)
+            self._db.execute("DELETE FROM extension WHERE id = ?", (extension_id,))
+            await asyncio.to_thread(self._delete_files, extension_id)
+            self._publish("extension.changed", extension_id=extension_id, state="removed")
+            log.info("extension removed: %s", extension_id)
+
+    async def call(self, extension_id: str, method: str, params: dict | None = None):
+        """Call a method of a running extension (the extension points of #139 go through here)."""
+        channel = self._running.get(extension_id)
+        if channel is None:
+            raise ExtensionError(409, "conflict", f"{extension_id} is not running")
+        try:
+            return await channel.call(method, params)
+        except (ExtensionFailed, RpcError) as exc:
+            raise ExtensionError(502, "source_unreachable", f"{extension_id} did not answer {method}: {exc}") from None
+
+    async def startup(self) -> None:
+        """At daemon start, start again the extensions that were running; a failure stops only that one."""
+        for (extension_id,) in self._db.execute("SELECT id FROM extension WHERE state = 'running'").fetchall():
+            async with self._lock:
+                try:
+                    self._runtime()
+                    await self._spawn(extension_id)
+                except ExtensionError as exc:
+                    log.warning("extension %s not started again: %s", extension_id, exc)
+                    self._set_state(extension_id, "failed")
+
+    async def shutdown(self) -> None:
+        """At daemon stop: stop the processes, keep the states, so the running ones come back at the next start."""
+        async with self._lock:
+            for extension_id in list(self._running):
+                await self._stop_process(extension_id)
+
+    # --- Inside -------------------------------------------------------------------------------
+
+    def _runtime(self) -> Path:
+        if self._deno is None:
+            raise ExtensionError(
+                503, "runtime_missing", "the Deno runtime is missing: set MEDIAD_DENO or run scripts/install_deno.py"
+            )
+        return self._deno
+
+    def _record(self, manifest: Manifest, code: Path) -> None:
+        now = datetime.now(UTC).isoformat()
+        self._db.execute("BEGIN")
+        try:
+            self._db.execute(
+                "INSERT INTO extension (id, name, version, type, api_version, author, path, state, installed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'installed', ?)",
+                (manifest.id, manifest.name, manifest.version, manifest.type, manifest.api_version, manifest.author,
+                 str(code), now),
+            )  # fmt: skip
+            self._db.executemany(
+                "INSERT INTO extension_permission (extension_id, permission, granted_at) VALUES (?, ?, ?)",
+                [(manifest.id, p, now) for p in manifest.permissions],
+            )
+            self._db.execute("COMMIT")
+        except BaseException:
+            self._db.execute("ROLLBACK")
+            raise
+        self._publish("extension.changed", extension_id=manifest.id, state="installed")
+
+    async def _spawn(self, extension_id: str) -> None:
+        """Start the process, `initialize` it, then `running`; on failure it is killed, ExtensionError says why."""
+        (path,) = self._db.execute("SELECT path FROM extension WHERE id = ?", (extension_id,)).fetchone()
+        manifest = Manifest.model_validate_json((Path(path) / MANIFEST).read_bytes())
+        permissions = self._permissions(extension_id)
+        data = self.data_root / extension_id
+        data.mkdir(parents=True, exist_ok=True)
+        self.deno_dir.mkdir(parents=True, exist_ok=True)
+        argv, env = launch_command(self._runtime(), Path(path) / manifest.entry, data, self.deno_dir, permissions)
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                env=env,
+                cwd=data,
+                limit=1024 * 1024 + 2,  # rpc.MAX_LINE and its line break: a longer line is a failure
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            )
+        except OSError as exc:
+            self._set_state(extension_id, "failed")
+            raise ExtensionError(502, "source_unreachable", f"the extension cannot start: {exc.strerror}") from None
+        channel = Channel(process, extension_id, permissions, self._methods, lambda reason: self._failed(extension_id))
+        settings = {
+            s.id: s.default if s.type != "choice" else s.default or s.choices[0].value for s in manifest.settings
+        }
+        try:
+            await channel.call(
+                "initialize",
+                {"protocol": PROTOCOL_VERSION, "permissions": permissions, "settings": settings},
+                timeout=INITIALIZE_TIMEOUT,
+            )
+        except (ExtensionFailed, RpcError) as exc:
+            reason = channel.failure or f"initialize answered an error ({exc})"
+            await channel.close()
+            self._set_state(extension_id, "failed")
+            raise ExtensionError(502, "source_unreachable", f"the extension did not start: {reason}") from None
+        self._running[extension_id] = channel
+        self._set_state(extension_id, "running")
+        log.info("extension started: %s", extension_id)
+
+    def _failed(self, extension_id: str) -> None:
+        """The process of a running extension broke (crash, timeout, oversized line): `failed`, no restart (#144)."""
+        if self._running.pop(extension_id, None) is not None:
+            self._set_state(extension_id, "failed")
+
+    async def _stop_process(self, extension_id: str) -> None:
+        """`shutdown`, then kill after STOP_GRACE seconds if the process is still there."""
+        channel = self._running.pop(extension_id, None)
+        if channel is not None:
+            await channel.stop(STOP_GRACE)
+            log.info("extension stopped: %s", extension_id)
+
+    def _set_state(self, extension_id: str, state: State) -> None:
+        changed = self._db.execute(
+            "UPDATE extension SET state = ? WHERE id = ? AND state != ?", (state, extension_id, state)
+        ).rowcount
+        if changed:
+            self._publish("extension.changed", extension_id=extension_id, state=state)
+
+    def _delete_files(self, extension_id: str) -> None:
+        for folder in (self.code_root / extension_id, self.data_root / extension_id):
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def _extract(package: Path, code: Path) -> None:
+    """Copy the files of a validated package to `code`, through a temporary folder renamed at the end."""
+    code.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(prefix=f".{code.name}.", dir=code.parent))
+    try:
+        with zipfile.ZipFile(package) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir():
+                    continue
+                # The names were checked by validate_package: relative, no "..", no link.
+                target = temporary.joinpath(*entry.filename.split("/"))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(entry) as source, target.open("wb") as out:
+                    shutil.copyfileobj(source, out)
+        shutil.rmtree(code, ignore_errors=True)  # left by a crash during an earlier install: it has no row
+        temporary.replace(code)
+    except BaseException:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise

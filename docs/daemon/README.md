@@ -33,7 +33,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)), playback progress and resume (`progress.py`, [progress.md](progress.md)); parental control comes with #131 |
-| `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); no runtime yet (#137) |
+| `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); the Deno command (`runtime.py`), the JSON-RPC channel (`rpc.py`) and the lifecycle (`manager.py`), see [extension-runtime.md](extension-runtime.md) |
 
 `api` is the only package that knows HTTP routes: it uses `library`, `playback`, `profiles`, `config` and `db`,
 and none of them imports `api`.
@@ -78,6 +78,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
 | [discovery.md](discovery.md) | mDNS announcement: service, TXT record (`api`, `id`), address rules, goodbye on stop, how to check it |
+| [extension-runtime.md](extension-runtime.md) | Extensions: how Deno is launched, the JSON-RPC protocol and its bounds, the lifecycle, the tests |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [events.md](events.md) | `/ws/events`: the snapshot and the real-time events every client receives |
