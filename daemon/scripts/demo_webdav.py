@@ -69,10 +69,12 @@ def main() -> None:
     parser.add_argument("--read-only", action="store_true", help="refuse every write, create no empty name")
     args = parser.parse_args()
 
+    user, password = os.environ.get("DEMO_SHARE_USER"), os.environ.get("DEMO_SHARE_PASSWORD")
+    if bool(user) != bool(password):
+        parser.error("set both DEMO_SHARE_USER and DEMO_SHARE_PASSWORD, or neither")
     if not args.read_only:
         create_empty_files(args.root)
-    user = os.environ.get("DEMO_SHARE_USER")
-    login = {"/media": {user: {"password": os.environ.get("DEMO_SHARE_PASSWORD", "")}}} if user else {"*": True}
+    login = {"/media": {user: {"password": password}}} if user else {"*": True}
 
     app = WsgiDAVApp(
         {
@@ -82,7 +84,8 @@ def main() -> None:
         }
     )
     server = wsgi.Server((args.host, args.port), app)
-    print(f"Demo library: {args.root}\nWebDAV source URL: http://{args.host}:{args.port}/media\nCtrl+C to stop.")
+    shown = "127.0.0.1" if args.host == "0.0.0.0" else args.host  # 0.0.0.0 listens everywhere but is no address
+    print(f"Demo library: {args.root}\nWebDAV source URL: http://{shown}:{args.port}/media\nCtrl+C to stop.")
     try:
         server.start()
     except KeyboardInterrupt:

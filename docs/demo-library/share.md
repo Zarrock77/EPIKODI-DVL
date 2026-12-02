@@ -10,11 +10,12 @@ login, on `http://127.0.0.1:8080/media`.
 ## How it works
 
 - The image is built from `python:3.12-slim` with wsgidav and cheroot at the versions of
-  `daemon/uv.lock`, and runs [`daemon/scripts/demo_webdav.py`](install.md#serve-it-over-webdav) as a
+  `daemon/uv.lock` (their own dependencies take the latest compatible release at build time), and runs [`daemon/scripts/demo_webdav.py`](install.md#serve-it-over-webdav) as a
   non-root user, with `--read-only`: every write is refused (`403`) and no empty name is created.
 - The served folder is mounted read-only from the host: `daemon/media-demo/` by default.
 - The login comes from `DEMO_SHARE_USER` and `DEMO_SHARE_PASSWORD`. Without a login (`401`), nothing
-  is listed. `demo_webdav.py` run outside Docker stays anonymous unless these two variables are set.
+  is listed. `demo_webdav.py` run outside Docker stays anonymous unless these two variables are set;
+  it refuses to start when only one of them is set.
 - The port is published on `127.0.0.1` only: the share is not reachable from the rest of the network.
 - A health check waits until the server accepts connections, so `docker compose up --wait` returns
   once the share is ready (the [CI job](../ci/pipeline.md#jobs) relies on it).

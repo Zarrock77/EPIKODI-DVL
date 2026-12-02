@@ -9,7 +9,8 @@ services:
       context: scripts
       dockerfile_inline: |
         FROM python:3.12-slim
-        # The versions of daemon/uv.lock, the ones the tests use.
+        # wsgidav and cheroot at the versions of daemon/uv.lock; their own dependencies take the latest
+        # compatible release when the image is built.
         RUN pip install --no-cache-dir wsgidav==4.4.1 cheroot==11.1.2
         COPY demo_webdav.py /app/
         RUN useradd --system --no-create-home share
