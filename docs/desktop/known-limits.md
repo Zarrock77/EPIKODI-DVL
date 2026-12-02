@@ -74,8 +74,9 @@ Limits found by reading the code (not marked in the code yet):
   `mediad.exe`. NVDA reads the notice, twice ([screen-reader-check.md](screen-reader-check.md)).
   Killing only `uv.exe` may leave its Python child holding the port: the restarts then fail with a
   message that names the port, as the child refuses the new token.
-- A reused daemon is checked every 5 s only, and a daemon of ours that hangs without exiting is not
-  detected (only its exit is watched). A video that was playing is closed by a restart, not resumed.
+- A reused daemon that stopped is reported about 6 s later (three missed checks, 2 s apart), and a
+  daemon of ours that hangs without exiting is not detected (only its exit is watched). A video that
+  was playing is closed by a restart, not resumed.
 - The startup error tells the exit codes `2` and `1` apart, but `1` is also the code of any
   uncaught Python error (and `uv` uses `2` for its own errors): the quoted last line is then the
   real reason.

@@ -28,7 +28,8 @@ class DaemonLauncher {
     this.startupTimeout = const Duration(seconds: 30),
     this.maxRestarts = 3,
     this.restartDelay = const Duration(seconds: 1),
-    this.watchInterval = const Duration(seconds: 5),
+    this.watchInterval = const Duration(seconds: 2),
+    this.missedChecks = 3,
     this.stableAfter = const Duration(minutes: 1),
     Map<String, String>? environment,
     http.Client? client,
@@ -54,8 +55,14 @@ class DaemonLauncher {
   final Duration restartDelay;
   final Duration stableAfter;
 
-  /// How often a reused daemon (not ours, so not watched as a process) is checked.
+  /// How often a reused daemon (not ours, so not watched as a process) is checked. Shorter than the
+  /// keep-alive timeout of uvicorn (5 s): the connection of the checks never stays idle long enough
+  /// for the daemon to close it just as a check reuses it.
   final Duration watchInterval;
+
+  /// The checks in a row a reused daemon must miss before it counts as stopped: one slow or dropped
+  /// answer is not a stop.
+  final int missedChecks;
   final Map<String, String> _environment;
   final http.Client _http;
   final ProcessStarter _start;
@@ -163,10 +170,15 @@ class DaemonLauncher {
     await _startOwn();
   }
 
-  /// Not ours: it is not restarted, the user is told that it stopped.
+  /// Not ours: it is not restarted, the user is told that it stopped, once it missed [missedChecks]
+  /// checks in a row (about 6 s with the defaults).
   void _watchReused() {
+    var missed = 0;
     _watch = Timer.periodic(watchInterval, (timer) async {
-      if (await _healthy() || !timer.isActive) return;
+      final healthy = await _healthy();
+      if (!timer.isActive) return;
+      missed = healthy ? 0 : missed + 1;
+      if (missed < missedChecks) return;
       timer.cancel();
       _events.add(
         DaemonException(
