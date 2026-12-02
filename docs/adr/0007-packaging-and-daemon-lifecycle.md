@@ -1,6 +1,6 @@
 # ADR 0007: Packaging and daemon lifecycle once installed
 
-- **Status**: proposed, to be reviewed by the group
+- **Status**: accepted on 2026-12-02 by the group, in pull request #413
 - **Date**: 2026-12-01
 - **Decision makers**: the group: Jean-Jacques Delegue (`Zarrock77`), Stanislas (`stanislas-vaudois`),
   Côme le Masne de Chermont (`comelemasnedechermont`)
