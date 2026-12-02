@@ -1,0 +1,56 @@
+"""A fake extension process for the protocol tests, so they run without Deno (#382).
+
+Run as `python fake_extension.py`; it answers the daemon's calls line by line:
+`echo` returns its params, `hang` never answers, `big` writes a line of `size` bytes, `garbage`
+writes a line that is not JSON, `exit` exits with code 4, `stderr` writes `text` to stderr, and
+`ask` calls the daemon `count` times with `method` and returns the answers in order.
+"""
+
+import json
+import sys
+
+
+def send(message: dict) -> None:
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+
+def main() -> None:
+    for stream in (sys.stdin, sys.stdout, sys.stderr):  # the protocol is UTF-8 whatever the locale
+        stream.reconfigure(encoding="utf-8")
+    next_id = 0
+    for line in sys.stdin:
+        request = json.loads(line)
+        method, params = request.get("method"), request.get("params", {})
+        if method == "hang":
+            continue
+        if method == "big":
+            sys.stdout.write("x" * params["size"] + "\n")
+            sys.stdout.flush()
+            continue
+        if method == "garbage":
+            sys.stdout.write("this is not json\n")
+            sys.stdout.flush()
+            continue
+        if method == "exit":
+            sys.exit(4)
+        result = params
+        if method == "stderr":
+            sys.stderr.write(params["text"] + "\n")
+            sys.stderr.flush()
+        elif method == "ask":
+            ids = []
+            for _ in range(params["count"]):
+                next_id += 1
+                ids.append(next_id)
+                send({"jsonrpc": "2.0", "id": next_id, "method": params["method"], "params": {}})
+            answers = {}
+            while len(answers) < len(ids):
+                answer = json.loads(sys.stdin.readline())
+                answers[answer["id"]] = answer.get("result", answer.get("error"))
+            result = [answers[i] for i in ids]
+        send({"jsonrpc": "2.0", "id": request["id"], "result": result})
+
+
+if __name__ == "__main__":
+    main()
