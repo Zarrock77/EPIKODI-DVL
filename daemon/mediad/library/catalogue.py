@@ -1,15 +1,21 @@
-"""The catalogue: what each indexed file is (movie, or episode of a season of a series), ADR 0005.
+"""The catalogue: what each indexed file is (movie, episode of a season of a series, or track), ADR 0005.
 
 After an index run, `update_catalogue` recognises the files whose path changed since their last
-recognition (new and renamed files) and writes their catalogue rows. A file keeps its rows through
+recognition (new and renamed files), and the audio files whose tags were read again (changed files),
+and writes their catalogue rows. A video is recognised from its name (`recognize`); a track from its
+tags, completed by its folder tree (`music`, docs/daemon/music.md). A file keeps its rows through
 a rename (same `media.id`). A file that no rule recognises is flagged `to_review`. A `locked` row is
 a user correction (#104): it is never overwritten.
 """
 
 import re
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
+from . import images
+from .music import TrackInfo, from_folders, is_audio
 from .paths import clean_relative_path
 from .recognize import Recognized, recognize
 
@@ -21,7 +27,16 @@ _ARTICLE = re.compile(r"^(?:(?:the|an|a|les|le|la|une|un)\s+|l')", re.IGNORECASE
 class CatalogueChanges:
     movies: int = 0  # files recognised as a movie in this run
     episodes: int = 0
+    tracks: int = 0
     to_review: int = 0
+
+
+@dataclass(frozen=True)
+class AudioRead:
+    """What the walk read in an audio file: its tags (None when unreadable) and its saved cover."""
+
+    tags: TrackInfo | None
+    cover: images.Saved | None = None
 
 
 def sort_title(title: str) -> str:
@@ -29,21 +44,29 @@ def sort_title(title: str) -> str:
     return _ARTICLE.sub("", title.lower(), count=1) or title.lower()
 
 
-def update_catalogue(db: sqlite3.Connection, source_id: str) -> CatalogueChanges:
-    """Recognise the files of `source_id` not recognised under their current path, in one transaction."""
-    pending = db.execute(
-        "SELECT id, path FROM media WHERE source_id = ? AND status = 'ok' "
-        "AND (recognized_path IS NULL OR recognized_path != path) ORDER BY id",
-        (source_id,),
-    ).fetchall()
+def update_catalogue(
+    db: sqlite3.Connection, source_id: str, audio: Mapping[str, AudioRead] | None = None
+) -> CatalogueChanges:
+    """Recognise the files of `source_id` not recognised under their current path, in one transaction.
+
+    `audio` holds what this index run read in audio files, by path: those files are written again.
+    """
+    audio = audio or {}
     changes = CatalogueChanges()
-    if not pending:
-        return changes
     db.execute("BEGIN")
     try:
+        for path in audio:  # a changed file keeps its path: its tags are written again all the same
+            db.execute("UPDATE media SET recognized_path = NULL WHERE source_id = ? AND path = ?", (source_id, path))
+        pending = db.execute(
+            "SELECT id, path FROM media WHERE source_id = ? AND status = 'ok' "
+            "AND (recognized_path IS NULL OR recognized_path != path) ORDER BY id",
+            (source_id,),
+        ).fetchall()
         for media_id, path in pending:
             if _is_locked(db, media_id):  # a user correction: the file is what the user said
                 db.execute("UPDATE media SET to_review = 0 WHERE id = ?", (media_id,))
+            elif is_audio(path):
+                _write_track(db, media_id, path, audio.get(path, AudioRead(None)), changes)
             else:
                 _write(db, media_id, path, changes)
             db.execute("UPDATE media SET recognized_path = ? WHERE id = ?", (path, media_id))
@@ -59,8 +82,9 @@ def _is_locked(db: sqlite3.Connection, media_id: int) -> bool:
     return (
         db.execute(
             "SELECT 1 FROM movie WHERE media_id = ? AND locked = 1 "
-            "UNION ALL SELECT 1 FROM episode WHERE media_id = ? AND locked = 1",
-            (media_id, media_id),
+            "UNION ALL SELECT 1 FROM episode WHERE media_id = ? AND locked = 1 "
+            "UNION ALL SELECT 1 FROM track WHERE media_id = ? AND locked = 1",
+            (media_id, media_id, media_id),
         ).fetchone()
         is not None
     )
@@ -99,6 +123,57 @@ def _write(db: sqlite3.Connection, media_id: int, path: str, changes: CatalogueC
     db.execute("UPDATE media SET to_review = ? WHERE id = ?", (int(found.kind == "unknown"), media_id))
 
 
+def _write_track(db: sqlite3.Connection, media_id: int, path: str, read: AudioRead, changes: CatalogueChanges) -> None:
+    """The track of an audio file: its tags, the fields they miss taken from its folders (docs/daemon/music.md)."""
+    info = (read.tags or TrackInfo()).completed_by(from_folders(path))
+    album_id = None
+    if info.album:
+        album_artist = info.album_artist or info.artist
+        album_id = _album(db, _artist(db, album_artist), info.album, info.year)
+        if info.genre:
+            db.execute("INSERT OR IGNORE INTO genre (name) VALUES (?)", (info.genre,))
+            db.execute(
+                "INSERT OR IGNORE INTO album_genre (album_id, genre_id) SELECT ?, id FROM genre WHERE name = ?",
+                (album_id, info.genre),
+            )
+        if read.cover:  # the first cover found becomes the album's; a locked album keeps its own
+            db.execute(
+                "UPDATE album SET cover_image_id = ? WHERE id = ? AND cover_image_id IS NULL AND locked = 0",
+                (images.link_saved(db, read.cover), album_id),
+            )
+    db.execute(
+        "INSERT INTO track (media_id, album_id, artist_id, title, disc, number, duration_ms) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (media_id) DO UPDATE SET album_id = excluded.album_id, "
+        "artist_id = excluded.artist_id, title = excluded.title, disc = excluded.disc, number = excluded.number, "
+        "duration_ms = excluded.duration_ms",
+        (
+            media_id, album_id, _artist(db, info.artist), info.title or PurePosixPath(path).stem, info.disc,
+            info.number, info.duration_ms,
+        ),
+    )  # fmt: skip
+    db.execute("UPDATE media SET to_review = 0 WHERE id = ?", (media_id,))
+    changes.tracks += 1
+
+
+def _artist(db: sqlite3.Connection, name: str | None) -> int | None:
+    if name is None:
+        return None
+    db.execute("INSERT OR IGNORE INTO artist (name, sort_name) VALUES (?, ?)", (name, sort_title(name)))
+    return db.execute("SELECT id FROM artist WHERE name = ?", (name,)).fetchone()[0]
+
+
+def _album(db: sqlite3.Connection, artist_id: int | None, title: str, year: int | None) -> int:
+    """The album of this artist and title, created when missing; a year fills an album that has none."""
+    row = db.execute("SELECT id FROM album WHERE artist_id IS ? AND title = ?", (artist_id, title)).fetchone()
+    if row:
+        db.execute("UPDATE album SET year = ? WHERE id = ? AND year IS NULL AND locked = 0", (year, row[0]))
+        return row[0]
+    return db.execute(
+        "INSERT INTO album (artist_id, title, sort_title, year) VALUES (?, ?, ?, ?)",
+        (artist_id, title, sort_title(title), year),
+    ).lastrowid
+
+
 def _series(db: sqlite3.Connection, title: str, year: int | None) -> int:
     """The series with this sort title, created when missing.
 
@@ -130,6 +205,16 @@ def _season(db: sqlite3.Connection, series_id: int, number: int) -> int:
 
 
 def _drop_empty(db: sqlite3.Connection) -> None:
-    """A season left without episodes goes, then a series left without seasons, unless it is locked."""
+    """A season left without episodes goes, then a series left without seasons, unless it is locked.
+
+    Likewise an album left without tracks, then an artist with neither a track nor an album.
+    """
     db.execute("DELETE FROM season WHERE id NOT IN (SELECT season_id FROM episode)")
     db.execute("DELETE FROM series WHERE locked = 0 AND id NOT IN (SELECT series_id FROM season)")
+    db.execute(
+        "DELETE FROM album WHERE locked = 0 AND id NOT IN (SELECT album_id FROM track WHERE album_id IS NOT NULL)"
+    )
+    db.execute(
+        "DELETE FROM artist WHERE id NOT IN (SELECT artist_id FROM track WHERE artist_id IS NOT NULL) "
+        "AND id NOT IN (SELECT artist_id FROM album WHERE artist_id IS NOT NULL)"
+    )

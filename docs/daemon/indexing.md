@@ -5,7 +5,7 @@ Part of the [daemon documentation](README.md). Table: [data-model.md](data-model
 ## How it works
 
 `POST /sources/{id}/index` walks the source in the background (WebDAV `PROPFIND`, or the folder of a
-local source; video files only) and compares what it saw with the `media` rows of the source. The
+local source; video and audio files, see [music.md](music.md)) and compares what it saw with the `media` rows of the source. The
 first scan and the later ones are the same comparison; only the starting point differs (no rows
 yet). Adding a source (`POST /sources`) starts its first index the same way.
 
@@ -51,9 +51,10 @@ the playback progress follows. With an incomplete walk an `ok` row is never take
 
 ## Progress
 
-`GET /sources/{id}/index` returns `state`, `found` (videos seen so far, grows during the walk),
+`GET /sources/{id}/index` returns `state`, `found` (video and audio files seen so far, grows during the walk),
 and `added`, `modified`, `deleted`, `renamed`, `to_review` once `state` is `done`. After the diff the
-new and renamed files are recognised into the catalogue ([catalogue.md](catalogue.md)). A second `POST` while `running` answers `409`.
+new and renamed files are recognised into the catalogue ([catalogue.md](catalogue.md)). The tags of
+the new, changed and not yet catalogued audio files are read during the walk ([music.md](music.md)). A second `POST` while `running` answers `409`.
 
 ## Tests
 

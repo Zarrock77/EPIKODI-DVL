@@ -13,6 +13,9 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   `username` and `password` of a WebDAV source are not (`source.credential_ref` stays `NULL`): after a
   restart the share answers `401` until the source is added again. Encrypted storage (#91) is needed
   before the login is saved.
+- **Music is indexed, not browsable yet.** Tracks, albums and artists are stored from the tags and the
+  folders, without a route until #116; an evicted embedded cover stays missing until its file is read
+  again. See [music.md](music.md#known-limits).
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
 - **The image cache keeps unused images until they are evicted**, caches TMDB images only, and

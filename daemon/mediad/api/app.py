@@ -16,7 +16,7 @@ import secrets
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -32,8 +32,8 @@ from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..library import images, local, tmdb
-from ..library.catalogue import update_catalogue
+from ..library import images, local, music, tmdb
+from ..library.catalogue import AudioRead, update_catalogue
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
 from ..library.local import LocalError
@@ -188,7 +188,7 @@ class EnrichmentProgress(BaseModel):
 
 class IndexProgress(BaseModel):
     state: Literal["idle", "running", "done", "failed"] = "idle"
-    found: int = 0  # video files seen so far by the walk
+    found: int = 0  # video and audio files seen so far by the walk
     added: int = 0
     modified: int = 0
     deleted: int = 0
@@ -196,6 +196,15 @@ class IndexProgress(BaseModel):
     to_review: int = 0  # files of the source that no rule recognised (flag media.to_review)
     error: str | None = None
     enrichment: EnrichmentProgress = Field(default_factory=EnrichmentProgress)
+
+
+@dataclass(frozen=True)
+class SourceReader:
+    """How an index run reads one source: its files, and for one file its fingerprint and its tags."""
+
+    files: Iterable[Entry]
+    fingerprint: Callable[[Entry], str | None]
+    tags: Callable[[Entry], tuple[music.TrackInfo | None, music.Cover | None]]
 
 
 class Folder(BaseModel):
@@ -350,15 +359,22 @@ def create_app(
         return SourceOut(**dict(zip(SourceOut.model_fields, row, strict=True)))
 
     @contextmanager
-    def read_source(
-        source: SourceOut, errors: list[str]
-    ) -> Iterator[tuple[Iterable[Entry], Callable[[Entry], str | None]]]:
-        """The files of `source` (skipped folders go to `errors`) and the function that fingerprints one."""
+    def read_source(source: SourceOut, errors: list[str]) -> Iterator[SourceReader]:
+        """The files of `source` (skipped folders go to `errors`), and how to fingerprint one and read its tags."""
         if source.kind == "local":
-            yield local.walk(source.url, errors), partial(local.fingerprint, source.url)
+
+            def local_tags(e: Entry) -> tuple[music.TrackInfo | None, music.Cover | None]:
+                file = local.resolve(source.url, e.path)
+                return music.read_local(file) if file else (None, None)
+
+            yield SourceReader(local.walk(source.url, errors), partial(local.fingerprint, source.url), local_tags)
             return
         with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
-            yield walk(dav, source.url, errors=errors), partial(fingerprint, dav, source.url)
+            yield SourceReader(
+                walk(dav, source.url, errors=errors),
+                partial(fingerprint, dav, source.url),
+                lambda e: music.read_remote(dav, source.url, e.path, e.size),
+            )
 
     def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
         if indexing.get(source.id, IndexProgress()).state == "running":
@@ -372,23 +388,36 @@ def create_app(
         source_id = source.id
         progress = indexing[source_id]
         entries, errors = [], []
+        audio: dict[str, AudioRead] = {}  # tags read by this run, by path
         known = {
-            path: (size, mtime, status, print_)
-            for path, size, mtime, status, print_ in db.execute(
-                "SELECT path, size, mtime, status, fingerprint FROM media WHERE source_id = ?", (source_id,)
+            path: (size, mtime, status, print_, recognized)
+            for path, size, mtime, status, print_, recognized in db.execute(
+                "SELECT path, size, mtime, status, fingerprint, recognized_path FROM media WHERE source_id = ?",
+                (source_id,),
             )
         }
 
         def walk_source() -> None:
-            with read_source(source, errors) as (files, fingerprint_of):
-                for e in files:
-                    if is_video(e.path):
-                        row = known.get(e.path)
-                        # Only new, changed or not yet fingerprinted files cost two reads of the file.
-                        if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
-                            e = replace(e, fingerprint=fingerprint_of(e))
-                        entries.append(e)
-                        progress.found += 1
+            with read_source(source, errors) as reader:
+                for e in reader.files:
+                    if not (is_video(e.path) or music.is_audio(e.path)):
+                        continue
+                    row = known.get(e.path)
+                    changed = row is None or row[:3] != (e.size, e.mtime, "ok")
+                    # Only new, changed or not yet fingerprinted files cost two reads of the file.
+                    if changed or row[3] is None:
+                        e = replace(e, fingerprint=reader.fingerprint(e))
+                    # Tags too: a new, changed or not yet catalogued audio file (a few blocks on a share).
+                    if music.is_audio(e.path) and (changed or row[4] != e.path):
+                        tags, cover = reader.tags(e)
+                        saved = (
+                            images.save_embedded(image_folder, cover.data, cover.suffix)
+                            if cover and image_folder
+                            else None
+                        )
+                        audio[e.path] = AudioRead(tags, saved)
+                    entries.append(e)
+                    progress.found += 1
 
         try:
             await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
@@ -406,7 +435,7 @@ def create_app(
         progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
         progress.renamed = changes.renamed
         try:  # the files are indexed even when their recognition fails; the next run retries it
-            update_catalogue(db, source_id)
+            update_catalogue(db, source_id, audio)
         except Exception:
             log.exception("catalogue %s failed", source_id)
             progress.state, progress.error = "failed", "recognition failed"
@@ -416,7 +445,7 @@ def create_app(
         ).fetchone()[0]
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
-        log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
+        log.info("index %s: %d files, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
         await run_enrichment(source_id)  # after the index is done: a client never waits for TMDB
 
     @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(any_token)])

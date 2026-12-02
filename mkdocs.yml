@@ -50,6 +50,7 @@ nav:
           - daemon/database.md
           - daemon/indexing.md
           - daemon/recognition.md
+          - daemon/music.md
           - daemon/catalogue.md
           - daemon/enrichment.md
           - daemon/profiles.md
