@@ -5,6 +5,7 @@
 // Clients
 export 'catalogue/catalogue_client.dart';
 export 'profiles/profiles_client.dart';
+export 'extensions/extensions_client.dart';
 export 'health/health_client.dart';
 export 'pairing/pairing_client.dart';
 export 'devices/devices_client.dart';
@@ -20,6 +21,8 @@ export 'models/device_out.dart';
 export 'models/enrichment_progress.dart';
 export 'models/episode.dart';
 export 'models/episode_page.dart';
+export 'models/extension_list.dart';
+export 'models/extension_out.dart';
 export 'models/folder.dart';
 export 'models/folder_list.dart';
 export 'models/http_validation_error.dart';
@@ -63,6 +66,7 @@ export 'models/sort.dart';
 export 'models/order.dart';
 export 'models/size.dart';
 export 'models/enrichment_progress_state.dart';
+export 'models/extension_out_state.dart';
 export 'models/index_progress_state.dart';
 export 'models/key_request_key.dart';
 export 'models/movie_detail_match.dart';

@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 
 import 'catalogue/catalogue_client.dart';
 import 'profiles/profiles_client.dart';
+import 'extensions/extensions_client.dart';
 import 'health/health_client.dart';
 import 'pairing/pairing_client.dart';
 import 'devices/devices_client.dart';
@@ -24,6 +25,7 @@ class RestClient {
 
   CatalogueClient? _catalogue;
   ProfilesClient? _profiles;
+  ExtensionsClient? _extensions;
   HealthClient? _health;
   PairingClient? _pairing;
   DevicesClient? _devices;
@@ -36,6 +38,9 @@ class RestClient {
 
   ProfilesClient get profiles =>
       _profiles ??= ProfilesClient(_dio, baseUrl: _baseUrl);
+
+  ExtensionsClient get extensions =>
+      _extensions ??= ExtensionsClient(_dio, baseUrl: _baseUrl);
 
   HealthClient get health => _health ??= HealthClient(_dio, baseUrl: _baseUrl);
 

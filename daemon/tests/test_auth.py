@@ -73,6 +73,7 @@ DEVICE_OK = [
     ("GET", "/avatars", None),
     ("GET", "/avatars/x", None),
     ("GET", "/images/1?size=thumb", None),
+    ("GET", "/extensions", None),
 ]
 LOCAL_ONLY = [
     # A local folder: the index that adding starts stays offline (a share URL would be resolved).
@@ -86,6 +87,10 @@ LOCAL_ONLY = [
     ("PATCH", "/profiles/1", {"name": "Renamed"}),
     ("DELETE", "/profiles/1", None),
     ("POST", "/profiles/1/activate", None),
+    ("POST", "/extensions", None),  # no package: a 422 for the local token
+    ("POST", "/extensions/x/start", None),
+    ("POST", "/extensions/x/stop", None),
+    ("DELETE", "/extensions/x", None),
 ]
 
 
