@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
 import '../models/episode_page.dart';
+import '../models/external_subtitle.dart';
 import '../models/media_page.dart';
 import '../models/movie_detail.dart';
 import '../models/movie_page.dart';
@@ -75,6 +76,14 @@ abstract class CatalogueClient {
     @Query('offset') int? offset = 0,
     @Query('order') Order? order = Order.asc,
     @Query('to_review') bool? toReview,
+  });
+
+  /// List Subtitles.
+  ///
+  /// The subtitle files next to a present video, by language (none last), then by file name.
+  @GET('/media/{media_id}/subtitles')
+  Future<List<ExternalSubtitle>> listSubtitles({
+    @Path('media_id') required int mediaId,
   });
 
   /// Continue Watching.

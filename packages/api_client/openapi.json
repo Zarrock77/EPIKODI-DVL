@@ -477,6 +477,53 @@
         }
       }
     },
+    "/media/{media_id}/subtitles": {
+      "get": {
+        "tags": [
+          "catalogue"
+        ],
+        "summary": "List Subtitles",
+        "description": "The subtitle files next to a present video, by language (none last), then by file name.",
+        "operationId": "list_subtitles",
+        "parameters": [
+          {
+            "name": "media_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Media Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExternalSubtitle"
+                  },
+                  "title": "Response List Subtitles"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/continue-watching": {
       "get": {
         "tags": [
@@ -1799,6 +1846,62 @@
           "attribution"
         ],
         "title": "EpisodePage"
+      },
+      "ExternalSubtitle": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "forced": {
+            "type": "boolean",
+            "title": "Forced"
+          },
+          "hearing_impaired": {
+            "type": "boolean",
+            "title": "Hearing Impaired"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "srt",
+              "vtt",
+              "ass"
+            ],
+            "title": "Format"
+          },
+          "file_name": {
+            "type": "string",
+            "title": "File Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "language",
+          "forced",
+          "hearing_impaired",
+          "format",
+          "file_name",
+          "url"
+        ],
+        "title": "ExternalSubtitle",
+        "description": "A subtitle file next to a video (#375), streamed by the daemon like the video itself."
       },
       "Folder": {
         "properties": {

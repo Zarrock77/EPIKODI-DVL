@@ -10,7 +10,7 @@ lists, `size=large` for the detail screens), null when the item has none.
 
 import sqlite3
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import quote
 
@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from ..library import images
+from ..library.subtitles import describe
 from ..library.tmdb import ATTRIBUTION
 from ..profiles.progress import Progress, as_progress, progress_of
 from .profiles import active_profile_id
@@ -135,6 +136,18 @@ class MediaPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class ExternalSubtitle(BaseModel):
+    """A subtitle file next to a video (#375), streamed by the daemon like the video itself."""
+
+    id: int
+    language: str | None  # the code written in the file name ("en", "fre"), lower case; null when none
+    forced: bool  # only the lines spoken in another language than the audio
+    hearing_impaired: bool  # the sounds are described too (SDH)
+    format: Literal["srt", "vtt", "ass"]
+    file_name: str  # for a client that has nothing better to show
+    url: str  # the daemon route that streams the file, like `stream_url`
 
 
 class ResumeItem(BaseModel):
@@ -342,6 +355,26 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             {"media_id": i, "path": p, "stream_url": stream_url(src, p), "to_review": bool(r)} for i, src, p, r in rows
         ]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
+
+    @app.get("/media/{media_id}/subtitles", **read)
+    def list_subtitles(media_id: int) -> list[ExternalSubtitle]:
+        """The subtitle files next to a present video, by language (none last), then by file name."""
+        video = db.execute("SELECT source_id, path FROM media WHERE id = ? AND status = 'ok'", (media_id,)).fetchone()
+        if video is None:
+            raise HTTPException(404, "unknown media")
+        source_id, video_path = video
+        found = []
+        for row_id, path in db.execute("SELECT id, path FROM subtitle WHERE media_id = ?", (media_id,)):
+            about = describe(path, video_path)
+            found.append(
+                {
+                    "id": row_id,
+                    **vars(about),
+                    "file_name": PurePosixPath(path).name,
+                    "url": stream_url(source_id, path),
+                }
+            )
+        return sorted(found, key=lambda s: (s["language"] is None, s["language"] or "", s["file_name"]))
 
     # The present movies and episodes the active profile has a resume point in. A file to review has
     # no catalogue row, so it is not listed.
