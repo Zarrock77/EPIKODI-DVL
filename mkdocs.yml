@@ -125,5 +125,6 @@ nav:
       - adr/0005-data-storage-and-image-cache.md
       - adr/0006-extension-runtime-and-isolation.md
       - adr/0007-packaging-and-daemon-lifecycle.md
+      - adr/0009-network-share-protocol.md
   - Extensions:
       - extensions/README.md

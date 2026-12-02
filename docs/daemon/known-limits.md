@@ -32,7 +32,10 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   A local file deleted between the daemon's check and its answer fails inside Starlette, and the server error
   log then holds the path ([streaming.md](streaming.md#local-sources)). The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
-- **No SMB.** Only WebDAV shares and local folders are implemented.
+- **No SMB.** Only WebDAV shares and local folders are implemented: the choice, and what a user whose
+  NAS only offers SMB does, are in [ADR 0009](../adr/0009-network-share-protocol.md).
+- **A self-signed HTTPS certificate is refused**: such a share fails its check as
+  `source_unreachable`; use the http address of the NAS ([ADR 0009](../adr/0009-network-share-protocol.md)).
 - **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue,
   the profiles and the playback progress are; share logins, the index progress and the player state are still in memory.
   Each story adds its tables as a migration ([database.md](database.md)). The `extensions` package
