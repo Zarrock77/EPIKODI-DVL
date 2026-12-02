@@ -33,13 +33,15 @@ The shared fixtures are in `conftest.py` and `dav_mock.py`.
 `tests/integration/` holds tests marked `integration` that run against the
 [demo network share](../demo-library/share.md), as a NAS would serve it. They are skipped, with a
 reason, unless `MEDIAD_TEST_SHARE_URL` is set, so `uv run pytest` stays offline and green without
-Docker. To run them, start the share, then (bash, from `daemon/`, with the login of `.env`):
+Docker. `uv run pytest -m integration` without that variable stops with an error instead
+(`tests/integration/conftest.py`), so a run that selects them cannot pass with every test skipped. To run them, start the share, then (bash, from `daemon/`, with the login of `.env`):
 
 ```
 MEDIAD_TEST_SHARE_URL=http://127.0.0.1:8080/media MEDIAD_TEST_SHARE_USER=demo MEDIAD_TEST_SHARE_PASSWORD=change-me uv run pytest -m integration -rs
 ```
 
 They need at least one file of 4 bytes or more on the share. Today they check that the share is
-indexed with its login, that a wrong password fails the index with `401`, and that a `Range` of a
+indexed with its login, that a wrong password is refused (the index fails with `401` today; once #428 is merged the
+source is refused at once with `502 share_login_refused`, and the test accepts both), and that a `Range` of a
 file is streamed by `GET /sources/{id}/stream`. The CI runs them in the job *Daemon against the demo
 share* ([pipeline](../ci/pipeline.md#jobs)). The full set of network source tests is #365.

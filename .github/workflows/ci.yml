@@ -128,11 +128,17 @@ jobs:
       run:
         working-directory: daemon
     env:
-      # Demo login of daemon/compose.yaml: not a secret, it only opens generated files on the runner.
+      # Login of daemon/compose.yaml; the password is drawn at random by the first step.
       DEMO_SHARE_USER: ci
-      DEMO_SHARE_PASSWORD: demo-only
       DEMO_SHARE_ROOT: ./share-ci
     steps:
+      - name: Random share password
+        # No password in the repository (CLAUDE.md): a new one per run, masked in the logs.
+        working-directory: .
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "DEMO_SHARE_PASSWORD=$password" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
         with:

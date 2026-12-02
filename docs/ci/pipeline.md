@@ -34,7 +34,7 @@ The filters live in the `changes` job of `ci.yml`: add the folder there when a p
 | Changed parts | Ubuntu | Tells which parts the pull request changes (see above); the jobs below depend on it |
 | Lint (pre-commit) | Ubuntu | Pull request title is a Conventional Commit (it becomes the squash commit); the [pre-commit hooks](pre-commit.md) on the files changed since the base branch |
 | Daemon | Ubuntu, Windows | `uv sync --locked`, `uv run pytest`, then the single executable (`scripts/build_exe.py`); stopped after 15 minutes, as a hung test would otherwise run until GitHub's 6-hour limit |
-| Daemon against the demo share | Ubuntu | Writes a few small generated files (no demo media is downloaded), starts the [demo share](../demo-library/share.md) with `docker compose up --wait --build` on them, runs `uv run pytest -m integration` with the share variables set, then stops it; prints the share logs on failure; stopped after 10 minutes (about 1 minute when it works) |
+| Daemon against the demo share | Ubuntu | Draws a random share password, writes a few small generated files (no demo media is downloaded), starts the [demo share](../demo-library/share.md) with `docker compose up --wait --build` on them, runs `uv run pytest -m integration` with the share variables set, then stops it; prints the share logs on failure; stopped after 10 minutes (about 1 minute when it works) |
 | API client is up to date | Ubuntu | Regenerates `packages/api_client` with `scripts/generate_api_client.py` and fails if a file differs from what is committed (see [API client](../daemon/api-client.md)) |
 | Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: the [archives of `media_kit`](#the-media_kit-archives-on-windows), then `flutter build windows --release` |
 | Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
@@ -55,9 +55,11 @@ server on the loopback interface, the Flutter apps fakes and `MockClient`. The j
 only to install the toolchains and the dependencies, and for the Windows desktop build, which
 downloads libmpv. The demo share job also pulls the `python:3.12-slim` image and installs wsgidav into it.
 
-The login of the demo share is in the `env` of the job: it is not a secret (it only opens generated
-files on the runner), and the tests read it from `MEDIAD_TEST_SHARE_USER` and
-`MEDIAD_TEST_SHARE_PASSWORD`, never from their code.
+No password of the demo share is in the repository: the first step of the job draws a random one
+for the run (`openssl rand`), masks it in the logs and exports it as `DEMO_SHARE_PASSWORD`; the user
+name is in the `env` of the job. The tests read the login from `MEDIAD_TEST_SHARE_USER` and
+`MEDIAD_TEST_SHARE_PASSWORD`, never from their code. `pytest -m integration` fails when
+`MEDIAD_TEST_SHARE_URL` is missing, so the job cannot pass with every test skipped.
 
 ## The `media_kit` archives on Windows
 
