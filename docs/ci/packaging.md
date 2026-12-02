@@ -117,6 +117,9 @@ On each OS:
 5. Close DVL. Pass: no `mediad` process left (Task Manager, or `pgrep mediad`).
 6. Uninstall. Note what is left (`~/.mediad` is expected to stay).
 
+Windows, standard user account (no admin rights): install « only for me », then run steps 2 to 4.
+Expected: the firewall prompt asks for an administrator; note whether the phone finds DVL without one.
+
 Debian 12 (glibc 2.36, older than the 2.39 of the Ubuntu 24.04 build runner): once installed, check
 the newest glibc symbol the binaries need; 2.36 or lower means the package can run there, then run
 steps 2 to 6 as on Ubuntu:
@@ -132,6 +135,7 @@ Each failure gets a bug issue (bug template), linked in the table below.
 | Date | Who | OS and version | Package | Install | Start and daemon | Playback | Phone (mDNS, pairing) | Left after uninstall | Bugs |
 |---|---|---|---|---|---|---|---|---|---|
 | | | Windows (Sandbox or VM) | | not run yet | | | | | |
+| | | Windows, standard user, « only for me » | | not run yet | | | | | |
 | | | Ubuntu 24.04 LTS (VM) | | not run yet | | | | | |
 | | | Debian 12 (VM), newest glibc symbol: | | not run yet | | | | | |
 

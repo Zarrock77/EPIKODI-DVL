@@ -155,6 +155,9 @@ Negative:
 - No code signing certificate: Windows SmartScreen warns about an unknown publisher at the first
   start of the installer.
 - The phone reaches the daemon only while the desktop app is open.
+- An « only for me » install needs no admin rights, but allowing `mediad.exe` in the Windows
+  firewall prompt does: on a standard user account the phone cannot reach DVL until an
+  administrator allows it.
 - The APKs of two runs do not update each other until a release key exists.
 
 ## To validate
