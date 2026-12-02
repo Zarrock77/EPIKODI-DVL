@@ -10,20 +10,22 @@ here is described as working without that check. The stories shown depend on wha
 
 ## Status to present (1 minute)
 
-State of `dev` on 2026-12-01, release [0.3.0](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CHANGELOG.md)
-(Sprint 3). Sprint 4 aims at the remote control, themes, extensions and packages.
+State of `dev` on 2026-12-02: release [0.3.0](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CHANGELOG.md)
+(Sprint 3) and the mDNS story #74 (pull request #418). Sprint 4 aims at the remote control, themes, extensions and packages.
 
 | Area | Done (merged on `dev`) | Not done yet (open story, Sprint 4) |
 |---|---|---|
 | Library | WebDAV share and local folder as sources, kept in SQLite; initial and incremental scan; file name recognition (65 hard cases); TMDB enrichment (needs a token); local image cache, browsing offline | Add a network source from the UI flow of the spec (#89), share login stored securely (#91), containerised demo share (#94), audio tags (#98) |
 | Playback | `media_kit` full screen, keyboard controls, resume per profile (« Resume » or « Start over »), clear error messages | Audio tracks and subtitles (#122) |
-| Profiles | « Who is watching? », add, rename, delete, switch from the header | Parental control |
-| Remote control | Pairing with a 6-digit code or a QR code shown on the TV, revocation, real-time events, mDNS announce | Mobile app foundations (#158), find and pair from the app (#160), relay of the commands (#78), mDNS story (#74) |
+| Profiles | « Who is watching? », add, rename, delete, switch from the header | — |
+| Remote control | Pairing with a 6-digit code or a QR code shown on the TV, revocation, real-time events; the mDNS announce carries the API version and a stable daemon id, also given by `GET /health` (#74) | Mobile app foundations (#158), find and pair from the app (#160), relay of the commands (#78) |
 | Interface | App shell, home rows, Movies and Series grids, detail pages, keyboard everywhere | Default TV theme (#174), hot-swappable themes (#154), screen reader story (#179) |
 | Extensions | ADR 0006 and the Deno and WebAssembly isolation prototypes | Package format (#135), loading in isolation (#137) |
 | Delivery | CI on every pull request (only the parts changed), pre-commit hooks, releases 0.1.0 to 0.3.0 | Installable packages on every merge (#54): the releases carry no package yet |
 
-Tests on 2026-12-01 (this branch, from `dev` at `b8da7ca`): daemon 513 passed, desktop app 256
+Not in Sprint 4: parental control (#131, planned for v1.0.0).
+
+Tests on 2026-12-02 (this branch, with `dev` at `7e07146`): daemon 515 passed, desktop app 258
 passed, mobile app 40 passed.
 
 ## Roles
@@ -80,14 +82,14 @@ Three roles; the PO writes who takes which one before the rehearsal.
 « State on `dev` » says what was checked on 2026-12-01 and how. « Not checked » means nobody ran it
 end to end for this page: the rehearsal must.
 
-| # | Time | Who | What to show (criterion of the brief) | State on `dev` (2026-12-01) | Plan B |
+| # | Time | Who | What to show (criterion of the brief) | State on `dev` (2026-12-01; step 6 on 2026-12-02) | Plan B |
 |---|---|---|---|---|---|
 | 1 | 1:00 | A | Status table above, and the architecture in one sentence: the daemon is the single authority, the TV app is the player, the phone is a remote | Slides or this page | — |
 | 2 | 0:30 | A | Start: the app opens on its startup sentence and starts the daemon itself | Daemon started from a terminal and answering `/health`: checked. The app starting it: covered by its tests and by the S0 check ([daemon connection](desktop/daemon-connection.md)), not rerun here. Not from an installed package (#54) | App already started before the jury arrives; say it starts the daemon and show the log line in terminal 2 |
 | 3 | 1:00 | A | Profiles: « Who is watching? », choose one, switch from the header chip | Profile routes checked by hand (`GET /profiles`); screens covered by the desktop tests, not clicked here | Video |
 | 4 | 1:30 | A | Library from the demo share: Movies and Series grids, a detail page; say the file names are hard on purpose | Source added, indexed (26 files found, 1 to review), 22 movies and 1 series listed by the API, `Range` streaming answers `206`: checked by hand | Add `daemon/media-demo` as a **local folder** source (no network needed); else video |
 | 5 | 1:30 | A | Playback and resume: play a real movie (Coffee Run or Wing It!), keyboard controls, stop half way, open it again: « Resume » or « Start over » | Not played here: covered by the tests and the 0.3.0 checks ([resume choice](desktop/resume-choice.md)). Pick an item whose file is not 0 bytes | Video |
-| 6 | 1:00 | B | Phone discovery and pairing: the app finds « Media daemon », A opens Settings, Devices and remote, Pair a phone; B types the 6-digit code | mDNS announce seen from the PC (`Media daemon`, LAN address, port 8000) and pairing with a code through the API: checked by hand. The mobile app on a real phone: checked at S0 (Samsung Galaxy S8), not rerun | **Enter the address by hand** (`<PC address>:8000`); else video. The QR code is shown on the TV but the app cannot scan it yet (#160) |
+| 6 | 1:00 | B | Phone discovery and pairing: the app finds « Media daemon », A opens Settings, Devices and remote, Pair a phone; B types the 6-digit code | mDNS announce seen from the PC (`Media daemon`, LAN address, port 8000, TXT `api=1` and `id`, the same id as `daemon_id` of `GET /health`) and pairing with a code through the API: checked by hand. The mobile app on a real phone: checked at S0 (Samsung Galaxy S8), not rerun | **Enter the address by hand** (`<PC address>:8000`); else video. The QR code is shown on the TV but the app cannot scan it yet (#160) |
 | 7 | 0:45 | B | A command relayed from the phone: pause and resume the movie playing on the TV | The app has no remote screen yet (#78, #158): its « Latency benchmark » page alternates pause and resume on the player through the daemon. The daemon relays the command (`POST /player/pause` with a device token answers `409` when no player is connected): checked by hand, not with a player | Video; or say it is the next story and show the latency figures of the [benchmark](mobile/latency-benchmark.md) |
 | 8 | 0:00 | A | Theme switch | **Not on `dev`** (#154, #174 open): skip it unless merged before the follow-up | Show the [interface specification](design/ui-spec.md) and its tokens |
 | 9 | 0:45 | A | Screen reader: NVDA reads the focused movie, the buttons of a detail page, the player controls | Checked with NVDA on 2026-10-26 on the S0 screens ([screen reader check](desktop/screen-reader-check.md)); the screens added since were not rerun with NVDA | Say what was checked and show the check page |
