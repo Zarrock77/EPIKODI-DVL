@@ -97,6 +97,22 @@ void main() {
     expect(find.text('Copy results'), findsNothing);
   });
 
+  testWidgets('a player with nothing open asks to start a video', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeDaemon({
+        'GET /player': (_) => reply({'connected': true, 'state': null}),
+      }),
+    );
+    await _start(tester);
+
+    expect(find.text('Nothing playing'), findsOneWidget);
+    expect(find.textContaining('start a video'), findsOneWidget);
+    expect(find.textContaining('No player is connected'), findsNothing);
+  });
+
   testWidgets('a network error ends the benchmark with a message', (
     tester,
   ) async {
