@@ -74,9 +74,11 @@ DEVICE_OK = [
     ("GET", "/avatars/x", None),
     ("GET", "/images/1?size=thumb", None),
 ]
+FOLDER = {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}
 LOCAL_ONLY = [
     # A local folder: the index that adding starts stays offline (a share URL would be resolved).
-    ("POST", "/sources", {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}),
+    ("POST", "/sources", FOLDER),
+    ("POST", "/sources/check", FOLDER),
     ("GET", "/folders", None),
     ("DELETE", "/sources/x", None),
     ("POST", "/pairing", None),

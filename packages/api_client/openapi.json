@@ -1008,6 +1008,41 @@
         }
       }
     },
+    "/sources/check": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Check Source",
+        "description": "Check a source before saving it: `204`, or the error `POST /sources` would answer.",
+        "operationId": "check_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/{source_id}": {
       "delete": {
         "tags": [

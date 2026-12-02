@@ -39,14 +39,14 @@ from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
 from ..library.recognize import is_video
-from ..library.webdav import Entry, WebDavError, fingerprint, walk
+from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
-from .errors import install_error_codes
+from .errors import ApiError, install_error_codes
 from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
@@ -56,6 +56,12 @@ TIMEOUT = httpx.Timeout(10.0)
 MB = 1024 * 1024
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
+# The code of each way a share can fail its connection check (POST /sources/check and POST /sources).
+SHARE_CHECK_CODES = {
+    ShareUnreachable: "source_unreachable",
+    LoginRefused: "share_login_refused",
+    NotAShare: "not_a_share",
+}
 
 
 SourceKind = Literal["local", "webdav"]
@@ -75,13 +81,14 @@ class SourceIn(BaseModel):
 def checked_location(source: SourceIn) -> str:
     """The url to save for `source`, or HTTPException 422. Reads the disk for a local folder: not on the event loop."""
     if source.kind == "webdav":
-        parsed = urlparse(source.url)
+        url = source.url.strip().rstrip("/")  # one spelling per share: " http://nas/m/ " is saved as "http://nas/m"
+        parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise HTTPException(422, "url must start with http:// or https://")
         if parsed.username or parsed.password:
             # The URL is echoed in lists and error messages, so it must never carry a secret.
             raise HTTPException(422, "put the login in username and password, not in the url")
-        return source.url
+        return url
     if source.username or source.password:
         raise HTTPException(422, "a local folder takes no login")
     folder = Path(source.url)
@@ -360,6 +367,23 @@ def create_app(
         with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
             yield walk(dav, source.url, errors=errors), partial(fingerprint, dav, source.url)
 
+    def checked_source(source: SourceIn) -> str:
+        """checked_location, then, for a share, one PROPFIND with its login: the url to save, or an ApiError.
+
+        Reads the disk or the network: never on the event loop.
+        """
+        url = checked_location(source)
+        if source.kind == "webdav":
+            auth = (source.username, source.password or "") if source.username else None
+            with httpx.Client(auth=auth, timeout=TIMEOUT, transport=webdav_transport) as dav:
+                try:
+                    list_dir(dav, url)
+                except WebDavError as exc:
+                    code = SHARE_CHECK_CODES[type(exc)]
+                    log.info("share check failed: %s", code)  # never the url: it may name the user's NAS
+                    raise ApiError(502, str(exc), code) from None
+        return url
+
     def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
         if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is already being indexed")
@@ -472,7 +496,7 @@ def create_app(
     @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
     async def add_source(source: SourceIn, background: BackgroundTasks) -> SourceOut:
         # A sleeping network drive can take the OS timeout to answer: never on the event loop.
-        url = await asyncio.to_thread(checked_location, source)
+        url = await asyncio.to_thread(checked_source, source)  # a share that fails its check is not saved
         (source_id,) = db.execute(
             "INSERT INTO source (kind, url, name, content) VALUES (?, ?, ?, ?) RETURNING CAST(id AS TEXT)",
             (source.kind, url, source.name, source.content),
@@ -483,6 +507,12 @@ def create_app(
         saved = get_source(source_id)
         begin_index(saved, background)  # follow it with GET /sources/{id}/index
         return saved
+
+    @app.post("/sources/check", status_code=204, dependencies=[Depends(local_only)], tags=["sources"])
+    async def check_source(source: SourceIn) -> Response:
+        """Check a source before saving it: `204`, or the error `POST /sources` would answer."""
+        await asyncio.to_thread(checked_source, source)
+        return Response(status_code=204)
 
     @app.get("/sources", dependencies=[Depends(any_token)], tags=["sources"])
     async def list_sources() -> list[SourceOut]:

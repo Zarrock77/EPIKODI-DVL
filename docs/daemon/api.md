@@ -13,7 +13,8 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | POST | `/pair` | Body `code`, `device_name` (1 to 64 characters). Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code, `429` for a blocked address. |
 | GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
 | DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |
-| POST | `/sources` | Save a source (local token only). Body below. Answers `201` with the source and starts its index in the background (follow it with `GET /sources/{id}/index`). |
+| POST | `/sources/check` | Check a source without saving it (local token only), same body as `POST /sources`. `204` when it would be saved; otherwise the error `POST /sources` would answer. For a share, one `PROPFIND` (`Depth: 1`) with its login: `502` with `share_login_refused`, `source_unreachable` or `not_a_share` ([ADR 0009](../adr/0009-network-share-protocol.md)). |
+| POST | `/sources` | Save a source (local token only). Body below. Runs the checks of `POST /sources/check` first, so a share that fails is not saved. Answers `201` with the source and starts its index in the background (follow it with `GET /sources/{id}/index`). |
 | GET | `/folders?path=...` | Folder picker for a local source (local token only): the sub folders of `path`, an absolute folder of the machine, or the roots (drives on Windows, `/` elsewhere) without `path`. Never lists or reads a file. Answer below. |
 | GET | `/sources` | The saved sources, oldest first. Never returns the login. |
 | DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
@@ -50,7 +51,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 Source body (`POST /sources`): `kind` (`local` or `webdav`), `url` (the share URL, or the folder of
 a local source), `name` (1 to 64 characters, shown to the user), `content` (`movies`, `series` or
 `mixed`, see [data-model.md](data-model.md)), and for a share only, optional `username` and
-`password`. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
+`password`. A share URL is saved without its surrounding spaces and trailing slashes. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
 `last_scan_at` (end of the last complete index, ISO 8601 UTC, `null` before). Sources are kept in the
 database across restarts; a share login is not (see [known-limits.md](known-limits.md)).
 
@@ -76,8 +77,8 @@ come back in an error), and some answers carry a more precise one (`player_not_c
 `last_profile`...). The full list, and when each code is returned:
 [control-api.md](control-api.md#error-codes).
 
-`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when a `POST /player/...` route or `POST /remote/key` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
-other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
+`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when a `POST /player/...` route or `POST /remote/key` finds no registered player (or one that just left), `404` for an unknown source, `502` when a share fails its check (`share_login_refused`,
+`source_unreachable`, `not_a_share`) or cannot be reached while streaming, `422` for an invalid body (a missing or unknown `kind` or `content`, an
 empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
 local source, a local folder that is relative, missing or unreadable (these location checks answer
 one sentence in `detail`), or a play body with an empty

@@ -14,7 +14,19 @@ MAX_DEPTH = 20  # a symlink loop on the share would otherwise recurse until Pyth
 
 
 class WebDavError(Exception):
-    """The share could not be read (unreachable, refused, malformed answer)."""
+    """The share could not be read. The subclasses tell why, so the API can answer each case."""
+
+
+class ShareUnreachable(WebDavError):
+    """No answer: unknown host, connection refused, timeout or TLS failure."""
+
+
+class LoginRefused(WebDavError):
+    """The share answered 401 or 403: no login, a wrong one, or one without access to the folder."""
+
+
+class NotAShare(WebDavError):
+    """The server answered, but not as a WebDAV folder (another status, or a body that is not XML)."""
 
 
 @dataclass(frozen=True)
@@ -31,13 +43,15 @@ def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry
     try:
         response = client.request("PROPFIND", url, headers={"Depth": "1"})
     except httpx.HTTPError as exc:
-        raise WebDavError(f"cannot reach {url}: {exc}") from exc
+        raise ShareUnreachable(f"cannot reach {url}: {exc}") from exc
+    if response.status_code in (401, 403):
+        raise LoginRefused(f"{url} refused the login ({response.status_code})")
     if response.status_code != 207:
-        raise WebDavError(f"{url} answered {response.status_code}, expected 207")
+        raise NotAShare(f"{url} answered {response.status_code}, expected 207")
     try:
         root = ET.fromstring(response.content)
     except ET.ParseError as exc:
-        raise WebDavError(f"{url} returned invalid XML") from exc
+        raise NotAShare(f"{url} returned invalid XML") from exc
 
     prefix = unquote(urlparse(base_url).path).rstrip("/")  # decoded like the hrefs below
     here = path.rstrip("/") or "/"
