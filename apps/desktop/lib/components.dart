@@ -52,6 +52,32 @@ class ScreenTitle extends StatelessWidget {
   }
 }
 
+/// A section title of a panel or a dialog (ui-spec 4, Eyebrow): bold, upper case, letter spacing 3, accent.
+class Eyebrow extends StatelessWidget {
+  const Eyebrow(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      header: true,
+      headingLevel: 2,
+      label: text,
+      excludeSemantics: true,
+      child: Text(
+        text.toUpperCase(),
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 3,
+        ),
+      ),
+    );
+  }
+}
+
 /// A button (ui-spec 6.2): [primary] for the one main action of a screen region, secondary for the
 /// others. A pill with a bold label; the focus is the ring around it, the button itself does not
 /// change.

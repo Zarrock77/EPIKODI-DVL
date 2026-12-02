@@ -5,15 +5,20 @@ Part of the [desktop app documentation](README.md).
 The controls over the video (`lib/player_page.dart`), following the player screen of the
 [interface specification](../design/ui-spec.md) (6.12, screen T14). Its keys are in
 [keyboard-navigation.md](keyboard-navigation.md#keys), its screen reader support in
-[accessibility.md](accessibility.md).
+[accessibility.md](accessibility.md), the panel of « Subtitles and audio » in
+[track-panel.md](track-panel.md).
 
 ## Layout
 
-- `PlayerOverlay` is stateless, so it is tested without libmpv. At the top, the title; at the bottom,
-  the seek bar with the elapsed time on the left and the remaining time on the right (`6:12`,
-  `-8:36`), then the volume (mute, down, the level written « 80 % » or « Muted », up), back 10
-  seconds, play/pause, forward 10 seconds and « Leave playback ». A dark veil sits under the text at
-  the top and at the bottom. Play/Pause has the focus at start.
+- `PlayerOverlay` is stateless, so it is tested without libmpv. At the top left, « Leave playback »
+  then the title. At the bottom, the seek bar with the elapsed time on the left and the remaining time
+  on the right (`6:12`, `-8:36`), then one row as in most players: back 10 seconds, play/pause,
+  forward 10 seconds, the volume (mute, down, the level written « 80 % » or « Muted », up), and
+  « Subtitles and audio » at the right, which opens the [track panel](track-panel.md). A dark veil
+  sits under the text at the top and at the bottom. Play/Pause has the focus at start.
+- The product owner chose this layout on 2026-12-02: ui-spec 6.12 had « Subtitles and audio » at the
+  left and « Leave playback » at the right of the bottom row, with no place for the volume, and the
+  three did not fit in one row.
 - It is laid out on the 1920 × 1080 canvas and scaled to the screen height, so it is the same on a
   720p window and on a 4K screen (`shortcut:` until the whole app gets that scale, #174). The error
   view of [playback.md](playback.md#when-a-media-cannot-be-played) shares the same scale helper
@@ -52,6 +57,9 @@ turned off.
   Right): a global `HardwareKeyboard` handler sees them all and lets them through.
 - Back: while it is shown, `AutoHideOverlay` gives `BackIntent` an action that hides it; hidden, it
   gives none, so Back goes on to `FocusNavigation`, which leaves the player.
+- It never hides while a panel is open above the player (the [track panel](track-panel.md)): its
+  timer only runs while its page is the top route (`ModalRoute.isCurrentOf`), and starts again when
+  the panel closes.
 - A screen reader: only Android and iOS report one (`accessibleNavigation`), and only Linux reports
   the animation setting (`disableAnimations`, from GNOME). On Windows and Linux, Flutter turns its
   semantics on when an assistive technology first asks for them, so `semanticsEnabled` counts as a

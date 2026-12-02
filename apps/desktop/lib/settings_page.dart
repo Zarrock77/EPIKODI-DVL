@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
@@ -334,7 +335,7 @@ class _SettingsPageState extends State<SettingsPage> {
       // Room for the focus ring around the rows.
       padding: const EdgeInsets.all(FocusRing.extent),
       children: [
-        const _Eyebrow('Sources'),
+        const Eyebrow('Sources'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         _SettingRow(
           node: _sources,
@@ -362,7 +363,7 @@ class _SettingsPageState extends State<SettingsPage> {
       // Room for the focus ring around the rows.
       padding: const EdgeInsets.all(FocusRing.extent),
       children: [
-        const _Eyebrow('Devices and remote'),
+        const Eyebrow('Devices and remote'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         _SettingRow(
           node: _pair,
@@ -378,7 +379,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onPressed: _pairPhone,
         ),
         const SizedBox(height: _Measures.sectionGap),
-        const _Eyebrow('Paired phones'),
+        const Eyebrow('Paired phones'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         if (_loadError != null) ...[
           _Status(icon: Icons.error_outline, text: _loadError!, style: body),
@@ -445,32 +446,6 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
       ],
-    );
-  }
-}
-
-/// A section title of the panel (ui-spec 4, Eyebrow): bold, upper case, letter spacing 3, accent.
-class _Eyebrow extends StatelessWidget {
-  const _Eyebrow(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      header: true,
-      headingLevel: 2,
-      label: text,
-      excludeSemantics: true,
-      child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 3,
-        ),
-      ),
     );
   }
 }

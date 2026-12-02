@@ -206,6 +206,7 @@ void main() {
         onSeek: sought.add,
         onVolume: (_) {},
         onMute: () {},
+        onTracks: () {},
         onBack: () {},
       ),
     );

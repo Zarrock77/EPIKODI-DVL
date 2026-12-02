@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/player_page.dart';
 
-/// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `back`.
+/// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `tracks`, `back`.
 class Calls {
   final list = <String>[];
 
@@ -14,6 +14,7 @@ class Calls {
     int volume = 80,
     bool muted = false,
     FocusNode? playFocus,
+    VoidCallback? onTracks,
   }) => PlayerOverlay(
     playFocus: playFocus,
     title: 'Big Buck Bunny',
@@ -26,6 +27,7 @@ class Calls {
     onSeek: (to) => list.add('seek ${formatPlayerTime(to)}'),
     onVolume: (level) => list.add('volume $level'),
     onMute: () => list.add('mute'),
+    onTracks: onTracks ?? () => list.add('tracks'),
     onBack: () => list.add('back'),
   );
 }
@@ -128,6 +130,8 @@ void main() {
       await tester.tap(button);
       expect(calls.list.last, call, reason: name);
     }
+    await tester.tap(find.text('Subtitles and audio'));
+    expect(calls.list.last, 'tracks');
     await tester.tap(find.text('Leave playback'));
     expect(calls.list.last, 'back');
     semantics.dispose();
@@ -148,28 +152,30 @@ void main() {
     expect(play.style!.side!.resolve({WidgetState.focused})!.width, 4);
   });
 
-  testWidgets('Tab follows the reading order: seek bar, then the controls', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester, Calls().overlay());
+  testWidgets(
+    'Tab follows the reading order: leave, seek bar, then the controls',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await show(tester, Calls().overlay());
 
-    final order = [
-      find.byTooltip('Forward 10 seconds'),
-      find.text('Leave playback'),
-      seekBar(),
-      find.byTooltip('Mute'),
-      find.byTooltip('Volume down'),
-      find.byTooltip('Volume up'),
-      find.byTooltip('Back 10 seconds'),
-      find.byTooltip('Play'),
-    ];
-    for (final next in order) {
-      await press(tester, LogicalKeyboardKey.tab);
-      expect(hasFocus(tester, next), isTrue, reason: '$next');
-    }
-    semantics.dispose();
-  });
+      final order = [
+        find.byTooltip('Forward 10 seconds'),
+        find.byTooltip('Mute'),
+        find.byTooltip('Volume down'),
+        find.byTooltip('Volume up'),
+        find.text('Subtitles and audio'),
+        find.text('Leave playback'),
+        seekBar(),
+        find.byTooltip('Back 10 seconds'),
+        find.byTooltip('Play'),
+      ];
+      for (final next in order) {
+        await press(tester, LogicalKeyboardKey.tab);
+        expect(hasFocus(tester, next), isTrue, reason: '$next');
+      }
+      semantics.dispose();
+    },
+  );
 
   testWidgets(
     'Left and Right on the seek bar move by 10 seconds, within the video',
@@ -194,7 +200,7 @@ void main() {
     },
   );
 
-  testWidgets('the volume and media keys work from any control', (
+  testWidgets('the volume, media and Menu keys work from any control', (
     tester,
   ) async {
     final calls = Calls();
@@ -205,8 +211,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.minus, character: '-');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyM, character: 'm');
     await press(tester, LogicalKeyboardKey.mediaPlayPause);
+    await press(tester, LogicalKeyboardKey.contextMenu);
 
-    expect(calls.list, ['volume 85', 'volume 75', 'mute', 'play']);
+    expect(calls.list, ['volume 85', 'volume 75', 'mute', 'play', 'tracks']);
   });
 
   testWidgets('the volume stays between 0 and 100', (tester) async {

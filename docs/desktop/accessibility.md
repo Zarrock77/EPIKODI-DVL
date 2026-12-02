@@ -31,7 +31,10 @@ Part of the [desktop app documentation](README.md).
   bar is a slider whose value is « 6:12 of 14:48 », with the values after Left and Right; a seek, a
   volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
   « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
-  level is written on screen, so muting does not rely on the icon alone.
+  level is written on screen, so muting does not rely on the icon alone. The audio tracks are 2 key
+  presses away (Menu), each one read with its place in the list, the one that plays marked with a
+  check and the `selected` state, and a choice announced politely
+  ([track-panel.md](track-panel.md#accessibility)).
 - Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
   screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
   animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to

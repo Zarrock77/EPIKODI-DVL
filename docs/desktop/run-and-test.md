@@ -141,18 +141,25 @@ posters are not loaded in them.
 - `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
   times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
   has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
-  move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
+  move 10 seconds within the video; `+`, `-`, `M`, the Play/Pause media key and Menu; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
   happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
-- `auto_hide_overlay_test.dart` (12 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+- `auto_hide_overlay_test.dart` (13 tests, the overlay in `AutoHideOverlay` on a page pushed over a
   « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
   5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
-  shown, neither Up past the seek bar nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
+  shown, neither Up past « Leave playback » nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
   key also plays or pauses; it stays while paused or loading and comes back on a pause; it never
   hides by itself with `accessibleNavigation`, with semantics on, or with animations off; the first
   Back hides it and the second one leaves; with animations off Back hides it at once, and the hidden
-  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it. The tests that
-  expect it to hide run with `semanticsEnabled: false` (on, it never hides).
+  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it; Menu opens
+  the track panel in 2 presses from a hidden overlay, the overlay stays under the panel, and Back gives
+  the focus back to Play/Pause. The tests that expect it to hide run with `semanticsEnabled: false`
+  (on, it never hides).
+- `track_panel_test.dart` (11 tests, the panel over a page): language names from ISO 639 codes, the
+  channels, the titles that say audio description, the words of a row; the rows, the check and the
+  `selected` state, the focus on the track that plays (else the first); a choice calls back, moves the
+  check and is announced; audio descriptions marked from the flag or the title; no audio track; a
+  track list that changes while it is open; Back gives the focus back to its button.
 - `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view

@@ -303,21 +303,24 @@ listed. Sizes are canvas pixels.
 ### 6.12 Video player overlay
 
 - Over the video: top veil black 80 % → 0 (220 high), bottom veil 0 → black 92 % (460 high).
-- Top left: Player title 44 white, then « 2010 · Licence CC BY 3.0 » Body small `#DDDDDD`. Top right:
+- Top left: « Quitter la lecture » pill 380 × 64 `surface2` (icon 25 + Label small), then Player
+  title 44 white, then « 2010 · Licence CC BY 3.0 » Body small `#DDDDDD`. Top right:
   « 20:45 · fin à 20:54 » Label 26 white.
 - Subtitles: box black 78 %, radius 8, centred, max 800 wide, padding 24 × 14, Subtitle 40 white.
   They stay above the controls, never hidden by them. Their size, colour and background follow the
   subtitle settings (T21).
-- Seek bar at y 820 (6.9). Controls at y 896: round « Reculer 10 s » and « Avancer 10 s » **76**
-  (white 18 %, icon 36 white), Play/Pause **100** in `accent` with the icon in `onAccent`, gap 62.
-  Left: « Sous-titres et audio » pill 380 × 64 `surface2`; right: « Quitter la lecture » pill 380 ×
-  64 `surface2`; both with icon 25 + Label small.
+- Seek bar at y 820 (6.9). Controls at y 896, from the left as in most players: round « Reculer
+  10 s » and « Avancer 10 s » **76** (white 18 %, icon 36 white) around Play/Pause **100** in `accent`
+  with the icon in `onAccent`, gap 62; then the volume (round mute, minus and plus 76, the level
+  written in Label white between them, gap 16); at the right, the « Sous-titres et audio » pill 380 ×
+  64 `surface2` with icon 25 + Label small. (Layout chosen by the product owner on 2 December 2026:
+  the volume had no place, and the two pills and the volume did not fit in one row.)
 - Behaviour: the overlay appears on the first key press and **stays while it has the focus** (no
   timed hiding during navigation); it hides 5 s after the last key only while playing, and never
   when « Réduire les animations » or the screen reader is on. Initial focus on Play/Pause. Left and
   Right on the bar seek 10 s, announced (« Reculé de 10 secondes, 6 min 02 »). First Back hides the
-  overlay, second Back leaves the player (also the « Quitter » button). Track changes are announced
-  through a polite live region.
+  overlay, second Back leaves the player (also the « Quitter » button). The Menu key opens
+  « Sous-titres et audio » (T15). Track changes are announced through a polite live region.
 - Playback is always `media_kit` (libmpv); the overlay is a Flutter layer on top of `Video`.
 
 ### 6.13 States: empty, loading, error

@@ -12,6 +12,7 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'track_panel.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
 /// the tests.
@@ -73,21 +74,91 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
   final _subscriptions = <StreamSubscription<dynamic>>[];
+  // What the track panel shows; it follows libmpv while the panel is open.
+  final _audio = ValueNotifier(const AudioTracks());
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
-  /// Back to the screen the media was started from, unless this page is already leaving (a play
-  /// command replaced it).
+  /// This page is still on the navigator: a play command did not replace it. The track panel may be
+  /// open above it.
+  bool get _onNavigator =>
+      mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  /// Back to the screen the media was started from, the track panel closed first, unless this page is
+  /// already leaving (a play command replaced it).
   void _leave() {
-    if (mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
-      Navigator.of(context).pop();
-    }
+    if (!_onNavigator) return;
+    final page = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((route) => route == page)
+      ..pop();
   }
 
   void _onCompleted(bool completed) {
     _monitor.onChange();
     if (completed) _leave();
   }
+
+  /// The tracks of the media changed: the panel lists its own audio tracks, then marks the audio
+  /// descriptions once libmpv tells which ones they are.
+  Future<void> _onTracks(Tracks tracks) async {
+    _monitor.onTracks();
+    _audio.value = AudioTracks(
+      tracks: [
+        for (final track in tracks.audio)
+          if (isMediaTrack(track.id)) track,
+      ],
+      selectedId: _audio.value.selectedId,
+      described: _audio.value.described,
+    );
+    final described = await _describedAudio();
+    if (!mounted) return;
+    _audio.value = AudioTracks(
+      tracks: _audio.value.tracks,
+      selectedId: _audio.value.selectedId,
+      described: described,
+    );
+  }
+
+  /// libmpv's audio track changed (its `aid`), also when it chose it itself: media_kit only knows the
+  /// ones set through it.
+  void _onAudioSelected(String id) {
+    if (!mounted) return;
+    _monitor.onAudioSelected(id);
+    _audio.value = AudioTracks(
+      tracks: _audio.value.tracks,
+      selectedId: isMediaTrack(id) ? id : null,
+      described: _audio.value.described,
+    );
+  }
+
+  /// The ids of the audio tracks the file flags as audio description. libmpv reads the flag
+  /// (`visual-impaired` in its `track-list`), media_kit does not pass it on: it is read here, one
+  /// property at a time. A libmpv without the flag answers an empty text, so no track is flagged.
+  Future<Set<String>> _describedAudio() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return const {};
+    // The player is disposed with the page: nothing is asked after that.
+    Future<String?> read(String property) async =>
+        mounted ? platform.getProperty(property) : null;
+    final count = int.tryParse(await read('track-list/count') ?? '') ?? 0;
+    final ids = <String>{};
+    for (var i = 0; i < count; i++) {
+      if (await read('track-list/$i/type') != 'audio' ||
+          await read('track-list/$i/visual-impaired') != 'yes') {
+        continue;
+      }
+      if (await read('track-list/$i/id') case final id?) ids.add(id);
+    }
+    return ids;
+  }
+
+  void _openTracks() => unawaited(
+    showTrackPanel(
+      context,
+      (_) => TrackPanel(audio: _audio, onAudio: _player.setAudioTrack),
+    ),
+  );
 
   @override
   void initState() {
@@ -105,24 +176,19 @@ class _PlayerPageState extends State<PlayerPage> {
       _player.stream.playing.listen((_) => _monitor.onChange()),
       _player.stream.completed.listen(_onCompleted),
       _player.stream.error.listen(_monitor.onError),
-      _player.stream.tracks.listen((_) => _monitor.onTracks()),
+      _player.stream.tracks.listen(_onTracks),
       if (widget.link case final link?)
-        // Only the page on top obeys: one that a play command replaced is closing.
+        // A page that a play command replaced is closing: it does not obey. The page under the track
+        // panel does.
         link.playback.listen((command) {
-          if (mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
-            _commands.apply(command);
-          }
+          if (_onNavigator) _commands.apply(command);
         }),
     ]);
     // The tracks libmpv plays, also when it chose them itself (`auto`): media_kit only knows the ones
     // set through it.
-    if (widget.link != null && _player.platform is NativePlayer) {
-      final native = _player.platform! as NativePlayer;
+    if (_player.platform case final NativePlayer native) {
       unawaited(
-        native.observeProperty(
-          'aid',
-          (id) async => _monitor.onAudioSelected(id),
-        ),
+        native.observeProperty('aid', (id) async => _onAudioSelected(id)),
       );
       unawaited(
         native.observeProperty(
@@ -148,6 +214,7 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    _audio.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -200,6 +267,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           onSeek: _player.seek,
                           onVolume: volume.setLevel,
                           onMute: volume.toggleMute,
+                          onTracks: _openTracks,
                           onBack: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -315,7 +383,12 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   bool _visible = true;
   Timer? _timer;
 
-  bool get _mayHide => widget.playing && !widget.loading && !_noTimeLimit;
+  bool get _mayHide =>
+      widget.playing && !widget.loading && !_noTimeLimit && _onTop;
+
+  /// Nothing is open above the player. While the track panel is, the overlay stays: hiding it would
+  /// take the focus out of the panel.
+  bool get _onTop => ModalRoute.isCurrentOf(context) ?? true;
 
   /// A screen reader is on, or animations are turned off. Only Android and iOS report a screen
   /// reader (`accessibleNavigation`); on Windows and Linux, Flutter turns its semantics on when an
@@ -338,7 +411,7 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _update(); // the screen reader or the animation setting changed
+    _update(); // the screen reader, the animation setting, or a panel above changed
   }
 
   @override
@@ -487,13 +560,14 @@ String formatPlayerTime(Duration d) {
       : '${d.inMinutes}:$seconds';
 }
 
-/// The controls over the video (ui-spec 6.12): the title at the top; the seek bar with the elapsed and
-/// remaining times, then the volume, back 10 s, play/pause, forward 10 s and leave at the bottom.
-/// Stateless so it can be tested without libmpv.
+/// The controls over the video (ui-spec 6.12): « Leave playback » and the title at the top; the seek
+/// bar with the elapsed and remaining times, then back 10 s, play/pause, forward 10 s, the volume and
+/// « Subtitles and audio » at the bottom. Stateless so it can be tested without libmpv.
 ///
 /// Keys besides the arrows and Enter: Left and Right on the seek bar move by 10 seconds; anywhere in
-/// the overlay, `+` and `-` change the volume by 5, `M` mutes, and the Play/Pause media key toggles.
-/// Each seek and volume change is announced to the screen reader with its new value.
+/// the overlay, `+` and `-` change the volume by 5, `M` mutes, the Play/Pause media key toggles, and
+/// the Menu key opens the track panel. Each seek and volume change is announced to the screen reader
+/// with its new value.
 class PlayerOverlay extends StatelessWidget {
   const PlayerOverlay({
     super.key,
@@ -507,6 +581,7 @@ class PlayerOverlay extends StatelessWidget {
     required this.onSeek,
     required this.onVolume,
     required this.onMute,
+    required this.onTracks,
     required this.onBack,
     this.playFocus,
   });
@@ -523,6 +598,9 @@ class PlayerOverlay extends StatelessWidget {
   final ValueChanged<Duration> onSeek;
   final ValueChanged<int> onVolume;
   final VoidCallback onMute;
+
+  /// Opens the track panel (« Subtitles and audio », T15).
+  final VoidCallback onTracks;
   final VoidCallback onBack;
 
   /// The focus node of Play/Pause, so that [AutoHideOverlay] can give it the focus when it shows.
@@ -585,6 +663,9 @@ class PlayerOverlay extends StatelessWidget {
         const CharacterActivator('M'): () => _toggleMute(context),
         const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
             _playPause(context),
+        // The tracks in 2 key presses from the player (ui-spec 10, « Media »): the first key shows a
+        // hidden overlay, Menu opens the panel (Menu opens the options, ui-spec 8).
+        const SingleActivator(LogicalKeyboardKey.contextMenu): onTracks,
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -601,14 +682,28 @@ class PlayerOverlay extends StatelessWidget {
                   _Osd.sideMargin,
                   0,
                 ),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.displaySmall?.copyWith(color: Colors.white),
-                  ),
+                child: Row(
+                  children: [
+                    _Pill(
+                      label: 'Leave playback',
+                      icon: Icons.arrow_back,
+                      onPressed: onBack,
+                    ),
+                    const SizedBox(width: _Osd.valueGap),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.displaySmall?.copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -647,44 +742,12 @@ class PlayerOverlay extends StatelessWidget {
     );
   }
 
+  /// As in most players: the playback controls, then the volume, at the left; the tracks at the right.
   Widget _controls(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final label = Theme.of(context).textTheme.titleLarge;
     return Row(
       children: [
-        Expanded(
-          child: Row(
-            children: [
-              _RoundButton(
-                name: muted ? 'Sound on' : 'Mute',
-                // The icon shows the state, as in most players (the name says the action).
-                icon: muted ? Icons.volume_off : Icons.volume_up,
-                onPressed: () => _toggleMute(context),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              _RoundButton(
-                name: 'Volume down',
-                icon: Icons.remove,
-                onPressed: () => _changeVolume(context, -volumeStep),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              // The level is written, so muting does not rely on the icon alone.
-              Text(
-                muted ? 'Muted' : '$volume %',
-                style: label?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              _RoundButton(
-                name: 'Volume up',
-                icon: Icons.add,
-                onPressed: () => _changeVolume(context, volumeStep),
-              ),
-            ],
-          ),
-        ),
         _RoundButton(
           name: 'Back 10 seconds',
           icon: Icons.replay_10,
@@ -714,24 +777,75 @@ class PlayerOverlay extends StatelessWidget {
           icon: Icons.forward_10,
           onPressed: () => _seekBy(context, seekStep),
         ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurface,
-                iconSize: _Osd.pillIcon,
-                textStyle: label?.copyWith(fontWeight: FontWeight.w700),
-              ).merge(focusRing),
-              onPressed: onBack,
-              icon: const Icon(Icons.close),
-              label: const Text('Leave playback'),
-            ),
+        const SizedBox(width: _Osd.controlGap),
+        _RoundButton(
+          name: muted ? 'Sound on' : 'Mute',
+          // The icon shows the state, as in most players (the name says the action).
+          icon: muted ? Icons.volume_off : Icons.volume_up,
+          onPressed: () => _toggleMute(context),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        _RoundButton(
+          name: 'Volume down',
+          icon: Icons.remove,
+          onPressed: () => _changeVolume(context, -volumeStep),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        // The level is written, so muting does not rely on the icon alone.
+        Text(
+          muted ? 'Muted' : '$volume %',
+          style: label?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
           ),
         ),
+        const SizedBox(width: _Osd.valueGap),
+        _RoundButton(
+          name: 'Volume up',
+          icon: Icons.add,
+          onPressed: () => _changeVolume(context, volumeStep),
+        ),
+        const Spacer(),
+        _Pill(
+          label: TrackPanel.title,
+          icon: Icons.subtitles_outlined,
+          onPressed: onTracks,
+        ),
       ],
+    );
+  }
+}
+
+/// A pill of the overlay (ui-spec 6.12): `surface2`, an icon and a bold label.
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String label;
+
+  /// Decorative: the label names the button.
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+        fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
+        backgroundColor: theme.colorScheme.surfaceContainerHighest,
+        foregroundColor: theme.colorScheme.onSurface,
+        iconSize: _Osd.pillIcon,
+        textStyle: theme.textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+        ),
+      ).merge(focusRing),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
     );
   }
 }
