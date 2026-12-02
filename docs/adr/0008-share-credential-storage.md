@@ -39,7 +39,9 @@ database, the logs or the API responses (tested).
 | Code and tests | One backend per OS, each tested only on its OS; CI runners have no keyring | One code path on every OS, tested as is with a temporary key | Two paths and the rule that picks one |
 
 The licences of option 2 all allow shipping inside a closed executable, as long as their notices go
-with it (the packaging story, #54, ships the notices of every bundled dependency).
+with it. The daemon executable ships no notice of its Python dependencies yet (ADR 0007 covers the
+Dart packages through Flutter's `NOTICES`); that gap is the same for FastAPI, uvicorn or httpx, and is
+closed for all of them at once by the packaging work, not by this decision.
 
 ## Decision
 
@@ -111,3 +113,4 @@ Negative:
 
 - ADR 0005: data storage (section 5, what stays out of the database).
 - ADR 0006: extension runtime (section 5, no secret setting in the first version).
+- ADR 0007: packaging (the notices shipped in the packages).
