@@ -3,7 +3,9 @@
 from contextlib import contextmanager
 
 import pytest
-from authed import LOCAL, LOCAL_HEADERS, authed
+from authed import LOCAL, LOCAL_HEADERS, authed, bearer
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from mediad.api.app import create_app
 
@@ -17,8 +19,11 @@ TRACKS = {
     "subtitle_id": None,
 }
 
+PLAY = {"url": "http://nas/Films/Spring.mp4", "title": "Spring"}
+
 # Route, body, and the message the player receives.
 COMMANDS = [
+    ("/player/play", PLAY, {"type": "play", **PLAY}),
     ("/player/pause", None, {"type": "pause"}),
     ("/player/resume", None, {"type": "resume"}),
     ("/player/stop", None, {"type": "stop"}),
@@ -55,8 +60,15 @@ def player(client, *reports):
         yield ws
 
 
-def _post(client, route, body):
-    return client.post(route, json=body) if body is not None else client.post(route)
+def _post(client, route, body, headers=None):
+    return client.post(route, json=body, headers=headers) if body is not None else client.post(route, headers=headers)
+
+
+def _paired_phone(client):
+    """Pairs a phone through the whole flow; returns its device id and Authorization headers."""
+    code = client.post("/pairing").json()["code"]
+    body = client.post("/pair", json={"code": code, "device_name": "Phone"}).json()
+    return body["device_id"], bearer(body["token"])
 
 
 @pytest.mark.parametrize(("route", "body", "_"), COMMANDS)
@@ -207,3 +219,31 @@ def test_an_unknown_key_is_a_422(client, body):
         response = client.post("/remote/key", json=body)
     assert response.status_code == 422
     assert response.json()["code"] == "invalid_body"
+
+
+@pytest.mark.parametrize(("route", "body", "message"), COMMANDS)
+def test_a_paired_phone_sends_every_command(client, route, body, message):
+    _, phone = _paired_phone(client)
+    with player(client, STARTED, POSITION, VOLUME) as ws:
+        assert _post(client, route, body, headers=phone).status_code == 200
+        assert ws.receive_json() == message
+
+
+@pytest.mark.parametrize(("route", "body", "_"), COMMANDS)
+def test_without_a_token_or_from_a_revoked_phone_a_command_is_a_401_and_never_sent(client, route, body, _):
+    device_id, revoked = _paired_phone(client)
+    assert client.delete(f"/devices/{device_id}").status_code == 204
+    anonymous = TestClient(client.app)
+    with player(client) as ws:
+        for refused in (_post(anonymous, route, body), _post(client, route, body, headers=revoked)):
+            assert refused.status_code == 401
+            assert refused.json()["code"] == "unauthorized"
+        client.post("/player/pause")
+        assert ws.receive_json() == {"type": "pause"}  # the first message: the refused ones never went
+
+
+def test_a_phone_cannot_register_as_the_player(client):
+    _, phone = _paired_phone(client)
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws/player", headers=phone) as ws:
+        ws.receive_json()
+    assert client.get("/player").json()["connected"] is False
