@@ -57,8 +57,9 @@ The roles are those of [ui-spec 2.1](ui-spec.md#21-colour-roles-veillee-default)
 | `playerText`, `playerControl`, `playerTrack` | Player overlay, always over the player veils |
 | `qrModule`, `qrBackground` | Pairing QR code: keep dark modules on a light square |
 
-The text roles and their backgrounds must be opaque: the contrast check reads them without their
-alpha.
+The roles of the contrast pairs (below) must be opaque, `#RRGGBB`: the luminance ignores alpha, so a
+translucent text would pass the check and be drawn fainter. A theme where one of them has an alpha is
+refused.
 
 ### Fonts
 
@@ -77,10 +78,15 @@ platform font with the weights of the theme.
 | `series` | Series |
 | `music` | Music |
 | `podcasts` | Podcasts |
-| `extensions` | The slot of the extension widgets |
+| `extensions` | The Extensions row, with its entry to the Extensions section |
 
 The first listed row that has something to focus takes the focus when the home screen opens, and Up
-and Down follow the order of the list. See [desktop home screen](../desktop/home-screen.md).
+and Down follow the order of the list. Only the listed rows are read from the daemon.
+
+The [slot of the extension widgets](../desktop/home-screen.md#the-widget-slot) is not a row: no theme
+moves or hides it, and hiding `extensions` does not hide the widgets. It always sits right after
+« Recently added », wherever the theme puts that row; when the theme hides `recent`, the slot comes
+first, above the rows. The slot is not drawn yet (#153), which will follow this rule. See [desktop home screen](../desktop/home-screen.md).
 
 ## Checks
 
@@ -89,7 +95,7 @@ The app refuses a theme file, writes the reason in its log (« Theme assets/them
 
 - it is not valid JSON, or `format` is not `1`;
 - a field is missing or has the wrong type, or `id` is not the file name;
-- a colour is not `#RRGGBB` or `#RRGGBBAA`;
+- a colour is not `#RRGGBB` or `#RRGGBBAA`, or a role of the contrast pairs is not opaque;
 - a font is not one of the bundled fonts, or the title weight is out of range;
 - a home row is unknown or listed twice;
 - a pair of colours misses its contrast (below).

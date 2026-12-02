@@ -795,6 +795,7 @@ void main() {
       final theme = DvlTheme.fromJson(
         veillee((json) => json['home']['rows'] = ['movies', 'resume']),
       );
+      final client = homeClient();
       final sourcesChanged = SourcesChanged();
       addTearDown(sourcesChanged.dispose);
       useTvScreen(tester);
@@ -803,7 +804,7 @@ void main() {
           theme: theme.data,
           home: Scaffold(
             body: HomeSection(
-              client: homeClient(),
+              client: client,
               profileId: 1,
               sourcesChanged: sourcesChanged,
               onPlay: (_, _, _) {},
@@ -817,6 +818,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(client.askedNewest, 0); // a hidden row is not read
       expect(rowTitle('Recently added'), findsNothing);
       expect(rowTitle('Series'), findsNothing);
       expect(

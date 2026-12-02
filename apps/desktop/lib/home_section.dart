@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import 'app_shell.dart' show ShellSection;
@@ -119,7 +120,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   void initState() {
     super.initState();
     widget.sourcesChanged.addListener(_onSourcesChanged);
-    _loadAll();
   }
 
   @override
@@ -128,6 +128,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     if (ModalRoute.of(context) case final PageRoute<void> route) {
       widget.routes?.subscribe(this, route);
     }
+    // The first reading, and another one when a new theme shows other rows.
+    if (!listEquals(_order, _shown)) _loadAll();
   }
 
   @override
@@ -186,20 +188,26 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// Every row is read at the start; later, in place: each keeps what it shows until its answer, so
   /// the focus stays where it is.
   void _loadAll() {
+    final shown = _shown = _order;
     _reloadWaiting = _asking;
     if (_asking) return;
-    _loadResume();
-    _loadRecent();
-    _loadSection(HomeRow.movies);
-    _loadSection(HomeRow.series);
+    // Only the rows the theme shows: a hidden row that fails or hangs must not hold the first focus.
+    if (shown.contains(HomeRow.resume)) _loadResume();
+    if (shown.contains(HomeRow.recent)) _loadRecent();
+    for (final row in [HomeRow.movies, HomeRow.series]) {
+      if (shown.contains(row)) _loadSection(row);
+    }
   }
+
+  /// The rows the last reading was for.
+  List<HomeRow>? _shown;
 
   void _show(HomeRow row, RowContent content) {
     if (!mounted) return;
     final hadFocus = _rows[row]!.hasFocus;
     setState(() {
       _content[row] = content;
-      _read = _read || _content.values.every((c) => c is! RowLoading);
+      _read = _read || _order.every((row) => _contentOf(row) is! RowLoading);
     });
     if (!hadFocus) return;
     // The focused element may go with the old content (« Retry » once the row is read). Flutter

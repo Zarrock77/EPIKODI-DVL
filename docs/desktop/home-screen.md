@@ -122,6 +122,9 @@ title.
 
 ## The widget slot
 
+A theme does not move the slot: it follows « Recently added » wherever the theme puts that row, and comes
+first when the theme hides it ([theme format](../design/theme-format.md#home-rows)).
+
 The place of the widgets of the extensions (ADR 0006, section 5), reserved now and drawn with the
 first widget (#153). No extension can draw one yet, so the slot is empty: nothing is drawn (no
 gap), nothing is read and nothing takes the focus. The place is written in `_Row`
