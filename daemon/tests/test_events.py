@@ -77,6 +77,7 @@ def test_the_snapshot_follows_each_state(client):
                 "position_ms": 0,
                 "duration_ms": 464000,
                 "playing": True,
+                "tracks": None,
             }
             assert snapshot() == {**NO_PLAYER, "player_connected": True, "playback": playing, "queue": SPRING_QUEUE}
 

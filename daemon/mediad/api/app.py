@@ -20,15 +20,15 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
-from starlette.responses import FileResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
@@ -41,7 +41,7 @@ from ..library.paths import clean_relative_path
 from ..library.recognize import is_video
 from ..library.webdav import Entry, WebDavError, fingerprint, walk
 from ..playback.events import EventHub
-from ..playback.player import Playback, PlayerChannel, Queue, Volume
+from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
@@ -50,6 +50,8 @@ from .errors import install_error_codes
 from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
+# Major version of the API (ADR 0003, section 5): in GET /health, the OpenAPI info and the mDNS TXT record.
+API_VERSION = 1
 TIMEOUT = httpx.Timeout(10.0)
 MB = 1024 * 1024
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
@@ -97,6 +99,46 @@ class PlayRequest(BaseModel):
     title: str
 
 
+def _exactly_one(body: BaseModel, *fields: str) -> None:
+    if sum(getattr(body, field) is not None for field in fields) != 1:
+        raise ValueError(f"give exactly one of {', '.join(fields)}")  # a 422, like any invalid body
+
+
+class SeekRequest(BaseModel):
+    position_ms: Milliseconds | None = None  # where to go
+    delta_ms: int | None = Field(default=None, ge=-MAX_MS, le=MAX_MS)  # or how far from the last reported position
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        _exactly_one(self, "position_ms", "delta_ms")
+        return self
+
+
+class VolumeRequest(BaseModel):
+    level: int | None = Field(default=None, ge=0, le=100)
+    delta: int | None = Field(default=None, ge=-100, le=100)  # from the last reported level
+    muted: bool | None = None
+
+    @model_validator(mode="after")
+    def _one_change(self) -> Self:
+        _exactly_one(self, "level", "delta", "muted")
+        return self
+
+
+class AudioTrackRequest(BaseModel):
+    id: TrackId  # an `id` of the `playback.tracks` event
+
+
+class SubtitlesRequest(BaseModel):
+    id: TrackId | None  # required: null turns the subtitles off
+
+
+class KeyRequest(BaseModel):
+    """A key of the remote on the phone (ADR 0003, section 8)."""
+
+    key: Literal["up", "down", "left", "right", "ok", "back", "home", "play_pause"]
+
+
 class PairRequest(BaseModel):
     code: str
     device_name: str = Field(min_length=1, max_length=64)
@@ -105,6 +147,9 @@ class PairRequest(BaseModel):
 # Response models: they put the answers in the OpenAPI schema, so the generated Dart client is typed.
 class Health(BaseModel):
     status: str
+    # Defaults: a client built later can read an older daemon, which had neither field.
+    api_version: int = API_VERSION  # a client of another major version asks the user to update
+    daemon_id: str | None = None  # the `id` of the mDNS TXT record, for a phone that typed the address
 
 
 class PairingCode(BaseModel):
@@ -198,6 +243,7 @@ def create_app(
         image_folder.mkdir(parents=True, exist_ok=True)
         images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
+    daemon_id = db.execute("SELECT id FROM daemon").fetchone()[0]  # created by migration 0010
 
     async def any_token(conn: HTTPConnection) -> None:
         if auth.role(conn) is None:
@@ -211,7 +257,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if registrar:
-            await registrar.register()
+            await registrar.register({"api": str(API_VERSION), "id": daemon_id})
         try:
             yield
         finally:
@@ -223,6 +269,7 @@ def create_app(
     # No built-in docs pages: they would be open. The schema is served below, behind a token.
     app = FastAPI(
         title="mediad (POC)",
+        version=str(API_VERSION),
         lifespan=lifespan,
         generate_unique_id_function=lambda route: route.name,
         openapi_url=None,
@@ -230,6 +277,11 @@ def create_app(
         redoc_url=None,
     )
     install_error_codes(app)
+
+    @app.exception_handler(CommandRefused)
+    async def refused(request: Request, exc: CommandRefused) -> JSONResponse:
+        return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=409)
+
     add_catalogue_routes(app, db, any_token, image_folder)
     events = EventHub(lambda: player.snapshot())
     add_profile_routes(app, db, any_token, local_only, events.publish)
@@ -373,7 +425,7 @@ def create_app(
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
-        return {"status": "ok"}
+        return {"status": "ok", "api_version": API_VERSION, "daemon_id": daemon_id}
 
     @app.post("/pairing", dependencies=[Depends(local_only)], tags=["pairing"])
     async def start_pairing() -> PairingCode:
@@ -563,6 +615,31 @@ def create_app(
     @app.post("/player/resume", dependencies=[Depends(any_token)], tags=["player"])
     async def resume() -> Sent:
         return await player.send({"type": "resume"})
+
+    @app.post("/player/stop", dependencies=[Depends(any_token)], tags=["player"])
+    async def stop() -> Sent:
+        return await player.send({"type": "stop"})
+
+    @app.post("/player/seek", dependencies=[Depends(any_token)], tags=["player"])
+    async def seek(request: SeekRequest) -> Sent:
+        return await player.seek(request.position_ms, request.delta_ms)
+
+    @app.post("/player/volume", dependencies=[Depends(any_token)], tags=["player"])
+    async def set_volume(request: VolumeRequest) -> Sent:
+        return await player.set_volume(request.level, request.delta, request.muted)
+
+    @app.post("/player/audio-track", dependencies=[Depends(any_token)], tags=["player"])
+    async def select_audio_track(request: AudioTrackRequest) -> Sent:
+        return await player.select_audio_track(request.id)
+
+    @app.post("/player/subtitles", dependencies=[Depends(any_token)], tags=["player"])
+    async def select_subtitles(request: SubtitlesRequest) -> Sent:
+        return await player.select_subtitles(request.id)
+
+    @app.post("/remote/key", dependencies=[Depends(any_token)], tags=["remote"])
+    async def press_key(request: KeyRequest) -> Sent:
+        # Sent now or never: a key pressed while the TV app is away must not fire once it is back.
+        return await player.send({"type": "key", "key": request.key})
 
     @app.get("/player", dependencies=[Depends(any_token)], tags=["player"])
     def player_status() -> PlayerStatus:

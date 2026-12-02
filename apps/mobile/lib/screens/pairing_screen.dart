@@ -1,0 +1,189 @@
+import 'package:flutter/material.dart';
+
+import '../connection/app_error.dart';
+import '../connection/daemon_session.dart';
+import '../connection/discovery.dart';
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
+import 'remote_shell.dart';
+
+/// Connects to one daemon: reuses the stored token, or shows the pairing form; then opens the
+/// remote ([RemoteShell]) in its place.
+class PairingScreen extends StatefulWidget {
+  const PairingScreen({
+    super.key,
+    required this.daemon,
+    required this.connector,
+    this.notice,
+  });
+
+  final DaemonEndpoint daemon;
+  final DaemonConnector connector;
+
+  /// Shown on arrival, for example why the remote came back here.
+  final AppError? notice;
+
+  @override
+  State<PairingScreen> createState() => _PairingScreenState();
+}
+
+class _PairingScreenState extends State<PairingScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _code = TextEditingController();
+  final _name = TextEditingController(text: 'My phone');
+
+  bool _loading = true;
+  // Set when a token is stored but the daemon could not check it: Retry instead of the form.
+  DaemonSession? _stored;
+  AppError? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.notice;
+    _resume();
+  }
+
+  @override
+  void dispose() {
+    _code.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _resume() async {
+    final session = await widget.connector.stored(widget.daemon);
+    if (session == null) return _show(error: _error);
+    await _open(session);
+  }
+
+  /// Checks the token with a cheap authenticated call, then opens the remote.
+  Future<void> _open(DaemonSession session) async {
+    _show(loading: true);
+    try {
+      await session.call((rest) => rest.sources.listSources());
+    } on AppError catch (error) {
+      if (error.kind != AppErrorKind.unauthorized) {
+        return _show(stored: session, error: error);
+      }
+      await widget.connector.forget(widget.daemon);
+      return _show(error: error);
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            RemoteShell(session: session, connector: widget.connector),
+      ),
+    );
+  }
+
+  Future<void> _pair() async {
+    if (!_formKey.currentState!.validate()) return;
+    _show(loading: true);
+    try {
+      final session = await widget.connector.pair(
+        widget.daemon,
+        _code.text,
+        _name.text.trim(),
+      );
+      _code.clear();
+      await _open(session);
+    } on AppError catch (error) {
+      _show(error: error);
+    }
+  }
+
+  void _show({bool loading = false, DaemonSession? stored, AppError? error}) {
+    if (!mounted) return;
+    setState(() {
+      _loading = loading;
+      _stored = stored;
+      _error = error;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stored = _stored;
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.daemon.name)),
+      body: SafeArea(
+        child: _loading
+            ? const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(DvlSizes.sideMargin),
+                  child: Text(
+                    'Connecting to the media center…',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              )
+            : stored != null
+            ? _retry(stored)
+            : _pairingForm(),
+      ),
+    );
+  }
+
+  Widget _retry(DaemonSession stored) => ListView(
+    padding: const EdgeInsets.all(DvlSizes.sideMargin),
+    children: [
+      if (_error case final error?)
+        AlertBox(title: error.title, message: error.message),
+      const SizedBox(height: 16),
+      DvlButton.primary(label: 'Retry', onPressed: () => _open(stored)),
+    ],
+  );
+
+  Widget _pairingForm() {
+    final error = _error;
+    final dvl = DvlTheme.of(context);
+    return Form(
+      key: _formKey,
+      child: ListView(
+        padding: const EdgeInsets.all(DvlSizes.sideMargin),
+        children: [
+          Semantics(
+            label: 'Media center address ${widget.daemon.baseUrl.authority}',
+            excludeSemantics: true,
+            child: Text(
+              widget.daemon.baseUrl.authority,
+              style: dvl.text.largeTitle,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Compare this address with the one shown on the TV before typing '
+            'the code: a fake service on the Wi-Fi could steal it.',
+          ),
+          const SizedBox(height: 8),
+          const Text('Enter the 6-digit code shown on the media center.'),
+          if (error != null) ...[
+            const SizedBox(height: 16),
+            AlertBox(title: error.title, message: error.message),
+          ],
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _code,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: const InputDecoration(labelText: 'Pairing code'),
+            validator: (value) => RegExp(r'^\d{6}$').hasMatch(value ?? '')
+                ? null
+                : 'The code has 6 digits.',
+          ),
+          TextFormField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: 'Device name'),
+            validator: (value) =>
+                (value ?? '').trim().isEmpty ? 'Give this phone a name.' : null,
+          ),
+          const SizedBox(height: 16),
+          DvlButton.primary(label: 'Pair', onPressed: _pair),
+        ],
+      ),
+    );
+  }
+}

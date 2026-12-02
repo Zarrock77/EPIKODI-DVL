@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/discovery.dart';
+import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/main.dart';
 
 import 'fakes.dart';
@@ -10,8 +10,7 @@ Future<FakeDiscovery> _pump(WidgetTester tester) async {
   await tester.pumpWidget(
     RemoteApp(
       discovery: discovery,
-      pairingClient: FakeClient(),
-      tokenStore: FakeStore(),
+      connector: connector(FakeDaemon(), FakeStore()),
     ),
   );
   return discovery;
@@ -47,13 +46,13 @@ void main() {
     final discovery = await _pump(tester);
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
-    expect(find.textContaining('network search failed'), findsOneWidget);
+    expect(find.text('Network search failed'), findsOneWidget);
 
     await tester.tap(find.text('Retry'));
     await tester.pump();
 
     expect(discovery.streams, hasLength(2));
-    expect(find.textContaining('network search failed'), findsNothing);
+    expect(find.text('Network search failed'), findsNothing);
   });
 
   testWidgets('a daemon row is a labelled button of at least 48 dp', (
@@ -82,7 +81,7 @@ void main() {
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
 
-    final size = tester.getSize(find.byType(FilledButton));
+    final size = tester.getSize(find.widgetWithText(FilledButton, 'Retry'));
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
   });
@@ -140,24 +139,10 @@ void main() {
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
 
-    final size = tester.getSize(find.byType(OutlinedButton));
+    final size = tester.getSize(
+      find.widgetWithText(FilledButton, 'Enter the address by hand'),
+    );
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
-  });
-
-  test('theme text colors reach 4.5:1 contrast', () {
-    final scheme = ColorScheme.fromSeed(seedColor: Colors.indigo);
-    double ratio(Color a, Color b) {
-      final (hi, lo) = (a.computeLuminance(), b.computeLuminance());
-      return (hi > lo ? hi + 0.05 : lo + 0.05) /
-          (hi > lo ? lo + 0.05 : hi + 0.05);
-    }
-
-    expect(ratio(scheme.onSurface, scheme.surface), greaterThanOrEqualTo(4.5));
-    expect(
-      ratio(scheme.onSurfaceVariant, scheme.surface),
-      greaterThanOrEqualTo(4.5),
-    );
-    expect(ratio(scheme.onPrimary, scheme.primary), greaterThanOrEqualTo(4.5));
   });
 }

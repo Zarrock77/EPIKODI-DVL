@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart'
-    show AudioTrack, PlayerState, Tracks, VideoTrack;
+    show AudioTrack, PlayerState, SubtitleTrack, Tracks, VideoTrack;
 import 'package:salon_desktop/playback_failure.dart';
 import 'package:salon_desktop/playback_monitor.dart';
 import 'package:salon_desktop/player_link.dart';
@@ -271,5 +271,74 @@ void main() {
 
     expect(page.stops, 1);
     expect(page.failures, [PlaybackFailure.notFound]);
+  });
+
+  test('reports the tracks once the media plays, without the auto and no entries of libmpv, then each change', () async {
+    final page = Page(link: link)
+      ..state = const PlayerState(
+        tracks: Tracks(
+          audio: [
+            AudioTrack('auto', null, null),
+            AudioTrack('no', null, null),
+            AudioTrack('1', null, 'eng'),
+            AudioTrack('2', 'Comments', ''),
+          ],
+          subtitle: [
+            SubtitleTrack('auto', null, null),
+            SubtitleTrack('no', null, null),
+            SubtitleTrack('3', '', 'fre'),
+          ],
+        ),
+      );
+    // Before the media plays: kept for `started`.
+    page.monitor
+      ..onTracks()
+      ..onAudioSelected('auto') // libmpv has not chosen yet
+      ..onAudioSelected('1')
+      ..onSubtitleSelected('no');
+    page
+      ..change((s) => s.copyWith(playing: true, duration: minute))
+      ..monitor.onSubtitleSelected('3');
+
+    final tracks = {
+      'type': 'tracks',
+      'audio': [
+        {'id': '1', 'language': 'eng', 'title': null},
+        {'id': '2', 'language': null, 'title': 'Comments'},
+      ],
+      'subtitles': [
+        {'id': '3', 'language': 'fre', 'title': null},
+      ],
+      'audio_id': '1',
+      'subtitle_id': null,
+    };
+    expect(await sentUntilVolume(), [
+      started(duration: 60000),
+      tracks,
+      {...tracks, 'subtitle_id': '3'},
+      volume,
+    ]);
+  });
+
+  test('cuts the tracks to what the daemon accepts', () async {
+    final page = Page(link: link)
+      ..state = PlayerState(
+        tracks: Tracks(
+          audio: [
+            AudioTrack('1', 'T' * 250, 'L' * 40),
+            AudioTrack('9' * 65, null, null), // an id the daemon refuses
+            for (var i = 2; i < 150; i++) AudioTrack('$i', null, null),
+          ],
+        ),
+      );
+    page
+      ..change((s) => s.copyWith(playing: true))
+      ..monitor.onTracks();
+
+    final sent = await sentUntilVolume();
+    final audio = (sent[1]! as Map)['audio'] as List;
+    expect(audio, hasLength(100));
+    expect(audio.first, {'id': '1', 'language': 'L' * 32, 'title': 'T' * 200});
+    expect(audio[1], {'id': '2', 'language': null, 'title': null});
   });
 }

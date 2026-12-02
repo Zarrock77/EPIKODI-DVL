@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 
-import 'discovery.dart';
-import 'home_page.dart';
-import 'pairing_client.dart';
-import 'token_store.dart';
+import 'connection/daemon_session.dart';
+import 'connection/discovery.dart';
+import 'connection/token_store.dart';
+import 'screens/discovery_screen.dart';
+import 'theme/dvl_theme.dart';
 
 void main() {
   runApp(
     RemoteApp(
       discovery: NsdDaemonDiscovery(),
-      pairingClient: HttpPairingClient(),
-      tokenStore: SecureTokenStore(),
+      connector: DaemonConnector(store: SecureTokenStore()),
     ),
   );
 }
@@ -19,26 +19,18 @@ class RemoteApp extends StatelessWidget {
   const RemoteApp({
     super.key,
     required this.discovery,
-    required this.pairingClient,
-    required this.tokenStore,
+    required this.connector,
   });
 
   final DaemonDiscovery discovery;
-  final PairingClient pairingClient;
-  final TokenStore tokenStore;
+  final DaemonConnector connector;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Media center remote',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-      ),
-      home: HomePage(
-        discovery: discovery,
-        pairingClient: pairingClient,
-        tokenStore: tokenStore,
-      ),
+      title: 'DVL',
+      theme: dvlTheme(),
+      home: DiscoveryScreen(discovery: discovery, connector: connector),
     );
   }
 }

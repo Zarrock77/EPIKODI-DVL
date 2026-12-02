@@ -12,6 +12,21 @@ class FakeProcess implements Process {
   final exit = Completer<int>();
   final errors = StreamController<List<int>>();
 
+  /// Exits by itself when its stdin is closed, as the daemon does (`MEDIAD_EXIT_WITH_PARENT`).
+  bool quitsOnEndOfInput = false;
+  bool inputClosed = false;
+  late final input = StreamController<List<int>>()
+    ..stream.listen(
+      null,
+      onDone: () {
+        inputClosed = true;
+        if (quitsOnEndOfInput) die(0);
+      },
+    );
+
+  @override
+  late final IOSink stdin = IOSink(input);
+
   /// Writes [line] on the error output, closes it and exits with [code].
   void die(int code, [String? line]) {
     if (exit.isCompleted) return;
@@ -61,8 +76,15 @@ class Harness {
     processes.last.die(1);
   }
 
+  /// The next `/health` checks to drop, as a connection closed by the daemon under a request.
+  var droppedChecks = 0;
+
   late final http.Client client = MockClient((request) async {
     if (!up) throw http.ClientException('connection refused');
+    if (request.url.path == '/health' && droppedChecks > 0) {
+      droppedChecks--;
+      throw http.ClientException('connection closed before full header');
+    }
     if (request.url.path == '/sources') {
       return http.Response('[]', sourcesStatus);
     }
@@ -72,6 +94,7 @@ class Harness {
   DaemonLauncher launcher({
     String url = 'http://127.0.0.1:8000',
     String? command,
+    String? appDir,
     Map<String, String> environment = const {},
     Duration timeout = const Duration(seconds: 5),
     bool comesUp = true,
@@ -83,6 +106,7 @@ class Harness {
   }) => DaemonLauncher(
     url,
     command: command,
+    appDir: appDir,
     environment: environment,
     startupTimeout: timeout,
     maxRestarts: maxRestarts,
@@ -110,6 +134,36 @@ class Harness {
 }
 
 void main() {
+  group('stopProcess', () {
+    test(
+      'closes stdin, and a daemon that quits by itself is not killed',
+      () async {
+        final process = FakeProcess()..quitsOnEndOfInput = true;
+        final forced = <Process>[];
+
+        await stopProcess(process, force: (p) async => forced.add(p));
+
+        expect(process.inputClosed, isTrue);
+        expect(process.exit.isCompleted, isTrue);
+        expect(forced, isEmpty);
+      },
+    );
+
+    test('kills a daemon still running after the grace delay', () async {
+      final process = FakeProcess();
+      final forced = <Process>[];
+
+      await stopProcess(
+        process,
+        grace: const Duration(milliseconds: 50),
+        force: (p) async => forced.add(p),
+      );
+
+      expect(process.inputClosed, isTrue);
+      expect(forced, [process]);
+    });
+  });
+
   test('a daemon that is already running is reused and left alone', () async {
     final h = Harness()..up = true;
     final launcher = h.launcher();
@@ -142,6 +196,10 @@ void main() {
       matches(RegExp(r'^[0-9a-f]{64}$')),
     ); // 32 bytes, hex
     expect(env['MEDIAD_EXIT_WITH_PARENT'], '1');
+    expect(
+      env.containsKey('MEDIAD_HOST'),
+      isFalse,
+    ); // a command of the developer: loopback default
     expect(
       launcher.token,
       env['MEDIAD_LOCAL_TOKEN'],
@@ -497,6 +555,32 @@ void main() {
     },
   );
 
+  test('a reused daemon is reported as stopped after three missed checks in a row, not before', () async {
+    final h = Harness()..up = true;
+    final launcher = h.launcher(
+      watchInterval: const Duration(milliseconds: 20),
+    );
+    await launcher.ensureRunning();
+    final events = <DaemonException?>[];
+    launcher.events.listen(events.add);
+
+    // A connection the daemon closed under a check, twice in a row: not a stop.
+    h.droppedChecks = 2;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(h.droppedChecks, 0); // every dropped check was made
+    expect(events, isEmpty);
+
+    // The count starts again after a good answer: two drops again are not a stop either.
+    h.droppedChecks = 2;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(events, isEmpty);
+
+    h.droppedChecks = 3;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(events.single?.message, contains('did not start it'));
+    await launcher.stop();
+  });
+
   group('resolveCommand', () {
     test('uses the configured command line as is', () {
       expect(DaemonLauncher.resolveCommand('  C:\\apps\\mediad.exe  --x '), [
@@ -516,6 +600,16 @@ void main() {
       expect(DaemonLauncher.resolveCommand('', appDir: dir.path), [exe.path]);
     });
 
+    test('is not split when the folder of the app holds a space', () {
+      final dir = Directory.systemTemp.createTempSync('DVL app ');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final exe = File(
+        '${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
+      )..writeAsStringSync('');
+
+      expect(DaemonLauncher.resolveCommand(null, appDir: dir.path), [exe.path]);
+    });
+
     test('falls back to the daemon sources through uv', () {
       final dir = Directory.systemTemp.createTempSync('app');
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -524,6 +618,59 @@ void main() {
         'uv',
         'run',
       ]);
+    });
+  });
+
+  test(
+    'a daemon started from the sources keeps the loopback default',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('app'); // no mediad in it
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final h = Harness();
+      final launcher = h.launcher(appDir: dir.path);
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      expect(h.started.single[0], 'uv');
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env.containsKey('MEDIAD_HOST'), isFalse);
+    },
+  );
+
+  group('the bundled daemon', () {
+    late Directory dir;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('app');
+      File(
+        '${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
+      ).writeAsStringSync('');
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('listens on every interface, so that the phone reaches it', () async {
+      final h = Harness();
+      final launcher = h.launcher(appDir: dir.path);
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env['MEDIAD_HOST'], '0.0.0.0');
+    });
+
+    test('keeps the MEDIAD_HOST of the environment', () async {
+      final h = Harness();
+      final launcher = h.launcher(
+        appDir: dir.path,
+        environment: {'MEDIAD_HOST': '127.0.0.1'},
+      );
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env.containsKey('MEDIAD_HOST'), isFalse); // inherited as it is
     });
   });
 }

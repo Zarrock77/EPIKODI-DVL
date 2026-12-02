@@ -3,7 +3,8 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
@@ -83,6 +84,24 @@ Future<void> main() async {
   }
 }
 
+/// The keyboard key each key of the phone's remote stands for. Home has none: [SalonApp] closes every
+/// page above the first screen, and the app shell, when it is that screen, opens its Home section.
+const remoteKeyboardKeys = {
+  RemoteKey.up: (LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp),
+  RemoteKey.down: (LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown),
+  RemoteKey.left: (LogicalKeyboardKey.arrowLeft, PhysicalKeyboardKey.arrowLeft),
+  RemoteKey.right: (
+    LogicalKeyboardKey.arrowRight,
+    PhysicalKeyboardKey.arrowRight,
+  ),
+  RemoteKey.ok: (LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter),
+  RemoteKey.back: (LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape),
+  RemoteKey.playPause: (
+    LogicalKeyboardKey.mediaPlayPause,
+    PhysicalKeyboardKey.mediaPlayPause,
+  ),
+};
+
 /// The token only goes to the daemon: a play command may carry any URL.
 Map<String, String>? headersFor(DaemonClient client, String url) {
   final target = Uri.tryParse(url);
@@ -141,11 +160,17 @@ class _SalonAppState extends State<SalonApp> {
   /// The theme shown: the one of the active profile, switched from the settings.
   final _themes = ThemeSelection(ThemeCatalog.shipped);
   StreamSubscription<PlayCommand>? _commands;
+  StreamSubscription<RemoteKey>? _keys;
+  StreamSubscription<PlaybackCommand>? _volumeCommands;
 
   @override
   void initState() {
     super.initState();
     _commands = widget.link?.commands.listen(_play);
+    _keys = widget.link?.keys.listen(_press);
+    _volumeCommands = widget.link?.playback.listen((command) {
+      if (command is VolumeCommand) _setVolume(command);
+    });
     // The daemon keeps the volume even when nothing plays: it is reported from the start.
     _volume.addListener(_reportVolume);
     _reportVolume();
@@ -157,6 +182,8 @@ class _SalonAppState extends State<SalonApp> {
   @override
   void dispose() {
     _commands?.cancel();
+    _keys?.cancel();
+    _volumeCommands?.cancel();
     _volume.dispose();
     _themes.dispose();
     super.dispose();
@@ -181,6 +208,28 @@ class _SalonAppState extends State<SalonApp> {
             ),
       ),
     );
+  }
+
+  /// The volume from the phone: the app's, whether a media plays or not. It is reported back like any
+  /// change, and announced as the keyboard would announce it, since no key was pressed here.
+  void _setVolume(VolumeCommand command) {
+    final message = _volume.set(command.level, muted: command.muted);
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      TextDirection.ltr,
+    );
+  }
+
+  /// A key of the phone's remote acts as its keyboard key, on whatever screen has the focus. Home
+  /// closes whatever is above the first screen (a page, the player, a dialog), so it also stops a video
+  /// cast on « Who is watching? » or on the error screen, before the app shell exists.
+  void _press(RemoteKey key) {
+    if (remoteKeyboardKeys[key] case (final logical, final physical)) {
+      pressKey(logical, physical);
+    } else if (key == RemoteKey.home) {
+      _navigator.currentState?.popUntil((route) => route.isFirst);
+    }
   }
 
   Widget _gate(Widget library) {

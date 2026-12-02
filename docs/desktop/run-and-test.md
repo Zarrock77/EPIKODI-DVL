@@ -63,9 +63,10 @@ posters are not loaded in them.
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
   built-in speech reads the entries, the open one as selected; the clock shows 24 hours and follows
   the minutes.
-- `salon_app_test.dart` (3 tests): a play command opens the player page, a second one replaces it,
+- `salon_app_test.dart` (4 tests): a play command opens the player page, a second one replaces it,
   and one back reaches the app shell; `SalonApp` reports the volume to the link at start and on each
-  change of the level or the mute; a play command gets the token only for a URL of the daemon. The
+  change of the level or the mute; a volume command from the phone becomes the volume of the app, is
+  reported and is announced with the words of the keyboard; a play command gets the token only for a URL of the daemon. The
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
 - `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
@@ -108,15 +109,17 @@ posters are not loaded in them.
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
   a change that sends both fields, deletion and the avatars.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
+- `player_link_test.dart` (16 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
-  `Authorization` header, and a new token after a restart; `pause` and `resume` commands; invalid
+  `Authorization` header, and a new token after a restart; each playback command (`pause`,
+  `resume`, `stop`, `seek`, `volume`, `audio_track`, `subtitles`), the malformed ones dropped; `key`
+  commands, an unknown key ignored; `tracks` sent once per change and not after the stop; invalid
   messages ignored; each report sent once (`started`, `position` once per second and after a seek,
   `paused`, `resumed`, `error` with its detail cut to 500 characters, `stopped` with each reason,
   `volume` only when it changes); nothing more from a
   stopped session; a session replaced by a newer media is stopped at its exact last position, then
   sends nothing more; nothing sent while disconnected, then the current state after the
-  reconnection (the server holds the second connection, so the test does not depend on timing);
+  reconnection, tracks included (the server holds the second connection, so the test does not depend on timing);
   closing the link reports the media as stopped; reconnection after the daemon hangs up.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
@@ -129,6 +132,12 @@ posters are not loaded in them.
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
+- `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key
+  but Home has a keyboard key; Down and Up move the focus on the home screen as the arrows do; OK opens
+  the pairing dialog of Settings and presses its Close button, Back closes it, each time with the focus
+  back on its row; Home closes the player and opens Home; in the player, Up and Right reach and move
+  the seek bar and keep the overlay shown, and Play/Pause plays and shows the hidden overlay; a key
+  never types into a text field, and Down leaves it.
 - `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
   times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
   has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
@@ -156,14 +165,19 @@ posters are not loaded in them.
   the disk; an error means « cannot be opened » only before the tracks or the duration are known (the
   VP8 case and the WebM with no duration of [format-checks.md](format-checks.md), a song with one
   audio track); the codes are distinct and short enough for the daemon.
-- `playback_monitor_test.dart` (7 tests, plain `test`s; the player state is set by the test, the
+- `playback_monitor_test.dart` (9 tests, plain `test`s; the player state is set by the test, the
   diagnosis is a fake except for `http://`, the link talks to a real WebSocket server on the loopback
   interface): `started` once the player plays, then `position`, `paused` and `stopped` `ended`; an
   error before the media opened stops the player, asks the cause once with the page's URL and headers,
   and reports `error` then `stopped` `error`, then nothing more; errors once the tracks are listed (the
   WebM with no duration) change nothing; `http://` reports `invalid_url`; leaving during the diagnosis
   gives `stopped` `error` and drops the late cause; closing gives the exact position, then nothing
-  more; with no link, the failure is still shown.
+  more; with no link, the failure is still shown; the tracks kept until the media plays, then sent
+  after `started` and on each change of the selection, without libmpv's `auto` and `no`; the tracks cut
+  to what the daemon accepts.
+- `player_commands_test.dart` (2 tests, with a fake of media_kit's `Player`): pause, resume, seek,
+  each track command and stop act on the player, and each is announced with the words of its key; a
+  track libmpv does not list, its `auto` and `no`, and the volume are left alone.
 
 MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
 ([format-checks.md](format-checks.md)), and the scrolling of a grid of 1000 movies with

@@ -158,7 +158,7 @@ flutter run -d linux --release -t tool/playback_bench.dart \
 CPU and RAM on Linux, from another terminal while the video plays:
 
 ```bash
-PID=$(pgrep -f 'bundle/salon_desktop$'); T=$(getconf CLK_TCK)
+PID=$(pgrep -f 'bundle/dvl$'); T=$(getconf CLK_TCK)
 prev=$(awk '{print $14+$15}' /proc/$PID/stat); sleep 1
 for i in $(seq 30); do cur=$(awk '{print $14+$15}' /proc/$PID/stat)
   echo "cpu=$(( (cur-prev)*100/T ))% rss=$(awk '/VmRSS/{print int($2/1024)}' /proc/$PID/status)MB"
@@ -168,7 +168,7 @@ for i in $(seq 30); do cur=$(awk '{print $14+$15}' /proc/$PID/stat)
 On Windows, from PowerShell while the video plays (100 = one core, over the real interval):
 
 ```powershell
-$p = Get-Process salon_desktop; $clock = [Diagnostics.Stopwatch]::StartNew()
+$p = Get-Process dvl; $clock = [Diagnostics.Stopwatch]::StartNew()
 $prev = $p.TotalProcessorTime.TotalMilliseconds; $t = 0
 1..30 | ForEach-Object { Start-Sleep 1; $p.Refresh(); $cur = $p.TotalProcessorTime.TotalMilliseconds
   $now = $clock.Elapsed.TotalMilliseconds

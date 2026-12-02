@@ -1,22 +1,44 @@
+import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/latency_page.dart';
-import 'package:salon_mobile/pairing_client.dart';
+import 'package:salon_mobile/connection/daemon_session.dart';
+import 'package:salon_mobile/dev/latency_screen.dart';
 
 import 'fakes.dart';
 
+/// A daemon whose player follows pause and resume, unless [stuck]; no player when [playing] is null.
+class _Player {
+  _Player({this.playing = true, this.stuck = false});
+
+  bool? playing;
+  bool stuck;
+
+  FakeDaemon daemon() => FakeDaemon({
+    'GET /player': (_) => reply({
+      'connected': playing != null,
+      'state': playing == null ? null : {'playing': playing},
+    }),
+    'POST /player/pause': (_) => _set(false),
+    'POST /player/resume': (_) => _set(true),
+  });
+
+  ResponseBody _set(bool value) {
+    if (playing == null) return failure(409, 'player_not_connected');
+    if (!stuck) playing = value;
+    return reply({'status': 'sent'});
+  }
+}
+
 Future<void> _pump(
   WidgetTester tester,
-  FakeClient client, {
+  FakeDaemon daemon, {
   Duration timeout = const Duration(seconds: 2),
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: LatencyPage(
-        daemon: salon,
-        client: client,
-        store: FakeStore('saved'),
+    themed(
+      LatencyScreen(
+        session: DaemonSession(salon, 'saved', httpAdapter: daemon),
         runs: 3,
         runTimeout: timeout,
       ),
@@ -33,12 +55,12 @@ void main() {
   testWidgets('runs the benchmark, shows the stats and copies them', (
     tester,
   ) async {
-    final client = FakeClient();
-    await _pump(tester, client);
+    final player = _Player();
+    await _pump(tester, player.daemon());
     await _start(tester);
 
     // 3 runs from "playing": pause, resume, pause.
-    expect(client.playing, isFalse);
+    expect(player.playing, isFalse);
     expect(find.text('Finished: 3 of 3 runs'), findsOneWidget);
     expect(find.textContaining('Within the 200 ms target'), findsOneWidget);
     expect(find.text('Failures 0'), findsOneWidget);
@@ -59,7 +81,7 @@ void main() {
   });
 
   testWidgets('a player that never reacts counts as failures', (tester) async {
-    await _pump(tester, FakeClient(stuck: true), timeout: Duration.zero);
+    await _pump(tester, _Player(stuck: true).daemon(), timeout: Duration.zero);
     await _start(tester);
 
     expect(find.text('Failures 3'), findsOneWidget);
@@ -68,24 +90,40 @@ void main() {
   });
 
   testWidgets('no player connected stops with a message', (tester) async {
-    await _pump(tester, FakeClient(playing: null));
+    await _pump(tester, _Player(playing: null).daemon());
     await _start(tester);
 
     expect(find.textContaining('No player is connected'), findsOneWidget);
     expect(find.text('Copy results'), findsNothing);
   });
 
+  testWidgets('a player with nothing open asks to start a video', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      FakeDaemon({
+        'GET /player': (_) => reply({'connected': true, 'state': null}),
+      }),
+    );
+    await _start(tester);
+
+    expect(find.text('Nothing playing'), findsOneWidget);
+    expect(find.textContaining('start a video'), findsOneWidget);
+    expect(find.textContaining('No player is connected'), findsNothing);
+  });
+
   testWidgets('a network error ends the benchmark with a message', (
     tester,
   ) async {
-    await _pump(tester, FakeClient(playerFailure: PairingFailure.unavailable));
+    await _pump(tester, _Player().daemon()..offline = true);
     await _start(tester);
 
-    expect(find.textContaining('unreachable'), findsOneWidget);
+    expect(find.textContaining('does not answer'), findsOneWidget);
   });
 
   testWidgets('the start button is at least 48 dp', (tester) async {
-    await _pump(tester, FakeClient());
+    await _pump(tester, _Player().daemon());
     expect(
       tester.getSize(find.widgetWithText(FilledButton, 'Start')).height,
       greaterThanOrEqualTo(48),

@@ -35,3 +35,7 @@ media-demo/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Installers built locally (packaging/)
+packaging/windows/Output/
+*.deb

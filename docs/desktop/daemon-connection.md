@@ -51,7 +51,8 @@ charset.
    app; the token to use is the one from the environment (null if unset). It then calls `GET /sources`
    with that token: a 401 is an error (the daemon refuses our token), any other answer is accepted.
 2. Otherwise, if the URL host is `127.0.0.1`, `localhost` or `::1`, it starts the daemon with
-   `MEDIAD_PORT` set to the port of the URL and `MEDIAD_LOCAL_TOKEN` set to a new token
+   `MEDIAD_PORT` set to the port of the URL, `MEDIAD_HOST=0.0.0.0` when it is the bundled `mediad`
+   (see [the daemon command](#the-daemon-command)) and `MEDIAD_LOCAL_TOKEN` set to a new token
    (`DaemonLauncher.generateToken()`: 32 bytes from `Random.secure`, hex, kept in memory and never
    written to disk), then polls `/health` every 200 ms for up to 30 s. A daemon
    on another machine is never started.
@@ -67,7 +68,10 @@ charset.
    console, line by line, with our token replaced by `<token>`.
 4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` sets it on
    `HttpDaemonClient` and `PlayerLink`.
-5. `stop()` kills the process tree if this launcher started it. On Windows it uses
+5. `stop()` stops the daemon if this launcher started it (`stopProcess`). It first closes the
+   daemon's standard input: with `MEDIAD_EXIT_WITH_PARENT=1` the daemon then shuts down cleanly and
+   sends its mDNS goodbye, so the phones drop it at once ([discovery.md](../daemon/discovery.md#stop-and-goodbye)).
+   A daemon still running 3 s later is killed with its whole tree. On Windows that uses
    `taskkill /T /F`, because the daemon is a tree (`uv` or the PyInstaller bootloader spawn the real
    Python process) and killing the root alone leaves the daemon running; elsewhere `kill()`.
 
@@ -92,9 +96,12 @@ the daemon:
   process started meanwhile is killed. `ensureRunning()` starts with `stop()`, so a daemon of ours,
   or a restart under way, never stays running untracked next to the new start.
 - **A reused daemon** (not started by us, or on another machine) is not restarted: `GET /health`
-  is checked every `watchInterval` (5 s), and the first failure sends a `DaemonException` that says
-  it stopped and that this app does not restart it. Retry then starts our own daemon when the URL
-  is on this machine.
+  is checked every `watchInterval` (2 s), and `missedChecks` (3) failures in a row send a
+  `DaemonException` that says it stopped and that this app does not restart it, about 6 s after the
+  stop. Retry then starts our own daemon when the URL is on this machine. A single failure is not a
+  stop: one slow answer, or a kept-alive connection the daemon closes just as a check reuses it, must
+  not bring up the error screen while the daemon runs. The interval stays under uvicorn's keep-alive
+  timeout (5 s) for the same reason: at 5 s, the two met and a running daemon was reported stopped.
 
 `main()` sets `launcher.token` on `HttpDaemonClient` (read on every call) and `PlayerLink` (read at
 each connection) on every event, before `DaemonGate` sees it. The player channel loses its socket
@@ -135,8 +142,13 @@ tokens of `docs/design/ui-spec.md`.
 The command to run, in order (`DaemonLauncher.resolveCommand`):
 
 1. `MEDIAD_COMMAND`, as a whole command line (`--dart-define=MEDIAD_COMMAND=...` first, then the
-   environment variable of the same name).
-2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable.
+   environment variable of the same name). It is split on spaces: a path with a space in it needs
+   a wrapper script.
+2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable: the
+   [installed layout](../ci/packaging.md#layout-of-a-package). Its path is never split, so an
+   install folder such as `C:\Program Files\DVL` works (checked on 2026-12-01). This daemon serves
+   the phone: it gets `MEDIAD_HOST=0.0.0.0` unless the environment of the app sets `MEDIAD_HOST`
+   ([ADR 0007](../adr/0007-packaging-and-daemon-lifecycle.md)).
 3. `uv run --directory ../../daemon python -m mediad`, relative to the working directory, which is
    right for `flutter run` from `apps/desktop`.
 
@@ -145,9 +157,10 @@ file of the daemon is not loaded by this default command) and its output is forw
 of the app, if any, without the token.
 
 Its standard input is a pipe that the app keeps open and never writes to, and `MEDIAD_EXIT_WITH_PARENT=1`
-is set. When the app process ends in any way (crash, kill, `flutter run` stopped) the OS closes the
-pipe and the daemon shuts down by itself, so no orphan daemon keeps a token that the next launch does
-not know (which would answer 401 forever). See [the daemon configuration](../daemon/configuration.md).
+is set. `stop()` closes it to ask for a clean stop (step 5 above). When the app process ends in any
+way (crash, kill, `flutter run` stopped) the OS closes the pipe and the daemon shuts down by itself,
+so no orphan daemon keeps a token that the next launch does not know (which would answer 401
+forever). See [the daemon configuration](../daemon/configuration.md).
 
 shortcut: a hot restart keeps the same process, so the pipe stays open and the restarted app finds a
 daemon whose token it lost (401). Stop the app instead of hot-restarting when the daemon matters; not

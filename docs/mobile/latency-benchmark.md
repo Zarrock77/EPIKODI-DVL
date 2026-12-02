@@ -7,7 +7,10 @@ Measures the phone -> daemon -> player latency against the 200 ms target of
 
 ## How it works
 
-`lib/latency_page.dart`, reached from the "Latency benchmark" button of the paired daemon page.
+`lib/dev/latency_screen.dart`, a hidden developer screen: a build made with
+`--dart-define=DVL_DEV_TOOLS=true` shows a "Latency benchmark" button in Settings (the gear of the
+remote's status line). A normal build does not show it. It is kept, hidden, rather than removed:
+the release-build run named in the result below still needs it.
 Everything is timed on the phone clock only. For each of 50 runs:
 
 1. `GET /player` gives the current state; the target is the opposite of `state.playing`.
@@ -19,16 +22,17 @@ The screen shows the progress, then the median, the 95th percentile (nearest ran
 the maximum, the failures and a verdict: within the target when the p95 is at most 200 ms and no
 run failed. "Copy results" puts a plain-text block (all samples in ms) on the clipboard for the report.
 
-The maths (`LatencyStats`, `latencyReport`) are pure Dart in `lib/latency_stats.dart`. The calls
-(`setPlaying`, `isPlaying`) are on `PairingClient`, so tests use `FakeClient`.
+The maths (`LatencyStats`, `latencyReport`) are pure Dart in `lib/dev/latency_stats.dart`. The calls
+go through the `DaemonSession`, so tests use a fake daemon with a player that follows the commands.
 
 ## Run it
 
-Pair the phone, make sure the desktop app is running (it is the player), open a media item, then
-tap "Latency benchmark" and "Start". Without a connected player (409) or with a revoked token the
+Run the app with `flutter run --release --dart-define=DVL_DEV_TOOLS=true`, pair the phone, make
+sure the desktop app is running (it is the player), open a media item, then open Settings, tap
+"Latency benchmark" and "Start". Without a connected player (409) or with a revoked token the
 benchmark stops with a message. A network error during a run counts as a failure.
 
-Tests: `test/latency_stats_test.dart` (maths, report), `test/latency_page_test.dart` (screen).
+Tests: `test/latency_stats_test.dart` (maths, report), `test/latency_screen_test.dart` (screen).
 
 ## Result (2026-10-26)
 

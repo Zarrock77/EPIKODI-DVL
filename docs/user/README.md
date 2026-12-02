@@ -10,6 +10,7 @@ build it. Each page is written with the feature it describes.
 | Page | What is in it |
 |---|---|
 | [Getting started](../getting-started.md) | Running the prototype on Windows, with the phone or the emulator |
+| [install.md](install.md) | Installing, updating and uninstalling DVL on Windows and Linux, the first launch and the firewall, the Android remote control, where the data is stored |
 
-Planned, with their features: installing the media center, adding a source, browsing and playing,
+Planned, with their features: adding a source, browsing and playing,
 pairing the phone and using the remote control, profiles and parental control, accessibility settings.

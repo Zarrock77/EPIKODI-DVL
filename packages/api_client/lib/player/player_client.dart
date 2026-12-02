@@ -5,9 +5,13 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/audio_track_request.dart';
 import '../models/play_request.dart';
 import '../models/player_status.dart';
+import '../models/seek_request.dart';
 import '../models/sent.dart';
+import '../models/subtitles_request.dart';
+import '../models/volume_request.dart';
 
 part 'player_client.g.dart';
 
@@ -26,6 +30,26 @@ abstract class PlayerClient {
   /// Resume
   @POST('/player/resume')
   Future<Sent> resume();
+
+  /// Stop
+  @POST('/player/stop')
+  Future<Sent> stop();
+
+  /// Seek
+  @POST('/player/seek')
+  Future<Sent> seek({@Body() required SeekRequest body});
+
+  /// Set Volume
+  @POST('/player/volume')
+  Future<Sent> setVolume({@Body() required VolumeRequest body});
+
+  /// Select Audio Track
+  @POST('/player/audio-track')
+  Future<Sent> selectAudioTrack({@Body() required AudioTrackRequest body});
+
+  /// Select Subtitles
+  @POST('/player/subtitles')
+  Future<Sent> selectSubtitles({@Body() required SubtitlesRequest body});
 
   /// Player Status
   @GET('/player')

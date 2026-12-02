@@ -55,6 +55,12 @@ DEVICE_OK = [
     ("GET", "/sources/x/index", None),
     ("GET", "/player", None),
     ("POST", "/player/play", PLAY),
+    ("POST", "/player/stop", None),
+    ("POST", "/player/seek", {"delta_ms": 10000}),
+    ("POST", "/player/volume", {"delta": 5}),
+    ("POST", "/player/audio-track", {"id": "2"}),
+    ("POST", "/player/subtitles", {"id": None}),
+    ("POST", "/remote/key", {"key": "ok"}),
     ("GET", "/movies", None),
     ("GET", "/movies/1", None),  # numeric ids: "x" would be a 422
     ("GET", "/series", None),
