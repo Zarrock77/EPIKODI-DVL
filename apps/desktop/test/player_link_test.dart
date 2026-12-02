@@ -74,6 +74,37 @@ const spring = NowPlaying(mediaId: '42', title: 'Spring', kind: 'movie');
 const minute = Duration(minutes: 1);
 Duration ms(int milliseconds) => Duration(milliseconds: milliseconds);
 
+const english = MediaTracks(
+  audio: [
+    MediaTrack('1', language: 'eng'),
+    MediaTrack('2', title: 'Comments'),
+  ],
+  subtitles: [MediaTrack('3', language: 'fre')],
+  audioId: '1',
+);
+const englishJson = {
+  'type': 'tracks',
+  'audio': [
+    {'id': '1', 'language': 'eng', 'title': null},
+    {'id': '2', 'language': null, 'title': 'Comments'},
+  ],
+  'subtitles': [
+    {'id': '3', 'language': 'fre', 'title': null},
+  ],
+  'audio_id': '1',
+  'subtitle_id': null,
+};
+
+/// A command as a short text, to compare them.
+String describe(PlaybackCommand command) => switch (command) {
+  PauseCommand(:final pause) => pause ? 'pause' : 'resume',
+  StopCommand() => 'stop',
+  SeekCommand(:final position) => 'seek ${position.inMilliseconds}',
+  VolumeCommand(:final level, :final muted) => 'volume $level $muted',
+  AudioTrackCommand(:final id) => 'audio $id',
+  SubtitlesCommand(:final id) => 'subtitles $id',
+};
+
 void main() {
   late FakeDaemon daemon;
   late PlayerLink link;
@@ -156,18 +187,82 @@ void main() {
     expect(received.map((c) => c.title), ['Last']);
   });
 
-  test('turns pause and resume commands into the pauses stream', () async {
+  test('turns the commands for the media and the volume into the playback stream, and ignores malformed ones', () async {
     daemon.serve();
     link = PlayerLink(daemon.url)..start();
     final socket = await daemon.connections.stream.first;
-    final pauses = link.pauses.take(2).toList();
+    final commands = link.playback.take(8).toList();
 
-    socket
-      ..add('{"type":"pause"}')
-      ..add('{"type":"resume"}');
+    for (final message in [
+      {'type': 'pause'},
+      {'type': 'resume'},
+      {'type': 'stop'},
+      {'type': 'seek', 'position_ms': 60000},
+      {'type': 'seek', 'position_ms': -1},
+      {'type': 'seek', 'position_ms': '60000'},
+      {
+        'type': 'seek',
+        'position_ms': 9223372036854775807,
+      }, // more than a Duration holds
+      {'type': 'volume', 'level': 40, 'muted': false},
+      {'type': 'volume', 'level': 101, 'muted': false},
+      {'type': 'volume', 'level': 40},
+      {'type': 'audio_track', 'id': '2'},
+      {'type': 'audio_track', 'id': 2},
+      {'type': 'subtitles'}, // `id` is required, null turns them off
+      {'type': 'subtitles', 'id': null},
+      {'type': 'subtitles', 'id': '3'},
+    ]) {
+      socket.add(jsonEncode(message));
+    }
 
-    expect(await pauses.timeout(const Duration(seconds: 5)), [true, false]);
+    final received = await commands.timeout(const Duration(seconds: 5));
+    expect(received.map(describe), [
+      'pause',
+      'resume',
+      'stop',
+      'seek 60000',
+      'volume 40 false',
+      'audio 2',
+      'subtitles null',
+      'subtitles 3',
+    ]);
   });
+
+  test(
+    'reports the tracks once per change, and nothing after the media stopped',
+    () async {
+      await connect();
+      link.started(spring, duration: minute)
+        ..reportTracks(english)
+        ..reportTracks(english) // the same: not sent again
+        ..reportTracks(
+          const MediaTracks(
+            audio: [
+              MediaTrack('1', language: 'eng'),
+              MediaTrack('2', title: 'Comments'),
+            ],
+            subtitles: [MediaTrack('3', language: 'fre')],
+            audioId: '2',
+            subtitleId: '3',
+          ),
+        )
+        ..stop(StopReason.stopped, ms(500))
+        ..reportTracks(english); // over: dropped
+
+      final sent = await daemon.sentUntil({
+        'type': 'stopped',
+        'reason': 'stopped',
+        'position_ms': 500,
+      });
+      expect(sent.skip(1).toList(), [
+        // after `started`
+        englishJson,
+        {...englishJson, 'audio_id': '2', 'subtitle_id': '3'},
+        {'type': 'stopped', 'reason': 'stopped', 'position_ms': 500},
+      ]);
+    },
+  );
 
   test(
     'turns key commands into the keys stream, and ignores an unknown key',
@@ -369,13 +464,11 @@ void main() {
     await until(() => daemon.paths.length == 2);
     session
       ..report(ms(5200), minute, true)
-      ..report(ms(6100), minute, false);
+      ..report(ms(6100), minute, false)
+      ..reportTracks(english);
     link.reportVolume(60, true);
     admit.complete();
-    await daemon.sentUntil({
-      'type': 'paused',
-      'position_ms': 6100,
-    }, connection: 1);
+    await daemon.sentUntil(englishJson, connection: 1);
 
     session.report(ms(6500), minute, true); // the reports go on from there
     final sent = await daemon.sentUntil({
@@ -393,6 +486,7 @@ void main() {
         'duration_ms': 60000,
       },
       {'type': 'paused', 'position_ms': 6100},
+      englishJson,
       {'type': 'resumed', 'position_ms': 6500},
     ]);
   });

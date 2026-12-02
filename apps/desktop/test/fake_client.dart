@@ -481,8 +481,14 @@ class FakeLink implements PlayerLink {
   @override
   Stream<PlayCommand> get commands => controller.stream;
 
+  /// The commands for the media and the volume, as the daemon relays them. Synchronous, as
+  /// [keyController].
+  final playbackController = StreamController<PlaybackCommand>.broadcast(
+    sync: true,
+  );
+
   @override
-  Stream<bool> get pauses => const Stream.empty();
+  Stream<PlaybackCommand> get playback => playbackController.stream;
 
   /// The keys of the phone's remote, as the daemon relays them. Synchronous: a key added is pressed
   /// at once, as `sendKeyEvent` does with a keyboard key.

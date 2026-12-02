@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart'
@@ -163,12 +164,16 @@ class _SalonAppState extends State<SalonApp> {
   final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
   StreamSubscription<RemoteKey>? _keys;
+  StreamSubscription<PlaybackCommand>? _volumeCommands;
 
   @override
   void initState() {
     super.initState();
     _commands = widget.link?.commands.listen(_play);
     _keys = widget.link?.keys.listen(_press);
+    _volumeCommands = widget.link?.playback.listen((command) {
+      if (command is VolumeCommand) _setVolume(command);
+    });
     // The daemon keeps the volume even when nothing plays: it is reported from the start.
     _volume.addListener(_reportVolume);
     _reportVolume();
@@ -181,6 +186,7 @@ class _SalonAppState extends State<SalonApp> {
   void dispose() {
     _commands?.cancel();
     _keys?.cancel();
+    _volumeCommands?.cancel();
     _volume.dispose();
     super.dispose();
   }
@@ -203,6 +209,17 @@ class _SalonAppState extends State<SalonApp> {
               link: widget.link,
             ),
       ),
+    );
+  }
+
+  /// The volume from the phone: the app's, whether a media plays or not. It is reported back like any
+  /// change, and announced as the keyboard would announce it, since no key was pressed here.
+  void _setVolume(VolumeCommand command) {
+    final message = _volume.set(command.level, muted: command.muted);
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      TextDirection.ltr,
     );
   }
 
