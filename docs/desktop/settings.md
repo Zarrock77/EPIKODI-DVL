@@ -45,7 +45,9 @@ row each, the default theme first ([themes.md](themes.md)):
   read out. The choice is then saved for the active profile (`saveProfileTheme`, `PATCH
   /profiles/{id}/settings`).
 - When the daemon refuses the save, « The theme could not be saved: <reason> » is written under the
-  list with an error icon and read out; the theme stays shown until the app starts again.
+  list with an error icon and read out; the theme stays shown until the app starts again. Saves run
+  one after the other, so the daemon keeps the last choice, and the refusal of a choice already
+  replaced is not shown.
 - Opening the tab puts the focus on the row of the theme shown.
 - The theme of a profile is applied when the app shell opens and when another profile is chosen
   (« Who is watching? »); a theme the app no longer has, or a daemon that cannot answer at start,
@@ -138,7 +140,9 @@ Colour roles come from the Material colour scheme, which the theme maps from its
 - « Display and themes »: the list, the theme shown selected and « Active »; Enter switches the app
   at once, announced, saved for the profile, the focus kept on the row; a refused save written and
   announced; the theme of the profile shown from the start; an unknown theme or a daemon that cannot
-  answer gives the default theme. Switching profile is tested in `profile_menu_test.dart`.
+  answer gives the default theme; a late answer does not undo a choice; two quick choices are saved
+  in order; the other rows have no selected state. Switching profile is tested in
+  `profile_menu_test.dart`.
 
 ## Known limits
 

@@ -206,10 +206,15 @@ class _AppShellState extends State<AppShell> {
   /// Shows the theme saved for the profile. When the daemon cannot say, the theme shown stays.
   Future<void> _applyTheme() async {
     final id = widget.profile.id;
+    final switches = widget.themes.switches;
     try {
       final theme = await widget.client.profileTheme(id);
-      // Another profile may have been chosen meanwhile.
-      if (mounted && widget.profile.id == id) widget.themes.select(theme);
+      // Another profile, or another theme in Settings, may have been chosen meanwhile.
+      if (mounted &&
+          widget.profile.id == id &&
+          widget.themes.switches == switches) {
+        widget.themes.select(theme);
+      }
     } on DaemonException catch (e) {
       debugPrint('The theme of profile $id could not be read: ${e.message}');
     }

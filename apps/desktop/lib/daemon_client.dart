@@ -510,6 +510,7 @@ class HttpDaemonClient implements DaemonClient {
     );
     if (adapter != null) dio.httpClientAdapter = adapter;
     _api = api.RestClient(dio);
+    _dio = dio;
   }
 
   @override
@@ -519,6 +520,7 @@ class HttpDaemonClient implements DaemonClient {
   /// Set it again when the daemon was started with a new one.
   String? token;
   late final api.RestClient _api;
+  late final Dio _dio;
 
   @override
   Map<String, String> get authHeaders => {
@@ -830,22 +832,12 @@ class HttpDaemonClient implements DaemonClient {
       (await _send(() => _api.profiles.profileSettings(profileId: id))).theme;
 
   @override
-  Future<void> saveProfileTheme(int id, String theme) async {
-    // The generated client sends every key, null included (a reset): the others are sent back as read.
-    final now = await _send(() => _api.profiles.profileSettings(profileId: id));
-    await _send(
-      () => _api.profiles.changeProfileSettings(
-        profileId: id,
-        body: api.ProfileSettingsChange(
-          theme: theme,
-          subtitleSize: now.subtitleSize,
-          subtitleColor: now.subtitleColor,
-          subtitleBackground: now.subtitleBackground,
-          subtitleDelayMs: now.subtitleDelayMs,
-        ),
-      ),
-    );
-  }
+  Future<void> saveProfileTheme(int id, String theme) =>
+      // A raw request: the generated client sends every key, and a null key is a reset to its default.
+      _send(
+        () =>
+            _dio.patch<void>('/profiles/$id/settings', data: {'theme': theme}),
+      );
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {

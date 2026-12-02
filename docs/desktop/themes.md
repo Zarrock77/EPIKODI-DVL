@@ -44,9 +44,11 @@ its own. A theme is a data file: its format, field by field, and how to write on
 5. **Per profile.** The daemon keeps the theme in the profile settings
    ([daemon profiles](../daemon/profiles.md#settings-of-a-profile)). `AppShell` reads it with
    `DaemonClient.profileTheme(id)` when it opens and when the active profile changes, then selects
-   it; when the daemon cannot answer, the theme shown stays. Settings saves a choice with
-   `saveProfileTheme(id, theme)`, which sends the other settings back as they were read (the
-   generated client sends every key).
+   it; when the daemon cannot answer, the theme shown stays. An answer that comes after a theme was
+   chosen in Settings is dropped (`ThemeSelection.switches`), so it never undoes that choice.
+   Settings saves a choice with `saveProfileTheme(id, theme)`, a raw `PATCH` with the `theme` key
+   only: the generated client would send every key, and a `null` key resets it. Saves run one after
+   the other, and only the latest choice reports a refusal.
 6. **Home rows.** `HomeSection` draws the rows of `DvlTheme.of(context).homeRows`, in that order;
    Up and Down and the initial focus follow the same list.
 
@@ -71,13 +73,17 @@ its own. A theme is a data file: its format, field by field, and how to write on
   test file, as `main` does.
 - `test/theme_test.dart`: the shipped files, their contrast, the mapping, the row order, and a refusal
   with its reason for a missing role, a colour that is not hex, an unknown font, an unknown or
-  repeated row, another format version, a text below 4.5:1 and a wrong title weight; a refused file
+  repeated row, another format version, a text below 4.5:1, a translucent text and a wrong title
+  weight; a refused file
   left out, an unknown id giving the default theme.
 - `test/settings_page_test.dart`, group « Display and themes »: the list and its semantics, a switch
   applied at once and saved through the fake client with the focus kept, a refused save, the saved
-  theme shown from the start, an unknown theme and a daemon that cannot answer giving the default.
+  theme shown from the start, an unknown theme and a daemon that cannot answer giving the default, a
+  late answer that does not undo a choice, two quick choices saved in order, and no selected state on
+  the other rows.
+- `test/daemon_client_test.dart`: `saveProfileTheme` sends the `theme` key only.
 - `test/profile_menu_test.dart`: switching profile shows the theme of the other profile.
-- `test/home_section_test.dart`: a theme that reorders and hides rows.
+- `test/home_section_test.dart`: a theme that reorders and hides rows; a hidden row is not read.
 
 ## Known limits
 

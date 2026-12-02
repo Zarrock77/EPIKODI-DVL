@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -427,6 +429,58 @@ void main() {
       variant: windows,
     );
 
+    testWidgets(
+      'the other rows have no selected state: only a list of choices has one',
+      (tester) async {
+        await openSettings(tester, FakeClient());
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Pair a phone')),
+          isSemantics(isButton: true, hasSelectedState: false),
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a theme chosen while the theme of the profile is still read is not undone by the answer',
+      (tester) async {
+        final client = _Gated();
+        await openSettings(tester, client);
+        await openThemes(tester);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter); // Repère
+
+        client.read.complete('veillee'); // the answer read at start comes late
+        await tester.pumpAndSettle();
+        expect(background(tester), repere.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'two quick choices are saved in order, and only the last one reports a refusal',
+      (tester) async {
+        final client = _Gated()..read.complete('veillee');
+        await openSettings(tester, client);
+        await openThemes(tester);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter); // Repère, its save waits
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        await press(tester, LogicalKeyboardKey.enter); // Veillée
+        expect(client.saving, ['repere']); // the second waits for the first
+
+        client.saves.removeAt(0).completeError(DaemonException('busy'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('could not be saved'), findsNothing);
+        expect(client.saving, ['repere', 'veillee']);
+        client.saves.removeAt(0).complete();
+        await tester.pumpAndSettle();
+        expect(client.themes, {1: 'veillee'});
+        expect(background(tester), veillee.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+
     testWidgets('the theme saved for the profile is shown from the start', (
       tester,
     ) async {
@@ -446,4 +500,25 @@ void main() {
       variant: windows,
     );
   });
+}
+
+/// A daemon that answers the theme of the profile, and each save, when the test says so.
+class _Gated extends FakeClient {
+  final read = Completer<String>();
+  final saves = <Completer<void>>[];
+
+  /// The themes whose save started, in order.
+  final saving = <String>[];
+
+  @override
+  Future<String> profileTheme(int id) => read.future;
+
+  @override
+  Future<void> saveProfileTheme(int id, String theme) async {
+    saving.add(theme);
+    final done = Completer<void>();
+    saves.add(done);
+    await done.future;
+    themes[id] = theme;
+  }
 }

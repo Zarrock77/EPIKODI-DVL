@@ -104,10 +104,10 @@ and the subtitle style (#122). They are a closed list, typed and validated by th
 - `PATCH` is a partial change: only the keys in the body change, and `null` resets a key to its
   default (its row is deleted). An unknown key or a wrong value is a `422` and nothing is saved. It
   needs the local token, like every other change of a profile.
-- The generated Dart client sends every key of `ProfileSettingsChange`, `null` included: a client
-  that uses it sends the current value of the keys it does not change (the desktop app does).
-  `shortcut:` two clients that change different keys at the same moment may overwrite each other;
-  send only the changed key (a raw request) if a second client starts changing settings.
+- The generated Dart client sends every key of `ProfileSettingsChange`, `null` included, so a call
+  through it resets the keys it does not set. A client that changes one key sends that key only, in
+  a raw request (the desktop app does for `theme`); a key never sent keeps following the daemon
+  default.
 - A change of at least one key publishes `profile.settings_changed` with the `profile_id` on
   `/ws/events` ([events.md](events.md)), so the TV applies a change made from another client.
 - The values are stored as JSON text in `profile_setting`, one row per key that was set. A key the model no longer has is ignored when read. Adding a key is an additive

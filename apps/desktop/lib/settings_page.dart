@@ -106,6 +106,10 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Why the theme just chosen could not be saved.
   String? _themeError;
 
+  /// The last theme chosen here, and the saves still running, in order.
+  var _themeChoice = 0;
+  Future<void> _themeSaves = Future.value();
+
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
 
@@ -214,13 +218,20 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Shows [theme] at once, then saves it for the profile. A refusal is written and read out; the theme
   /// stays shown until the app starts again.
   Future<void> _chooseTheme(DvlTheme theme) async {
+    final choice = ++_themeChoice;
     widget.themes.select(theme.id);
     setState(() => _themeError = null);
     _say('Setting applied.');
+    // One save after the other: the daemon keeps the last choice, as the screen shows it.
+    final save = _themeSaves.then(
+      (_) => widget.client.saveProfileTheme(widget.profile.id, theme.id),
+    );
+    _themeSaves = save.then<void>((_) {}, onError: (_) {});
     try {
-      await widget.client.saveProfileTheme(widget.profile.id, theme.id);
+      await save;
     } on DaemonException catch (e) {
-      if (!mounted) return;
+      // A refusal of a choice already replaced is not news.
+      if (!mounted || choice != _themeChoice) return;
       final text = 'The theme could not be saved: ${e.message}';
       setState(() => _themeError = text);
       _say(text);
@@ -605,15 +616,15 @@ class _SettingRow extends StatefulWidget {
     required this.name,
     this.description,
     this.trailing,
-    this.selected = false,
+    this.selected,
     required this.onPressed,
   });
 
   final FocusNode? node;
   final String label;
 
-  /// Announced as selected: the theme shown, in a list of themes.
-  final bool selected;
+  /// Announced as selected or not, in a list of choices (the themes). Null: no selected state.
+  final bool? selected;
   final IconData icon;
   final String name;
   final String? description;
