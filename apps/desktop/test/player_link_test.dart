@@ -169,6 +169,27 @@ void main() {
     expect(await pauses.timeout(const Duration(seconds: 5)), [true, false]);
   });
 
+  test(
+    'turns key commands into the keys stream, and ignores an unknown key',
+    () async {
+      daemon.serve();
+      link = PlayerLink(daemon.url)..start();
+      final socket = await daemon.connections.stream.first;
+      final keys = link.keys.take(2).toList();
+
+      socket
+        ..add('{"type":"key","key":"down"}')
+        ..add('{"type":"key","key":"enter"}')
+        ..add('{"type":"key"}')
+        ..add('{"type":"key","key":"play_pause"}');
+
+      expect(await keys.timeout(const Duration(seconds: 5)), [
+        RemoteKey.down,
+        RemoteKey.playPause,
+      ]);
+    },
+  );
+
   test('reports the start, the position once per second, pause, resume and the end, each once', () async {
     await connect();
 

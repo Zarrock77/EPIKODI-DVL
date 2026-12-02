@@ -1,4 +1,4 @@
-"""The playback commands of the control API (ADR 0003, section 7), relayed to a fake player on /ws/player."""
+"""The commands of the control API (ADR 0003, sections 7 and 8), relayed to a fake player on /ws/player."""
 
 from contextlib import contextmanager
 
@@ -27,7 +27,9 @@ COMMANDS = [
     ("/player/audio-track", {"id": "2"}, {"type": "audio_track", "id": "2"}),
     ("/player/subtitles", {"id": "3"}, {"type": "subtitles", "id": "3"}),
     ("/player/subtitles", {"id": None}, {"type": "subtitles", "id": None}),
+    ("/remote/key", {"key": "ok"}, {"type": "key", "key": "ok"}),
 ]
+KEYS = ["up", "down", "left", "right", "ok", "back", "home", "play_pause"]
 
 
 @pytest.fixture
@@ -183,3 +185,25 @@ def test_malformed_tracks_are_ignored(client):
     bad = {"type": "tracks", **TRACKS, "audio": [{"id": ""}]}
     with player(client, STARTED, bad):
         assert client.get("/player").json()["state"]["tracks"] is None
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_each_key_of_the_remote_is_relayed_even_while_nothing_plays(client, key):
+    with player(client) as ws:
+        assert client.post("/remote/key", json={"key": key}).json() == {"status": "sent"}
+        assert ws.receive_json() == {"type": "key", "key": key}
+
+
+def test_a_key_pressed_without_a_player_is_never_delivered_later(client):
+    assert client.post("/remote/key", json={"key": "down"}).json()["code"] == "player_not_connected"
+    with player(client) as ws:
+        client.post("/remote/key", json={"key": "up"})
+        assert ws.receive_json() == {"type": "key", "key": "up"}  # the first message: `down` was dropped
+
+
+@pytest.mark.parametrize("body", [{}, {"key": "enter"}, {"key": "UP"}, {"key": None}, {"key": ["up"]}])
+def test_an_unknown_key_is_a_422(client, body):
+    with player(client):
+        response = client.post("/remote/key", json=body)
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_body"

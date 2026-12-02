@@ -280,8 +280,9 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   void initState() {
     super.initState();
     // Every key restarts the delay, also the ones a control handles (the seek bar takes Left and
-    // Right): a global handler sees them all, and lets them through.
+    // Right): a global handler sees them all, and lets them through. The keys of the phone too.
     HardwareKeyboard.instance.addHandler(_onAnyKey);
+    remoteKeyHandlers.add(_onAnyKey);
     SemanticsBinding.instance.addSemanticsEnabledListener(_update);
   }
 
@@ -303,6 +304,7 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    remoteKeyHandlers.remove(_onAnyKey);
     SemanticsBinding.instance.removeSemanticsEnabledListener(_update);
     _timer?.cancel();
     _playFocus.dispose();

@@ -108,9 +108,10 @@ posters are not loaded in them.
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
   a change that sends both fields, deletion and the avatars.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
+- `player_link_test.dart` (15 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
-  `Authorization` header, and a new token after a restart; `pause` and `resume` commands; invalid
+  `Authorization` header, and a new token after a restart; `pause` and `resume` commands; `key`
+  commands, an unknown key ignored; invalid
   messages ignored; each report sent once (`started`, `position` once per second and after a seek,
   `paused`, `resumed`, `error` with its detail cut to 500 characters, `stopped` with each reason,
   `volume` only when it changes); nothing more from a
@@ -129,6 +130,12 @@ posters are not loaded in them.
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
+- `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key
+  but Home has a keyboard key; Down and Up move the focus on the home screen as the arrows do; OK opens
+  the pairing dialog of Settings and presses its Close button, Back closes it, each time with the focus
+  back on its row; Home closes the player and opens Home; in the player, Up and Right reach and move
+  the seek bar and keep the overlay shown, and Play/Pause plays and shows the hidden overlay; a key
+  never types into a text field, and Down leaves it.
 - `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
   times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
   has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar

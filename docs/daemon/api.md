@@ -26,6 +26,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | POST | `/player/volume` | Body: exactly one of `{"level": 40}` (0 to 100), `{"delta": -5}` (-100 to 100) or `{"muted": true}`. `409` `volume_unknown` before the player reported its volume. |
 | POST | `/player/audio-track` | Body: `{"id": "2"}`, an id of the `playback.tracks` event. `409` `nothing_playing` while nothing plays. |
 | POST | `/player/subtitles` | Body: `{"id": "3"}`, or `{"id": null}` to turn them off (`id` is required). `409` `nothing_playing` while nothing plays. |
+| POST | `/remote/key` | A key of the phone's remote, relayed to the player. Body: `{"key": "down"}`, one of `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `play_pause` (anything else is a `422`). Never queued: without a player it is a `409` `player_not_connected`. See [player-channel.md](player-channel.md). |
 | GET | `/player` | `{"connected": bool, "state": ..., "volume": ..., "queue": ...}`: whether a player is registered, what it plays (`null` when nothing plays), its last volume (`null` before the first report) and the queue. The same state as the snapshot of `/ws/events`. |
 | GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`, `progress`, `poster`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
 | GET | `/movies/{movie_id}` | One movie, same fields plus its metadata: `runtime_ms`, `overview`, `age_rating`, `rating`, `genres`, `cast` (`name`, `character`), `match`, `attribution`, `poster_large` and `backdrop`; `404` `not_found`. |
@@ -80,7 +81,7 @@ profile already has that name), `last_profile` (409, the last profile cannot be 
 command while nothing plays) and `volume_unknown` (409, a volume change before the player reported
 its volume).
 
-`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when a `POST /player/...` route finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
+`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when a `POST /player/...` route or `POST /remote/key` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
 other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
 empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
 local source, a local folder that is relative, missing or unreadable (these location checks answer

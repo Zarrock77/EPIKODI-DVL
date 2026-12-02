@@ -484,6 +484,13 @@ class FakeLink implements PlayerLink {
   @override
   Stream<bool> get pauses => const Stream.empty();
 
+  /// The keys of the phone's remote, as the daemon relays them. Synchronous: a key added is pressed
+  /// at once, as `sendKeyEvent` does with a keyboard key.
+  final keyController = StreamController<RemoteKey>.broadcast(sync: true);
+
+  @override
+  Stream<RemoteKey> get keys => keyController.stream;
+
   @override
   String? token;
 

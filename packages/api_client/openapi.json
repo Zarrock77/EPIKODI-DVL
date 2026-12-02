@@ -1492,6 +1492,47 @@
         }
       }
     },
+    "/remote/key": {
+      "post": {
+        "tags": [
+          "remote"
+        ],
+        "summary": "Press Key",
+        "operationId": "press_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/player": {
       "get": {
         "tags": [
@@ -1919,6 +1960,30 @@
         },
         "type": "object",
         "title": "IndexProgress"
+      },
+      "KeyRequest": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right",
+              "ok",
+              "back",
+              "home",
+              "play_pause"
+            ],
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "KeyRequest",
+        "description": "A key of the remote on the phone (ADR 0003, section 8)."
       },
       "MediaFile": {
         "properties": {

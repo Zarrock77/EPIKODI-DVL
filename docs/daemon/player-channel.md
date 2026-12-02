@@ -14,6 +14,7 @@ there is no hello message; the handshake needs the local token (see [authenticat
 | daemon to player | `{"type": "volume", "level": 40, "muted": false}` | Set the volume (0 to 100) and the mute, always both. The player answers with a `volume` report. |
 | daemon to player | `{"type": "audio_track", "id": "2"}` | Play the audio track with this id, an `id` of the last `tracks` report. |
 | daemon to player | `{"type": "subtitles", "id": "3"}`, `{"type": "subtitles", "id": null}` | Show the subtitles with this id, or none. |
+| daemon to player | `{"type": "key", "key": "down"}` | A key of the remote on a phone: `up`, `down`, `left`, `right`, `ok`, `back`, `home` or `play_pause`. The player handles it as the matching key of its keyboard, on whatever screen it shows. |
 | player to daemon | `{"type": "started", "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000}` | A media starts (it replaces the one that played). `media_id` is the library id, or `null` for a media outside the library (a cast). `kind` is a short word such as `movie`, `episode` or `video`. `duration_ms` is `0` until known. |
 | player to daemon | `{"type": "paused", "position_ms": 1500}`, `{"type": "resumed", "position_ms": 1500}` | Pause or resume, with the position at that moment. Ignored when nothing plays. |
 | player to daemon | `{"type": "position", "position_ms": 12000, "duration_ms": 90000, "playing": true}` | Where the player is. Sent when the second or the `playing` flag changes (about once per second), after a seek, and again after a reconnection. `duration_ms` is `0` until known. |
@@ -41,7 +42,9 @@ message above:
   level, a `level` or a `delta` unmutes, as a TV remote does, and the level stays between 0 and 100.
   Before the first `volume` report it answers `409` `volume_unknown`;
 - a track id is not checked against the last `tracks` report: the player ignores an id it does not
-  know.
+  know;
+- a key (`POST /remote/key`) needs no media; it is sent at once or refused, never queued, so a key
+  pressed while the TV app is away does not fire once it is back.
 
 The answer is `200` `{"status": "sent"}` as soon as the message is sent; the new state comes back as
 the report of the player, then as an event for every client.
@@ -76,7 +79,7 @@ Python entry points:
   command raises `CommandRefused`, which the API answers with `409` and its `code`.
 - `mediad.profiles.progress.ProgressRecorder`: saves the position of what plays from the events of
   the channel ([progress.md](progress.md)).
-- `mediad.playback.events.EventHub`: the `/ws/events` channel ([events.md](events.md)). `mediad.api.app.PlayRequest`, `SeekRequest`, `VolumeRequest`, `AudioTrackRequest` and `SubtitlesRequest` are the bodies of the `POST /player/...` routes.
+- `mediad.playback.events.EventHub`: the `/ws/events` channel ([events.md](events.md)). `mediad.api.app.PlayRequest`, `SeekRequest`, `VolumeRequest`, `AudioTrackRequest` and `SubtitlesRequest` are the bodies of the `POST /player/...` routes, `KeyRequest` the one of `POST /remote/key`.
 - `mediad.api.mdns.ZeroconfRegistrar`: mDNS registration; `Registrar` is the protocol it implements.
 - `mediad/__main__.py`: reads the settings, sets up the log, builds the app and runs uvicorn
   (`python -m mediad`).

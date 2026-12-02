@@ -64,8 +64,43 @@ already maps the arrows, Enter and Tab (`WidgetsApp` default shortcuts); `FocusN
 When a page or a dialog closes, the focus goes back to the control that had it on the screen below
 (Flutter keeps it per route): the item that started the player, the button that opened the dialog.
 
-The phone remote will go through the same code: ADR 0003 (section 8) relays its keys to the app as if
-they were pressed on the keyboard. That relay is not built yet.
+## The remote of a phone
+
+The phone sends its keys to the daemon (`POST /remote/key`), which relays them on the player channel
+([player-channel.md](player-channel.md#commands)). Each one acts as a keyboard key, on whatever screen
+has the focus:
+
+| Phone key | Keyboard key |
+|---|---|
+| Up, Down, Left, Right | The arrows |
+| OK | Enter |
+| Back | Escape |
+| Play/Pause | The Play/Pause media key |
+| Home | None: closes every page and dialog above the app shell (the player too, which stops the video) and opens Home, with the focus in it |
+
+`SalonApp` listens to `PlayerLink.keys` and calls `pressKey` (`lib/focus_navigation.dart`) with the
+keyboard key of `remoteKeyboardKeys` (`lib/main.dart`); the app shell listens for Home itself, since it
+alone knows its sections.
+
+`pressKey` gives the key the path the keyboard does: a key down then a key up, to the focused node then
+up its ancestors until one handles it, the walk `FocusManager` does with a real key. The same
+`Shortcuts`, `Actions` and `onKeyEvent` handlers act, so a phone key moves the focus, activates, goes
+back, seeks on the seek bar, shows the hidden overlay of the player or plays and pauses exactly as the
+keyboard does, and the screen reader announces the same focus. Two choices:
+
+- **Through the focus tree, not a faked platform event.** Feeding the event to the engine
+  (`KeyEventManager`) would also update `HardwareKeyboard`, which tracks the keys held down: a phone key
+  could then cross a real key held at the same time and break that state. Invoking the intents directly
+  (`DirectionalFocusIntent`, `ActivateIntent`, `BackIntent`) was not enough either: the seek bar and
+  the hidden overlay read the keys themselves (`onKeyEvent`), and they would act differently from the
+  keyboard.
+- **The global key handlers.** A widget that watches every key with `HardwareKeyboard.addHandler` does
+  not see a phone key, so it adds the same handler to `remoteKeyHandlers`: the player overlay does,
+  so that a phone key also keeps it shown.
+
+A phone key has no character, so it never types into a text field: Up and Down leave the field, Left
+and Right move its cursor, as the keyboard keys do. A key arrives on the TV about as fast as the
+network carries it; ADR 0003 aims at under 200 ms from the phone.
 
 ## Focus look
 
@@ -91,5 +126,6 @@ Checked on Windows 10 on 2026-10-30 with a debug build: the window covers the 19
 
 ## Tests
 
-`test/focus_navigation_test.dart`, listed in [run-and-test.md](run-and-test.md). Limits are in
+`test/focus_navigation_test.dart` and `test/remote_keys_test.dart`, listed in
+[run-and-test.md](run-and-test.md). Limits are in
 [known-limits.md](known-limits.md).

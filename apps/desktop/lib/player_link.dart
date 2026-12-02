@@ -28,6 +28,25 @@ typedef PlayFrom = void Function(NowPlaying media, String url, Duration start);
 /// Why a media is over, as the daemon is told in `stopped`.
 enum StopReason { stopped, ended, error }
 
+/// A key of the remote on the phone, relayed by the daemon (`key`, ADR 0003 section 8).
+enum RemoteKey {
+  up('up'),
+  down('down'),
+  left('left'),
+  right('right'),
+  ok('ok'),
+  back('back'),
+  home('home'),
+  playPause('play_pause');
+
+  const RemoteKey(this.wireName);
+
+  /// The name in the `key` message.
+  final String wireName;
+
+  static final _byWireName = {for (final key in values) key.wireName: key};
+}
+
 /// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon/player-channel.md).
 /// It reconnects by itself, so the daemon may start after the app or restart. It keeps what it reported
 /// (the media that plays, where it is, the volume) and sends it again after each connection.
@@ -51,6 +70,7 @@ class PlayerLink {
   late final Uri _url;
   final _commands = StreamController<PlayCommand>.broadcast();
   final _pauses = StreamController<bool>.broadcast();
+  final _keys = StreamController<RemoteKey>.broadcast();
   WebSocket? _socket;
   bool _closed = false;
   PlaybackSession? _session; // the media that plays, null when none does
@@ -60,6 +80,9 @@ class PlayerLink {
 
   /// `pause` (true) and `resume` (false) commands, for the video that is playing.
   Stream<bool> get pauses => _pauses.stream;
+
+  /// The keys pressed on the remote of a phone, to handle like the matching keyboard keys.
+  Stream<RemoteKey> get keys => _keys.stream;
 
   /// Connects, and keeps reconnecting until [close].
   void start() => unawaited(_run());
@@ -103,6 +126,8 @@ class PlayerLink {
     } else if (data is Map &&
         (data['type'] == 'pause' || data['type'] == 'resume')) {
       _pauses.add(data['type'] == 'pause');
+    } else if (data is Map && data['type'] == 'key') {
+      if (RemoteKey._byWireName[data['key']] case final key?) _keys.add(key);
     }
   }
 
@@ -149,6 +174,7 @@ class PlayerLink {
     await socket?.close();
     await _commands.close();
     await _pauses.close();
+    await _keys.close();
   }
 
   /// The media that plays, if any, is over: stopped by the user at its last known position.

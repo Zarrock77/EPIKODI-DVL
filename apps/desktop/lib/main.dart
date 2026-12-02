@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
@@ -89,6 +90,23 @@ final appTheme = ThemeData(
   ),
 );
 
+/// The keyboard key each key of the phone's remote stands for. Home has none: the app shell opens it.
+const remoteKeyboardKeys = {
+  RemoteKey.up: (LogicalKeyboardKey.arrowUp, PhysicalKeyboardKey.arrowUp),
+  RemoteKey.down: (LogicalKeyboardKey.arrowDown, PhysicalKeyboardKey.arrowDown),
+  RemoteKey.left: (LogicalKeyboardKey.arrowLeft, PhysicalKeyboardKey.arrowLeft),
+  RemoteKey.right: (
+    LogicalKeyboardKey.arrowRight,
+    PhysicalKeyboardKey.arrowRight,
+  ),
+  RemoteKey.ok: (LogicalKeyboardKey.enter, PhysicalKeyboardKey.enter),
+  RemoteKey.back: (LogicalKeyboardKey.escape, PhysicalKeyboardKey.escape),
+  RemoteKey.playPause: (
+    LogicalKeyboardKey.mediaPlayPause,
+    PhysicalKeyboardKey.mediaPlayPause,
+  ),
+};
+
 /// The token only goes to the daemon: a play command may carry any URL.
 Map<String, String>? headersFor(DaemonClient client, String url) {
   final target = Uri.tryParse(url);
@@ -144,11 +162,13 @@ class _SalonAppState extends State<SalonApp> {
   final _routes = RouteObserver<PageRoute<void>>();
   final _volume = PlayerVolume();
   StreamSubscription<PlayCommand>? _commands;
+  StreamSubscription<RemoteKey>? _keys;
 
   @override
   void initState() {
     super.initState();
     _commands = widget.link?.commands.listen(_play);
+    _keys = widget.link?.keys.listen(_press);
     // The daemon keeps the volume even when nothing plays: it is reported from the start.
     _volume.addListener(_reportVolume);
     _reportVolume();
@@ -160,6 +180,7 @@ class _SalonAppState extends State<SalonApp> {
   @override
   void dispose() {
     _commands?.cancel();
+    _keys?.cancel();
     _volume.dispose();
     super.dispose();
   }
@@ -183,6 +204,13 @@ class _SalonAppState extends State<SalonApp> {
             ),
       ),
     );
+  }
+
+  /// A key of the phone's remote acts as its keyboard key, on whatever screen has the focus.
+  void _press(RemoteKey key) {
+    if (remoteKeyboardKeys[key] case (final logical, final physical)) {
+      pressKey(logical, physical);
+    }
   }
 
   Widget _gate(Widget library) {

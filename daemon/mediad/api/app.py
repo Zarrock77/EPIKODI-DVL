@@ -133,6 +133,12 @@ class SubtitlesRequest(BaseModel):
     id: TrackId | None  # required: null turns the subtitles off
 
 
+class KeyRequest(BaseModel):
+    """A key of the remote on the phone (ADR 0003, section 8)."""
+
+    key: Literal["up", "down", "left", "right", "ok", "back", "home", "play_pause"]
+
+
 class PairRequest(BaseModel):
     code: str
     device_name: str = Field(min_length=1, max_length=64)
@@ -629,6 +635,11 @@ def create_app(
     @app.post("/player/subtitles", dependencies=[Depends(any_token)], tags=["player"])
     async def select_subtitles(request: SubtitlesRequest) -> Sent:
         return await player.select_subtitles(request.id)
+
+    @app.post("/remote/key", dependencies=[Depends(any_token)], tags=["remote"])
+    async def press_key(request: KeyRequest) -> Sent:
+        # Sent now or never: a key pressed while the TV app is away must not fire once it is back.
+        return await player.send({"type": "key", "key": request.key})
 
     @app.get("/player", dependencies=[Depends(any_token)], tags=["player"])
     def player_status() -> PlayerStatus:

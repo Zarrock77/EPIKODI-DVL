@@ -21,8 +21,11 @@ the daemon answers and after each restart ([daemon-connection.md](daemon-connect
 
 `commands` is a broadcast stream of `PlayCommand(url, title)`, which `SalonApp` turns into a player
 page ([playback.md](playback.md#starting-a-playback)); `pauses` is a broadcast stream of `true`
-(`pause`) and `false` (`resume`), applied by the open `PlayerPage`. Anything else the daemon sends
-(not JSON, unknown `type`, wrong field types) is ignored.
+(`pause`) and `false` (`resume`), applied by the open `PlayerPage`; `keys` is a broadcast stream of
+`RemoteKey` (`up`, `down`, `left`, `right`, `ok`, `back`, `home`, `playPause`), the keys of a phone's
+remote, which the app handles as its keyboard keys
+([keyboard-navigation.md](keyboard-navigation.md#the-remote-of-a-phone)). Anything else the daemon
+sends (not JSON, unknown `type` or key, wrong field types) is ignored.
 
 ## Reports
 

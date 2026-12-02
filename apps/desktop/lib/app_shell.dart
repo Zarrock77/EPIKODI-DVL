@@ -119,7 +119,8 @@ class AppShell extends StatefulWidget {
   /// The route observer of the app: Home reads « Continue watching » again when the player closes.
   final RouteObserver<PageRoute<void>>? routes;
 
-  /// The player channel: a movie started here is reported to the daemon and obeys pause and resume.
+  /// The player channel: a movie started here is reported to the daemon and obeys pause and resume;
+  /// the Home key of the phone's remote opens Home.
   final PlayerLink? link;
 
   /// Builds the page that plays a movie. Null: the [PlayerPage]. Tests replace it (no libmpv there).
@@ -176,10 +177,15 @@ class _AppShellState extends State<AppShell> {
   /// A source was added or removed: Movies and Series read the library again.
   final _sourcesChanged = SourcesChanged();
 
+  StreamSubscription<RemoteKey>? _homeKey;
+
   @override
   void initState() {
     super.initState();
     FocusManager.instance.addListener(_followFocus);
+    _homeKey = widget.link?.keys
+        .where((key) => key == RemoteKey.home)
+        .listen((_) => _goHome());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _enter(_active);
     });
@@ -188,6 +194,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_followFocus);
+    _homeKey?.cancel();
     for (final node in [
       ..._entries.values,
       ..._contents.values,
@@ -295,6 +302,13 @@ class _AppShellState extends State<AppShell> {
       // The focus left the menu: the wait is over.
       if (!inMenu) _waitingFor = null;
     });
+  }
+
+  /// The Home key of the phone's remote: closes whatever is above the shell (a page, the player, a
+  /// dialog) and opens Home, with the focus in it.
+  void _goHome() {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    _open(ShellSection.home);
   }
 
   void _open(ShellSection section) {
