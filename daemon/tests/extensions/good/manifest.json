@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.good",
+  "name": "Test good",
+  "version": "1.0.0",
+  "author": "DVL tests",
+  "description": "Behaves well: answers, keeps a file in its data folder, calls the daemon.",
+  "type": "widget",
+  "permissions": ["storage"],
+  "api_version": 1,
+  "entry": "main.ts"
+}
