@@ -126,6 +126,7 @@ class _ResumeDialogState extends State<ResumeDialog> {
                   // The title names the dialog, read once and first (ui-spec 6.11).
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     child: Text(
                       widget.title,

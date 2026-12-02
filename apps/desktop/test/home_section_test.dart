@@ -11,6 +11,7 @@ import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -225,6 +226,7 @@ void main() {
         tester.getSemantics(find.text('Continue watching')),
         isSemantics(label: 'Continue watching', isHeader: true),
       );
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -266,6 +268,7 @@ void main() {
   testWidgets(
     'an empty library says how to fill it, and the focus stays on the menu',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       await openHome(tester, FakeClient());
 
       expect(
@@ -284,6 +287,8 @@ void main() {
       // The entries to the sections do not take the initial focus: there is no poster.
       expect(find.text('Open Movies'), findsOneWidget);
       expect(focusedLabel(), 'Menu: Home');
+      expectReadableFocus(tester);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -384,10 +389,12 @@ void main() {
   testWidgets(
     'a row that cannot be read is an alert whose Retry is reached with Up and Down, and reads it again',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = homeClient()
         ..resumeError = 'The daemon refused the request (500).';
       final spoken = <String>[];
       await openHome(tester, client, spoken: spoken);
+      expectReadableFocus(tester);
 
       expect(find.text('Continue watching cannot be shown'), findsOneWidget);
       expect(
@@ -414,6 +421,7 @@ void main() {
       expect(spoken, [
         'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2',
       ]);
+      semantics.dispose();
     },
     variant: windows,
   );

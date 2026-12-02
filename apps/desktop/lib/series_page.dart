@@ -345,7 +345,12 @@ class _EpisodeListState extends State<_EpisodeList> {
             children: [
               for (final (i, episode) in episodes.indexed) ...[
                 if (i > 0) const SizedBox(height: _RowMeasures.gap),
-                _episodeRow(episode, i, autofocus: i == initial),
+                _episodeRow(
+                  episode,
+                  i,
+                  count: episodes.length,
+                  autofocus: i == initial,
+                ),
               ],
             ],
           ),
@@ -354,14 +359,24 @@ class _EpisodeListState extends State<_EpisodeList> {
     );
   }
 
-  Widget _episodeRow(EpisodeItem episode, int i, {required bool autofocus}) {
+  Widget _episodeRow(
+    EpisodeItem episode,
+    int i, {
+    required int count,
+    required bool autofocus,
+  }) {
     final number = 'Episode ${episode.number}';
     final title = episode.title;
     return _EpisodeRow(
       key: ValueKey(episode.id),
       node: i == 0 ? _first : null,
       name: title == null ? number : '$number · $title',
-      label: [number, ?title, ?spokenState(episode.progress)].join(', '),
+      label: [
+        number,
+        ?title,
+        ?spokenState(episode.progress),
+        '${i + 1} of $count',
+      ].join(', '),
       text: episode.overview,
       progress: episode.progress,
       autofocus: autofocus,

@@ -159,6 +159,7 @@ class _SourcesPageState extends State<SourcesPage> {
             children: [
               Semantics(
                 header: true,
+                headingLevel: 1,
                 child: Text(
                   'Sources',
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -205,9 +206,10 @@ class _SourcesPageState extends State<SourcesPage> {
                     ? const Text('No source yet: the library is empty.')
                     : ListView(
                         children: [
-                          for (final s in sources)
+                          for (final (i, s) in sources.indexed)
                             _SourceRow(
                               source: s,
+                              position: '${i + 1} of ${sources.length}',
                               progress: _progress[s.id],
                               onRemove: () => _remove(s),
                             ),
@@ -225,11 +227,15 @@ class _SourcesPageState extends State<SourcesPage> {
 class _SourceRow extends StatelessWidget {
   const _SourceRow({
     required this.source,
+    required this.position,
     required this.progress,
     required this.onRemove,
   });
 
   final Source source;
+
+  /// Its place in the list, spoken with the button: « 1 of 2 ».
+  final String position;
   final IndexProgress? progress;
   final VoidCallback onRemove;
 
@@ -282,13 +288,19 @@ class _SourceRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
+          // The name of the source is in the spoken label, not only in the tooltip: NVDA on Windows
+          // does not read a tooltip.
           Tooltip(
             message: 'Remove ${source.name}',
+            excludeFromSemantics: true,
             child: OutlinedButton.icon(
               style: focusRing,
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
-              label: const Text('Remove'),
+              label: Text(
+                'Remove',
+                semanticsLabel: 'Remove ${source.name}, $position',
+              ),
             ),
           ),
         ],
@@ -307,7 +319,11 @@ class _ConfirmRemove extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text('Remove $name?')),
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: Text('Remove $name?'),
+      ),
       content: const Text(
         'The media of this source will leave the library. Its files stay where they are.',
       ),
@@ -340,7 +356,7 @@ class _ChoiceDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text(title)),
+      title: Semantics(header: true, headingLevel: 1, child: Text(title)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -443,6 +459,7 @@ class _FolderPickerState extends State<FolderPicker> {
             children: [
               Semantics(
                 header: true,
+                headingLevel: 1,
                 child: Text(
                   'Choose a folder',
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -497,6 +514,7 @@ class _FolderPickerState extends State<FolderPicker> {
                           for (final (i, folder) in list.folders.indexed)
                             _FolderRow(
                               label: folder.name,
+                              position: '${i + 1} of ${list.folders.length}',
                               icon: Icons.folder_outlined,
                               autofocus: i == 0,
                               onPressed: () => _open(folder.path),
@@ -520,12 +538,16 @@ class _FolderPickerState extends State<FolderPicker> {
 class _FolderRow extends StatelessWidget {
   const _FolderRow({
     required this.label,
+    this.position,
     required this.icon,
     required this.autofocus,
     required this.onPressed,
   });
 
   final String label;
+
+  /// Its place among the folders, spoken after the name: « 2 of 5 ». Null for « Up ».
+  final String? position;
   final IconData icon;
   final bool autofocus;
   final VoidCallback onPressed;
@@ -535,7 +557,7 @@ class _FolderRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: FocusableCard(
-        label: label,
+        label: [label, ?position].join(', '),
         autofocus: autofocus,
         onPressed: onPressed,
         child: Row(

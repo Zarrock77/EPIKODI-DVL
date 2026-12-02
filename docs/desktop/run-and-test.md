@@ -51,7 +51,7 @@ posters are not loaded in them.
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
-- `app_shell_test.dart` (16 tests): the app opens on Home with the focus on its entry, then on its
+- `app_shell_test.dart` (17 tests): the app opens on Home with the focus on its entry, then on its
   first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
   returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
@@ -61,7 +61,8 @@ posters are not loaded in them.
   stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
   open one selected; the ring is on the focused entry and the open one is bold; a click opens a
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
-  built-in speech reads the entries, the open one as selected; the clock shows 24 hours and follows
+  built-in speech reads the entries, the open one as selected; a screen reader can read every
+  focusable element of each section (`expectReadableFocus`); the clock shows 24 hours and follows
   the minutes.
 - `salon_app_test.dart` (4 tests): a play command opens the player page, a second one replaces it,
   and one back reaches the app shell; `SalonApp` reports the volume to the link at start and on each
@@ -103,7 +104,7 @@ posters are not loaded in them.
   absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
-- `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
+- `settings_page_test.dart` (15 tests): see [settings.md](settings.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,

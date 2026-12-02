@@ -13,6 +13,7 @@ import 'detail_page_test.dart' show Played, expectFocused;
 import 'fake_client.dart';
 import 'home_section_test.dart'
     show focusedLabel, focusedOn, homeClient, openHome, pilot, press;
+import 'semantics_check.dart';
 import 'series_page_test.dart' show openSeries;
 
 /// The dialog of [pilot], started from « Continue watching » (its first poster, focused on Home).
@@ -82,6 +83,7 @@ void main() {
       expect(find.text('Resume'), findsOneWidget); // the visible label
       expect(find.text('Start over'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
+      expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.enter);
       expect(find.byType(ResumeDialog), findsNothing);

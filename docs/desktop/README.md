@@ -71,6 +71,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
+| `test/semantics_check.dart` | `expectReadableFocus`: the check of the semantics tree that the test of every screen runs (see [accessibility.md](accessibility.md#checked-by-the-tests)) |
 | `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones), the TV canvas, `pumpApp`, a fake player link |
 | `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |

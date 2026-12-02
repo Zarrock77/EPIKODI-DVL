@@ -8,6 +8,7 @@ import 'package:salon_desktop/main.dart';
 import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
 import 'fake_client.dart'
     show FakeClient, backToMenu, libraryClient, pumpApp, windows;
+import 'semantics_check.dart';
 
 /// The focusable row (or tab) showing [text].
 Finder row(String text) => find.widgetWithText(FocusableActionDetector, text);
@@ -43,15 +44,15 @@ Future<void> openSettings(WidgetTester tester, FakeClient client) async {
 
 void main() {
   testWidgets(
-    'lists the paired phones, each named « Revoke <name> », focus on Pair',
+    'lists the paired phones, each named « Revoke <name> » with its position, focus on Pair',
     (tester) async {
       await openSettings(tester, FakeClient());
 
       expect(find.text('DEVICES AND REMOTE'), findsOneWidget);
       expect(find.text('Pixel 8'), findsOneWidget);
       expect(find.text('Galaxy'), findsOneWidget);
-      expect(find.bySemanticsLabel('Revoke Pixel 8'), findsOneWidget);
-      expect(find.bySemanticsLabel('Revoke Galaxy'), findsOneWidget);
+      expect(find.bySemanticsLabel('Revoke Pixel 8, 1 of 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Revoke Galaxy, 2 of 2'), findsOneWidget);
       expect(focused(tester, row('Pair a phone')), isTrue);
     },
     variant: windows,
@@ -317,6 +318,50 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'a screen reader can read every element of both panels, the confirmation and the pairing dialog',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = FakeClient()..revokeError = 'This device is not paired.';
+      await openSettings(tester, client);
+      expectReadableFocus(tester);
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter); // the confirmation
+      expectReadableFocus(tester);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      await press(tester, LogicalKeyboardKey.enter); // refused: the error
+      expectReadableFocus(tester);
+
+      await press(tester, LogicalKeyboardKey.arrowUp);
+      // The pairing dialog: its countdown never lets the frames settle.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expectReadableFocus(tester);
+      await press(tester, LogicalKeyboardKey.escape);
+
+      await press(tester, LogicalKeyboardKey.arrowLeft);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter); // the Sources panel
+      expectReadableFocus(tester);
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets('a screen reader can read the error of the list and its Retry', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await openSettings(
+      tester,
+      FakeClient()..devicesError = 'The daemon refused the local token.',
+    );
+    expectReadableFocus(tester);
+    semantics.dispose();
+  }, variant: windows);
 
   testWidgets('the text of the screen has a contrast of 4.5:1 at least', (
     tester,

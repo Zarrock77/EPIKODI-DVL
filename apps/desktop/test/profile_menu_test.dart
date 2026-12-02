@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 
 import 'fake_client.dart' show FakeClient, backToMenu, windows;
+import 'semantics_check.dart';
 import 'home_section_test.dart'
     show
         countOf,
@@ -48,6 +49,7 @@ void main() {
       expect(find.bySemanticsLabel('Camille, profile menu'), findsOneWidget);
       expect(find.text('Manage profiles'), findsOneWidget);
       expect(focusedOn(tester, 'Switch profile'), isTrue);
+      expectReadableFocus(tester);
 
       // Back closes the menu; the focus goes back to the chip, then down to the menu.
       await press(tester, LogicalKeyboardKey.escape);

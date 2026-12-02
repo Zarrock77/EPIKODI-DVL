@@ -405,7 +405,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: body,
           )
         else
-          for (final device in devices) ...[
+          for (final (i, device) in devices.indexed) ...[
             if (device != devices.first)
               const SizedBox(height: _Measures.rowGap),
             _SettingRow(
@@ -414,7 +414,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 () => FocusNode(debugLabel: 'Phone: ${device.name}'),
               ),
               // Two phones may share a name: the id tells them apart, on screen and spoken (hint).
-              label: 'Revoke ${device.name}',
+              label: 'Revoke ${device.name}, ${i + 1} of ${devices.length}',
               icon: Icons.smartphone,
               name: device.name,
               description: 'ID ${device.id}',
@@ -735,7 +735,11 @@ class _ConfirmRevoke extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text('Revoke ${device.name}?')),
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: Text('Revoke ${device.name}?'),
+      ),
       content: Text(
         'This phone (ID ${device.id}) will lose access and will have to pair again.',
       ),

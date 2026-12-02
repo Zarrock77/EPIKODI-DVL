@@ -12,6 +12,7 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -85,6 +86,7 @@ void main() {
       );
       // No year: the title and the position only.
       expect(find.bySemanticsLabel('Spring, 2 of 2'), findsOneWidget);
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -231,6 +233,7 @@ void main() {
       expect(focused(), 49);
       expect(find.bySemanticsLabel('Not loaded, 51 of 120'), findsOneWidget);
       expect(find.text('Not loaded'), findsWidgets); // written, not only spoken
+      expectReadableFocus(tester);
       expect(client.asked.where((page) => page.$1 == 50), hasLength(1));
 
       await press(tester, LogicalKeyboardKey.arrowRight);
@@ -322,12 +325,14 @@ void main() {
   testWidgets(
     'an empty library offers to add a source, focused, and the posters come once it is added',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = FakeClient();
       await openLibrary(tester, client);
 
       expect(find.text('The library is empty'), findsOneWidget);
       final add = find.text('Add a source');
       expect(Focus.of(tester.element(add)).hasFocus, isTrue);
+      expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.enter);
       await tester.tap(find.text('A network share (WebDAV)'));
@@ -340,6 +345,7 @@ void main() {
       expect(client.added, ['http://127.0.0.1:8080/media']);
       expect(client.addedAs.single.$1, 'webdav');
       expect(find.text('Spring'), findsOneWidget);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -374,6 +380,7 @@ void main() {
         isSemantics(isLiveRegion: true),
       );
       expect(Focus.of(tester.element(find.text('Retry'))).hasFocus, isTrue);
+      expectReadableFocus(tester);
 
       client
         ..unreachable = false

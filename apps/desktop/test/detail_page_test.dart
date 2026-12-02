@@ -8,6 +8,7 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -130,6 +131,7 @@ void main() {
         tester.getSemantics(find.bySemanticsLabel('Play')),
         isSemantics(isButton: true, isFocused: true),
       );
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -197,6 +199,7 @@ void main() {
     expect(find.bySemanticsLabel('Watched'), findsOneWidget);
     expectFocused(tester, 'Play');
     expect(find.text('Resume'), findsNothing);
+    expectReadableFocus(tester);
     semantics.dispose();
   }, variant: windows);
 

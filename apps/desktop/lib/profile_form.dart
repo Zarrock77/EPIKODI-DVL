@@ -136,6 +136,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                   children: [
                     Semantics(
                       header: true,
+                      headingLevel: 1,
                       child: Text(_title, style: theme.textTheme.headlineLarge),
                     ),
                     const SizedBox(height: 32),
@@ -156,6 +157,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     const SizedBox(height: 24),
                     Semantics(
                       header: true,
+                      headingLevel: 2,
                       child: Text('Avatar', style: theme.textTheme.titleLarge),
                     ),
                     const SizedBox(height: 16),
@@ -299,7 +301,11 @@ class _ConfirmDelete extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text('Delete $name?')),
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: Text('Delete $name?'),
+      ),
       content: const Text(
         'Its history, its playback progress and its settings will be deleted. This cannot be undone.',
       ),

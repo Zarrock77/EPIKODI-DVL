@@ -236,6 +236,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
         children: [
           Semantics(
             header: true,
+            headingLevel: 1,
             child: Text(
               _title,
               style: theme.textTheme.displaySmall,
@@ -248,7 +249,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
             spacing: 24,
             runSpacing: 24,
             children: [
-              for (final profile in profiles)
+              for (final (i, profile) in profiles.indexed)
                 _ProfileCard(
                   key: ValueKey(profile.id),
                   client: widget.client,
@@ -256,8 +257,8 @@ class _ProfilesPageState extends State<ProfilesPage> {
                   name: profile.name,
                   imageUrl: profile.avatarUrl,
                   label: _managing
-                      ? '${profile.name}, edit the profile'
-                      : '${profile.name}, profile',
+                      ? '${profile.name}, edit the profile, ${i + 1} of ${profiles.length}'
+                      : '${profile.name}, profile, ${i + 1} of ${profiles.length}',
                   managing: _managing,
                   speak: widget.speak,
                   onPressed: () =>
@@ -445,7 +446,11 @@ class _ConfirmQuit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: const Text('Quit DVL?')),
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: const Text('Quit DVL?'),
+      ),
       actions: [
         TextButton(
           autofocus: true,

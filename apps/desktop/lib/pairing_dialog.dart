@@ -86,7 +86,11 @@ class _PairingDialogState extends State<PairingDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
-      title: Semantics(header: true, child: const Text('Pair a phone')),
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: const Text('Pair a phone'),
+      ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _Measures.contentWidth),
         child: _error != null

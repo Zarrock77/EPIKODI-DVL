@@ -149,6 +149,7 @@ class _DaemonGateState extends State<DaemonGate> {
                       children: [
                         Semantics(
                           header: true,
+                          headingLevel: 1,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [

@@ -84,7 +84,8 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - The screen title « Settings » is a heading of level 1, each Eyebrow title a heading of level 2
   (read in normal case, « Devices and remote »).
 - Each row is one button whose name says what Enter does: « Pair a phone » (with its description as
-  hint), « Revoke Pixel 8 », « Retry », « Manage the sources ». Each tab is a button, selected when its panel
+  hint), « Revoke Pixel 8, 1 of 2 » (a phone row says its place in the list), « Retry », « Manage
+  the sources ». Each tab is a button, selected when its panel
   is open.
 - The result of a revocation is announced (`SemanticsService.sendAnnouncement`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
@@ -95,7 +96,8 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 `test/settings_page_test.dart`, with the `FakeClient` of `test/fake_client.dart` (its
 `revokeError` makes the daemon refuse a revocation):
 
-- the list, each row named « Revoke <name> », the focus on « Pair a phone » at opening;
+- the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » at
+  opening;
 - the empty list;
 - the confirmation: Cancel focused, Cancel keeps the phone and the focus on its row;
 - Revoke removes the phone, writes and announces it, and focuses the next row;
@@ -110,7 +112,10 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - the Sources tab: selected in place of « Devices and remote » once opened, its row focused, Left
   and Back back to it;
 - « Manage the sources » opens the sources page, and the movies are read again when it closes;
-- the text colours of the screen against their fills: 4.5:1 at least.
+- the text colours of the screen against their fills: 4.5:1 at least;
+- every element a screen reader can reach is readable (`expectReadableFocus`,
+  [accessibility.md](accessibility.md#checked-by-the-tests)): both panels, the revoke confirmation,
+  a refused revocation, the pairing dialog, and a refused list with Retry.
 
 ## Known limits
 

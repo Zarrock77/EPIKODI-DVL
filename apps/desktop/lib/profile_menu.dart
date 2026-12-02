@@ -93,6 +93,7 @@ class ProfileMenu extends StatelessWidget {
                     Expanded(
                       child: Semantics(
                         header: true,
+                        headingLevel: 1,
                         child: Text(
                           profile.name,
                           style: theme.textTheme.headlineSmall?.copyWith(

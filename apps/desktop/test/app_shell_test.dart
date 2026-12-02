@@ -17,6 +17,7 @@ import 'fake_client.dart'
         pumpApp,
         useTvScreen,
         windows;
+import 'semantics_check.dart';
 
 /// The debug label of the focused node: `Menu: <section>` for a menu entry.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
@@ -407,7 +408,7 @@ void main() {
       await openShell(tester, spoken: spoken);
       // The profile chosen, Home, its first poster once read, then back to the menu.
       expect(spoken, [
-        'Camille, profile',
+        'Camille, profile, 1 of 2',
         'Home, selected',
         'Big Buck Bunny, 2008, movie, 1 of 3',
         'Home, selected',
@@ -416,6 +417,25 @@ void main() {
       spoken.clear();
       await press(tester, LogicalKeyboardKey.arrowDown);
       expect(spoken, ['Movies']);
+    },
+  );
+
+  testWidgets(
+    'a screen reader can read every focusable element of each section',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final section in ShellSection.values) {
+        await tester.pumpWidget(const SizedBox()); // a new app for each section
+        await openShell(tester);
+        await openSection(tester, section);
+        expect(
+          find.bySemanticsLabel(section.label),
+          findsWidgets,
+          reason: section.label,
+        );
+        expectReadableFocus(tester);
+      }
+      semantics.dispose();
     },
   );
 

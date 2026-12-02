@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/player_page.dart';
 
+import 'semantics_check.dart';
+
 /// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `back`.
 class Calls {
   final list = <String>[];
@@ -110,6 +112,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     final calls = Calls();
     await show(tester, calls.overlay());
+    expectReadableFocus(tester);
 
     // The name is the label, not only the tooltip: NVDA on Windows does not read a tooltip.
     const expected = {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/pairing_dialog.dart';
 
 import 'fake_client.dart' show FakeClient, useTvScreen;
+import 'semantics_check.dart';
 
 Future<void> openDialog(WidgetTester tester, FakeClient client) async {
   useTvScreen(
@@ -34,10 +35,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('1 2 3 4 5 1'), findsOneWidget);
+      expectReadableFocus(tester);
 
       await tester.pump(const Duration(seconds: 120));
       expect(qrData(tester), isNull);
       expect(find.text('Expired'), findsOneWidget);
+      expectReadableFocus(tester); // with « New code »
 
       await tester.tap(find.text('New code'));
       await tester.pump();

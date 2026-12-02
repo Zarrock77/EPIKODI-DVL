@@ -603,6 +603,7 @@ class PlayerOverlay extends StatelessWidget {
                 ),
                 child: Semantics(
                   header: true,
+                  headingLevel: 1,
                   child: Text(
                     title,
                     maxLines: 2,
@@ -839,6 +840,7 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
               // The title is written in the error colour and has the alert icon: not colour alone.
               Semantics(
                 header: true,
+                headingLevel: 1,
                 child: Row(
                   children: [
                     Icon(
