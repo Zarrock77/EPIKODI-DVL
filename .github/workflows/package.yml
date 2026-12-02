@@ -1,0 +1,233 @@
+# Builds the installable packages on every merge into main: Linux .deb, Windows installer and Android
+# APK, uploaded as workflow artifacts. Decided in ADR 0007, documented in docs/ci/packaging.md.
+name: Packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packages-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Same versions as ci.yml.
+  FLUTTER_VERSION: 3.47.7
+  UV_VERSION: 0.9.28
+  INNO_SETUP_VERSION: 6.7.1
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version from the changelog, short commit
+        id: version
+        # The release pull request adds the "## [x.y.z]" section before it is merged into main; the
+        # tag only comes after the merge.
+        run: |
+          version=$(sed -n 's/^## \[\([0-9][0-9.]*\)\].*/\1/p' CHANGELOG.md | head -n 1)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "name=$version-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux package
+    needs: version
+    # The .deb depends on the libmpv2 and libgtk-3-0t64 of Ubuntu 24.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      DEB: dvl-${{ needs.version.outputs.name }}-linux-amd64.deb
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev xvfb
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Daemon executable
+        working-directory: daemon
+        run: |
+          uv sync --locked
+          uv run python scripts/build_exe.py
+      # shortcut: no Deno runtime yet; once #381 pins a version, download it here from its release,
+      # check its checksum and put it next to mediad (ADR 0007).
+      - name: Desktop app
+        working-directory: apps/desktop
+        run: |
+          flutter pub get
+          flutter build linux --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+      - name: Package
+        run: |
+          packaging/linux/build_deb.sh "$VERSION" apps/desktop/build/linux/x64/release/bundle \
+            daemon/dist/mediad "$DEB"
+          dpkg-deb --info "$DEB"
+      - name: Smoke check (install, start the app, its daemon answers)
+        run: |
+          sudo apt-get install -y "./$DEB"
+          xvfb-run -a dvl > app.log 2>&1 &
+          app=$!
+          for _ in $(seq 60); do
+            if curl -sf http://127.0.0.1:8000/health; then ok=1; break; fi
+            sleep 1
+          done
+          kill "$app" || true
+          if [ -z "${ok:-}" ]; then cat app.log; exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.DEB }}
+          path: ${{ env.DEB }}
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      SETUP: dvl-${{ needs.version.outputs.name }}-windows-x64-setup
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Daemon executable
+        working-directory: daemon
+        run: |
+          uv sync --locked
+          uv run python scripts/build_exe.py
+      # shortcut: no Deno runtime yet; once #381 pins a version, download deno.exe here from its
+      # release, check its checksum and put it next to mediad.exe (ADR 0007).
+      - run: flutter pub get
+        working-directory: apps/desktop
+      # Same as the Windows desktop job of ci.yml (docs/ci/pipeline.md): the media_kit archives are
+      # fetched with retries and cached, so that CMake downloads nothing.
+      - name: media_kit archives
+        uses: actions/cache@v5
+        with:
+          path: |
+            apps/desktop/build/windows/x64/*.7z
+          key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
+      - name: Download the media_kit archives
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          cmake=windows/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video/windows/CMakeLists.txt
+          dir=build/windows/x64
+          mkdir -p "$dir"
+          value() { sed -n "s/^set($1 \"\(.*\)\")\r\?$/\1/p" "$cmake"; }
+          for archive in LIBMPV ANGLE; do
+            name=$(value "$archive")
+            url=$(value "${archive}_URL")
+            url=${url//"\${$archive}"/$name}
+            md5=$(value "${archive}_MD5")
+            test -n "$name" -a -n "$url" -a -n "$md5"
+            file="$dir/$name"
+            if [ -f "$file" ] && [ "$(md5sum "$file" | cut -d' ' -f1)" = "$md5" ]; then
+              echo "$name: from the cache"
+              continue
+            fi
+            curl --fail --location --retry 5 --retry-all-errors --retry-delay 10 \
+              --output "$file" "$url"
+            echo "$md5  $file" | md5sum --check
+          done
+      - name: Desktop app
+        working-directory: apps/desktop
+        run: flutter build windows --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+      - name: Bundle
+        run: |
+          bundle=apps/desktop/build/windows/x64/runner/Release
+          cp daemon/dist/mediad.exe "$bundle/"
+          # The app must play without any mpv install: libmpv comes with media_kit.
+          test -f "$bundle/libmpv-2.dll"
+          test -f "$bundle/dvl.exe"
+      - name: Installer
+        run: |
+          choco install innosetup --version="$INNO_SETUP_VERSION" -y --no-progress
+          # The Chocolatey package does not put iscc on the PATH.
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" -Q "-DVersion=$VERSION" "-DBundle=$(cygpath -w "$PWD/apps/desktop/build/windows/x64/runner/Release")" \
+            "-DOutputName=$SETUP" packaging/windows/dvl.iss
+      - name: Smoke check (install in a folder with a space, start the app, its daemon answers)
+        shell: pwsh
+        run: |
+          $dir = "C:\DVL smoke test\DVL"
+          Start-Process "packaging\windows\Output\$env:SETUP.exe" -Wait `
+            -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$dir`""
+          $app = Start-Process "$dir\dvl.exe" -PassThru
+          $ok = $false
+          foreach ($i in 1..60) {
+            try { Invoke-RestMethod http://127.0.0.1:8000/health; $ok = $true; break } catch { Start-Sleep 1 }
+          }
+          taskkill /PID $app.Id /T /F
+          if (-not $ok) { throw 'The daemon of the installed app did not answer /health within 60 s.' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.SETUP }}
+          path: packaging/windows/Output/${{ env.SETUP }}.exe
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      APK: dvl-remote-${{ needs.version.outputs.name }}-android.apk
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      # shortcut: a release build signed with the debug key of the runner (no keystore yet), so an
+      # APK of one run does not update the APK of another: uninstall first. ADR 0007 says how a
+      # release key in GitHub secrets replaces it.
+      - name: Build
+        run: |
+          flutter build apk --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
+          mv build/app/outputs/flutter-apk/app-release.apk "$APK"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.APK }}
+          path: apps/mobile/${{ env.APK }}
+          if-no-files-found: error

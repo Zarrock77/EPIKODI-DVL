@@ -87,6 +87,7 @@ class Harness {
   DaemonLauncher launcher({
     String url = 'http://127.0.0.1:8000',
     String? command,
+    String? appDir,
     Map<String, String> environment = const {},
     Duration timeout = const Duration(seconds: 5),
     bool comesUp = true,
@@ -98,6 +99,7 @@ class Harness {
   }) => DaemonLauncher(
     url,
     command: command,
+    appDir: appDir,
     environment: environment,
     startupTimeout: timeout,
     maxRestarts: maxRestarts,
@@ -187,6 +189,10 @@ void main() {
       matches(RegExp(r'^[0-9a-f]{64}$')),
     ); // 32 bytes, hex
     expect(env['MEDIAD_EXIT_WITH_PARENT'], '1');
+    expect(
+      env.containsKey('MEDIAD_HOST'),
+      isFalse,
+    ); // a command of the developer: loopback default
     expect(
       launcher.token,
       env['MEDIAD_LOCAL_TOKEN'],
@@ -561,6 +567,16 @@ void main() {
       expect(DaemonLauncher.resolveCommand('', appDir: dir.path), [exe.path]);
     });
 
+    test('is not split when the folder of the app holds a space', () {
+      final dir = Directory.systemTemp.createTempSync('DVL app ');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final exe = File(
+        '${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
+      )..writeAsStringSync('');
+
+      expect(DaemonLauncher.resolveCommand(null, appDir: dir.path), [exe.path]);
+    });
+
     test('falls back to the daemon sources through uv', () {
       final dir = Directory.systemTemp.createTempSync('app');
       addTearDown(() => dir.deleteSync(recursive: true));
@@ -569,6 +585,59 @@ void main() {
         'uv',
         'run',
       ]);
+    });
+  });
+
+  test(
+    'a daemon started from the sources keeps the loopback default',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('app'); // no mediad in it
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final h = Harness();
+      final launcher = h.launcher(appDir: dir.path);
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      expect(h.started.single[0], 'uv');
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env.containsKey('MEDIAD_HOST'), isFalse);
+    },
+  );
+
+  group('the bundled daemon', () {
+    late Directory dir;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('app');
+      File(
+        '${dir.path}${Platform.pathSeparator}${Platform.isWindows ? 'mediad.exe' : 'mediad'}',
+      ).writeAsStringSync('');
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    test('listens on every interface, so that the phone reaches it', () async {
+      final h = Harness();
+      final launcher = h.launcher(appDir: dir.path);
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env['MEDIAD_HOST'], '0.0.0.0');
+    });
+
+    test('keeps the MEDIAD_HOST of the environment', () async {
+      final h = Harness();
+      final launcher = h.launcher(
+        appDir: dir.path,
+        environment: {'MEDIAD_HOST': '127.0.0.1'},
+      );
+
+      await launcher.ensureRunning();
+      await launcher.stop();
+
+      final env = h.started.single[2] as Map<String, String>;
+      expect(env.containsKey('MEDIAD_HOST'), isFalse); // inherited as it is
     });
   });
 }

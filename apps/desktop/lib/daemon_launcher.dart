@@ -17,12 +17,14 @@ typedef ProcessStarter = Future<Process> Function(
 /// this launcher started it (ADR 0002, rule 5). A daemon that is already running is reused.
 /// The daemon it started is started again after a crash; what happens then is on [events].
 ///
-/// shortcut: only a daemon on this machine is started (a loopback [baseUrl]); [command] is split on
-/// spaces, so a path with spaces needs a wrapper script. Replace by a real installer layout later.
+/// shortcut: only a daemon on this machine is started (a loopback [baseUrl]); [command]
+/// (`MEDIAD_COMMAND`) is split on spaces, so a path with spaces in it needs a wrapper script. The
+/// default command, the executable next to the app, is never split and works from such a folder.
 class DaemonLauncher {
   DaemonLauncher(
     this.baseUrl, {
     this.command,
+    this.appDir,
     this.startupTimeout = const Duration(seconds: 30),
     this.maxRestarts = 3,
     this.restartDelay = const Duration(seconds: 1),
@@ -41,6 +43,9 @@ class DaemonLauncher {
 
   /// Whole command line that runs the daemon (`MEDIAD_COMMAND`); null for the default one.
   final String? command;
+
+  /// Folder searched for the bundled `mediad`; null for the folder of the running executable.
+  final String? appDir;
   final Duration startupTimeout;
 
   /// Restarts in a row after a crash before giving up; a daemon that ran [stableAfter] starts a new
@@ -207,7 +212,10 @@ class DaemonLauncher {
   Future<void> _startOwn() async {
     final generation = _generation;
     final uri = Uri.parse(baseUrl);
-    final cmd = resolveCommand(command);
+    final cmd = resolveCommand(command, appDir: appDir);
+    // An installed DVL serves the phone: its bundled daemon listens on every interface unless
+    // MEDIAD_HOST says otherwise (ADR 0007). The sources through uv keep the loopback default.
+    final bundled = (command ?? '').trim().isEmpty && cmd.first != 'uv';
     final token = generateToken();
     final Process process;
     try {
@@ -216,6 +224,8 @@ class DaemonLauncher {
         'MEDIAD_LOCAL_TOKEN': token,
         'MEDIAD_EXIT_WITH_PARENT':
             '1', // the daemon quits when our stdin pipe closes, crash included
+        if (bundled && !_environment.containsKey('MEDIAD_HOST'))
+          'MEDIAD_HOST': '0.0.0.0',
       });
     } on ProcessException catch (e) {
       throw DaemonException(
