@@ -17,4 +17,6 @@ folder of the repository, not here.
 The [JSON Schema of the manifest](manifest.schema.json) is generated from the daemon's models
 (`uv run python scripts/export_manifest_schema.py` from `daemon/`). The design is decided in
 [ADR 0006](../adr/0006-extension-runtime-and-isolation.md) (Deno runtime, permissions, JSON-RPC
-protocol, widget format); the runtime pages come with #137.
+protocol, widget format). How the daemon runs an extension, and the JSON-RPC protocol, are in the
+[extension runtime page](../daemon/extension-runtime.md); an extension speaks it through the helper
+[`extensions/sdk/dvl.ts`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/extensions/sdk/dvl.ts).
