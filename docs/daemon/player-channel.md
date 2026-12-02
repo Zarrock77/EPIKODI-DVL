@@ -29,8 +29,8 @@ A report of a player that was replaced by a newer one is ignored.
 
 ## Commands from the API
 
-Each command comes from a `POST /player/...` route ([api.md](api.md)), called by the desktop app or
-by a paired phone. The daemon checks it against what the player last reported, then sends the
+Each command comes from a `POST /player/...` route or `POST /remote/key`, called by the desktop app or
+by a paired phone ([control-api.md](control-api.md), the reference with examples). The daemon checks it against what the player last reported, then sends the
 message above:
 
 - with no player registered, every route answers `409` `player_not_connected`;
