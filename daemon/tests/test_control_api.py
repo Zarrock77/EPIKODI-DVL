@@ -103,10 +103,13 @@ def test_a_seek_is_sent_as_a_position_within_the_media(client, body, position_ms
         assert ws.receive_json() == {"type": "seek", "position_ms": position_ms}
 
 
-def test_a_seek_has_no_end_while_the_duration_is_unknown(client):
+def test_a_seek_has_only_the_player_s_end_while_the_duration_is_unknown(client):
     with player(client, {**POSITION, "duration_ms": 0}) as ws:
         client.post("/player/seek", json={"delta_ms": 600000})
         assert ws.receive_json() == {"type": "seek", "position_ms": 612000}
+        client.post("/player/seek", json={"position_ms": 2**63 - 1})
+        # No further than the desktop app goes: it ignores a seek past what a Dart Duration holds.
+        assert ws.receive_json() == {"type": "seek", "position_ms": 9223372036854775}
 
 
 @pytest.mark.parametrize(

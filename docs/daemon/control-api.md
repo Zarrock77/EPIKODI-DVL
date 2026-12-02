@@ -89,7 +89,8 @@ reason `stopped`, then the empty `queue`.
 
 Body: exactly one of `{"position_ms": 60000}` (where to go) or `{"delta_ms": -10000}` (how far from the
 last reported position). The player always gets an absolute position, kept between 0 and the duration
-(no upper bound while the duration is unknown).
+(while the duration is unknown, at most 9 223 372 036 854 775 ms, the longest a Dart `Duration` holds:
+the desktop app ignores anything further).
 
 ```console
 $ curl -X POST $DAEMON/player/seek -H "Authorization: Bearer $TOKEN" \

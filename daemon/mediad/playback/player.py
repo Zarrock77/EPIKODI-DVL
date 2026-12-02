@@ -35,6 +35,8 @@ class CommandRefused(Exception):
 # A time from the player: at most what an SQLite integer holds, so the progress can always save it.
 MAX_MS = 2**63 - 1
 Milliseconds = Annotated[int, Field(ge=0, le=MAX_MS)]
+# The furthest seek the desktop app applies: a Dart `Duration` holds microseconds in a 64-bit integer.
+MAX_SEEK_MS = MAX_MS // 1000
 
 # The id of an audio or subtitle track, as the player names it (libmpv's track id for the desktop app).
 TrackId = Annotated[str, Field(min_length=1, max_length=64)]
@@ -253,7 +255,7 @@ class PlayerChannel:
         """Seek to `position_ms`, or by `delta_ms` from the last reported position, within the media."""
         playback = self._playing()
         target = position_ms if position_ms is not None else playback.position_ms + (delta_ms or 0)
-        end = playback.duration_ms or MAX_MS  # 0 while the duration is unknown
+        end = playback.duration_ms or MAX_SEEK_MS  # 0 while the duration is unknown
         return await self.send({"type": "seek", "position_ms": min(max(target, 0), end)})
 
     async def set_volume(self, level: int | None = None, delta: int | None = None, muted: bool | None = None) -> dict:
