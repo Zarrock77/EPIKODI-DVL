@@ -63,7 +63,7 @@ The phone can only connect while DVL is open on the PC.
 2. Android asks to allow installing apps from this source (« unknown sources »): allow it for the app
    that opens the file (Files, Chrome...), then go back and choose *Install*.
 3. Open the app: it looks for DVL on the Wi-Fi network. The phone must be on the same network as the
-   PC. Choose the PC, then type the pairing code that DVL shows (*Settings*, *Pair a phone*).
+   PC. Choose the PC, then type the pairing code that DVL shows (*Settings*, *Devices and remote*, *Pair a phone*).
 
 To install a newer APK, uninstall the old one first: two builds are not signed with the same key yet
 (see [packages](../ci/packaging.md#known-limits)).
