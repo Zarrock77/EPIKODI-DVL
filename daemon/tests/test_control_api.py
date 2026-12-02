@@ -1,0 +1,185 @@
+"""The playback commands of the control API (ADR 0003, section 7), relayed to a fake player on /ws/player."""
+
+from contextlib import contextmanager
+
+import pytest
+from authed import LOCAL, LOCAL_HEADERS, authed
+
+from mediad.api.app import create_app
+
+STARTED = {"type": "started", "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 90000}
+POSITION = {"type": "position", "position_ms": 12000, "duration_ms": 90000, "playing": True}
+VOLUME = {"type": "volume", "level": 70, "muted": False}
+TRACKS = {
+    "audio": [{"id": "1", "language": "eng", "title": None}, {"id": "2", "language": "fra", "title": "Stereo"}],
+    "subtitles": [{"id": "3", "language": "fra", "title": None}],
+    "audio_id": "1",
+    "subtitle_id": None,
+}
+
+# Route, body, and the message the player receives.
+COMMANDS = [
+    ("/player/pause", None, {"type": "pause"}),
+    ("/player/resume", None, {"type": "resume"}),
+    ("/player/stop", None, {"type": "stop"}),
+    ("/player/seek", {"position_ms": 60000}, {"type": "seek", "position_ms": 60000}),
+    ("/player/volume", {"level": 40}, {"type": "volume", "level": 40, "muted": False}),
+    ("/player/audio-track", {"id": "2"}, {"type": "audio_track", "id": "2"}),
+    ("/player/subtitles", {"id": "3"}, {"type": "subtitles", "id": "3"}),
+    ("/player/subtitles", {"id": None}, {"type": "subtitles", "id": None}),
+]
+
+
+@pytest.fixture
+def client():
+    # Entered: every WebSocket session runs on one event loop, as under uvicorn (see test_events.py).
+    with authed(create_app(LOCAL)) as client:
+        yield client
+
+
+@contextmanager
+def player(client, *reports):
+    """A fake player on /ws/player, yielded once the daemon has applied `reports`."""
+    with (
+        client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as events,
+        client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as ws,
+    ):
+        for report in reports:
+            ws.send_json(report)
+        # Reports are applied in order: once this one comes back as an event, the others are applied.
+        ws.send_json({"type": "error", "code": "barrier", "detail": ""})
+        while events.receive_json().get("code") != "barrier":
+            pass
+        yield ws
+
+
+def _post(client, route, body):
+    return client.post(route, json=body) if body is not None else client.post(route)
+
+
+@pytest.mark.parametrize(("route", "body", "_"), COMMANDS)
+def test_without_a_player_every_command_is_a_409_player_not_connected(client, route, body, _):
+    response = _post(client, route, body)
+    assert response.status_code == 409
+    assert response.json() == {"detail": "no player is connected", "code": "player_not_connected"}
+
+
+@pytest.mark.parametrize(("route", "body", "message"), COMMANDS)
+def test_each_command_sends_its_message_to_the_player(client, route, body, message):
+    with player(client, STARTED, POSITION, VOLUME) as ws:
+        response = _post(client, route, body)
+        assert response.status_code == 200, response.json()
+        assert response.json() == {"status": "sent"}
+        assert ws.receive_json() == message
+
+
+@pytest.mark.parametrize(
+    ("body", "position_ms"),
+    [
+        ({"delta_ms": 10000}, 22000),
+        ({"delta_ms": -10000}, 2000),
+        ({"delta_ms": -60000}, 0),  # not before the start
+        ({"delta_ms": 600000}, 90000),  # not after the end
+        ({"position_ms": 600000}, 90000),
+    ],
+)
+def test_a_seek_is_sent_as_a_position_within_the_media(client, body, position_ms):
+    with player(client, STARTED, POSITION) as ws:
+        assert client.post("/player/seek", json=body).status_code == 200
+        assert ws.receive_json() == {"type": "seek", "position_ms": position_ms}
+
+
+def test_a_seek_has_no_end_while_the_duration_is_unknown(client):
+    with player(client, {**POSITION, "duration_ms": 0}) as ws:
+        client.post("/player/seek", json={"delta_ms": 600000})
+        assert ws.receive_json() == {"type": "seek", "position_ms": 612000}
+
+
+@pytest.mark.parametrize(
+    ("body", "volume"),
+    [
+        ({"delta": -5}, {"level": 65, "muted": False}),
+        ({"delta": 50}, {"level": 100, "muted": False}),  # at most 100
+        ({"muted": True}, {"level": 70, "muted": True}),  # muting keeps the level
+    ],
+)
+def test_the_volume_is_sent_whole(client, body, volume):
+    with player(client, VOLUME) as ws:
+        assert client.post("/player/volume", json=body).status_code == 200
+        assert ws.receive_json() == {"type": "volume", **volume}
+
+
+@pytest.mark.parametrize("body", [{"delta": 5}, {"level": 30}])
+def test_a_volume_change_unmutes(client, body):
+    with player(client, {**VOLUME, "muted": True}) as ws:
+        client.post("/player/volume", json=body)
+        assert ws.receive_json()["muted"] is False
+
+
+def test_the_volume_needs_a_reported_volume(client):
+    with player(client):
+        response = client.post("/player/volume", json={"delta": 5})
+    assert response.status_code == 409
+    assert response.json()["code"] == "volume_unknown"
+
+
+@pytest.mark.parametrize(
+    ("route", "body"),
+    [
+        ("/player/seek", {"position_ms": 0}),
+        ("/player/seek", {"delta_ms": 1000}),
+        ("/player/audio-track", {"id": "2"}),
+        ("/player/subtitles", {"id": None}),
+    ],
+)
+def test_a_command_on_the_media_needs_one_that_plays(client, route, body):
+    with player(client, VOLUME):
+        response = client.post(route, json=body)
+    assert response.status_code == 409
+    assert response.json() == {"detail": "nothing is playing", "code": "nothing_playing"}
+
+
+@pytest.mark.parametrize(
+    ("route", "body"),
+    [
+        ("/player/seek", {}),
+        ("/player/seek", {"position_ms": 1000, "delta_ms": 1000}),
+        ("/player/seek", {"position_ms": -1}),
+        ("/player/volume", {}),
+        ("/player/volume", {"level": 40, "muted": True}),
+        ("/player/volume", {"level": 101}),
+        ("/player/volume", {"delta": -101}),
+        ("/player/audio-track", {}),
+        ("/player/audio-track", {"id": ""}),
+        ("/player/audio-track", {"id": None}),
+        ("/player/subtitles", {}),  # `id` is required, null to turn them off
+    ],
+)
+def test_an_invalid_body_is_a_422(client, route, body):
+    with player(client, STARTED, VOLUME):
+        response = client.post(route, json=body)
+    assert response.status_code == 422
+    assert response.json()["code"] == "invalid_body"
+
+
+def test_the_tracks_are_kept_and_published(client):
+    with client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as events:
+        events.receive_json()  # snapshot
+        with player(client, STARTED, {"type": "tracks", **TRACKS}):
+            assert client.get("/player").json()["state"]["tracks"] == TRACKS
+            received = [events.receive_json() for _ in range(4)]
+            assert [m["type"] for m in received] == ["player.connected", "playback.started", "queue", "playback.tracks"]
+            assert {k: v for k, v in received[3].items() if k != "seq"} == {"type": "playback.tracks", **TRACKS}
+        with player(client, STARTED):  # a new media has no tracks until the player reports them
+            assert client.get("/player").json()["state"]["tracks"] is None
+
+
+def test_tracks_are_ignored_while_nothing_plays(client):
+    with player(client, {"type": "tracks", **TRACKS}):
+        assert client.get("/player").json()["state"] is None
+
+
+def test_malformed_tracks_are_ignored(client):
+    bad = {"type": "tracks", **TRACKS, "audio": [{"id": ""}]}
+    with player(client, STARTED, bad):
+        assert client.get("/player").json()["state"]["tracks"] is None

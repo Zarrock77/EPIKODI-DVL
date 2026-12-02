@@ -4,6 +4,8 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'tracks.dart';
+
 part 'playback.g.dart';
 
 @JsonSerializable()
@@ -15,6 +17,7 @@ class Playback {
     this.mediaId,
     this.title,
     this.kind,
+    this.tracks,
   });
 
   factory Playback.fromJson(Map<String, Object?> json) =>
@@ -29,6 +32,7 @@ class Playback {
   @JsonKey(name: 'duration_ms')
   final int durationMs;
   final bool playing;
+  final Tracks? tracks;
 
   Map<String, Object?> toJson() => _$PlaybackToJson(this);
 }
