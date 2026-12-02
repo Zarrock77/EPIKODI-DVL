@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:media_kit/media_kit.dart' show AudioTrack;
+import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
+import 'package:salon_desktop/daemon_client.dart' show SubtitleFile;
 import 'package:salon_desktop/track_panel.dart';
 
 import 'player_overlay_test.dart' show hasFocus, listenToAnnouncements, press;
@@ -13,12 +14,33 @@ const flagged = AudioTrack('3', null, 'eng', channelscount: 2);
 // Not flagged, but named so.
 const named = AudioTrack('4', 'English (Audio Description)', 'en');
 
-/// The panel over a page, as the player opens it, with [audio]; the tracks chosen go to [chosen].
+// Inside the media.
+const frenchSubtitles = SubtitleTrack('1', null, 'fre');
+const signs = SubtitleTrack('2', 'Signs', 'eng');
+// Next to the video, from the daemon.
+const englishFile = SubtitleFile(
+  id: 7,
+  fileName: 'Tears of Steel (2012).en.srt',
+  url: 'http://192.168.1.10:8000/sources/s1/stream?path=a.en.srt',
+  language: 'en',
+);
+const forcedFile = SubtitleFile(
+  id: 8,
+  fileName: 'Tears of Steel (2012).fr.forced.srt',
+  url: 'http://192.168.1.10:8000/sources/s1/stream?path=a.fr.forced.srt',
+  language: 'fr',
+  forced: true,
+);
+
+/// The panel over a page, as the player opens it. The choices go to [chosen]; an audio choice is then
+/// reported back as libmpv does.
 Future<void> open(
-  WidgetTester tester,
-  ValueNotifier<AudioTracks> audio, {
+  WidgetTester tester, {
+  ValueNotifier<AudioTracks>? audio,
+  ValueNotifier<SubtitleTracks>? subtitles,
   List<String>? chosen,
 }) async {
+  final audioTracks = audio ?? ValueNotifier(const AudioTracks());
   tester.view.physicalSize = const Size(1920, 1080);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -29,14 +51,19 @@ Future<void> open(
           onPressed: () => showTrackPanel(
             context,
             (_) => TrackPanel(
-              audio: audio,
+              subtitles: subtitles ?? ValueNotifier(const SubtitleTracks()),
+              audio: audioTracks,
+              onSubtitles: (choice) => chosen?.add(switch (choice) {
+                SubtitlesOff() => 'off',
+                EmbeddedSubtitles(:final track) => 'track ${track.id}',
+                ExternalSubtitles(:final file) => 'file ${file.id}',
+              }),
               onAudio: (track) {
-                chosen?.add(track.id);
-                // libmpv then reports the track it plays.
-                audio.value = AudioTracks(
-                  tracks: audio.value.tracks,
+                chosen?.add('audio ${track.id}');
+                audioTracks.value = AudioTracks(
+                  tracks: audioTracks.value.tracks,
                   selectedId: track.id,
-                  described: audio.value.described,
+                  described: audioTracks.value.described,
                 );
               },
             ),
@@ -51,6 +78,15 @@ Future<void> open(
 }
 
 Finder row(String text) => find.text(text);
+
+/// Whether the row written [text] has the check icon.
+bool checked(String text) => find
+    .descendant(
+      of: find.ancestor(of: row(text), matching: find.byType(Row)).first,
+      matching: find.byIcon(Icons.check),
+    )
+    .evaluate()
+    .isNotEmpty;
 
 void main() {
   group('the words of a track', () {
@@ -95,7 +131,7 @@ void main() {
       expect(isDescriptionTitle(null), isFalse);
     });
 
-    test('language, title, channels and mark; the title only when it adds something', () {
+    test('audio: language, title, channels and mark; the title only when it adds something', () {
       expect(describeAudioTrack(commentary, 2, description: false), (
         written: 'French · Commentary · 5.1',
         spoken: 'French, Commentary, 5.1',
@@ -121,35 +157,209 @@ void main() {
         'Track 2 · Mono', // no language: its place in the list
       );
     });
+
+    test('subtitles: language and title, or a file with its flags', () {
+      expect(describeEmbeddedSubtitles(signs, 2), (
+        written: 'English · Signs',
+        spoken: 'English, Signs',
+      ));
+      expect(
+        describeEmbeddedSubtitles(
+          const SubtitleTrack('3', null, null),
+          3,
+        ).written,
+        'Track 3',
+      );
+      expect(describeSubtitleFile(englishFile), (
+        written: 'English · External file',
+        spoken: 'English, External file',
+      ));
+      expect(
+        describeSubtitleFile(forcedFile).written,
+        'French · External file · Forced',
+      );
+      expect(
+        describeSubtitleFile(
+          const SubtitleFile(
+            id: 9,
+            fileName: 'Tears of Steel (2012).srt',
+            url: 'http://x/y',
+            hearingImpaired: true,
+          ),
+        ).written,
+        'Tears of Steel (2012).srt · External file · Hearing impaired',
+      );
+    });
+
+    test(
+      'the subtitles shown: off, a track of the media, or a loaded file',
+      () {
+        const tracks = SubtitleTracks(
+          embedded: [frenchSubtitles],
+          files: [englishFile],
+          loaded: {7: '3'},
+        );
+        expect(tracks.selected, isA<SubtitlesOff>());
+        expect(
+          const SubtitleTracks(
+            embedded: [frenchSubtitles],
+            files: [englishFile],
+            selectedId: '1',
+            loaded: {7: '3'},
+          ).selected,
+          isA<EmbeddedSubtitles>(),
+        );
+        final file = const SubtitleTracks(
+          embedded: [frenchSubtitles],
+          files: [englishFile],
+          selectedId: '3',
+          loaded: {7: '3'},
+        ).selected;
+        expect(file, isA<ExternalSubtitles>());
+        expect((file as ExternalSubtitles).file.id, 7);
+      },
+    );
   });
 
-  testWidgets(
-    'lists the tracks; the one that plays has a check and the focus',
-    (tester) async {
-      final semantics = tester.ensureSemantics();
-      final audio = ValueNotifier(
-        const AudioTracks(tracks: [english, commentary], selectedId: '2'),
+  group('subtitles', () {
+    testWidgets(
+      'Off, the tracks of the media, then the files; what is shown has a check and the focus',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await open(
+          tester,
+          subtitles: ValueNotifier(
+            const SubtitleTracks(
+              embedded: [frenchSubtitles, signs],
+              files: [englishFile, forcedFile],
+              selectedId: '2',
+            ),
+          ),
+        );
+
+        final rows = [
+          'Off',
+          'French',
+          'English · Signs',
+          'English · External file',
+          'French · External file · Forced',
+        ];
+        final tops = [for (final text in rows) tester.getTopLeft(row(text)).dy];
+        expect(tops, [...tops]..sort()); // in this order, top to bottom
+        expect(rows.where(checked), ['English · Signs']);
+        expect(hasFocus(tester, row('English · Signs')), isTrue);
+
+        expect(
+          tester.getSemantics(row('English · Signs')),
+          isSemantics(
+            label: 'English, Signs, 3 of 5',
+            isButton: true,
+            isSelected: true,
+            isFocused: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(row('Off')),
+          isSemantics(label: 'Off, 1 of 5', isSelected: false),
+        );
+        expect(
+          tester.getSemantics(row('French · External file · Forced')),
+          isSemantics(
+            label: 'French, External file, Forced, 5 of 5',
+            isSelected: false,
+          ),
+        );
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('with no subtitles shown, Off has the check and the focus', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        subtitles: ValueNotifier(
+          const SubtitleTracks(embedded: [frenchSubtitles]),
+        ),
+        audio: ValueNotifier(
+          const AudioTracks(tracks: [english], selectedId: '1'),
+        ),
       );
-      await open(tester, audio);
+
+      expect(checked('Off'), isTrue);
+      expect(hasFocus(tester, row('Off')), isTrue);
+    });
+
+    testWidgets('a choice calls back and is announced; Off too', (
+      tester,
+    ) async {
+      final announced = listenToAnnouncements(tester);
+      final chosen = <String>[];
+      await open(
+        tester,
+        subtitles: ValueNotifier(
+          const SubtitleTracks(
+            embedded: [frenchSubtitles],
+            files: [englishFile],
+          ),
+        ),
+        chosen: chosen,
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(hasFocus(tester, row('English · External file')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      await tester.tap(row('French'));
+      await tester.tap(row('Off'));
+      await tester.pump();
+
+      expect(chosen, ['file 7', 'track 1', 'off']);
+      expect(announced, [
+        'Subtitles: English, External file',
+        'Subtitles: French',
+        'Subtitles off',
+      ]);
+      expect(find.byType(TrackPanel), findsOneWidget); // it stays open
+    });
+
+    testWidgets('follows what libmpv shows while it is open', (tester) async {
+      final subtitles = ValueNotifier(
+        const SubtitleTracks(embedded: [frenchSubtitles], files: [englishFile]),
+      );
+      await open(tester, subtitles: subtitles);
+
+      // The file was loaded as libmpv's track 2, and is shown.
+      subtitles.value = const SubtitleTracks(
+        embedded: [frenchSubtitles],
+        files: [englishFile],
+        selectedId: '2',
+        loaded: {7: '2'},
+      );
+      await tester.pump();
+
+      expect(checked('English · External file'), isTrue);
+      expect(checked('Off'), isFalse);
+    });
+  });
+
+  group('audio', () {
+    testWidgets('lists the tracks; the one that plays has a check', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await open(
+        tester,
+        audio: ValueNotifier(
+          const AudioTracks(tracks: [english, commentary], selectedId: '2'),
+        ),
+      );
 
       expect(find.text('Subtitles and audio'), findsWidgets); // the title
       expect(row('English · Stereo'), findsOneWidget);
-      expect(row('French · Commentary · 5.1'), findsOneWidget);
-      expect(find.text('Audio description', findRichText: true), findsNothing);
-
       // Shown by a check icon, not by the colour alone, and told as selected.
-      expect(
-        find.descendant(
-          of: find.ancestor(
-            of: row('French · Commentary · 5.1'),
-            matching: find.byType(Row),
-          ),
-          matching: find.byIcon(Icons.check),
-        ),
-        findsOneWidget,
-      );
-      expect(find.byIcon(Icons.check), findsOneWidget);
-      expect(hasFocus(tester, row('French · Commentary · 5.1')), isTrue);
+      expect(checked('French · Commentary · 5.1'), isTrue);
+      expect(checked('English · Stereo'), isFalse);
 
       // The row is one node: the check and the text are not read apart.
       expect(
@@ -158,7 +368,6 @@ void main() {
           label: 'French, Commentary, 5.1, 2 of 2',
           isButton: true,
           isSelected: true,
-          isFocused: true,
         ),
       );
       expect(
@@ -166,100 +375,81 @@ void main() {
         isSemantics(label: 'English, Stereo, 1 of 2', isSelected: false),
       );
       semantics.dispose();
-    },
-  );
+    });
 
-  testWidgets('choosing a track plays it, marks it and announces it', (
-    tester,
-  ) async {
-    final announced = listenToAnnouncements(tester);
-    final chosen = <String>[];
-    final audio = ValueNotifier(
-      const AudioTracks(tracks: [english, commentary], selectedId: '2'),
+    testWidgets(
+      'Right goes from the subtitles to the audio; a choice plays, marks and announces it',
+      (tester) async {
+        final announced = listenToAnnouncements(tester);
+        final chosen = <String>[];
+        await open(
+          tester,
+          audio: ValueNotifier(
+            const AudioTracks(tracks: [english, commentary], selectedId: '2'),
+          ),
+          chosen: chosen,
+        );
+
+        await press(tester, LogicalKeyboardKey.arrowRight); // from Off
+        expect(hasFocus(tester, row('English · Stereo')), isTrue);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(chosen, ['audio 1']);
+        expect(announced, ['Audio: English, Stereo']);
+        expect(checked('English · Stereo'), isTrue);
+        expect(checked('French · Commentary · 5.1'), isFalse);
+      },
     );
-    await open(tester, audio, chosen: chosen);
 
-    await press(tester, LogicalKeyboardKey.arrowUp);
-    expect(hasFocus(tester, row('English · Stereo')), isTrue);
-    await press(tester, LogicalKeyboardKey.enter);
+    testWidgets(
+      'audio descriptions are marked, from the flag of the file or the title',
+      (tester) async {
+        final announced = listenToAnnouncements(tester);
+        await open(
+          tester,
+          audio: ValueNotifier(
+            const AudioTracks(
+              tracks: [english, flagged, named],
+              selectedId: '1',
+              described: {'3'},
+            ),
+          ),
+        );
 
-    expect(chosen, ['1']);
-    expect(announced, ['Audio: English, Stereo']);
-    expect(find.byType(TrackPanel), findsOneWidget); // it stays open
-    expect(
-      find.descendant(
-        of: find.ancestor(
-          of: row('English · Stereo'),
-          matching: find.byType(Row),
-        ),
-        matching: find.byIcon(Icons.check),
-      ),
-      findsOneWidget,
+        expect(row('English · Stereo'), findsOneWidget); // not one
+        expect(row('English · Stereo · Audio description'), findsOneWidget);
+        expect(row('English · Audio description'), findsOneWidget);
+
+        await tester.tap(row('English · Stereo · Audio description'));
+        await tester.pump();
+        expect(announced, ['Audio: English, Stereo, Audio description']);
+      },
     );
-  });
 
-  testWidgets(
-    'audio descriptions are marked, from the flag of the file or the title',
-    (tester) async {
-      final announced = listenToAnnouncements(tester);
-      final audio = ValueNotifier(
-        const AudioTracks(
-          tracks: [english, flagged, named],
-          selectedId: '1',
-          described: {'3'},
-        ),
+    testWidgets('a media with no audio says so', (tester) async {
+      await open(tester);
+
+      expect(find.text('This media has no audio track.'), findsOneWidget);
+    });
+
+    testWidgets('follows the tracks while it is open', (tester) async {
+      final audio = ValueNotifier(const AudioTracks(tracks: [english]));
+      await open(tester, audio: audio);
+
+      audio.value = const AudioTracks(
+        tracks: [english, commentary],
+        selectedId: '2',
       );
-      await open(tester, audio);
-
-      expect(row('English · Stereo'), findsOneWidget); // not one
-      expect(row('English · Stereo · Audio description'), findsOneWidget);
-      expect(row('English · Audio description'), findsOneWidget);
-
-      await tester.tap(row('English · Stereo · Audio description'));
       await tester.pump();
-      expect(announced, ['Audio: English, Stereo, Audio description']);
-    },
-  );
 
-  testWidgets('with no track playing, the focus starts on the first one', (
-    tester,
-  ) async {
-    final audio = ValueNotifier(
-      const AudioTracks(tracks: [english, commentary]),
-    );
-    await open(tester, audio);
-
-    expect(hasFocus(tester, row('English · Stereo')), isTrue);
-    expect(find.byIcon(Icons.check), findsNothing);
-  });
-
-  testWidgets('a media with no audio says so', (tester) async {
-    await open(tester, ValueNotifier(const AudioTracks()));
-
-    expect(find.text('This media has no audio track.'), findsOneWidget);
-  });
-
-  testWidgets('follows the tracks while it is open', (tester) async {
-    final audio = ValueNotifier(const AudioTracks(tracks: [english]));
-    await open(tester, audio);
-
-    audio.value = const AudioTracks(
-      tracks: [english, commentary],
-      selectedId: '2',
-    );
-    await tester.pump();
-
-    expect(row('French · Commentary · 5.1'), findsOneWidget);
-    expect(find.byIcon(Icons.check), findsOneWidget);
+      expect(checked('French · Commentary · 5.1'), isTrue);
+    });
   });
 
   testWidgets('Back closes it, and the focus goes back to its button', (
     tester,
   ) async {
-    await open(
-      tester,
-      ValueNotifier(const AudioTracks(tracks: [english], selectedId: '1')),
-    );
+    await open(tester);
 
     // The app's Back is Escape; the dialog closes on it by itself.
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

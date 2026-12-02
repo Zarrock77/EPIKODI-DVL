@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'daemon_client.dart' show DaemonException, SubtitleFile;
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'playback_failure.dart';
@@ -34,6 +35,7 @@ class PlayerPage extends StatefulWidget {
     this.start = Duration.zero,
     this.headers,
     this.link,
+    this.subtitleFiles,
   });
 
   final NowPlaying media;
@@ -46,6 +48,11 @@ class PlayerPage extends StatefulWidget {
   /// The player channel: it is told when the media starts, where it is, its tracks, and when it stops
   /// (page closed or end of the media); its commands for the media apply here. Null: no report.
   final PlayerLink? link;
+
+  /// Asks the daemon for the subtitle files next to the video, offered in the track panel. Null for a
+  /// media from outside the library. Their URLs are the daemon's, as [url] is: libmpv sends them the
+  /// same [headers].
+  final Future<List<SubtitleFile>> Function()? subtitleFiles;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -76,6 +83,12 @@ class _PlayerPageState extends State<PlayerPage> {
   final _subscriptions = <StreamSubscription<dynamic>>[];
   // What the track panel shows; it follows libmpv while the panel is open.
   final _audio = ValueNotifier(const AudioTracks());
+  final _subtitles = ValueNotifier(const SubtitleTracks());
+  // What the subtitles of the panel are made of, with libmpv's tracks.
+  var _subtitleFiles = const <SubtitleFile>[];
+  String? _subtitleId; // libmpv's `sid`; null: off
+  final _loadedFiles =
+      <int, String>{}; // libmpv's track id of each file loaded, by file id
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
@@ -103,6 +116,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// descriptions once libmpv tells which ones they are.
   Future<void> _onTracks(Tracks tracks) async {
     _monitor.onTracks();
+    _publishSubtitles();
     _audio.value = AudioTracks(
       tracks: [
         for (final track in tracks.audio)
@@ -132,6 +146,77 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  /// libmpv's subtitles changed (its `sid`), as [_onAudioSelected].
+  void _onSubtitleSelected(String id) {
+    if (!mounted) return;
+    _monitor.onSubtitleSelected(id);
+    _subtitleId = isMediaTrack(id) ? id : null;
+    _publishSubtitles();
+  }
+
+  /// The subtitles of the panel, from libmpv's tracks now: a file already loaded is listed as a file,
+  /// not as a track of the media.
+  void _publishSubtitles() {
+    if (!mounted) return;
+    final files = Set.of(_loadedFiles.values);
+    _subtitles.value = SubtitleTracks(
+      embedded: [
+        for (final track in _player.state.tracks.subtitle)
+          if (isMediaTrack(track.id) && !files.contains(track.id)) track,
+      ],
+      files: _subtitleFiles,
+      selectedId: _subtitleId,
+      loaded: Map.unmodifiable(_loadedFiles),
+    );
+  }
+
+  /// The subtitle files next to the video. When the daemon cannot list them, the panel offers the
+  /// media's own subtitles only.
+  Future<void> _loadSubtitleFiles(
+    Future<List<SubtitleFile>> Function() load,
+  ) async {
+    try {
+      _subtitleFiles = await load();
+    } on DaemonException catch (e) {
+      debugPrint('Subtitle files unavailable: ${e.message}');
+      return;
+    }
+    _publishSubtitles();
+  }
+
+  Future<void> _chooseSubtitles(SubtitleChoice choice) async {
+    switch (choice) {
+      case SubtitlesOff():
+        await _player.setSubtitleTrack(SubtitleTrack.no());
+      case EmbeddedSubtitles(:final track):
+        await _player.setSubtitleTrack(track);
+      case ExternalSubtitles(:final file):
+        await _chooseFile(file);
+    }
+  }
+
+  /// A file is loaded once (`sub-add`), the first time it is chosen; then it is a track of libmpv.
+  Future<void> _chooseFile(SubtitleFile file) async {
+    final id = _loadedFiles[file.id];
+    for (final track in _player.state.tracks.subtitle) {
+      if (track.id == id) return _player.setSubtitleTrack(track);
+    }
+    await _player.setSubtitleTrack(
+      SubtitleTrack.uri(
+        file.url,
+        title: file.fileName,
+        language: file.language,
+      ),
+    );
+    // libmpv selects the file it added: its `sid` is the id of the new track.
+    if (!mounted || _player.platform is! NativePlayer) return;
+    final added = await (_player.platform! as NativePlayer).getProperty('sid');
+    if (!mounted || !isMediaTrack(added)) return;
+    _loadedFiles[file.id] = added;
+    _subtitleId = added;
+    _publishSubtitles();
+  }
+
   /// The ids of the audio tracks the file flags as audio description. libmpv reads the flag
   /// (`visual-impaired` in its `track-list`), media_kit does not pass it on: it is read here, one
   /// property at a time. A libmpv without the flag answers an empty text, so no track is flagged.
@@ -156,7 +241,12 @@ class _PlayerPageState extends State<PlayerPage> {
   void _openTracks() => unawaited(
     showTrackPanel(
       context,
-      (_) => TrackPanel(audio: _audio, onAudio: _player.setAudioTrack),
+      (_) => TrackPanel(
+        subtitles: _subtitles,
+        audio: _audio,
+        onSubtitles: (choice) => unawaited(_chooseSubtitles(choice)),
+        onAudio: _player.setAudioTrack,
+      ),
     ),
   );
 
@@ -184,6 +274,9 @@ class _PlayerPageState extends State<PlayerPage> {
           if (_onNavigator) _commands.apply(command);
         }),
     ]);
+    if (widget.subtitleFiles case final load?) {
+      unawaited(_loadSubtitleFiles(load));
+    }
     // The tracks libmpv plays, also when it chose them itself (`auto`): media_kit only knows the ones
     // set through it.
     if (_player.platform case final NativePlayer native) {
@@ -191,10 +284,7 @@ class _PlayerPageState extends State<PlayerPage> {
         native.observeProperty('aid', (id) async => _onAudioSelected(id)),
       );
       unawaited(
-        native.observeProperty(
-          'sid',
-          (id) async => _monitor.onSubtitleSelected(id),
-        ),
+        native.observeProperty('sid', (id) async => _onSubtitleSelected(id)),
       );
     }
   }
@@ -215,6 +305,7 @@ class _PlayerPageState extends State<PlayerPage> {
       subscription.cancel();
     }
     _audio.dispose();
+    _subtitles.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -228,7 +319,14 @@ class _PlayerPageState extends State<PlayerPage> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: Video(controller: _controller, controls: NoVideoControls),
+            child: Video(
+              controller: _controller,
+              controls: NoVideoControls,
+              // Drawn by PlayerSubtitles, above the controls (ui-spec 6.12).
+              subtitleViewConfiguration: const SubtitleViewConfiguration(
+                visible: false,
+              ),
+            ),
           ),
           if (failure != null)
             Positioned.fill(
@@ -249,6 +347,12 @@ class _PlayerPageState extends State<PlayerPage> {
                     playing: playing.data!,
                     loading: buffering.data!,
                     onPlayPause: _player.playOrPause,
+                    underlay: (context, shown) => StreamBuilder<List<String>>(
+                      stream: _player.stream.subtitle,
+                      initialData: _player.state.subtitle,
+                      builder: (context, lines) =>
+                          PlayerSubtitles(lines: lines.data!, raised: shown),
+                    ),
                     builder: (context, playFocus) => StreamBuilder<Duration>(
                       stream: _player.stream.position,
                       initialData: _player.state.position,
@@ -348,11 +452,16 @@ class AutoHideOverlay extends StatefulWidget {
     required this.loading,
     required this.onPlayPause,
     required this.builder,
+    this.underlay,
   });
 
   final bool playing;
   final bool loading;
   final VoidCallback onPlayPause;
+
+  /// Builds what stays under the overlay and never fades with it (the subtitles), told whether the
+  /// overlay is [shown].
+  final Widget Function(BuildContext context, bool shown)? underlay;
 
   /// Builds the overlay. Its Play/Pause control takes [playFocus].
   final Widget Function(BuildContext context, FocusNode playFocus) builder;
@@ -495,20 +604,26 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
         child: Focus(
           focusNode: _hiddenFocus,
           onKeyEvent: _onHiddenKey,
-          child: Semantics(
-            label: _visible ? null : AutoHideOverlay.hiddenLabel,
-            child: AnimatedOpacity(
-              opacity: _visible ? 1 : 0,
-              duration: instant ? Duration.zero : overlayFade,
-              // A hidden control can be neither clicked nor focused.
-              child: IgnorePointer(
-                ignoring: !_visible,
-                child: ExcludeFocus(
-                  excluding: !_visible,
-                  child: widget.builder(context, _playFocus),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ?widget.underlay?.call(context, _visible),
+              Semantics(
+                label: _visible ? null : AutoHideOverlay.hiddenLabel,
+                child: AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: instant ? Duration.zero : overlayFade,
+                  // A hidden control can be neither clicked nor focused.
+                  child: IgnorePointer(
+                    ignoring: !_visible,
+                    child: ExcludeFocus(
+                      excluding: !_visible,
+                      child: widget.builder(context, _playFocus),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -540,6 +655,25 @@ abstract final class _Osd {
   static const focusPadding = 8.0;
   static const focusWidth =
       4.0; // the width of focusRing, until the ring of ui-spec 6.1 (#174)
+  static const timesHeight = 28.0; // the line of titleLarge
+  // From the bottom of the canvas to the top of the seek bar, at 100 % text.
+  static const controls =
+      bottomMargin +
+      playButton +
+      timesToControls +
+      timesHeight +
+      barToTimes +
+      barHead +
+      2 * (focusPadding + focusWidth);
+  // The subtitle box of ui-spec 6.12.
+  static const subtitleWidth = 800.0;
+  static const subtitleRadius = 8.0;
+  static const subtitlePadding = EdgeInsets.symmetric(
+    horizontal: 24,
+    vertical: 14,
+  );
+  static const subtitleSize = 40.0;
+  static const subtitleLineHeight = 1.35; // body text (ui-spec 4)
 }
 
 /// Seek and volume steps of the keys and buttons.
@@ -846,6 +980,69 @@ class _Pill extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon),
       label: Text(label),
+    );
+  }
+}
+
+/// The subtitles over the video (ui-spec 6.12): a black 78 % box, radius 8, centred, at most 800 wide,
+/// in bold white 40. They sit above the controls while the overlay is [raised] (shown), never under
+/// them, and go down to the bottom margin when it hides. Hidden from the screen reader, which would
+/// read them over the audio.
+class PlayerSubtitles extends StatelessWidget {
+  const PlayerSubtitles({super.key, required this.lines, required this.raised});
+
+  /// The lines libmpv shows now (`Player.stream.subtitle`).
+  final List<String> lines;
+  final bool raised;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = [
+      for (final line in lines)
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join('\n');
+    return ExcludeSemantics(
+      child: _OnCanvas(
+        child: AnimatedPadding(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : overlayFade,
+          padding: EdgeInsets.only(
+            bottom: raised ? _Osd.controls + _Osd.valueGap : _Osd.bottomMargin,
+          ),
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: text.isEmpty
+                ? null
+                : ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: _Osd.subtitleWidth,
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.78),
+                        borderRadius: BorderRadius.circular(
+                          _Osd.subtitleRadius,
+                        ),
+                      ),
+                      child: Padding(
+                        padding: _Osd.subtitlePadding,
+                        child: Text(
+                          text,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: _Osd.subtitleSize,
+                            fontWeight: FontWeight.w700,
+                            height: _Osd.subtitleLineHeight,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -107,7 +107,8 @@ posters are not loaded in them.
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
-  a change that sends both fields, deletion and the avatars.
+  a change that sends both fields, deletion and the avatars; and the subtitle files of a media (1 more
+  test), with their URL made absolute.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (16 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
@@ -138,12 +139,14 @@ posters are not loaded in them.
   back on its row; Home closes the player and opens Home; in the player, Up and Right reach and move
   the seek bar and keep the overlay shown, and Play/Pause plays and shows the hidden overlay; a key
   never types into a text field, and Down leaves it.
-- `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
+- `player_overlay_test.dart` (16 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
   times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
   has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
   move 10 seconds within the video; `+`, `-`, `M`, the Play/Pause media key and Menu; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
-  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
+  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on; the
+  subtitles sit above the seek bar while the overlay is shown, at the bottom margin in their box
+  when it is hidden, and are not drawn without a line nor read by the screen reader.
 - `auto_hide_overlay_test.dart` (13 tests, the overlay in `AutoHideOverlay` on a page pushed over a
   « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
   5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
@@ -155,11 +158,14 @@ posters are not loaded in them.
   the track panel in 2 presses from a hidden overlay, the overlay stays under the panel, and Back gives
   the focus back to Play/Pause. The tests that expect it to hide run with `semanticsEnabled: false`
   (on, it never hides).
-- `track_panel_test.dart` (11 tests, the panel over a page): language names from ISO 639 codes, the
-  channels, the titles that say audio description, the words of a row; the rows, the check and the
-  `selected` state, the focus on the track that plays (else the first); a choice calls back, moves the
-  check and is announced; audio descriptions marked from the flag or the title; no audio track; a
-  track list that changes while it is open; Back gives the focus back to its button.
+- `track_panel_test.dart` (16 tests, the panel over a page): language names from ISO 639 codes, the
+  channels, the titles that say audio description, the words of the audio rows, of the embedded
+  subtitles and of the files, and which subtitles are shown; the subtitles column in its order, with
+  the check, the `selected` state and the focus on what is shown (« Off » when nothing is); a subtitle
+  choice and « Off » call back and are announced; the panel follows libmpv; the audio rows, Right from
+  the subtitles to them, a choice that calls back, moves the check and is announced; audio
+  descriptions marked from the flag or the title; no audio track; Back gives the focus back to its
+  button.
 - `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view

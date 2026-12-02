@@ -541,6 +541,49 @@ void main() {
     expect(calls, ['GET /devices Bearer abc', 'DELETE /devices/d1 Bearer abc']);
   });
 
+  test(
+    'the subtitle files of a media are listed with their URL made absolute',
+    () async {
+      final calls = <String>[];
+      final client = HttpDaemonClient(
+        'http://d:8000',
+        token: 'abc',
+        adapter: FakeAdapter((request) {
+          calls.add('${request.method} ${request.path}');
+          return reply([
+            {
+              'id': 7,
+              'language': 'fr',
+              'forced': true,
+              'hearing_impaired': false,
+              'format': 'srt',
+              'file_name': 'Film.fr.forced.srt',
+              'url': '/sources/s1/stream?path=Film.fr.forced.srt',
+            },
+          ], 200);
+        }),
+      );
+
+      final file = (await client.subtitles(12)).single;
+
+      expect(calls, ['GET /media/12/subtitles']);
+      expect(
+        [
+          file.id,
+          file.language,
+          file.forced,
+          file.hearingImpaired,
+          file.fileName,
+        ],
+        [7, 'fr', true, false, 'Film.fr.forced.srt'],
+      );
+      expect(
+        file.url,
+        'http://d:8000/sources/s1/stream?path=Film.fr.forced.srt',
+      );
+    },
+  );
+
   test('a refused revocation reports the daemon reason', () async {
     final client = HttpDaemonClient(
       'http://d',

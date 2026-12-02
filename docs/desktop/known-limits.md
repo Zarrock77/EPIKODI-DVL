@@ -108,12 +108,19 @@ Limits found by reading the code (not marked in the code yet):
   ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app
   does. The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
 - Track panel (`lib/track_panel.dart`, [track-panel.md](track-panel.md)):
-  - only the audio part is there; the subtitles come with #376.
   - `shortcut:` the language names cover about thirty common ISO 639 codes; any other code is written
     as it is in the file.
   - The `visual-impaired` flag was found in the bundled libmpv (Windows build of 2023-09-24), but no
     file with that flag, nor with several audio tracks, was played by hand: the panel is checked by
-    widget tests only.
+    widget tests only. The subtitle files were not checked by hand either (Tears of Steel and its demo
+    `.srt` files): neither the token sent with `sub-add` nor the `sid` read after it.
+  - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
+    of the media, under its file name.
+  - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws
+    the text lines in the box of the specification. Size, colour, background and delay per profile
+    come with #377.
+  - The raised position of the subtitles is computed for 100 % text: at 150 % the times under the
+    seek bar are taller and the subtitles may touch the bar.
   - The phone has no Menu key: from the phone the panel is reached with the arrows; the phone picks a
     track itself through #358.
   - Not scaled to the screen yet, like the other dialogs (#174).

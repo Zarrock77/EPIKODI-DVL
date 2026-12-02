@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:media_kit/media_kit.dart' show AudioTrack;
+import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
 
 import 'components.dart';
+import 'daemon_client.dart' show SubtitleFile;
 import 'focus_style.dart';
 
 /// Measures of the track panel (T15 in `docs/design/ui-spec.md`), in pixels of the design canvas: a
@@ -14,7 +15,7 @@ abstract final class _Measures {
   static const padding = 48.0;
   static const radius = 18.0;
   static const edge = 2.0;
-  static const sectionGap = 24.0; // between the title and the first section
+  static const sectionGap = 24.0; // between the title and the sections
   static const eyebrowGap =
       12.0; // as between the title of a dialog and its line
   static const rowHeight = 68.0;
@@ -166,6 +167,95 @@ String? channelsName(AudioTrack track) => switch (track.channelscount) {
   return (written: parts.join(' · '), spoken: parts.join(', '));
 }
 
+/// What can be chosen for the subtitles.
+sealed class SubtitleChoice {
+  const SubtitleChoice();
+}
+
+/// No subtitles.
+final class SubtitlesOff extends SubtitleChoice {
+  const SubtitlesOff();
+}
+
+/// A subtitle track inside the media.
+final class EmbeddedSubtitles extends SubtitleChoice {
+  const EmbeddedSubtitles(this.track);
+
+  final SubtitleTrack track;
+}
+
+/// A subtitle file next to the video, from the daemon.
+final class ExternalSubtitles extends SubtitleChoice {
+  const ExternalSubtitles(this.file);
+
+  final SubtitleFile file;
+}
+
+/// The subtitles of the media that plays, as the panel shows them.
+@immutable
+class SubtitleTracks {
+  const SubtitleTracks({
+    this.embedded = const [],
+    this.files = const [],
+    this.selectedId,
+    this.loaded = const {},
+  });
+
+  /// The tracks inside the media, without libmpv's `auto` and `no` nor the files of [loaded].
+  final List<SubtitleTrack> embedded;
+
+  /// The files next to the video, in the daemon's order.
+  final List<SubtitleFile> files;
+
+  /// libmpv's id of the subtitles shown (its `sid`); null: off.
+  final String? selectedId;
+
+  /// libmpv's id of each file already loaded, by file id: a file is loaded once, when it is chosen.
+  final Map<int, String> loaded;
+
+  /// What is shown now.
+  SubtitleChoice get selected {
+    final id = selectedId;
+    if (id == null) return const SubtitlesOff();
+    for (final file in files) {
+      if (loaded[file.id] == id) return ExternalSubtitles(file);
+    }
+    for (final track in embedded) {
+      if (track.id == id) return EmbeddedSubtitles(track);
+    }
+    return const SubtitlesOff(); // not listed yet
+  }
+}
+
+/// What the panel writes and the screen reader says of an embedded subtitle track, the [number]th of
+/// the embedded ones: its language (else « Track 2 ») and its title, left out when it is the language
+/// again.
+({String written, String spoken}) describeEmbeddedSubtitles(
+  SubtitleTrack track,
+  int number,
+) {
+  final language = languageName(track.language);
+  final title = track.title?.trim() ?? '';
+  final parts = [
+    language ?? 'Track $number',
+    if (title.isNotEmpty && title.toLowerCase() != language?.toLowerCase())
+      title,
+  ];
+  return (written: parts.join(' · '), spoken: parts.join(', '));
+}
+
+/// What the panel writes and the screen reader says of a subtitle [file]: its language (else its file
+/// name), « External file », then « Forced » and « Hearing impaired » when the name says so.
+({String written, String spoken}) describeSubtitleFile(SubtitleFile file) {
+  final parts = [
+    languageName(file.language) ?? file.fileName,
+    'External file',
+    if (file.forced) 'Forced',
+    if (file.hearingImpaired) 'Hearing impaired',
+  ];
+  return (written: parts.join(' · '), spoken: parts.join(', '));
+}
+
 /// Opens the track panel over the player (T15): [builder] builds it, so it follows the tracks while it
 /// is open. Back closes it, and the focus goes back to the button that opened it.
 Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
@@ -177,15 +267,24 @@ Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
       builder: builder,
     );
 
-/// « Subtitles and audio » (T15): the audio tracks of the media, the one that plays marked with a check.
-/// Choosing a track calls [onAudio] and is announced (« Audio: English, Audio description »); the panel
-/// stays open. The focus starts on the track that plays, else on the first one.
-// shortcut: the audio part only; the subtitles come in the same panel with #376.
+/// « Subtitles and audio » (T15), in two columns. Subtitles: « Off », the tracks inside the media, then
+/// the files next to the video. Audio: the audio tracks of the media. What plays is marked with a check.
+/// A choice calls [onSubtitles] or [onAudio] and is announced (« Subtitles: English, External file »,
+/// « Audio: English, Audio description »); the panel stays open. The focus starts on the subtitles
+/// shown, « Off » when there are none.
 class TrackPanel extends StatelessWidget {
-  const TrackPanel({super.key, required this.audio, required this.onAudio});
+  const TrackPanel({
+    super.key,
+    required this.subtitles,
+    required this.audio,
+    required this.onSubtitles,
+    required this.onAudio,
+  });
 
-  /// The tracks and the one that plays; the panel follows their changes.
+  /// The tracks and what plays; the panel follows their changes.
+  final ValueListenable<SubtitleTracks> subtitles;
   final ValueListenable<AudioTracks> audio;
+  final ValueChanged<SubtitleChoice> onSubtitles;
   final ValueChanged<AudioTrack> onAudio;
 
   static const title = 'Subtitles and audio';
@@ -207,34 +306,125 @@ class TrackPanel extends StatelessWidget {
           width: _Measures.width,
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(_Measures.padding),
-            child: ValueListenableBuilder<AudioTracks>(
-              valueListenable: audio,
-              builder: (context, audio, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // The title names the panel, read first (ui-spec 6.11).
-                  Semantics(
-                    header: true,
-                    namesRoute: true,
-                    child: Text(
-                      title,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: colors.onSurface,
-                      ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The title names the panel, read first (ui-spec 6.11).
+                Semantics(
+                  header: true,
+                  namesRoute: true,
+                  child: Text(
+                    title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: colors.onSurface,
                     ),
                   ),
-                  const SizedBox(height: _Measures.sectionGap),
-                  const Eyebrow('Audio'),
-                  const SizedBox(height: _Measures.eyebrowGap),
-                  ..._audioRows(context, audio),
-                ],
-              ),
+                ),
+                const SizedBox(height: _Measures.sectionGap),
+                // Reading order: the subtitles column, then the audio one.
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: ValueListenableBuilder<SubtitleTracks>(
+                        valueListenable: subtitles,
+                        builder: (context, subtitles, _) => _section(
+                          'Subtitles',
+                          _subtitleRows(context, subtitles),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: _Measures.padding),
+                    Expanded(
+                      child: ValueListenableBuilder<AudioTracks>(
+                        valueListenable: audio,
+                        builder: (context, audio, _) =>
+                            _section('Audio', _audioRows(context, audio)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _section(String name, List<Widget> rows) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Eyebrow(name),
+      const SizedBox(height: _Measures.eyebrowGap),
+      for (final (index, row) in rows.indexed) ...[
+        if (index > 0) const SizedBox(height: _Measures.rowGap),
+        row,
+      ],
+    ],
+  );
+
+  /// Polite: track changes do not interrupt (ui-spec 6.12).
+  void _announce(BuildContext context, String message) =>
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        message,
+        TextDirection.ltr,
+      );
+
+  List<Widget> _subtitleRows(BuildContext context, SubtitleTracks subtitles) {
+    final shown = subtitles.selected;
+    final count = 1 + subtitles.embedded.length + subtitles.files.length;
+    var position = 0;
+    Widget row({
+      required Key key,
+      required ({String written, String spoken}) words,
+      required bool selected,
+      required SubtitleChoice choice,
+    }) {
+      position++;
+      return _TrackRow(
+        key: key,
+        text: words.written,
+        // The position in the list, as in every list (ui-spec 10, « Semantics »).
+        label: '${words.spoken}, $position of $count',
+        selected: selected,
+        autofocus: selected,
+        onPressed: () {
+          onSubtitles(choice);
+          _announce(
+            context,
+            choice is SubtitlesOff
+                ? 'Subtitles off'
+                : 'Subtitles: ${words.spoken}',
+          );
+        },
+      );
+    }
+
+    return [
+      row(
+        key: const ValueKey('subtitles off'),
+        words: (written: 'Off', spoken: 'Off'),
+        selected: shown is SubtitlesOff,
+        choice: const SubtitlesOff(),
+      ),
+      for (final (index, track) in subtitles.embedded.indexed)
+        row(
+          key: ValueKey('subtitles ${track.id}'),
+          words: describeEmbeddedSubtitles(track, index + 1),
+          selected: shown is EmbeddedSubtitles && shown.track.id == track.id,
+          choice: EmbeddedSubtitles(track),
+        ),
+      for (final file in subtitles.files)
+        row(
+          key: ValueKey('subtitle file ${file.id}'),
+          words: describeSubtitleFile(file),
+          selected: shown is ExternalSubtitles && shown.file.id == file.id,
+          choice: ExternalSubtitles(file),
+        ),
+    ];
   }
 
   List<Widget> _audioRows(BuildContext context, AudioTracks audio) {
@@ -248,12 +438,9 @@ class TrackPanel extends StatelessWidget {
         ),
       ];
     }
-    final playing = tracks.indexWhere((t) => t.id == audio.selectedId);
     return [
-      for (final (index, track) in tracks.indexed) ...[
-        if (index > 0) const SizedBox(height: _Measures.rowGap),
-        _audioRow(context, audio, track, index, playing),
-      ],
+      for (final (index, track) in tracks.indexed)
+        _audioRow(context, audio, track, index),
     ];
   }
 
@@ -262,9 +449,7 @@ class TrackPanel extends StatelessWidget {
     AudioTracks audio,
     AudioTrack track,
     int index,
-    int playing,
   ) {
-    final count = audio.tracks.length;
     final (:written, :spoken) = describeAudioTrack(
       track,
       index + 1,
@@ -273,18 +458,11 @@ class TrackPanel extends StatelessWidget {
     return _TrackRow(
       key: ValueKey('audio ${track.id}'),
       text: written,
-      // The position in the list, as in every list (ui-spec 10, « Semantics »).
-      label: '$spoken, ${index + 1} of $count',
-      selected: index == playing,
-      autofocus: index == (playing < 0 ? 0 : playing),
+      label: '$spoken, ${index + 1} of ${audio.tracks.length}',
+      selected: track.id == audio.selectedId,
       onPressed: () {
         onAudio(track);
-        // Polite: track changes do not interrupt (ui-spec 6.12).
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          'Audio: $spoken',
-          TextDirection.ltr,
-        );
+        _announce(context, 'Audio: $spoken');
       },
     );
   }

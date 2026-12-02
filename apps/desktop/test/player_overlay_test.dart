@@ -306,4 +306,82 @@ void main() {
       expect(volume.level, 0);
     },
   );
+
+  group('subtitles', () {
+    /// The overlay with [lines] of subtitles under it, as the player lays them out.
+    Future<void> showSubtitles(
+      WidgetTester tester, {
+      required bool raised,
+      List<String> lines = const ['Hello,', 'world'],
+    }) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                PlayerSubtitles(lines: lines, raised: raised),
+                Calls().overlay(),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder box() => find.ancestor(
+      of: find.text('Hello,\nworld'),
+      matching: find.byType(DecoratedBox),
+    );
+
+    testWidgets('while the overlay is shown, they sit above the seek bar', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await showSubtitles(tester, raised: true);
+
+      final subtitles = tester.getRect(box().first);
+      final bar = tester.getRect(seekBar());
+      expect(subtitles.bottom, lessThanOrEqualTo(bar.top));
+      expect(subtitles.center.dx, 960); // centred
+      expect(subtitles.width, lessThanOrEqualTo(800));
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'hidden overlay: at the bottom margin, in the box of ui-spec 6.12',
+      (tester) async {
+        await showSubtitles(tester, raised: false);
+
+        expect(tester.getRect(box().first).bottom, 1080 - 84);
+        final decoration =
+            tester.widget<DecoratedBox>(box().first).decoration
+                as BoxDecoration;
+        expect(decoration.color, Colors.black.withValues(alpha: 0.78));
+        expect(decoration.borderRadius, BorderRadius.circular(8));
+      },
+    );
+
+    testWidgets('no line, no box; never read by the screen reader', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await showSubtitles(tester, raised: false, lines: const ['  ', '']);
+      expect(
+        find.descendant(
+          of: find.byType(PlayerSubtitles),
+          matching: find.byType(DecoratedBox),
+        ),
+        findsNothing,
+      );
+
+      await showSubtitles(tester, raised: false);
+      expect(find.bySemanticsLabel(RegExp('Hello')), findsNothing);
+      semantics.dispose();
+    });
+  });
 }

@@ -253,6 +253,15 @@ class FakeClient implements DaemonClient {
     return avatarChoices;
   }
 
+  /// The answers of `subtitles` by media id; none for a media missing here.
+  Map<int, List<SubtitleFile>> subtitleFiles = {};
+
+  @override
+  Future<List<SubtitleFile>> subtitles(int mediaId) async {
+    _reach();
+    return subtitleFiles[mediaId] ?? const [];
+  }
+
   @override
   String get baseUrl => 'http://192.168.1.10:8000';
 

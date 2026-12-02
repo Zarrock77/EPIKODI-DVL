@@ -65,4 +65,17 @@ turned off.
   semantics on when an assistive technology first asks for them, so `semanticsEnabled` counts as a
   screen reader too (measured off on Windows with no screen reader running).
 
+## Subtitles
+
+`media_kit_video` draws its own subtitle line; it is turned off (`SubtitleViewConfiguration(visible:
+false)`) and `PlayerSubtitles` draws the lines of `Player.stream.subtitle` as ui-spec 6.12 says: a
+black 78 % box, radius 8, centred, at most 800 wide, padding 24 × 14, bold white 40.
+
+- `AutoHideOverlay` builds them under the controls (its `underlay`), so they never fade with them.
+  While the overlay is shown they sit 16 above the seek bar (`_Osd.controls`, the height of the seek
+  bar, the times and the controls); when it hides they go down to the bottom margin of the controls
+  (84), in the 150 ms of the fade, at once when animations are turned off.
+- They are hidden from the screen reader, which would read them over the audio.
+- The subtitles are chosen in the [track panel](track-panel.md#subtitles).
+
 Limits are in [known-limits.md](known-limits.md).

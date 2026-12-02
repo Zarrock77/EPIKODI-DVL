@@ -67,7 +67,9 @@ class Player {
                       onTracks: () => showTrackPanel(
                         context,
                         (_) => TrackPanel(
+                          subtitles: ValueNotifier(const SubtitleTracks()),
                           audio: audio,
+                          onSubtitles: (_) => calls.list.add('subtitles'),
                           onAudio: (track) =>
                               calls.list.add('audio ${track.id}'),
                         ),
@@ -338,7 +340,7 @@ void main() {
       await press(tester, LogicalKeyboardKey.contextMenu);
       await tester.pumpAndSettle();
       expect(find.byType(TrackPanel), findsOneWidget);
-      expect(focused(), isNot(playPause)); // on the track, in the panel
+      expect(focused(), isNot(playPause)); // on « Off », in the panel
 
       // No timed hiding while the panel is open: the focus stays in it.
       await tester.pump(overlayHideDelay * 2);

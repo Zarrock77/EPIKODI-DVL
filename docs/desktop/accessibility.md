@@ -34,7 +34,8 @@ Part of the [desktop app documentation](README.md).
   level is written on screen, so muting does not rely on the icon alone. The audio tracks are 2 key
   presses away (Menu), each one read with its place in the list, the one that plays marked with a
   check and the `selected` state, and a choice announced politely
-  ([track-panel.md](track-panel.md#accessibility)).
+  ([track-panel.md](track-panel.md#accessibility)). The subtitles stay above the controls and are
+  hidden from the screen reader ([player-overlay.md](player-overlay.md#subtitles)).
 - Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
   screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
   animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to

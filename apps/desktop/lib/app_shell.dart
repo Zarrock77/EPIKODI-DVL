@@ -219,6 +219,10 @@ class _AppShellState extends State<AppShell> {
               start: start,
               headers: widget.client.authHeaders,
               link: widget.link,
+              subtitleFiles: switch (int.tryParse(media.mediaId ?? '')) {
+                final id? => () => widget.client.subtitles(id),
+                null => null,
+              },
             ),
       ),
     );

@@ -21,8 +21,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
-  driven by the keyboard that hide while the video plays, the choice of the audio track (audio
-  description marked), and a clear message when a media cannot be played ([playback.md](playback.md),
+  driven by the keyboard that hide while the video plays, the choice of the subtitles (inside the
+  media or files next to it) and of the audio track (audio description marked), and a clear message when a media cannot be played ([playback.md](playback.md),
   [player-overlay.md](player-overlay.md), [track-panel.md](track-panel.md));
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and what plays, its position, its pauses, its stop and the volume are reported back
@@ -60,8 +60,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
 | `lib/focus_style.dart` | The focus look: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and the `focusRing` button style |
-| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
-| `lib/track_panel.dart` | `TrackPanel` and `showTrackPanel`: « Subtitles and audio » over the player; `AudioTracks`, and the words of a track (language names, channels, audio description) |
+| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, `PlayerSubtitles` (the subtitles above the controls), the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/track_panel.dart` | `TrackPanel` and `showTrackPanel`: « Subtitles and audio » over the player; `SubtitleTracks`, `SubtitleChoice`, `AudioTracks`, and the words of a track (language names, channels, audio description, subtitle files) |
 | `lib/playback_monitor.dart` | `PlaybackMonitor`: what `PlayerPage` does with libmpv's reports (the playback reports to the link, a media that cannot be opened), apart from the page and libmpv so it is tested |
 | `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown, its QR code and the daemon address |
@@ -86,7 +86,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
 | `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
-| `test/track_panel_test.dart` | The track panel with a fake track list: words, check, focus, choice, announcement, audio description, Back |
+| `test/track_panel_test.dart` | The track panel with fake tracks and subtitle files: words, order, check, focus, choices, announcements, audio description, Back |
 | `test/playback_error_view_test.dart` | Widget tests of the playback error view (message, focus, announcement, contrast) |
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
@@ -148,7 +148,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [watch-marks.md](watch-marks.md) | The « Started » and « Watched » marks: rules, where they show, spoken labels, contrast |
 | [playback.md](playback.md) | How a media is played: from the library or a command, through the stream route, formats, the end, the errors |
 | [player-overlay.md](player-overlay.md) | The controls over the video: layout, seek bar, volume, automatic hiding |
-| [track-panel.md](track-panel.md) | « Subtitles and audio »: opening it, the audio tracks, audio description, choosing, accessibility |
+| [track-panel.md](track-panel.md) | « Subtitles and audio »: opening it, the subtitles (tracks of the media and files of the daemon), the audio tracks, audio description, accessibility |
 | [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
