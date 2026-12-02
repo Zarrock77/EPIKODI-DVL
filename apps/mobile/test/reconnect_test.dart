@@ -126,19 +126,54 @@ void main() {
       expect(find.textContaining('Searching'), findsOneWidget);
     });
 
-    testWidgets('follows a daemon that moved and remembers its new address', (
+    testWidgets('a moved daemon is followed once the user checks its address', (
       tester,
     ) async {
       store = FakeStore()
         ..tokens['abc'] = 'saved'
+        ..allowed['abc'] = '192.168.1.10:8000'
         ..lastDaemon = _withId;
       await launch(tester);
       discovery.current.add([_moved]);
       await tester.pumpAndSettle();
 
+      // Anyone can announce the id: nothing is sent to the new address before the check.
+      expect(
+        find.textContaining('paired with Living room at 192.168.1.10'),
+        findsOneWidget,
+      );
+      expect(find.text('192.168.1.42:8000'), findsOneWidget);
+      expect(
+        daemon.requests.where((r) => r.uri.host == '192.168.1.42'),
+        isEmpty,
+      );
+      expect(store.lastDaemon, same(_withId));
+
+      await tester.tap(find.text('Use this address'));
+      await tester.pumpAndSettle();
+
       expect(find.byType(RemoteShell), findsOneWidget);
       expect(daemon.requests.last.uri.host, '192.168.1.42');
       expect(store.lastDaemon, same(_moved));
+    });
+
+    testWidgets('a moved daemon can be paired again instead', (tester) async {
+      store = FakeStore()
+        ..tokens['abc'] = 'saved'
+        ..allowed['abc'] = '192.168.1.10:8000'
+        ..lastDaemon = _withId;
+      await launch(tester);
+      discovery.current.add([_moved]);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pair again'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pairing code'), findsOneWidget);
+      expect(
+        daemon.requests.where((r) => r.headers.containsKey('Authorization')),
+        isEmpty,
+      );
     });
 
     testWidgets(
@@ -159,7 +194,10 @@ void main() {
     testWidgets('a daemon not found shows the list, a message and a retry', (
       tester,
     ) async {
-      store.lastDaemon = _withId;
+      store = FakeStore()
+        ..tokens['abc'] = 'saved'
+        ..allowed['abc'] = '192.168.1.10:8000'
+        ..lastDaemon = _withId;
       await launch(tester);
       expect(find.text('Connecting to Living room…'), findsOneWidget);
       await tester.pump(const Duration(seconds: 7));
@@ -191,6 +229,24 @@ void main() {
       expect(find.byType(RemoteShell), findsOneWidget);
       expect(store.tokens, {'abc': 'saved'});
       expect(store.lastDaemon?.id, 'abc');
+    });
+
+    testWidgets('"not found" goes away once another media center is opened', (
+      tester,
+    ) async {
+      store.lastDaemon = _withId;
+      await launch(tester);
+      await tester.pump(const Duration(seconds: 7));
+      expect(find.textContaining('Living room not found'), findsOneWidget);
+
+      discovery.current.add([_moved]);
+      await tester.pump();
+      await tester.tap(find.text('192.168.1.42:8000'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('not found'), findsNothing);
     });
 
     testWidgets('no daemon paired before goes straight to the list', (

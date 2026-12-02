@@ -39,15 +39,19 @@ void main() {
     expect((await store.last())?.id, isNull);
   });
 
-  test('a token stored by address is found once the id is known', () async {
-    const sameWithId = DaemonEndpoint(
-      name: 'Living room',
+  test('a token stored by address is not given to a daemon with an id', () async {
+    // Another daemon may have got that IP: its 401 must not cost the old token.
+    const other = DaemonEndpoint(
+      name: 'Office',
       host: '192.168.1.10',
       port: 8000,
       id: 'abc',
     );
     await store.write(salon, 'secret');
-    expect(await store.read(sameWithId), 'secret');
+
+    expect(await store.read(other), isNull);
+    await store.delete(other);
+    expect(await store.read(salon), 'secret');
   });
 
   test('a token stored by address moves to the id once it is known', () async {
@@ -72,8 +76,32 @@ void main() {
       port: 8000,
       id: 'abc',
     );
-    expect(await store.read(moved), 'old', reason: 'a changed IP keeps it');
+    expect(await store.read(moved), isNull, reason: 'the id proves nothing');
+    expect(await store.pairedAddress(moved), '192.168.1.10:8000');
+
+    await store.confirmAddress(moved);
+    expect(await store.read(moved), 'old');
+    expect(await store.read(sameWithId), isNull);
+    expect((await store.last())?.host, '192.168.1.42');
   });
+
+  test(
+    'forgetting a daemon by its id forgets the last one saved by address',
+    () async {
+      // The last daemon was saved without an id, the session that forgets it has one.
+      const withId = DaemonEndpoint(
+        name: 'Living room',
+        host: '192.168.1.10',
+        port: 8000,
+        id: 'abc',
+      );
+      await store.write(salon, 'old');
+
+      await store.delete(withId);
+
+      expect(await store.last(), isNull);
+    },
+  );
 
   test('deleting the last daemon forgets it, another one does not', () async {
     await store.write(salon, 'one');

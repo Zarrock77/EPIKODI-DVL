@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/app_error.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
+import 'package:salon_mobile/connection/discovery.dart';
 
 import 'fakes.dart';
 
@@ -230,13 +231,52 @@ void main() {
       expect(store.lastDaemon?.id, 'abc');
     });
 
-    test('stored finds a token kept by id for a typed address', () async {
-      final daemon = FakeDaemon({'GET /health': (_) => _health('abc')});
-      final store = FakeStore()..tokens['abc'] = 'saved';
+    // Review of #417: the id is public (mDNS, open GET /health), anyone can claim it.
+    group('a token kept by id', () {
+      const attacker = DaemonEndpoint(
+        name: 'Living room',
+        host: '10.0.0.66',
+        port: 8000,
+        id: 'abc',
+      );
+      late FakeDaemon daemon;
+      late FakeStore store;
 
-      final session = await connector(daemon, store).stored(salon);
+      setUp(() {
+        daemon = FakeDaemon({'GET /health': (_) => _health('abc')});
+        store = FakeStore()
+          ..tokens['abc'] = 'saved'
+          ..allowed['abc'] = '192.168.1.10:8000';
+      });
 
-      expect(session?.endpoint.id, 'abc');
+      test(
+        'is not sent to a scanned or typed address of another host',
+        () async {
+          const scanned = DaemonEndpoint(
+            name: '10.0.0.66',
+            host: '10.0.0.66',
+            port: 8000,
+          );
+          expect(await connector(daemon, store).stored(scanned), isNull);
+          expect(daemon.requests, isEmpty);
+        },
+      );
+
+      test('is not sent to another address announcing the same id', () async {
+        final connect = connector(daemon, store);
+
+        expect(await connect.stored(attacker), isNull);
+        expect(await connect.pairedElsewhere(attacker), '192.168.1.10:8000');
+        expect(daemon.requests, isEmpty);
+      });
+
+      test('goes to a new address once the user confirmed it', () async {
+        final session = await connector(daemon, store).confirmAddress(attacker);
+
+        expect(session?.endpoint, attacker);
+        expect(store.allowed['abc'], '10.0.0.66:8000');
+        expect(store.lastDaemon, attacker);
+      });
     });
 
     test(

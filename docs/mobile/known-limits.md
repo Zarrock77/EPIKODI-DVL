@@ -4,6 +4,10 @@ Part of the [mobile app documentation](README.md).
 
 - A daemon too old to give an id (built before pull request #418) is keyed by `host:port`: if its IP changes it is
   "not found" at launch and must be paired again.
+- shortcut: a daemon found at a new address is trusted once the user compares that address with the
+  one on the TV, the same check as before pairing (ADR 0004); nothing proves it is the paired daemon.
+  To upgrade: a challenge the daemon signs with the device token, so the phone checks it without
+  sending the token (a new daemon route, and an ADR).
 - The reconnection by id after an IP change is tested with fakes only: **not checked yet** on a real
   network (steps in [run and test](run-and-test.md)).
 - QR code scanning is tested with a fake scanner only: **not checked yet** on a real phone against the

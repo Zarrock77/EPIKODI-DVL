@@ -52,13 +52,8 @@ void main() {
       'device_name': 'My phone',
     });
     expect(store.tokens[salon.baseUrl.authority], 'device-token');
-    // GET /health: no token by address, then the id after pairing; this daemon gives none.
-    expect(_routes(daemon), [
-      'GET /health',
-      'POST /pair',
-      'GET /health',
-      'GET /sources',
-    ]);
+    // GET /health after pairing learns the id; this daemon gives none.
+    expect(_routes(daemon), ['POST /pair', 'GET /health', 'GET /sources']);
     expect(find.byType(RemoteShell), findsOneWidget);
   });
 

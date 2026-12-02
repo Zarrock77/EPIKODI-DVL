@@ -28,33 +28,59 @@ class FakeDiscovery implements DaemonDiscovery {
   }
 }
 
-/// Same rules as `SecureTokenStore`: keyed by id, else by `host:port`.
+/// Same rules as `SecureTokenStore`: keyed by id, else by `host:port`; a token kept by id only
+/// goes to the address in [allowed].
 class FakeStore implements TokenStore {
   FakeStore([String? token]) {
     if (token != null) tokens[salon.baseUrl.authority] = token;
   }
 
   final tokens = <String, String>{};
+
+  /// Id -> the `host:port` its token may be sent to.
+  final allowed = <String, String>{};
   DaemonEndpoint? lastDaemon;
 
   static String _key(DaemonEndpoint d) => d.id ?? d.baseUrl.authority;
 
   @override
-  Future<String?> read(DaemonEndpoint daemon) async =>
-      tokens[_key(daemon)] ?? tokens[daemon.baseUrl.authority];
+  Future<String?> read(DaemonEndpoint daemon) async {
+    final token = tokens[_key(daemon)];
+    final id = daemon.id;
+    if (token == null || id == null) return token;
+    return allowed[id] == daemon.baseUrl.authority ? token : null;
+  }
 
   @override
   Future<void> write(DaemonEndpoint daemon, String token) async {
     tokens[_key(daemon)] = token;
-    if (daemon.id != null) tokens.remove(daemon.baseUrl.authority);
+    if (daemon.id case final id?) {
+      allowed[id] = daemon.baseUrl.authority;
+      tokens.remove(daemon.baseUrl.authority);
+    }
     lastDaemon = daemon;
+  }
+
+  @override
+  Future<String?> pairedAddress(DaemonEndpoint daemon) async =>
+      daemon.id != null && tokens.containsKey(daemon.id)
+      ? allowed[daemon.id]
+      : null;
+
+  @override
+  Future<void> confirmAddress(DaemonEndpoint daemon) async {
+    final token = daemon.id == null ? null : tokens[daemon.id];
+    if (token != null) await write(daemon, token);
   }
 
   @override
   Future<void> delete(DaemonEndpoint daemon) async {
     tokens.remove(_key(daemon));
-    tokens.remove(daemon.baseUrl.authority);
-    if (lastDaemon != null && _key(lastDaemon!) == _key(daemon)) {
+    allowed.remove(daemon.id);
+    final last = lastDaemon;
+    if (last != null &&
+        (last.baseUrl.authority == daemon.baseUrl.authority ||
+            (daemon.id != null && last.id == daemon.id))) {
       lastDaemon = null;
     }
   }

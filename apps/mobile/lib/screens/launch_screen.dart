@@ -51,9 +51,12 @@ class _LaunchScreenState extends State<LaunchScreen> {
       discovery: widget.discovery,
     );
     if (found == null) return _show(notFound: true);
-    // Remember a new address (or the id learnt from mDNS) for the next launch.
-    final token = await store.read(last);
-    if (token != null) await store.write(found, token);
+    // Same address, id learnt from it: the token moves to the id. A new address is never trusted
+    // here: the pairing screen asks the user to check it on the TV before sending the token.
+    if (found != last && found.baseUrl.authority == last.baseUrl.authority) {
+      final token = await store.read(last);
+      if (token != null) await store.write(found, token);
+    }
     _show(notFound: false);
     if (!mounted) return;
     // The pairing screen checks the token and opens the remote, or asks to pair again on a 401.
@@ -109,6 +112,8 @@ class _LaunchScreenState extends State<LaunchScreen> {
       connector: widget.connector,
       scanner: widget.scanner,
       banner: _notFound && last != null ? _notFoundBanner(last) : null,
+      // Another media center opened: "not found" no longer applies to the list.
+      onOpen: () => setState(() => _notFound = false),
     );
   }
 

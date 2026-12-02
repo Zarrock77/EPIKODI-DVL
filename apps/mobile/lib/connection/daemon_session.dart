@@ -62,19 +62,27 @@ class DaemonConnector {
   /// Null in the app; tests give a fake one, so no screen needs a network.
   final HttpClientAdapter? httpAdapter;
 
-  /// The session of a daemon this phone already paired with, null otherwise. A typed or scanned
-  /// address carries no id: when no token is stored under its `host:port`, its id is asked to
-  /// `GET /health` and the token looked up by id.
+  /// The session of a daemon this phone already paired with at this address, null otherwise.
+  /// Calls nothing.
   Future<DaemonSession?> stored(DaemonEndpoint endpoint) async {
-    var known = endpoint;
-    var token = await store.read(known);
-    if (token == null && known.id == null) {
-      known = known.withId(await _idOrNull(known));
-      if (known.id != null) token = await store.read(known);
-    }
+    final token = await store.read(endpoint);
     return token == null
         ? null
-        : DaemonSession(known, token, httpAdapter: httpAdapter);
+        : DaemonSession(endpoint, token, httpAdapter: httpAdapter);
+  }
+
+  /// The address this phone paired the id of [endpoint] at, when it is not [endpoint]'s: the
+  /// daemon moved, or another device claims its id. Null otherwise. Calls nothing.
+  Future<String?> pairedElsewhere(DaemonEndpoint endpoint) async {
+    final address = await store.pairedAddress(endpoint);
+    return address == endpoint.baseUrl.authority ? null : address;
+  }
+
+  /// The user checked on the TV that [endpoint] is the daemon paired elsewhere: its token may go
+  /// there from now on.
+  Future<DaemonSession?> confirmAddress(DaemonEndpoint endpoint) async {
+    await store.confirmAddress(endpoint);
+    return stored(endpoint);
   }
 
   /// `POST /pair`, then stores the token. Throws an [AppError], [AppErrorKind.codeRefused] when

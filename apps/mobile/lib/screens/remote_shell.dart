@@ -4,6 +4,7 @@ import '../connection/app_error.dart';
 import '../connection/daemon_session.dart';
 import '../theme/dvl_theme.dart';
 import 'pairing_screen.dart';
+import 'qr_scan_screen.dart';
 import 'settings_screen.dart';
 
 /// The remote once paired (ui-spec section 9): the status line, then one tab of the tab bar.
@@ -12,10 +13,12 @@ class RemoteShell extends StatefulWidget {
     super.key,
     required this.session,
     required this.connector,
+    this.scanner = cameraScanner,
   });
 
   final DaemonSession session;
   final DaemonConnector connector;
+  final ScannerView scanner;
 
   @override
   State<RemoteShell> createState() => _RemoteShellState();
@@ -73,6 +76,7 @@ class _RemoteShellState extends State<RemoteShell> {
           daemon: session.endpoint,
           connector: widget.connector,
           notice: const AppError(AppErrorKind.unauthorized),
+          scanner: widget.scanner,
         ),
       ),
       (route) => route.isFirst,

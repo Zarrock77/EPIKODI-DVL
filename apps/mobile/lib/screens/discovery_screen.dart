@@ -18,6 +18,7 @@ class DiscoveryScreen extends StatefulWidget {
     required this.connector,
     this.scanner = cameraScanner,
     this.banner,
+    this.onOpen,
   });
 
   final DaemonDiscovery discovery;
@@ -26,6 +27,9 @@ class DiscoveryScreen extends StatefulWidget {
 
   /// Shown above the list, for example when the daemon paired last was not found at launch.
   final Widget? banner;
+
+  /// Called when the user opens a daemon, for example to drop [banner].
+  final VoidCallback? onOpen;
 
   @override
   State<DiscoveryScreen> createState() => _DiscoveryScreenState();
@@ -58,6 +62,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   }
 
   void _open(DaemonEndpoint daemon, {String? code}) {
+    widget.onOpen?.call();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => PairingScreen(

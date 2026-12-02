@@ -44,6 +44,8 @@ class _PairingScreenState extends State<PairingScreen> {
   // Set when a token is stored but the daemon could not check it: Retry instead of the form.
   DaemonSession? _stored;
   AppError? _error;
+  // Set when this phone paired the id of this daemon at another address: ask before sending.
+  String? _pairedAt;
 
   @override
   void initState() {
@@ -61,6 +63,15 @@ class _PairingScreenState extends State<PairingScreen> {
 
   Future<void> _resume() async {
     final session = await widget.connector.stored(widget.daemon);
+    if (session != null) return _open(session);
+    _pairedAt = await widget.connector.pairedElsewhere(widget.daemon);
+    _show(error: _error);
+  }
+
+  Future<void> _confirmAddress() async {
+    _pairedAt = null;
+    _show(loading: true);
+    final session = await widget.connector.confirmAddress(widget.daemon);
     if (session == null) return _show(error: _error);
     await _open(session);
   }
@@ -80,8 +91,11 @@ class _PairingScreenState extends State<PairingScreen> {
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            RemoteShell(session: session, connector: widget.connector),
+        builder: (_) => RemoteShell(
+          session: session,
+          connector: widget.connector,
+          scanner: widget.scanner,
+        ),
       ),
     );
   }
@@ -130,6 +144,7 @@ class _PairingScreenState extends State<PairingScreen> {
   @override
   Widget build(BuildContext context) {
     final stored = _stored;
+    final pairedAt = _pairedAt;
     return Scaffold(
       appBar: AppBar(title: Text(widget.daemon.name)),
       body: SafeArea(
@@ -145,6 +160,8 @@ class _PairingScreenState extends State<PairingScreen> {
               )
             : stored != null
             ? _retry(stored)
+            : pairedAt != null
+            ? _addressChanged(pairedAt)
             : _pairingForm(),
       ),
     );
@@ -160,22 +177,46 @@ class _PairingScreenState extends State<PairingScreen> {
     ],
   );
 
+  Widget _addressChanged(String pairedAt) => ListView(
+    padding: const EdgeInsets.all(DvlSizes.sideMargin),
+    children: [
+      _address(),
+      const SizedBox(height: 16),
+      AlertBox(
+        title: 'New address',
+        message:
+            'This phone is paired with ${widget.daemon.name} at $pairedAt. '
+            'Check that the address above is the one shown on the TV before '
+            'using it: another device on the Wi-Fi could pretend to be this '
+            'media center.',
+      ),
+      const SizedBox(height: 16),
+      DvlButton.primary(label: 'Use this address', onPressed: _confirmAddress),
+      const SizedBox(height: DvlSizes.targetGap),
+      DvlButton.secondary(
+        label: 'Pair again',
+        onPressed: () => setState(() => _pairedAt = null),
+      ),
+    ],
+  );
+
+  Widget _address() => Semantics(
+    label: 'Media center address ${widget.daemon.baseUrl.authority}',
+    excludeSemantics: true,
+    child: Text(
+      widget.daemon.baseUrl.authority,
+      style: DvlTheme.of(context).text.largeTitle,
+    ),
+  );
+
   Widget _pairingForm() {
     final error = _error;
-    final dvl = DvlTheme.of(context);
     return Form(
       key: _formKey,
       child: ListView(
         padding: const EdgeInsets.all(DvlSizes.sideMargin),
         children: [
-          Semantics(
-            label: 'Media center address ${widget.daemon.baseUrl.authority}',
-            excludeSemantics: true,
-            child: Text(
-              widget.daemon.baseUrl.authority,
-              style: dvl.text.largeTitle,
-            ),
-          ),
+          _address(),
           const SizedBox(height: 8),
           const Text(
             'Compare this address with the one shown on the TV before typing '
