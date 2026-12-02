@@ -51,7 +51,8 @@ charset.
    app; the token to use is the one from the environment (null if unset). It then calls `GET /sources`
    with that token: a 401 is an error (the daemon refuses our token), any other answer is accepted.
 2. Otherwise, if the URL host is `127.0.0.1`, `localhost` or `::1`, it starts the daemon with
-   `MEDIAD_PORT` set to the port of the URL and `MEDIAD_LOCAL_TOKEN` set to a new token
+   `MEDIAD_PORT` set to the port of the URL, `MEDIAD_HOST=0.0.0.0` when it is the bundled `mediad`
+   (see [the daemon command](#the-daemon-command)) and `MEDIAD_LOCAL_TOKEN` set to a new token
    (`DaemonLauncher.generateToken()`: 32 bytes from `Random.secure`, hex, kept in memory and never
    written to disk), then polls `/health` every 200 ms for up to 30 s. A daemon
    on another machine is never started.
@@ -138,8 +139,13 @@ tokens of `docs/design/ui-spec.md`.
 The command to run, in order (`DaemonLauncher.resolveCommand`):
 
 1. `MEDIAD_COMMAND`, as a whole command line (`--dart-define=MEDIAD_COMMAND=...` first, then the
-   environment variable of the same name).
-2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable.
+   environment variable of the same name). It is split on spaces: a path with a space in it needs
+   a wrapper script.
+2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable: the
+   [installed layout](../ci/packaging.md#layout-of-a-package). Its path is never split, so an
+   install folder such as `C:\Program Files\DVL` works (checked on 2026-12-01). This daemon serves
+   the phone: it gets `MEDIAD_HOST=0.0.0.0` unless the environment of the app sets `MEDIAD_HOST`
+   ([ADR 0007](../adr/0007-packaging-and-daemon-lifecycle.md)).
 3. `uv run --directory ../../daemon python -m mediad`, relative to the working directory, which is
    right for `flutter run` from `apps/desktop`.
 

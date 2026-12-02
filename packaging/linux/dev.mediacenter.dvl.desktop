@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DVL
+GenericName=Media center
+Comment=Play your films, series and music on the TV
+Exec=/opt/dvl/dvl
+Icon=dev.mediacenter.dvl
+Terminal=false
+Categories=AudioVideo;Video;Player;
+StartupWMClass=dvl

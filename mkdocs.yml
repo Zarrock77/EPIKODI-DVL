@@ -35,11 +35,13 @@ nav:
   - User guide:
       - user/README.md
       - Getting started: getting-started.md
+      - user/install.md
   - Technical:
       - Architecture overview: architecture.md
       - Daemon:
           - daemon/README.md
           - daemon/api.md
+          - daemon/control-api.md
           - daemon/api-client.md
           - daemon/authentication.md
           - daemon/discovery.md
@@ -97,6 +99,7 @@ nav:
       - CI:
           - ci/README.md
           - ci/pipeline.md
+          - ci/packaging.md
           - ci/pre-commit.md
           - ci/dependabot.md
       - Demo library:
@@ -121,5 +124,6 @@ nav:
       - adr/0004-pairing-and-authentication.md
       - adr/0005-data-storage-and-image-cache.md
       - adr/0006-extension-runtime-and-isolation.md
+      - adr/0007-packaging-and-daemon-lifecycle.md
   - Extensions:
       - extensions/README.md
