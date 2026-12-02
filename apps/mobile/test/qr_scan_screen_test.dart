@@ -96,16 +96,15 @@ void main() {
         expect(find.text('192.168.1.20:8123'), findsOneWidget);
         expect(find.textContaining('QR code read'), findsOneWidget);
         expect(find.text('123456'), findsOneWidget);
-        expect(daemon.requests, isEmpty, reason: 'the user checks the address');
+        bool posted() => daemon.requests.any((r) => r.method == 'POST');
+        expect(posted(), isFalse, reason: 'the user checks the address');
 
         await tester.tap(find.text('Pair'));
         await tester.pumpAndSettle();
 
-        expect(daemon.requests.first.uri.authority, '192.168.1.20:8123');
-        expect(daemon.requests.first.data, {
-          'code': '123456',
-          'device_name': 'My phone',
-        });
+        final pair = daemon.requests.firstWhere((r) => r.method == 'POST');
+        expect(pair.uri.authority, '192.168.1.20:8123');
+        expect(pair.data, {'code': '123456', 'device_name': 'My phone'});
         expect(store.tokens['192.168.1.20:8123'], 'device-token');
         expect(find.byType(RemoteShell), findsOneWidget);
       },

@@ -74,7 +74,7 @@ class _PairingScreenState extends State<PairingScreen> {
       if (error.kind != AppErrorKind.unauthorized) {
         return _show(stored: session, error: error);
       }
-      await widget.connector.forget(widget.daemon);
+      await widget.connector.forget(session.endpoint);
       return _show(error: error);
     }
     if (!mounted) return;

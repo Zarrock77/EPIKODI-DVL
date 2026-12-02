@@ -80,15 +80,17 @@ void main() {
     late FakeDiscovery discovery;
     late FakeDaemon daemon;
     late FakeStore store;
-    // Hosts that answer GET /health.
+    // Hosts that answer GET /health, and the id they give (none by default: an older daemon).
     late Set<String> up;
+    late Map<String, String> ids;
 
     setUp(() {
       discovery = FakeDiscovery();
       up = {};
+      ids = {};
       daemon = FakeDaemon({
         'GET /health': (options) => up.contains(options.uri.host)
-            ? reply({'status': 'ok'})
+            ? reply({'status': 'ok', 'daemon_id': ids[options.uri.host]})
             : throw DioException.connectionError(
                 requestOptions: options,
                 reason: 'offline',
@@ -175,6 +177,20 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(RemoteShell), findsOneWidget);
+    });
+
+    testWidgets('a daemon paired before ids learns its id at launch', (
+      tester,
+    ) async {
+      // Stored by an older version of the app: by host:port, no id.
+      up.add('192.168.1.10');
+      ids['192.168.1.10'] = 'abc';
+      await launch(tester);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RemoteShell), findsOneWidget);
+      expect(store.tokens, {'abc': 'saved'});
+      expect(store.lastDaemon?.id, 'abc');
     });
 
     testWidgets('no daemon paired before goes straight to the list', (

@@ -47,12 +47,18 @@ void main() {
 
     await _submit(tester, '123456');
 
-    expect(daemon.requests.first.data, {
+    expect(daemon.requests.firstWhere((r) => r.method == 'POST').data, {
       'code': '123456',
       'device_name': 'My phone',
     });
     expect(store.tokens[salon.baseUrl.authority], 'device-token');
-    expect(_routes(daemon), ['POST /pair', 'GET /sources']);
+    // GET /health: no token by address, then the id after pairing; this daemon gives none.
+    expect(_routes(daemon), [
+      'GET /health',
+      'POST /pair',
+      'GET /health',
+      'GET /sources',
+    ]);
     expect(find.byType(RemoteShell), findsOneWidget);
   });
 
@@ -74,7 +80,7 @@ void main() {
     await _submit(tester, '12');
 
     expect(find.text('The code has 6 digits.'), findsOneWidget);
-    expect(daemon.requests, isEmpty);
+    expect(_routes(daemon), isNot(contains('POST /pair')));
   });
 
   testWidgets('a refused code shows a clear message and stores nothing', (

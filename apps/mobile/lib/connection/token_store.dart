@@ -27,9 +27,8 @@ class SecureTokenStore implements TokenStore {
   final FlutterSecureStorage _storage;
   static const _lastKey = 'last_daemon';
 
-  // shortcut: a daemon gives its id only once #357 is merged, and only through mDNS; until then,
-  // and for a typed or scanned address, the token is keyed by host:port and a daemon whose IP
-  // changes must be paired again. Upgrade: learn the id from GET /health after pairing.
+  // By id, so the token follows a daemon whose IP changes; by host:port only for a daemon too old
+  // to give an id.
   static String _key(DaemonEndpoint daemon) =>
       daemon.id == null ? _addressKey(daemon) : 'device_token@${daemon.id}';
 
@@ -45,6 +44,8 @@ class SecureTokenStore implements TokenStore {
   @override
   Future<void> write(DaemonEndpoint daemon, String token) async {
     await _storage.write(key: _key(daemon), value: token);
+    // A token stored by address before the id was known moves to the id.
+    if (daemon.id != null) await _storage.delete(key: _addressKey(daemon));
     await _storage.write(
       key: _lastKey,
       value: jsonEncode({

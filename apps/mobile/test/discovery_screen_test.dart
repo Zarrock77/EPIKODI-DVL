@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nsd/nsd.dart' as nsd;
 import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/main.dart';
 
@@ -148,4 +151,30 @@ void main() {
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
   });
+
+  test('a service found by mDNS gives the id of its TXT record', () {
+    final daemon = endpointOf(
+      nsd.Service(
+        name: 'Living room',
+        host: 'salon.local',
+        port: 8000,
+        txt: {'api': utf8.encode('1'), 'id': utf8.encode('abc')},
+      ),
+    );
+    expect(
+      (daemon?.name, daemon?.port, daemon?.id),
+      ('Living room', 8000, 'abc'),
+    );
+  });
+
+  test(
+    'a service of an older daemon has no id, an unresolved one is skipped',
+    () {
+      expect(
+        endpointOf(const nsd.Service(host: 'salon.local', port: 8000))?.id,
+        isNull,
+      );
+      expect(endpointOf(const nsd.Service(name: 'Living room')), isNull);
+    },
+  );
 }

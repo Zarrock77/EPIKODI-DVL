@@ -64,16 +64,26 @@ Opening the app from the system camera (a deep link on `mediad://`) is out of sc
 ## Reconnecting at launch
 
 `TokenStore` (`lib/connection/token_store.dart`) keeps, in the Android Keystore, the token of each daemon and the
-**last daemon** written: its id, name and address. A daemon is keyed by its id (`id` of the mDNS TXT
-record) when it has one, otherwise by `host:port`. Writing a token makes that daemon the last one;
+**last daemon** written: its id, name and address. A daemon is keyed by its **id**, so its token
+follows it when its IP changes. The id comes from the `id` of the mDNS TXT record
+(`endpointOf` in `lib/connection/discovery.dart`), or, for a typed or scanned address, from the
+`daemon_id` of `GET /health` (`DaemonConnector.daemonId`), asked right after pairing. Only a daemon
+too old to give an id is keyed by `host:port`. Writing a token makes that daemon the last one;
 deleting a token forgets it.
+
+Tokens stored by `host:port` before ids existed keep working: `read` falls back to that key, and the
+next write under the id moves the token there. At launch, a last daemon stored without an id learns
+it from `GET /health`. A typed address with no token under its `host:port` asks `GET /health` for
+its id and looks the token up by id, so typing the address of a daemon paired by QR code or mDNS
+does not ask for a new code. What the daemon announces: [discovery](../daemon/discovery.md).
 
 `LaunchScreen` (`lib/screens/launch_screen.dart`) is the first screen. With no last daemon it shows the discovery
 list at once. Otherwise it shows "Connecting to <name>…" while `findLastDaemon` (`lib/connection/reconnect.dart`) runs, for 6 seconds at
 most:
 
 1. `GET /health` on the last address (`DaemonConnector.daemonId`). It is taken when it answers with the same id,
-   or when one side has no id.
+   or when one side has no id (an older daemon, or a last daemon stored before ids, which then
+   learns the id).
 2. At the same time, when the last daemon has an id, mDNS is browsed for that id: a daemon that moved
    is taken at its new address, and the stored address is updated.
 3. Found: its `PairingScreen` opens on top of the discovery list. Its usual flow checks the token
@@ -85,8 +95,6 @@ most:
 
 **Forget**: "Forget this media center", in Settings (from the remote's status line), deletes the token and the last
 daemon on the phone and goes back to the list. The TV still lists the phone until it is revoked there.
-
-The daemon id comes from #357, not merged yet: see [known limits](known-limits.md).
 
 ## Connecting without discovery (manual address)
 
@@ -115,8 +123,8 @@ that receives the pairing code, and nothing else than a host and a port can be p
 **What happens next**: the entry becomes a `DaemonEndpoint` named after its host, then the flow is
 exactly the one of a discovered daemon: the form shows the address in large text (compare it with the
 one on the desktop app), the user types the 6-digit code, the token is stored in the `TokenStore`
-(by `host:port`, since a typed address carries no daemon id). A phone paired once by hand and then
-discovered at the same `host:port` finds its token again, even when mDNS gives an id.
+under the daemon id learnt from `GET /health` (by `host:port` only for a daemon too old to give one).
+The same daemon, discovered later by mDNS or found at another address, finds its token by that id.
 
 **Accessibility**: the dialog field has a visible label ("Address") and a helper text with an
 example; an invalid entry shows its error under the field; the three buttons (open, Cancel,

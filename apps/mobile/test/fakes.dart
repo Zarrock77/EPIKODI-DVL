@@ -46,6 +46,7 @@ class FakeStore implements TokenStore {
   @override
   Future<void> write(DaemonEndpoint daemon, String token) async {
     tokens[_key(daemon)] = token;
+    if (daemon.id != null) tokens.remove(daemon.baseUrl.authority);
     lastDaemon = daemon;
   }
 

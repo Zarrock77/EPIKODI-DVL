@@ -2,12 +2,10 @@
 
 Part of the [mobile app documentation](README.md).
 
-- shortcut: the reconnection at launch keys a daemon by its id, but the daemon gives none until #357
-  is merged (`id` in the mDNS TXT record and in `GET /health`). Until then every daemon is keyed by
-  `host:port`: a daemon whose IP changes is "not found" at launch and must be paired again. When #357
-  lands: regenerate `packages/api_client`, return the `id` of `Health` in `DaemonConnector.daemonId`
-  (`lib/connection/daemon_session.dart`), and learn the id after a pairing by typed or scanned address, so that
-  such a daemon is followed too. The TXT `id` is already read by `NsdDaemonDiscovery`.
+- A daemon too old to give an id (built before pull request #418) is keyed by `host:port`: if its IP changes it is
+  "not found" at launch and must be paired again.
+- The reconnection by id after an IP change is tested with fakes only: **not checked yet** on a real
+  network (steps in [run and test](run-and-test.md)).
 - QR code scanning is tested with a fake scanner only: **not checked yet** on a real phone against the
   TV's QR code (steps in [run and test](run-and-test.md)).
 - ADR 0004 gives no status for a wrong versus an expired code, so both are one message. The app

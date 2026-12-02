@@ -89,11 +89,11 @@ routes, and fakes for the discovery and the token store.
 
 | File | What it covers |
 |---|---|
-| `daemon_session_test.dart` | The session (base URL, token header, timeouts), the error mapping of ADR 0003 codes, `Retry-After`, pairing and the stored token |
-| `discovery_screen_test.dart` | The list of daemons, discovery failure and retry, the address typed by hand and `parseAddress` |
+| `daemon_session_test.dart` | The session (base URL, token header, timeouts), the error mapping of ADR 0003 codes, `Retry-After`, pairing (and the id learnt after it) and the stored token (by address or by id) |
+| `discovery_screen_test.dart` | The list of daemons, the id of the TXT record (`endpointOf`), discovery failure and retry, the address typed by hand and `parseAddress` |
 | `qr_scan_screen_test.dart` | `parsePairingUri` (valid, other version, missing field, other scheme), and the scan flow with a fake scanner |
-| `reconnect_test.dart` | `findLastDaemon` for each case, and the launch screen states (reconnected, moved, revoked, not found and retry, Forget) |
-| `token_store_test.dart` | `SecureTokenStore`: keys by id or `host:port`, the last daemon, delete |
+| `reconnect_test.dart` | `findLastDaemon` for each case, and the launch screen states (reconnected, moved to another IP and found by id, last daemon stored before ids, revoked, not found and retry, Forget) |
+| `token_store_test.dart` | `SecureTokenStore`: keys by id or `host:port`, an old `host:port` token read and moved to the id, the last daemon, a damaged last daemon, delete |
 | `pairing_screen_test.dart` | Pairing, stored and revoked tokens, every error message, Retry |
 | `remote_shell_test.dart` | Status line, tabs and their empty states, Settings and its sources, going back to pairing on a refused token, the developer tools switch |
 | `latency_screen_test.dart`, `latency_stats_test.dart` | The benchmark against a fake player, and its maths |
@@ -124,7 +124,8 @@ The tests use a fake scanner; the camera needs a real phone. Steps:
 3. Revoke the phone on the TV, open the phone app: the pairing form says "no longer paired".
 4. Pair again, open Settings, tap "Forget this media center", reopen the app: it goes straight to
    the list.
-5. After #357: change the PC's IP (another Wi-Fi or a DHCP lease) and check that step 1 still works.
+5. Change the PC's IP (another Wi-Fi or a DHCP lease) and check that step 1 still works: the phone
+   finds the media center by its id in the mDNS list.
 
 ## CI
 

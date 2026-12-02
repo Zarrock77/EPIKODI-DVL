@@ -50,6 +50,31 @@ void main() {
     expect(await store.read(sameWithId), 'secret');
   });
 
+  test('a token stored by address moves to the id once it is known', () async {
+    const sameWithId = DaemonEndpoint(
+      name: 'Living room',
+      host: '192.168.1.10',
+      port: 8000,
+      id: 'abc',
+    );
+    await store.write(salon, 'old');
+    await store.write(sameWithId, 'old');
+
+    expect(
+      await const FlutterSecureStorage().read(
+        key: 'device_token@192.168.1.10:8000',
+      ),
+      isNull,
+    );
+    const moved = DaemonEndpoint(
+      name: 'Living room',
+      host: '192.168.1.42',
+      port: 8000,
+      id: 'abc',
+    );
+    expect(await store.read(moved), 'old', reason: 'a changed IP keeps it');
+  });
+
   test('deleting the last daemon forgets it, another one does not', () async {
     await store.write(salon, 'one');
     await store.write(_withId, 'two');

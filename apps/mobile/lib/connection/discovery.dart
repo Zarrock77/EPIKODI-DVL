@@ -19,9 +19,14 @@ class DaemonEndpoint {
   final String host;
   final int port;
 
-  /// Stable id of the daemon (`id` of the mDNS TXT record, #357); null when the daemon does not
-  /// give one, or when the address was typed or scanned.
+  /// Stable id of the daemon (`id` of the mDNS TXT record, `daemon_id` of `GET /health`); null
+  /// for a daemon too old to give one, or for a typed or scanned address until it is learnt.
   final String? id;
+
+  /// The same daemon with the [id] learnt from `GET /health`, when this one has none.
+  DaemonEndpoint withId(String? id) => this.id != null || id == null
+      ? this
+      : DaemonEndpoint(name: name, host: host, port: port, id: id);
 
   Uri get baseUrl => Uri(scheme: 'http', host: host, port: port);
 }
@@ -61,7 +66,7 @@ class NsdDaemonDiscovery implements DaemonDiscovery {
     late final StreamController<List<DaemonEndpoint>> controller;
 
     void publish() => controller.add([
-      for (final service in discovery!.services) ?_endpoint(service),
+      for (final service in discovery!.services) ?endpointOf(service),
     ]);
 
     controller = StreamController<List<DaemonEndpoint>>(
@@ -86,20 +91,19 @@ class NsdDaemonDiscovery implements DaemonDiscovery {
     );
     return controller.stream;
   }
+}
 
-  /// Services are skipped until the OS has resolved their address and port.
-  DaemonEndpoint? _endpoint(nsd.Service service) {
-    final address = service.addresses?.firstOrNull?.address ?? service.host;
-    final port = service.port;
-    if (address == null || port == null) return null;
-    final id = service.txt?['id'];
-    return DaemonEndpoint(
-      name: service.name ?? address,
-      host: address,
-      port: port,
-      id: id == null || id.isEmpty
-          ? null
-          : utf8.decode(id, allowMalformed: true),
-    );
-  }
+/// A service found by mDNS as a daemon, with the `id` of its TXT record; null until the OS has
+/// resolved its address and port.
+DaemonEndpoint? endpointOf(nsd.Service service) {
+  final address = service.addresses?.firstOrNull?.address ?? service.host;
+  final port = service.port;
+  if (address == null || port == null) return null;
+  final id = service.txt?['id'];
+  return DaemonEndpoint(
+    name: service.name ?? address,
+    host: address,
+    port: port,
+    id: id == null || id.isEmpty ? null : utf8.decode(id, allowMalformed: true),
+  );
 }

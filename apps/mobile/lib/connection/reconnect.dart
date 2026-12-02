@@ -19,7 +19,10 @@ Future<DaemonEndpoint?> findLastDaemon(
   // Without an id, only the last address can be tried; an unknown id on either side is trusted.
   daemonId(last).then(
     (id) {
-      if (id == null || last.id == null || id == last.id) finish(last);
+      // The last daemon of an older version of the app has no id: it learns it here.
+      if (id == null || last.id == null || id == last.id) {
+        finish(last.withId(id));
+      }
     },
     onError: (Object _) {
       if (last.id == null) finish(null);

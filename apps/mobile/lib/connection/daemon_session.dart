@@ -62,12 +62,19 @@ class DaemonConnector {
   /// Null in the app; tests give a fake one, so no screen needs a network.
   final HttpClientAdapter? httpAdapter;
 
-  /// The session of a daemon this phone already paired with, null otherwise. Calls nothing.
+  /// The session of a daemon this phone already paired with, null otherwise. A typed or scanned
+  /// address carries no id: when no token is stored under its `host:port`, its id is asked to
+  /// `GET /health` and the token looked up by id.
   Future<DaemonSession?> stored(DaemonEndpoint endpoint) async {
-    final token = await store.read(endpoint);
+    var known = endpoint;
+    var token = await store.read(known);
+    if (token == null && known.id == null) {
+      known = known.withId(await _idOrNull(known));
+      if (known.id != null) token = await store.read(known);
+    }
     return token == null
         ? null
-        : DaemonSession(endpoint, token, httpAdapter: httpAdapter);
+        : DaemonSession(known, token, httpAdapter: httpAdapter);
   }
 
   /// `POST /pair`, then stores the token. Throws an [AppError], [AppErrorKind.codeRefused] when
@@ -91,17 +98,28 @@ class DaemonConnector {
           ? AppError(AppErrorKind.codeRefused, code: appError.code)
           : appError;
     }
-    await store.write(endpoint, token);
-    return DaemonSession(endpoint, token, httpAdapter: httpAdapter);
+    // Learn the id of a typed or scanned address, so the token follows the daemon if its IP changes.
+    final known = endpoint.id == null
+        ? endpoint.withId(await _idOrNull(endpoint))
+        : endpoint;
+    await store.write(known, token);
+    return DaemonSession(known, token, httpAdapter: httpAdapter);
   }
 
   /// `GET /health` (open route): the daemon id at [endpoint], null when it gives none. Throws when
   /// the daemon does not answer.
-  Future<String?> daemonId(DaemonEndpoint endpoint) async {
-    await api.RestClient(daemonDio(endpoint, adapter: httpAdapter)).health
-        .health();
-    // shortcut: the generated `Health` has no id until #357 adds it; then return it here.
-    return null;
+  Future<String?> daemonId(DaemonEndpoint endpoint) async =>
+      (await api.RestClient(
+        daemonDio(endpoint, adapter: httpAdapter),
+      ).health.health()).daemonId;
+
+  /// [daemonId], null when the daemon does not answer: the id is a bonus, never a reason to fail.
+  Future<String?> _idOrNull(DaemonEndpoint endpoint) async {
+    try {
+      return await daemonId(endpoint);
+    } on Object {
+      return null;
+    }
   }
 
   /// Drops the token of [endpoint]: the daemon refused it, or the user forgot this daemon.

@@ -146,7 +146,8 @@ void main() {
       ).pair(salon, '123456', 'Pixel');
 
       expect(session.endpoint, salon);
-      final sent = daemon.requests.single;
+      // Then GET /health, which this daemon does not answer: no id, the token stays by address.
+      final sent = daemon.requests.first;
       expect(sent.uri, Uri.parse('http://192.168.1.10:8000/pair'));
       expect(sent.data, {'code': '123456', 'device_name': 'Pixel'});
       expect(sent.headers.containsKey('Authorization'), isFalse);
@@ -191,7 +192,48 @@ void main() {
 
       final session = await connector(daemon, FakeStore('saved')).stored(salon);
       await session!.call((rest) => rest.sources.listSources());
-      expect(daemon.requests.single.headers['Authorization'], 'Bearer saved');
+      expect(daemon.requests.last.headers['Authorization'], 'Bearer saved');
     });
+
+    test('pair learns the daemon id and keys the token by it', () async {
+      final daemon = FakeDaemon({'GET /health': (_) => _health('abc')});
+      final store = FakeStore();
+
+      final session = await connector(
+        daemon,
+        store,
+      ).pair(salon, '123456', 'Pixel');
+
+      expect(session.endpoint.id, 'abc');
+      expect(store.tokens, {'abc': 'device-token'});
+      expect(store.lastDaemon?.id, 'abc');
+    });
+
+    test('stored finds a token kept by id for a typed address', () async {
+      final daemon = FakeDaemon({'GET /health': (_) => _health('abc')});
+      final store = FakeStore()..tokens['abc'] = 'saved';
+
+      final session = await connector(daemon, store).stored(salon);
+
+      expect(session?.endpoint.id, 'abc');
+    });
+
+    test(
+      'an old token kept by address is read without asking the id',
+      () async {
+        final daemon = FakeDaemon();
+        final session = await connector(
+          daemon,
+          FakeStore('saved'),
+        ).stored(salon);
+
+        expect(session, isNotNull);
+        expect(daemon.requests, isEmpty);
+      },
+    );
   });
 }
+
+/// `GET /health` of a daemon with the id [id].
+ResponseBody _health(String id) =>
+    reply({'status': 'ok', 'api_version': 1, 'daemon_id': id});
