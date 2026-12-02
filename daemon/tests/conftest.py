@@ -1,10 +1,14 @@
+import os
 import socket
 import threading
 import time
+from pathlib import Path
 
 import pytest
 from cheroot import wsgi
 from wsgidav.wsgidav_app import WsgiDAVApp
+
+from mediad.extensions.runtime import find_deno
 
 
 @pytest.fixture(autouse=True)
@@ -51,3 +55,13 @@ def webdav_url(tmp_path):
             time.sleep(0.1)
     yield f"http://127.0.0.1:{port}/media/My%20Media"
     server.stop()
+
+
+@pytest.fixture
+def deno():
+    """The pinned Deno binary (MEDIAD_DENO, else daemon/bin); the test is skipped without it."""
+    configured = os.environ.get("MEDIAD_DENO")
+    path = find_deno(Path(configured) if configured else None)
+    if path is None:
+        pytest.skip("Deno is not installed: run `uv run python scripts/install_deno.py` (or set MEDIAD_DENO)")
+    return path
