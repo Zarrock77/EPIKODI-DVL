@@ -1,6 +1,8 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart' show FakeClient, backToMenu, windows;
 import 'home_section_test.dart'
@@ -232,4 +234,29 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets('a switch shows the theme saved for the other profile', (
+    tester,
+  ) async {
+    final client = homeClient()..themes[2] = 'repere';
+    await openHome(tester, client);
+    Color background() =>
+        Theme.of(tester.element(find.text('Home').last))
+            .scaffoldBackgroundColor;
+    expect(
+      background(),
+      ThemeCatalog.shipped.defaultTheme.color(ColorRole.background),
+    );
+
+    await openProfileMenu(tester);
+    await press(tester, LogicalKeyboardKey.enter); // Switch profile
+    await press(tester, LogicalKeyboardKey.arrowRight); // Sam
+    await press(tester, LogicalKeyboardKey.enter);
+
+    expect(client.activated, [1, 2]);
+    expect(
+      background(),
+      ThemeCatalog.shipped['repere'].color(ColorRole.background),
+    );
+  }, variant: windows);
 }
