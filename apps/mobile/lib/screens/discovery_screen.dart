@@ -8,6 +8,7 @@ import '../theme/dvl_theme.dart';
 import '../widgets/alert_box.dart';
 import '../widgets/dvl_button.dart';
 import 'pairing_screen.dart';
+import 'qr_scan_screen.dart';
 
 /// First screen: the daemons found on the network, and the address typed by hand.
 class DiscoveryScreen extends StatefulWidget {
@@ -15,10 +16,20 @@ class DiscoveryScreen extends StatefulWidget {
     super.key,
     required this.discovery,
     required this.connector,
+    this.scanner = cameraScanner,
+    this.banner,
+    this.onOpen,
   });
 
   final DaemonDiscovery discovery;
   final DaemonConnector connector;
+  final ScannerView scanner;
+
+  /// Shown above the list, for example when the daemon paired last was not found at launch.
+  final Widget? banner;
+
+  /// Called when the user opens a daemon, for example to drop [banner].
+  final VoidCallback? onOpen;
 
   @override
   State<DiscoveryScreen> createState() => _DiscoveryScreenState();
@@ -50,13 +61,23 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     );
   }
 
-  void _open(DaemonEndpoint daemon) {
+  void _open(DaemonEndpoint daemon, {String? code}) {
+    widget.onOpen?.call();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            PairingScreen(daemon: daemon, connector: widget.connector),
+        builder: (_) => PairingScreen(
+          daemon: daemon,
+          connector: widget.connector,
+          scanner: widget.scanner,
+          code: code,
+        ),
       ),
     );
+  }
+
+  Future<void> _scan() async {
+    final invite = await scanPairingQr(context, widget.scanner);
+    if (invite != null && mounted) _open(invite.daemon, code: invite.code);
   }
 
   Future<void> _enterAddress() async {
@@ -75,15 +96,25 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            // Scrolls on its own: at 200 % text it may not fit above the list.
+            if (widget.banner case final banner?)
+              Flexible(child: SingleChildScrollView(child: banner)),
             Expanded(child: _body()),
             Padding(
               padding: const EdgeInsets.all(DvlSizes.sideMargin),
-              child: SizedBox(
-                width: double.infinity,
-                child: DvlButton.secondary(
-                  label: 'Enter the address by hand',
-                  onPressed: _enterAddress,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DvlButton.secondary(
+                    label: 'Scan the QR code',
+                    onPressed: _scan,
+                  ),
+                  const SizedBox(height: DvlSizes.targetGap),
+                  DvlButton.secondary(
+                    label: 'Enter the address by hand',
+                    onPressed: _enterAddress,
+                  ),
+                ],
               ),
             ),
           ],

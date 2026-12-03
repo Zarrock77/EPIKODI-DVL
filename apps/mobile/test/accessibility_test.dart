@@ -4,6 +4,7 @@ import 'package:salon_mobile/connection/daemon_session.dart';
 import 'package:salon_mobile/dev/latency_screen.dart';
 import 'package:salon_mobile/main.dart';
 import 'package:salon_mobile/screens/pairing_screen.dart';
+import 'package:salon_mobile/screens/qr_scan_screen.dart';
 import 'package:salon_mobile/screens/remote_shell.dart';
 import 'package:salon_mobile/screens/settings_screen.dart';
 import 'package:salon_mobile/theme/dvl_theme.dart';
@@ -20,6 +21,7 @@ final _screens = <String, Future<void> Function(WidgetTester)>{
         connector: connector(FakeDaemon(), FakeStore()),
       ),
     );
+    await tester.pump(); // past the launch screen
     discovery.current.add([salon]);
     await tester.pumpAndSettle();
   },
@@ -31,6 +33,7 @@ final _screens = <String, Future<void> Function(WidgetTester)>{
         connector: connector(FakeDaemon(), FakeStore()),
       ),
     );
+    await tester.pump(); // past the launch screen
     discovery.current.addError(StateError('no wifi'));
     await tester.pumpAndSettle();
   },
@@ -41,6 +44,7 @@ final _screens = <String, Future<void> Function(WidgetTester)>{
         connector: connector(FakeDaemon(), FakeStore()),
       ),
     );
+    await tester.pump(); // past the launch screen
     await tester.tap(find.text('Enter the address by hand'));
     await tester.pumpAndSettle();
   },
@@ -95,9 +99,25 @@ final _screens = <String, Future<void> Function(WidgetTester)>{
   'settings': (tester) async {
     final session = DaemonSession(salon, 'saved', httpAdapter: FakeDaemon());
     await tester.pumpWidget(
-      themed(SettingsScreen(session: session, devTools: true)),
+      themed(SettingsScreen(session: session, onForget: () {}, devTools: true)),
     );
     await tester.pumpAndSettle();
+  },
+  'launch, media center not found': (tester) async {
+    final store = FakeStore('saved')..lastDaemon = salon;
+    await tester.pumpWidget(
+      RemoteApp(
+        discovery: FakeDiscovery(),
+        connector: connector(FakeDaemon()..offline = true, store),
+        scanner: FakeScanner().call,
+      ),
+    );
+    await tester.pumpAndSettle();
+  },
+  'QR code scan with an error': (tester) async {
+    final scanner = FakeScanner();
+    await tester.pumpWidget(themed(QrScanScreen(scanner: scanner.call)));
+    await scanner.read(tester, 'hello');
   },
   'latency benchmark': (tester) async {
     final session = DaemonSession(salon, 'saved', httpAdapter: FakeDaemon());
