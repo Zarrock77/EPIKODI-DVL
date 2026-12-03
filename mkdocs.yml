@@ -108,6 +108,7 @@ nav:
           - demo-library/manifest.md
           - demo-library/hard-names.md
           - demo-library/install.md
+          - demo-library/share.md
       - POC report: poc-report.md
   - Design:
       - design/README.md

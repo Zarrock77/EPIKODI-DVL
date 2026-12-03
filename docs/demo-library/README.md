@@ -13,6 +13,7 @@ video, what the file name recognition must find in that name.
 |---|---|
 | `daemon/scripts/demo_library.toml` | The manifest: every item with its licence, download link, size, SHA-256, codecs, installed name and expected recognition |
 | `daemon/scripts/install_demo_library.py` | Downloads, checks and installs the library, writes its `LICENCES.md` |
+| `daemon/compose.yaml` | Serves the installed library read-only over WebDAV behind a login, in a container ([share.md](share.md)) |
 | `daemon/media-demo/` (ignored by git) | Where the install script puts the library; `daemon/scripts/demo_webdav.py` serves this folder |
 
 ## Pages
@@ -23,6 +24,7 @@ video, what the file name recognition must find in that name.
 | [manifest.md](manifest.md) | Format of the manifest, how to add or change an item |
 | [hard-names.md](hard-names.md) | Installed names of the videos and the recognition expected from each |
 | [install.md](install.md) | The install script: command, reduced version, rerun, licence file, serving it over WebDAV |
+| [share.md](share.md) | The demo network share in Docker: read-only WebDAV behind a login, start, stop, address and login |
 
 ## Status
 
