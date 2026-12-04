@@ -3,9 +3,22 @@
 Every sample file is written by `audio_samples` in the test: no media file is committed.
 """
 
+import tracemalloc
+
 import httpx
 import pytest
-from audio_samples import JPEG, MP3_FRAME, PNG, broken_mp3, flac, m4a, mp3, opus
+from audio_samples import (
+    JPEG,
+    MP3_FRAME,
+    PNG,
+    broken_mp3,
+    flac,
+    m4a,
+    mp3,
+    opus,
+    opus_audio_page,
+    wav_with_a_lying_list_chunk,
+)
 
 from mediad.library import music
 from mediad.library.music import Cover, TrackInfo, from_folders, read_local, read_remote
@@ -128,11 +141,17 @@ class _Share:
     def handle(self, request: httpx.Request) -> httpx.Response:
         wanted = request.headers.get("range", "")
         if not self.ranges or not wanted:
-            return httpx.Response(200, content=b"")
+            return httpx.Response(200, content=self._whole())  # streamed: only what is read is counted
         start, end = (int(x) for x in wanted.removeprefix("bytes=").split("-"))
         body = self.byte(start, min(end, self.size - 1))
         self.served += len(body)
         return httpx.Response(206, content=body)
+
+    def _whole(self):
+        for start in range(0, self.size, music.BLOCK):
+            chunk = self.byte(start, min(start + music.BLOCK, self.size) - 1)
+            self.served += len(chunk)
+            yield chunk
 
 
 def _remote(share: _Share, name: str = "/Music/a.mp3"):
@@ -171,3 +190,45 @@ def test_a_share_without_ranges_gives_no_tags():
     share = _Share(mp3({"TIT2": "x"}), 10 * 1024 * 1024, ranges=False)
     assert _remote(share) == (None, None)
     assert share.served == 0
+
+
+def test_values_past_their_range_are_unknown_so_sqlite_never_sees_them(tmp_path):
+    tags = {"TITLE": "Big", "TRACKNUMBER": "99999999999999999999", "DISCNUMBER": "1000"}
+    info, _ = _read(tmp_path, "a.flac", flac(tags))
+    assert (info.title, info.number, info.disc) == ("Big", None, None)
+    longest = (2**63 - 1 - 312) // 48000  # the last granule position near 2**63 - 1
+    info, _ = _read(tmp_path, "a.opus", opus({"TITLE": "Long"}, seconds=longest))
+    assert (info.title, info.duration_ms) == ("Long", None)
+
+
+def test_a_block_size_written_in_the_file_is_never_allocated(tmp_path):
+    data = wav_with_a_lying_list_chunk(512 * 1024 * 1024)  # 54 bytes declaring a 512 MB chunk
+    tracemalloc.start()
+    try:
+        _read(tmp_path, "a.wav", data)
+        _remote(_Share(data, len(data)), "/a.wav")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 16 * 1024 * 1024
+
+
+def test_the_tags_of_an_ogg_file_past_the_budget_are_read_without_its_duration():
+    tagged = opus({"TITLE": "Big Opus", "ARTIST": "Artist"})
+    head = tagged[: tagged.index(b"OggS", tagged.index(b"OpusTags"))]  # OpusHead and OpusTags pages
+    share = _Share(head, 3 * 1024 * 1024, fill=opus_audio_page(2, 48000))
+    info, _ = _remote(share, "/a.opus")
+    assert (info.title, info.artist) == ("Big Opus", "Artist")
+    assert share.served <= music.TAGS_BUDGET + music.COVER_BUDGET
+
+
+def test_a_file_that_cannot_be_read_now_is_a_read_failure_not_a_file_without_tags(tmp_path):
+    with pytest.raises(music.ReadFailed):
+        read_local(tmp_path / "gone.mp3")  # also a file another program holds without sharing
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("the share is down")
+
+    for handler in (down, lambda request: httpx.Response(503)):
+        with httpx.Client(transport=httpx.MockTransport(handler)) as client, pytest.raises(music.ReadFailed):
+            read_remote(client, "http://nas/m", "/a.mp3", 100_000)

@@ -75,10 +75,30 @@ def save_embedded(folder: Path, data: bytes, suffix: str) -> Saved:
     url = f"{EMBEDDED}{hashlib.sha256(data).hexdigest()}{suffix}"
     path = folder / file_name(url)
     if not path.is_file():
-        part = path.with_name(f"{path.name}.{os.getpid()}.part")
-        part.write_bytes(data)
-        os.replace(part, path)
+        # A `.part` of its own: two sources indexed at the same time may save the same cover.
+        part: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=folder, prefix=path.name + ".", suffix=".part", delete=False) as out:
+                part = Path(out.name)
+                out.write(data)
+            try:
+                os.replace(part, path)
+            except OSError:  # Windows refuses a replace while another run replaces the same file
+                if not path.is_file():
+                    raise
+        finally:  # a full disk, for example: the `.part` never stays behind
+            if part is not None:
+                part.unlink(missing_ok=True)
     return Saved(url, path.name, len(data))
+
+
+def drop_unlinked(db: sqlite3.Connection, folder: Path, saved: list[Saved]) -> None:
+    """Delete the saved covers that no image row took, so no file escapes the cap of `evict`."""
+    # shortcut: a cover saved by two runs at the same time can be dropped by one just before the other
+    # links it; its file then stays missing until its audio file is read again (docs/daemon/music.md).
+    for cover in saved:
+        if db.execute("SELECT 1 FROM image WHERE url = ?", (cover.url,)).fetchone() is None:
+            (folder / cover.file).unlink(missing_ok=True)
 
 
 def link_saved(db: sqlite3.Connection, saved: Saved) -> int:

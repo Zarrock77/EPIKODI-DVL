@@ -100,6 +100,18 @@ def opus(tags: dict[str, str], seconds: int = 3) -> bytes:
     return b"".join(pages)
 
 
+def opus_audio_page(sequence: int, granule: int, size: int = 4096) -> bytes:
+    """One Ogg page of `size` bytes or so holding silence, to make an Opus file as long as a test needs."""
+    return _ogg_page(b"\xfc" + b"\x00" * (size - 40), sequence, granule, 0)
+
+
+def wav_with_a_lying_list_chunk(declared: int) -> bytes:
+    """A 54-byte WAV whose LIST chunk declares `declared` bytes: its size is in the file, not trusted."""
+    fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 2, 44100, 44100 * 4, 4, 16)
+    body = b"WAVE" + fmt + b"LIST" + struct.pack("<I", declared) + b"INFO" + b"\x00" * 6
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
 def _atom(kind: bytes, payload: bytes) -> bytes:
     return struct.pack(">I", 8 + len(payload)) + kind + payload
 

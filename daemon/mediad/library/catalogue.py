@@ -8,6 +8,7 @@ a rename (same `media.id`). A file that no rule recognises is flagged `to_review
 a user correction (#104): it is never overwritten.
 """
 
+import logging
 import re
 import sqlite3
 from collections.abc import Mapping
@@ -18,6 +19,8 @@ from . import images
 from .music import TrackInfo, from_folders, is_audio
 from .paths import clean_relative_path
 from .recognize import Recognized, recognize
+
+log = logging.getLogger("mediad.catalogue")  # media ids only, never a path
 
 # Leading articles left out of a sort title (English and French): "The Office" sorts as "office".
 _ARTICLE = re.compile(r"^(?:(?:the|an|a|les|le|la|une|un)\s+|l')", re.IGNORECASE)
@@ -33,10 +36,15 @@ class CatalogueChanges:
 
 @dataclass(frozen=True)
 class AudioRead:
-    """What the walk read in an audio file: its tags (None when unreadable) and its saved cover."""
+    """What the walk read in an audio file: its tags (None when it has none) and its saved cover.
+
+    `read` is False when the file could not be read now (locked, a share hiccup): its track is kept as it
+    is, or built from its folders when it has none, and it is read again at the next run.
+    """
 
     tags: TrackInfo | None
     cover: images.Saved | None = None
+    read: bool = True
 
 
 def sort_title(title: str) -> str:
@@ -49,7 +57,9 @@ def update_catalogue(
 ) -> CatalogueChanges:
     """Recognise the files of `source_id` not recognised under their current path, in one transaction.
 
-    `audio` holds what this index run read in audio files, by path: those files are written again.
+    `audio` holds what this index run read in audio files, by path: those files are written again. Each
+    file is written in a savepoint of its own: one that fails (a value SQLite refuses) is logged, left
+    to the next run, and never stops the others.
     """
     audio = audio or {}
     changes = CatalogueChanges()
@@ -63,19 +73,37 @@ def update_catalogue(
             (source_id,),
         ).fetchall()
         for media_id, path in pending:
-            if _is_locked(db, media_id):  # a user correction: the file is what the user said
-                db.execute("UPDATE media SET to_review = 0 WHERE id = ?", (media_id,))
-            elif is_audio(path):
-                _write_track(db, media_id, path, audio.get(path, AudioRead(None)), changes)
-            else:
-                _write(db, media_id, path, changes)
-            db.execute("UPDATE media SET recognized_path = ? WHERE id = ?", (path, media_id))
+            db.execute("SAVEPOINT file")
+            try:
+                if _recognize(db, media_id, path, audio, changes):
+                    db.execute("UPDATE media SET recognized_path = ? WHERE id = ?", (path, media_id))
+            except Exception as exc:
+                db.execute("ROLLBACK TO file")
+                log.warning("media %d not catalogued, tried again at the next run (%s)", media_id, type(exc).__name__)
+            db.execute("RELEASE file")
         _drop_empty(db)
         db.execute("COMMIT")
     except BaseException:
         db.execute("ROLLBACK")
         raise
     return changes
+
+
+def _recognize(
+    db: sqlite3.Connection, media_id: int, path: str, audio: Mapping[str, AudioRead], changes: CatalogueChanges
+) -> bool:
+    """Write the catalogue rows of one file; False when it must be read again at the next run."""
+    if _is_locked(db, media_id):  # a user correction: the file is what the user said
+        db.execute("UPDATE media SET to_review = 0 WHERE id = ?", (media_id,))
+    elif is_audio(path):
+        read = audio.get(path, AudioRead(None))
+        has_track = db.execute("SELECT 1 FROM track WHERE media_id = ?", (media_id,)).fetchone()
+        if read.read or not has_track:  # a file not read now keeps its tags of the last run
+            _write_track(db, media_id, path, read, changes)
+        return read.read
+    else:
+        _write(db, media_id, path, changes)
+    return True
 
 
 def _is_locked(db: sqlite3.Connection, media_id: int) -> bool:
@@ -164,7 +192,9 @@ def _artist(db: sqlite3.Connection, name: str | None) -> int | None:
 
 def _album(db: sqlite3.Connection, artist_id: int | None, title: str, year: int | None) -> int:
     """The album of this artist and title, created when missing; a year fills an album that has none."""
-    row = db.execute("SELECT id FROM album WHERE artist_id IS ? AND title = ?", (artist_id, title)).fetchone()
+    row = db.execute(  # the expression of the index `album_identity`, so the lookup uses it
+        "SELECT id FROM album WHERE coalesce(artist_id, 0) = coalesce(?, 0) AND title = ?", (artist_id, title)
+    ).fetchone()
     if row:
         db.execute("UPDATE album SET year = ? WHERE id = ? AND year IS NULL AND locked = 0", (year, row[0]))
         return row[0]

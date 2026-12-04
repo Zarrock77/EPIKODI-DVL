@@ -3,6 +3,7 @@
 import asyncio
 import os
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 import pytest
@@ -10,7 +11,7 @@ from audio_samples import JPEG, PNG, broken_mp3, flac, mp3
 from authed import LOCAL, authed
 
 from mediad.api.app import create_app
-from mediad.library import images
+from mediad.library import catalogue, images, music
 
 
 def _folder(url):
@@ -163,3 +164,74 @@ def test_image_downloads_leave_the_embedded_covers_alone(library, client, tmp_pa
 
         with httpx.Client(transport=httpx.MockTransport(never)) as http:
             assert asyncio.run(images.download(db, http, folder, 10**9))
+
+
+def test_a_file_that_cannot_be_read_now_keeps_its_tags_and_is_read_again(library, client, tmp_path, monkeypatch):
+    db_path = tmp_path / "data" / "mediad.db"
+    source = client.post("/sources", json=_folder(str(library))).json()["id"]
+    (library / "Single.flac").write_bytes(flac({"TITLE": "Single (edit)", "ARTIST": "Solo"}))
+    (library / "New.flac").write_bytes(flac({"TITLE": "New tagged", "ARTIST": "Solo"}))
+    read_local = music.read_local
+
+    def locked(file):  # as another program holding them open without sharing
+        if file.name in ("Single.flac", "New.flac"):
+            raise music.ReadFailed("PermissionError")
+        return read_local(file)
+
+    monkeypatch.setattr(music, "read_local", locked)
+    assert _index(client, source)["state"] == "done"
+    titles = [t[0] for t in _tracks(db_path)]
+    assert "Single" in titles  # the tags of the last run, not the folder fallback
+    assert "New" in titles  # a new file is listed from its name meanwhile
+
+    monkeypatch.setattr(music, "read_local", read_local)
+    assert _index(client, source)["modified"] == 0  # unchanged since, and read again all the same
+    titles = [t[0] for t in _tracks(db_path)]
+    assert "Single (edit)" in titles and "New tagged" in titles
+
+
+def test_one_file_that_cannot_be_catalogued_never_blocks_the_others(library, client, tmp_path, monkeypatch):
+    write_track = catalogue._write_track
+
+    def failing(db, media_id, path, read, changes):
+        if path == "/Single.flac":
+            raise OverflowError("Python int too large to convert to SQLite INTEGER")
+        write_track(db, media_id, path, read, changes)
+
+    monkeypatch.setattr(catalogue, "_write_track", failing)
+    source = client.post("/sources", json=_folder(str(library))).json()["id"]
+    assert client.get(f"/sources/{source}/index").json()["state"] == "done"
+    titles = [t[0] for t in _tracks(tmp_path / "data" / "mediad.db")]
+    assert "Jóga" in titles and "Single" not in titles
+    assert [m["title"] for m in client.get("/movies").json()["items"]] == ["Film"]
+
+    monkeypatch.setattr(catalogue, "_write_track", write_track)
+    _index(client, source)  # left to the next run
+    assert "Single" in [t[0] for t in _tracks(tmp_path / "data" / "mediad.db")]
+
+
+def test_a_cover_that_cannot_be_saved_never_fails_the_index(library, client, tmp_path, monkeypatch):
+    def full(*_):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(images, "save_embedded", full)
+    source = client.post("/sources", json=_folder(str(library))).json()["id"]
+    assert client.get(f"/sources/{source}/index").json()["state"] == "done"
+    assert "Jóga" in [t[0] for t in _tracks(tmp_path / "data" / "mediad.db")]
+
+
+def test_a_cover_no_album_takes_leaves_no_file_in_the_cache(tmp_path, client):
+    root = tmp_path / "Loose"
+    root.mkdir()
+    (root / "Loose.mp3").write_bytes(mp3({"TIT2": "Loose"}, cover=PNG))  # no album, no folder
+    client.post("/sources", json=_folder(str(root)))
+    assert list((tmp_path / "data" / "cache" / "images").iterdir()) == []
+
+
+def test_runs_saving_the_same_cover_at_the_same_time_all_succeed(tmp_path):
+    folder = tmp_path / "images"
+    folder.mkdir()
+    with ThreadPoolExecutor(4) as pool:
+        saved = set(pool.map(lambda _: images.save_embedded(folder, JPEG, ".jpg"), range(200)))
+    assert len(saved) == 1
+    assert [p.name for p in folder.iterdir()] == [saved.pop().file]  # no `.part` left behind

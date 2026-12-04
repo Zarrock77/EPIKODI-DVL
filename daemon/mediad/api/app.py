@@ -364,7 +364,10 @@ def create_app(
         if source.kind == "local":
 
             def local_tags(e: Entry) -> tuple[music.TrackInfo | None, music.Cover | None]:
-                file = local.resolve(source.url, e.path)
+                try:
+                    file = local.resolve(source.url, e.path)
+                except OSError as exc:
+                    raise music.ReadFailed(type(exc).__name__) from None
                 return music.read_local(file) if file else (None, None)
 
             yield SourceReader(local.walk(source.url, errors), partial(local.fingerprint, source.url), local_tags)
@@ -397,6 +400,21 @@ def create_app(
             )
         }
 
+        def read_audio(reader: SourceReader, e: Entry) -> AudioRead:
+            """The tags of an audio file and its saved cover; a file that cannot be read now is marked so."""
+            try:
+                tags, cover = reader.tags(e)
+            except music.ReadFailed as exc:  # never the path: only the source id and the error class
+                log.info("index %s: an audio file cannot be read now, kept for the next run (%s)", source_id, exc)
+                return AudioRead(None, read=False)
+            saved = None
+            if cover and image_folder:
+                try:
+                    saved = images.save_embedded(image_folder, cover.data, cover.suffix)
+                except OSError as exc:  # a full disk, for example: the track goes on without its cover
+                    log.warning("index %s: a cover cannot be saved (%s)", source_id, type(exc).__name__)
+            return AudioRead(tags, saved)
+
         def walk_source() -> None:
             with read_source(source, errors) as reader:
                 for e in reader.files:
@@ -409,37 +427,35 @@ def create_app(
                         e = replace(e, fingerprint=reader.fingerprint(e))
                     # Tags too: a new, changed or not yet catalogued audio file (a few blocks on a share).
                     if music.is_audio(e.path) and (changed or row[4] != e.path):
-                        tags, cover = reader.tags(e)
-                        saved = (
-                            images.save_embedded(image_folder, cover.data, cover.suffix)
-                            if cover and image_folder
-                            else None
-                        )
-                        audio[e.path] = AudioRead(tags, saved)
+                        audio[e.path] = read_audio(reader, e)
                     entries.append(e)
                     progress.found += 1
 
         try:
-            await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
-            changes = apply_scan(db, source_id, entries, complete=not errors)
-            if not errors:
-                now = datetime.now(UTC).isoformat()
-                db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
-        except (WebDavError, LocalError) as exc:
-            progress.state, progress.error = "failed", str(exc)
-            return
-        except Exception:
-            log.exception("index %s failed", source_id)
-            progress.state, progress.error = "failed", "internal error"
-            return
-        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
-        progress.renamed = changes.renamed
-        try:  # the files are indexed even when their recognition fails; the next run retries it
-            update_catalogue(db, source_id, audio)
-        except Exception:
-            log.exception("catalogue %s failed", source_id)
-            progress.state, progress.error = "failed", "recognition failed"
-            return
+            try:
+                await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
+                changes = apply_scan(db, source_id, entries, complete=not errors)
+                if not errors:
+                    now = datetime.now(UTC).isoformat()
+                    db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
+            except (WebDavError, LocalError) as exc:
+                progress.state, progress.error = "failed", str(exc)
+                return
+            except Exception:
+                log.exception("index %s failed", source_id)
+                progress.state, progress.error = "failed", "internal error"
+                return
+            progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+            progress.renamed = changes.renamed
+            try:  # the files are indexed even when their recognition fails; the next run retries it
+                update_catalogue(db, source_id, audio)
+            except Exception:
+                log.exception("catalogue %s failed", source_id)
+                progress.state, progress.error = "failed", "recognition failed"
+                return
+        finally:  # a cover saved by this run that no image row took: no album, or a failed run
+            if image_folder:
+                images.drop_unlinked(db, image_folder, [read.cover for read in audio.values() if read.cover])
         progress.to_review = db.execute(
             "SELECT count(*) FROM media WHERE source_id = ? AND status = 'ok' AND to_review = 1", (source_id,)
         ).fetchone()[0]
