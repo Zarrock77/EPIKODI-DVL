@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/app_error.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
+import 'package:salon_mobile/connection/discovery.dart';
 
 import 'fakes.dart';
 
@@ -167,7 +168,8 @@ void main() {
       ).pair(salon, '123456', 'Pixel');
 
       expect(session.endpoint, salon);
-      final sent = daemon.requests.single;
+      // Then GET /health, which this daemon does not answer: no id, the token stays by address.
+      final sent = daemon.requests.first;
       expect(sent.uri, Uri.parse('http://192.168.1.10:8000/pair'));
       expect(sent.data, {'code': '123456', 'device_name': 'Pixel'});
       expect(sent.headers.containsKey('Authorization'), isFalse);
@@ -212,7 +214,87 @@ void main() {
 
       final session = await connector(daemon, FakeStore('saved')).stored(salon);
       await session!.call((rest) => rest.sources.listSources());
-      expect(daemon.requests.single.headers['Authorization'], 'Bearer saved');
+      expect(daemon.requests.last.headers['Authorization'], 'Bearer saved');
     });
+
+    test('pair learns the daemon id and keys the token by it', () async {
+      final daemon = FakeDaemon({'GET /health': (_) => _health('abc')});
+      final store = FakeStore();
+
+      final session = await connector(
+        daemon,
+        store,
+      ).pair(salon, '123456', 'Pixel');
+
+      expect(session.endpoint.id, 'abc');
+      expect(store.tokens, {'abc': 'device-token'});
+      expect(store.lastDaemon?.id, 'abc');
+    });
+
+    // Review of #417: the id is public (mDNS, open GET /health), anyone can claim it.
+    group('a token kept by id', () {
+      const attacker = DaemonEndpoint(
+        name: 'Living room',
+        host: '10.0.0.66',
+        port: 8000,
+        id: 'abc',
+      );
+      late FakeDaemon daemon;
+      late FakeStore store;
+
+      setUp(() {
+        daemon = FakeDaemon({'GET /health': (_) => _health('abc')});
+        store = FakeStore()
+          ..tokens['abc'] = 'saved'
+          ..allowed['abc'] = '192.168.1.10:8000';
+      });
+
+      test(
+        'is not sent to a scanned or typed address of another host',
+        () async {
+          const scanned = DaemonEndpoint(
+            name: '10.0.0.66',
+            host: '10.0.0.66',
+            port: 8000,
+          );
+          expect(await connector(daemon, store).stored(scanned), isNull);
+          expect(daemon.requests, isEmpty);
+        },
+      );
+
+      test('is not sent to another address announcing the same id', () async {
+        final connect = connector(daemon, store);
+
+        expect(await connect.stored(attacker), isNull);
+        expect(await connect.pairedElsewhere(attacker), '192.168.1.10:8000');
+        expect(daemon.requests, isEmpty);
+      });
+
+      test('goes to a new address once the user confirmed it', () async {
+        final session = await connector(daemon, store).confirmAddress(attacker);
+
+        expect(session?.endpoint, attacker);
+        expect(store.allowed['abc'], '10.0.0.66:8000');
+        expect(store.lastDaemon, attacker);
+      });
+    });
+
+    test(
+      'an old token kept by address is read without asking the id',
+      () async {
+        final daemon = FakeDaemon();
+        final session = await connector(
+          daemon,
+          FakeStore('saved'),
+        ).stored(salon);
+
+        expect(session, isNotNull);
+        expect(daemon.requests, isEmpty);
+      },
+    );
   });
 }
+
+/// `GET /health` of a daemon with the id [id].
+ResponseBody _health(String id) =>
+    reply({'status': 'ok', 'api_version': 1, 'daemon_id': id});

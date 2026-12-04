@@ -32,6 +32,7 @@ packages = ["mediad"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs the demo share of compose.yaml, skipped without MEDIAD_TEST_SHARE_URL"]
 # A test still running after 60 s prints the stack of every thread (#341); the CI job limit then stops it.
 faulthandler_timeout = 60
 

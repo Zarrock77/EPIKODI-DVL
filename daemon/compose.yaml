@@ -1,0 +1,40 @@
+# Demo network share: the demo library served read-only over WebDAV behind a login, like a NAS.
+# From daemon/: `docker compose up -d --wait`, then add http://127.0.0.1:8080/media as a WebDAV source.
+# The login comes from daemon/.env (see .env.example). Documented in docs/demo-library/share.md.
+name: dvl-demo
+
+services:
+  share:
+    build:
+      context: scripts
+      dockerfile_inline: |
+        FROM python:3.12-slim
+        # wsgidav and cheroot at the versions of daemon/uv.lock; their own dependencies take the latest
+        # compatible release when the image is built.
+        RUN pip install --no-cache-dir wsgidav==4.4.1 cheroot==11.1.2
+        COPY demo_webdav.py /app/
+        RUN useradd --system --no-create-home share
+        USER share
+        CMD ["python", "/app/demo_webdav.py", "--host", "0.0.0.0", "--root", "/media-demo", "--read-only"]
+    environment:
+      DEMO_SHARE_USER: ${DEMO_SHARE_USER:?set DEMO_SHARE_USER in daemon/.env (see .env.example)}
+      DEMO_SHARE_PASSWORD: ${DEMO_SHARE_PASSWORD:?set DEMO_SHARE_PASSWORD in daemon/.env (see .env.example)}
+    volumes:
+      # Installed by scripts/install_demo_library.py; CI points it to a folder of generated files.
+      # A missing folder fails the start on Linux (instead of a root-owned empty folder); Docker Desktop
+      # creates it empty anyway: install the library first.
+      - type: bind
+        source: ${DEMO_SHARE_ROOT:-./media-demo}
+        target: /media-demo
+        read_only: true
+        bind:
+          create_host_path: false
+    ports:
+      # Loopback only: the share is never reachable from the rest of the network.
+      - 127.0.0.1:${DEMO_SHARE_PORT:-8080}:8080
+    healthcheck:
+      # The port accepts connections once the server has started.
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), 2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

@@ -18,19 +18,20 @@ neutral placeholder that nobody sees.
 
 | Folder | Role | Files |
 |---|---|---|
-| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`) |
-| `lib/screens/` | One file per screen | `discovery_screen.dart` (daemons found, address typed by hand), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center and its sources) |
+| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`) |
+| `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center, Forget, its sources) |
 | `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
 | `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
-| `lib/main.dart` | Entry point: `RemoteApp` gets the discovery and the connector | |
+| `lib/main.dart` | Entry point: `RemoteApp` gets the discovery, the connector and the QR scanner | |
 | `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |
-| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
+| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, scanner, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
 
 ### The session
 
 `DaemonConnector` opens the sessions: `pair` (`POST /pair`, then stores the token) or `stored`
-(the token already stored for that endpoint, no call). A `DaemonSession` holds the endpoint and one
+(the token already stored for that endpoint, no call); `daemonId` calls the open `GET /health`
+for the [reconnection at launch](discovery-and-pairing.md#reconnecting-at-launch). A `DaemonSession` holds the endpoint and one
 generated `RestClient` on a `Dio` built by `daemonDio`: base URL `http://host:port`, 5 s timeouts and
 the `Authorization: Bearer` header. Every screen after pairing calls the daemon through
 `session.call((rest) => rest.<group>.<route>())`, never with its own `Dio`. The connector also takes
@@ -90,8 +91,8 @@ media center, the proof that the session works, and the developer tools when ena
 
 | Page | What is in it |
 |---|---|
-| [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon, and the manual address used when discovery does not work |
-| [technical-choices.md](technical-choices.md) | Token storage, the mDNS package, the Android configuration |
+| [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
+| [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
 | [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |
