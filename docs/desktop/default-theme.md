@@ -159,7 +159,7 @@ The top of the left menu shows the DVL symbol (48 high) and wordmark (36 high), 
   ui-spec 6.13) and the name in the profile menu (« Label 30 », 6.11). The app uses `label` (26) for
   both until the specification says which style they are.
 - The fonts were checked in the Windows build (bundled, drawn in a rendering of the app shell), not
-  yet on Linux nor on a TV (#396).
+  yet on Linux nor on a TV ([TV check](tv-check.md), #396).
 - The focus of a Material button is a stroke on its edge, not a ring 6 px away like `FocusRing`:
   Material draws the side of a button on its own shape.
 - `shortcut:` a poster without image has the same gradient for every item: the daemon gives no

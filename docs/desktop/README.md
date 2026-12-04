@@ -165,4 +165,5 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
 | [format-checks.md](format-checks.md) | MP4, MKV and WebM through the stream route: start, seeks, pause, end, per file and OS; the defect it found |
 | [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows and Orca check on Linux (S0 prototype): protocol, results, defects fixed, solution chosen |
+| [tv-check.md](tv-check.md) | The default theme seen on a TV from 3 m: protocol and results (to do) |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

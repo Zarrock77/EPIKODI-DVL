@@ -87,6 +87,7 @@ nav:
           - desktop/seek-measurements.md
           - desktop/grid-measurements.md
           - desktop/screen-reader-check.md
+          - desktop/tv-check.md
           - desktop/run-and-test.md
           - desktop/known-limits.md
       - Mobile app:
