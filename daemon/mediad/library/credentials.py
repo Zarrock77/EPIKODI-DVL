@@ -5,9 +5,11 @@ A login is stored in `source.credential_ref` as `fernet:<token>`: the Fernet tok
 at the first start where it is missing. Neither the user name nor the password is ever logged.
 """
 
+import contextlib
 import json
 import os
-from dataclasses import dataclass
+import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -27,7 +29,7 @@ class LoginUnreadable(Exception):
 
 @dataclass(frozen=True)
 class Login:
-    username: str
+    username: str = field(repr=False)  # a secret too (ADR 0008): never in a repr
     password: SecretStr  # its repr is '**********'
 
     def httpx_auth(self) -> tuple[str, str]:
@@ -40,14 +42,8 @@ def load_key(folder: Path | None) -> bytes:
     if folder is None:
         return Fernet.generate_key()
     path = folder / KEY_FILE
-    try:
-        # O_EXCL: an existing key is never overwritten, even by a second daemon starting at the same time.
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    except FileExistsError:
-        pass
-    else:
-        with os.fdopen(fd, "wb") as file:
-            file.write(Fernet.generate_key())
+    if not path.exists():
+        _create_key(path)
     key = path.read_bytes().strip()
     try:
         Fernet(key)
@@ -56,6 +52,25 @@ def load_key(folder: Path | None) -> bytes:
             f"{path} holds no valid key: delete it to start with a new one, then add the WebDAV sources again"
         ) from None
     return key
+
+
+def _create_key(path: Path) -> None:
+    """Write a new key at `path`, whole or not at all, and never over an existing one.
+
+    The key is written and flushed to a temporary file of the same folder (mode 0600), then linked to
+    `path`: the link is atomic and fails when `path` exists, so a daemon starting at the same time, or a
+    first start stopped half way, never leaves an empty or partial key.
+    """
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".secret-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(Fernet.generate_key())
+            file.flush()
+            os.fsync(file.fileno())
+        with contextlib.suppress(FileExistsError):  # another daemon created it first: both read that one
+            os.link(temporary, path)
+    finally:
+        os.unlink(temporary)
 
 
 class Credentials:

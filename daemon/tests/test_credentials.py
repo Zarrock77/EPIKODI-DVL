@@ -3,9 +3,11 @@
 import os
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from authed import LOCAL, authed, webdav
+from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
 from mediad.api.app import LOGIN_LOST, create_app
@@ -35,6 +37,29 @@ def test_the_key_is_created_once_and_kept(tmp_path):
     assert (tmp_path / KEY_FILE).read_bytes() == key
     if sys.platform != "win32":  # Windows: the file takes the ACL of the user's profile folder
         assert (tmp_path / KEY_FILE).stat().st_mode & 0o777 == 0o600
+
+
+def test_daemons_starting_together_all_read_the_same_whole_key(tmp_path):
+    for round_ in range(50):
+        folder = tmp_path / str(round_)
+        folder.mkdir()
+        with ThreadPoolExecutor(4) as pool:
+            keys = set(pool.map(load_key, [folder] * 4))
+        assert len(keys) == 1
+        assert [p.name for p in folder.iterdir()] == [KEY_FILE]  # no temporary file left behind
+
+
+def test_a_first_start_stopped_half_way_leaves_no_key_and_the_next_start_creates_one(tmp_path, monkeypatch):
+    def stopped(*_):
+        raise KeyboardInterrupt  # killed after the write, before the key is linked in place
+
+    monkeypatch.setattr(os, "link", stopped)
+    with pytest.raises(KeyboardInterrupt):
+        load_key(tmp_path)
+    monkeypatch.undo()
+    assert not (tmp_path / KEY_FILE).exists()
+    (tmp_path / ".secret-left.tmp").write_bytes(b"half")  # what a hard kill at that point leaves
+    Fernet(load_key(tmp_path))
 
 
 def test_a_damaged_key_file_stops_the_daemon_and_is_not_replaced(tmp_path):

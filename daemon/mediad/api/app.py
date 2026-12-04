@@ -31,7 +31,7 @@ from ..config import Settings
 from ..db import open_database
 from ..library import images, local, tmdb
 from ..library.catalogue import update_catalogue
-from ..library.credentials import Credentials, Login, LoginUnreadable, load_key
+from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
 from ..library.local import LocalError
@@ -68,7 +68,7 @@ class SourceIn(BaseModel):
     url: str  # a folder of this machine (local) or a share URL (webdav)
     name: str = Field(min_length=1, max_length=64)
     content: SourceContent
-    username: str | None = None
+    username: str | None = Field(default=None, repr=False)  # a secret too (ADR 0008)
     password: SecretStr | None = None  # its repr is '**********', so a log or an error cannot show it
 
 
@@ -220,6 +220,20 @@ class PlayerStatus(BaseModel):
     queue: Queue = Field(default_factory=Queue)
 
 
+def private_files(db_path: Path | None) -> Callable[[Path], bool]:
+    """Whether a resolved file is the key, the database or one of its side files (`-wal`, `.bak`...)."""
+    if db_path is None:
+        return lambda file: False
+    folder = db_path.parent.resolve()
+    names = (KEY_FILE.casefold(), db_path.name.casefold(), db_path.resolve().name.casefold())
+
+    def private(file: Path) -> bool:
+        name = file.name.casefold()  # Windows folders ignore case
+        return file.parent == folder and (name == names[0] or name.startswith(names[1:]))
+
+    return private
+
+
 def create_app(
     local_token: str,
     tmdb_token: str | None = None,
@@ -244,6 +258,7 @@ def create_app(
         images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
     credentials = Credentials(load_key(db_path.parent if db_path else None))  # next to the database (ADR 0008)
+    private = private_files(db_path)
     daemon_id = db.execute("SELECT id FROM daemon").fetchone()[0]  # created by migration 0010
 
     async def any_token(conn: HTTPConnection) -> None:
@@ -597,7 +612,8 @@ def create_app(
         """A file of a local source; Starlette answers the `Range` header (200, 206 or 416)."""
         try:
             file = local.resolve(source.url, path)
-            if file is None:
+            # A local source may hold the data folder: its key and database are never served (ADR 0008).
+            if file is None or private(file):
                 raise HTTPException(404, "the source has no such file")
             with file.open("rb"):  # an unreadable file is refused here, not half way through the answer
                 pass

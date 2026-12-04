@@ -5,6 +5,7 @@ password, an unreachable share, a restart on the same database, a migration back
 Then every byte the daemon wrote or answered is searched for both values.
 """
 
+import base64
 import logging
 import shutil
 import socket
@@ -16,7 +17,8 @@ from mediad.api.app import create_app
 from mediad.db import MIGRATIONS, migrate, migrations
 
 USER, PASSWORD = "canary-user-4e1b", "S3cret-canary-9d27f"
-CANARIES = (USER, PASSWORD, USER.encode(), PASSWORD.encode())
+BASIC = base64.b64encode(f"{USER}:{PASSWORD}".encode())  # the login as an `Authorization: Basic` header carries it
+CANARIES = (USER, PASSWORD, USER.encode(), PASSWORD.encode(), BASIC, BASIC.decode())
 
 
 class Recorder:
