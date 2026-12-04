@@ -5,12 +5,12 @@ import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// What the profile menu was closed with.
 enum ProfileMenuChoice { switchProfile, manage }
 
 /// Measures of the profile menu (D1 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
-// shortcut: not scaled to the screen yet, like the app shell; comes with the default theme (#174).
 abstract final class _Measures {
   static const width = 560.0;
   static const padding = 32.0;
@@ -95,10 +95,8 @@ class ProfileMenu extends StatelessWidget {
                         header: true,
                         child: Text(
                           profile.name,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          // Label 30 in ui-spec 6.11, a size the type scale lacks: Label.
+                          style: DvlTheme.of(context).text.label,
                         ),
                       ),
                     ),
@@ -209,10 +207,7 @@ class _OptionState extends State<_Option> {
                   Expanded(
                     child: Text(
                       widget.label,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: DvlTheme.of(context).text.labelSmall,
                     ),
                   ),
                 ],

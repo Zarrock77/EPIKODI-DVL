@@ -12,6 +12,7 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'theme.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
 /// the tests.
@@ -446,7 +447,6 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
 /// Measures of the overlay, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.9 and 6.12).
 abstract final class _Osd {
-  static const canvasHeight = 1080.0;
   static const sideMargin = 96.0;
   static const topMargin = 48.0;
   static const topVeilHeight = 220.0;
@@ -572,10 +572,8 @@ class PlayerOverlay extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => _OnCanvas(child: _content(context));
-
-  Widget _content(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+  Widget build(BuildContext context) {
+    final text = DvlTheme.of(context).text;
     return CallbackShortcuts(
       bindings: {
         const CharacterActivator('+'): () => _changeVolume(context, volumeStep),
@@ -607,7 +605,7 @@ class PlayerOverlay extends StatelessWidget {
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: text.displaySmall?.copyWith(color: Colors.white),
+                    style: text.playerTitle,
                   ),
                 ),
               ),
@@ -649,7 +647,7 @@ class PlayerOverlay extends StatelessWidget {
 
   Widget _controls(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final label = Theme.of(context).textTheme.titleLarge;
+    final text = DvlTheme.of(context).text;
     return Row(
       children: [
         Expanded(
@@ -671,10 +669,7 @@ class PlayerOverlay extends StatelessWidget {
               // The level is written, so muting does not rely on the icon alone.
               Text(
                 muted ? 'Muted' : '$volume %',
-                style: label?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: text.label.copyWith(color: Colors.white),
               ),
               const SizedBox(width: _Osd.valueGap),
               _RoundButton(
@@ -723,7 +718,7 @@ class PlayerOverlay extends StatelessWidget {
                 backgroundColor: colors.surfaceContainerHighest,
                 foregroundColor: colors.onSurface,
                 iconSize: _Osd.pillIcon,
-                textStyle: label?.copyWith(fontWeight: FontWeight.w700),
+                textStyle: text.labelSmall,
               ).merge(focusRing),
               onPressed: onBack,
               icon: const Icon(Icons.close),
@@ -736,32 +731,6 @@ class PlayerOverlay extends StatelessWidget {
   }
 }
 
-/// Lays [child] out on the 1080-high canvas, then scales it to the screen (ui-spec 3.1), so it fits
-/// any window: 720p shrinks it, 4K doubles it.
-/// shortcut: a scale of the player's own until the whole app gets one with the default theme (#174).
-class _OnCanvas extends StatelessWidget {
-  const _OnCanvas({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = constraints.maxHeight / _Osd.canvasHeight;
-        return FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox(
-            width: constraints.maxWidth / scale,
-            height: _Osd.canvasHeight,
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// Measures of the playback error, in canvas pixels: the alert of ui-spec 6.13 (E03, E05), its
 /// buttons (6.2) and the width of a dialog (6.11), since the alert has none.
 abstract final class _Alert {
@@ -770,16 +739,12 @@ abstract final class _Alert {
   static const radius = 18.0;
   static const edge = 3.0;
   static const icon = 28.0;
-  static const title = 28.0; // Label 28
-  static const body = 24.0; // Body small
-  static const bodyHeight = 1.35;
   static const iconGap = 12.0;
   static const titleGap = 16.0;
   static const actionsGap = 28.0;
   static const buttonHeight = 64.0;
   static const buttonMinWidth = 200.0;
   static const buttonPadding = 24.0;
-  static const buttonLabel = 24.0; // Label small
 }
 
 /// Shown instead of the overlay when the media cannot be played (ui-spec 6.13, E05): what happened and
@@ -822,78 +787,63 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
   Widget build(BuildContext context) {
     final failure = widget.failure;
     final colors = Theme.of(context).colorScheme;
-    return _OnCanvas(
-      child: Center(
-        child: Container(
-          width: _Alert.width,
-          padding: const EdgeInsets.all(_Alert.padding),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(_Alert.radius),
-            border: Border.all(color: colors.error, width: _Alert.edge),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // The title is written in the error colour and has the alert icon: not colour alone.
-              Semantics(
-                header: true,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: _Alert.icon,
-                      color: colors.error,
+    final text = DvlTheme.of(context).text;
+    return Center(
+      child: Container(
+        width: _Alert.width,
+        padding: const EdgeInsets.all(_Alert.padding),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(_Alert.radius),
+          border: Border.all(color: colors.error, width: _Alert.edge),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The title is written in the error colour and has the alert icon: not colour alone.
+            Semantics(
+              header: true,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    size: _Alert.icon,
+                    color: colors.error,
+                  ),
+                  const SizedBox(width: _Alert.iconGap),
+                  Expanded(
+                    child: Text(
+                      failure.title,
+                      style: text.label.copyWith(color: colors.error),
                     ),
-                    const SizedBox(width: _Alert.iconGap),
-                    Expanded(
-                      child: Text(
-                        failure.title,
-                        style: TextStyle(
-                          fontSize: _Alert.title,
-                          fontWeight: FontWeight.w700,
-                          color: colors.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: _Alert.titleGap),
-              Text(
-                failure.advice,
-                style: TextStyle(
-                  fontSize: _Alert.body,
-                  height: _Alert.bodyHeight,
-                  color: colors.onSurface,
-                ),
+            ),
+            const SizedBox(height: _Alert.titleGap),
+            Text(failure.advice, style: text.bodySmall),
+            const SizedBox(height: _Alert.actionsGap),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(
+                    _Alert.buttonMinWidth,
+                    _Alert.buttonHeight,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _Alert.buttonPadding,
+                  ),
+                  shape: const StadiumBorder(),
+                  textStyle: text.labelSmall,
+                ).merge(focusRing),
+                onPressed: widget.onBack,
+                child: const Text('Back to the library'),
               ),
-              const SizedBox(height: _Alert.actionsGap),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  autofocus: true,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(
-                      _Alert.buttonMinWidth,
-                      _Alert.buttonHeight,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _Alert.buttonPadding,
-                    ),
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontSize: _Alert.buttonLabel,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ).merge(focusRing),
-                  onPressed: widget.onBack,
-                  child: const Text('Back to the library'),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -964,8 +914,8 @@ class _Times extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleLarge
-        ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
+    final style = DvlTheme.of(context).text.labelSmall
+        .copyWith(color: Colors.white);
     final left = duration > position ? duration - position : Duration.zero;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -76,9 +76,23 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The themes of the app, one file each (docs/design/theme-format.md).
+  # The themes of the app, one file each (docs/design/theme-format.md), and the licences of the
+  # DVL fonts below.
   assets:
     - assets/themes/
+    - assets/fonts/Fraunces-OFL.txt
+    - assets/fonts/AtkinsonHyperlegibleNext-OFL.txt
+  # The DVL fonts (ui-spec 2.3), bundled so the app works offline: never downloaded at run time.
+  fonts:
+    - family: Fraunces
+      fonts:
+        - asset: assets/fonts/Fraunces-Variable.ttf
+    - family: Atkinson Hyperlegible Next
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

@@ -94,9 +94,7 @@ resume an item; `test/detail_page_test.dart` covers the two buttons of the movie
 ## Limits
 
 - The buttons are 68 high, the standard height, not the 64 of ui-spec 6.11 for a dialog, as in the
-  profile menu; the measures are canvas pixels, not scaled to the screen (#174).
-- The line under the title uses Flutter's `bodyLarge`, not Body small 24 of ui-spec 6.11: until the
-  type scale comes with the default theme (#174), Flutter's `bodySmall` is 12, as on the detail page.
+  profile menu.
 - The phone cannot choose: a playback it starts carries only a URL, with no resume point.
 - The manual check of #297 (stop a film after ten minutes, come back, « Resume » lands within a few
   seconds of that point) is done on the real app with the daemon, not in the widget tests.

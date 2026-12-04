@@ -53,6 +53,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
 | `lib/resume_dialog.dart` | `chooseStart` and `ResumeDialog`: « Resume » or « Start over » for an item with a resume point, started from a poster or a row |
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
+| `lib/canvas.dart` | `TvCanvas`: lays the app out on the 1920 × 1080 canvas and scales it to the screen (see [default-theme.md](default-theme.md#scale)) |
+| `lib/theme.dart` | `DvlTheme` and its text styles, the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip` |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
@@ -94,6 +96,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/settings_page_test.dart` | The settings screen with a fake client: list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
+| `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles |
+| `test/canvas_test.dart` | `TvCanvas` at 1080p, 720p, 4K and in a square window |
 | `test/daemon_gate_test.dart` | The startup and error screens with a fake launcher: one message per case, Retry, Quit, contrast, the restart notice |
 
 Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are not described here.
@@ -151,6 +155,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
 | [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Display and themes » |
 | [themes.md](themes.md) | The themes: `DvlTheme`, the `ThemeData` mapping, the loader, the theme of each profile, the contrast check |
+| [default-theme.md](default-theme.md) | The look of the TV: the bundled fonts, the text styles, the scale of the interface, the text size |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |

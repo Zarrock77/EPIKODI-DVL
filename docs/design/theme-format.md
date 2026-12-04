@@ -65,8 +65,9 @@ refused.
 
 Only the fonts the app bundles: `Fraunces` and `Atkinson Hyperlegible Next` ([style guide,
 fonts](style-guide.md#3-fonts)). Another family is refused: a font downloaded at run time would not
-work offline. The font files themselves are not bundled yet (#174); until then the app draws the
-platform font with the weights of the theme.
+work offline. The app bundles their files ([desktop default theme](../desktop/default-theme.md#fonts)):
+Fraunces at every weight (variable font), Atkinson Hyperlegible Next at 400 and 700 only, so a title
+weight of 800 is drawn with the 700 file.
 
 ### Home rows
 

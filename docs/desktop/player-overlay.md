@@ -14,10 +14,9 @@ The controls over the video (`lib/player_page.dart`), following the player scree
   `-8:36`), then the volume (mute, down, the level written « 80 % » or « Muted », up), back 10
   seconds, play/pause, forward 10 seconds and « Leave playback ». A dark veil sits under the text at
   the top and at the bottom. Play/Pause has the focus at start.
-- It is laid out on the 1920 × 1080 canvas and scaled to the screen height, so it is the same on a
-  720p window and on a 4K screen (`shortcut:` until the whole app gets that scale, #174). The error
-  view of [playback.md](playback.md#when-a-media-cannot-be-played) shares the same scale helper
-  (`_OnCanvas`).
+- It is laid out on the 1920 × 1080 canvas, which the app scales to the screen height
+  ([default-theme.md](default-theme.md#scale)), so it is the same on a 720p window and on a 4K
+  screen, like the error view of [playback.md](playback.md#when-a-media-cannot-be-played).
 
 ## Seek bar
 

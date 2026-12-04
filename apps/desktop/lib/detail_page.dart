@@ -5,11 +5,11 @@ import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_grid.dart';
 import 'speech.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Measures of the detail pages, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
-/// 3.2, 6.2, 6.6 and 6.10).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
+/// 3.2, 6.2, 6.6 and 6.10), scaled to the screen by `TvCanvas`.
 abstract final class DetailMeasures {
   static const side = 96.0; // the margins of a full-screen screen
   static const top = 48.0;
@@ -214,16 +214,14 @@ class DetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     final detail = this.detail;
     final facts = this.facts;
     final state = WatchState.of(progress);
     final overview = detail?.overview;
     final cast = detail?.cast ?? const [];
-    final secondary = theme.textTheme.titleLarge?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
+    final secondary = text.body.copyWith(color: colors.onSurfaceVariant);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -245,12 +243,7 @@ class DetailHeader extends StatelessWidget {
                 Semantics(
                   header: true,
                   headingLevel: 1,
-                  child: Text(
-                    detail?.title ?? title,
-                    style: theme.textTheme.displayLarge?.copyWith(
-                      color: colors.onSurface,
-                    ),
-                  ),
+                  child: Text(detail?.title ?? title, style: text.screenTitle),
                 ),
                 if (facts.isNotEmpty) Text(facts.join(' · '), style: secondary),
                 if (state != null) ...[
@@ -288,10 +281,7 @@ class DetailHeader extends StatelessWidget {
                       overflow: overviewLines == null
                           ? null
                           : TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.onSurface,
-                        height: 1.35,
-                      ),
+                      style: text.lead,
                     )
                   else
                     Text('No description available.', style: secondary),
@@ -300,12 +290,7 @@ class DetailHeader extends StatelessWidget {
                     Semantics(
                       header: true,
                       headingLevel: 2,
-                      child: Text(
-                        'Cast',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
+                      child: Text('Cast', style: text.sectionTitle),
                     ),
                     const SizedBox(height: DetailMeasures.smallGap),
                     Text(
@@ -316,7 +301,7 @@ class DetailHeader extends StatelessWidget {
                             null => member.name,
                           },
                       ].join(' · '),
-                      style: secondary?.copyWith(height: 1.35),
+                      style: secondary,
                     ),
                   ],
                 ],
@@ -380,14 +365,12 @@ class Attribution extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: DetailMeasures.gap),
       child: Text(
         text,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+        style: DvlTheme.of(context).text.bodySmall
+            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }
@@ -401,14 +384,12 @@ class Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       liveRegion: true,
       child: Text(
         text,
-        style: theme.textTheme.titleLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
+        style: DvlTheme.of(context).text.body
+            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
       ),
     );
   }

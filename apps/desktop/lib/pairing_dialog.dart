@@ -6,9 +6,9 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'theme.dart';
 
 /// Measures of the pairing dialog (D4 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
-// shortcut: not scaled to the screen yet, like the settings screen; comes with the default theme (#174).
 abstract final class _Measures {
   static const contentWidth =
       884.0; // the dialog width 980 minus its padding 48 on each side
@@ -83,7 +83,6 @@ class _PairingDialogState extends State<PairingDialog> {
   Widget build(BuildContext context) {
     final code = _code;
     final expired = code != null && _left <= 0;
-    final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
       title: Semantics(header: true, child: const Text('Pair a phone')),
@@ -131,13 +130,19 @@ class _PairingDialogState extends State<PairingDialog> {
                         Semantics(
                           label:
                               'Pairing code: ${code.code.split('').join(' ')}',
+                          // Display size (ui-spec 6.11), on one line: shrunk only if the column is
+                          // narrower, at a large text size.
                           child: ExcludeSemantics(
-                            child: Text(
-                              code.code.split('').join(' '),
-                              style: theme.textTheme.displayMedium?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                code.code.split('').join(' '),
+                                style: DvlTheme.of(context).text.display
+                                    .copyWith(
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                               ),
                             ),
                           ),

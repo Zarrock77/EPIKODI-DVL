@@ -86,6 +86,111 @@ void main() {
       expect(theme.hero, isTrue);
     });
 
+    test('gives the TV text styles of ui-spec 4, none under 24', () {
+      final theme = DvlTheme.fromJson(veillee());
+      final text = theme.text;
+      final styles = {
+        'display': (text.display, 96, 'Fraunces', FontWeight.w600),
+        'screenTitle': (text.screenTitle, 64, 'Fraunces', FontWeight.w600),
+        'playerTitle': (text.playerTitle, 44, 'Fraunces', FontWeight.w600),
+        'dialogTitle': (text.dialogTitle, 36, 'Fraunces', FontWeight.w600),
+        'sectionTitle': (text.sectionTitle, 36, 'Fraunces', FontWeight.w600),
+        'posterTitle': (text.posterTitle, 24, 'Fraunces', FontWeight.w700),
+        'eyebrow': (
+          text.eyebrow,
+          24,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'lead': (text.lead, 28, 'Atkinson Hyperlegible Next', FontWeight.w400),
+        'body': (text.body, 26, 'Atkinson Hyperlegible Next', FontWeight.w400),
+        'bodySmall': (
+          text.bodySmall,
+          24,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w400,
+        ),
+        'label': (
+          text.label,
+          26,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'labelSmall': (
+          text.labelSmall,
+          24,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'clock': (
+          text.clock,
+          30,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'subtitle': (
+          text.subtitle,
+          40,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+      };
+      for (final MapEntry(key: name, value: (style, size, font, weight))
+          in styles.entries) {
+        expect(style.fontSize, size, reason: name);
+        expect(style.fontFamily, font, reason: name);
+        expect(style.fontWeight, weight, reason: name);
+      }
+      // Titles and one-line labels at 1.2, body text at 1.35 (ui-spec 4).
+      expect(text.screenTitle.height, 1.2);
+      expect(text.label.height, 1.2);
+      expect(text.body.height, 1.35);
+      expect(text.lead.height, 1.35);
+      // Fraunces is variable: the weight is also set on its axis.
+      expect(text.screenTitle.fontVariations, [
+        const FontVariation.weight(600),
+      ]);
+      expect(text.body.color, theme.color(ColorRole.text));
+      expect(text.eyebrow.color, theme.color(ColorRole.accent));
+      expect(text.eyebrow.letterSpacing, 3);
+      expect(text.posterTitle.color, theme.color(ColorRole.playerText));
+
+      // Material widgets get the same styles: a button label, a text field, a dialog title.
+      final material = theme.data.textTheme;
+      (double?, String?, FontWeight?) look(TextStyle? style) =>
+          (style?.fontSize, style?.fontFamily, style?.fontWeight);
+      expect(look(material.labelLarge), look(text.label));
+      expect(look(material.bodyLarge), look(text.body));
+      expect(look(material.headlineSmall), look(text.dialogTitle));
+      for (final style in [
+        material.displayLarge,
+        material.displayMedium,
+        material.displaySmall,
+        material.headlineLarge,
+        material.headlineMedium,
+        material.headlineSmall,
+        material.titleLarge,
+        material.titleMedium,
+        material.titleSmall,
+        material.bodyLarge,
+        material.bodyMedium,
+        material.bodySmall,
+        material.labelLarge,
+        material.labelMedium,
+        material.labelSmall,
+      ]) {
+        expect(style!.fontSize, greaterThanOrEqualTo(24));
+      }
+    });
+
+    test('the titles of a theme take its title font and weight', () {
+      final theme = ThemeCatalog.shipped['repere'];
+      expect(theme.text.screenTitle.fontFamily, 'Atkinson Hyperlegible Next');
+      expect(theme.text.screenTitle.fontWeight, FontWeight.w800);
+      // Poster titles are 700 in every theme (design-tokens.json).
+      expect(theme.text.posterTitle.fontWeight, FontWeight.w700);
+    });
+
     test('reads the order of the home rows, and hides the rows not listed', () {
       final theme = DvlTheme.fromJson(
         veillee((json) => json['home']['rows'] = ['movies', 'resume']),

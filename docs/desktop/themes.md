@@ -32,9 +32,9 @@ its own. A theme is a data file: its format, field by field, and how to write on
    `scaffoldBackgroundColor: background`, and the colour scheme `primary`/`secondary: accent`,
    `onPrimary`/`onSecondary: onAccent`, `surface` and `surfaceContainer: surface`,
    `surfaceContainerHigh`/`Highest: surface2`, `onSurface: text`, `onSurfaceVariant: textSecondary`,
-   `error: error` (`onError: background`), `outline: border`. The text font is the default family;
-   the display and headline styles take the title font and weight. The extension itself is in
-   `extensions`.
+   `error: error` (`onError: background`), `outline: border`. The text font is the default family,
+   and the text styles point at the TV styles of `DvlTheme.text`, in the fonts of the theme
+   ([default-theme.md](default-theme.md#text-styles)). The extension itself is in `extensions`.
 4. **Selection.** `ThemeSelection` is a `ValueNotifier<DvlTheme>` over the catalog, created by
    `SalonApp`. `select(id)` shows the theme `id`, or the default one when the catalog has no such
    theme (a theme removed since). `SalonApp` rebuilds `MaterialApp` with the new `ThemeData` in place:
@@ -87,8 +87,6 @@ its own. A theme is a data file: its format, field by field, and how to write on
 
 ## Known limits
 
-- `shortcut:` the font files are not bundled yet (#174): `Fraunces` and `Atkinson Hyperlegible Next`
-  are set as families, and Flutter draws the platform font until the files are in `pubspec.yaml`.
 - Most widgets still read the Material colour scheme mapped above rather than
   `DvlTheme.of(context)`, and some keep raw `Colors.*`; replacing them with roles is #395. The focus
   ring keeps its 5 px width in every theme (Repère asks for 6).

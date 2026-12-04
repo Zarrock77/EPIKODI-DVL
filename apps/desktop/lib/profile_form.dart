@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
+import 'theme.dart';
 
 /// Creates a profile, or changes the name and the avatar of [profile] and deletes it. Pops the saved
 /// profile; pops nothing after a deletion or when the user goes back. The daemon checks the name (one
@@ -120,7 +121,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final avatars = _avatars;
     return Scaffold(
       body: SafeArea(
@@ -136,7 +137,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                   children: [
                     Semantics(
                       header: true,
-                      child: Text(_title, style: theme.textTheme.headlineLarge),
+                      child: Text(_title, style: text.screenTitle),
                     ),
                     const SizedBox(height: 32),
                     TextField(
@@ -156,7 +157,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     const SizedBox(height: 24),
                     Semantics(
                       header: true,
-                      child: Text('Avatar', style: theme.textTheme.titleLarge),
+                      child: Text('Avatar', style: text.sectionTitle),
                     ),
                     const SizedBox(height: 16),
                     Wrap(
@@ -190,7 +191,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                       // Asked by the licence of the animal images (docs/daemon/profiles.md).
                       Text(
                         'Animal avatars: Twemoji, CC BY 4.0',
-                        style: theme.textTheme.bodySmall,
+                        style: text.bodySmall,
                       ),
                     ],
                     if (_deleteError != null) ...[

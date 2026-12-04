@@ -4,10 +4,10 @@ import 'package:flutter/services.dart';
 import 'components.dart';
 import 'daemon_client.dart';
 import 'speech.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Measures of the resume dialog (`docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
-// shortcut: not scaled to the screen yet, like the profile menu; comes with the default theme (#174).
 // The buttons keep their standard height 68, not the 64 of a dialog, as in the profile menu.
 abstract final class _Measures {
   static const width = 980.0;
@@ -129,9 +129,7 @@ class _ResumeDialogState extends State<ResumeDialog> {
                     namesRoute: true,
                     child: Text(
                       widget.title,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: colors.onSurface,
-                      ),
+                      style: DvlTheme.of(context).text.dialogTitle,
                     ),
                   ),
                   const SizedBox(height: _Measures.lineGap),
@@ -147,12 +145,8 @@ class _ResumeDialogState extends State<ResumeDialog> {
                           'Stopped at ${shortDuration(at)}',
                           if (left != null) '${shortDuration(left)} left',
                         ].join(' · '),
-                        // shortcut: Body small of ui-spec 6.11 is 24 px; Flutter's bodySmall is 12 until the
-                        // type scale comes with the default theme (#174), so bodyLarge stands for it, as
-                        // on the detail page and the episode rows.
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                        style: DvlTheme.of(context).text.bodySmall
+                            .copyWith(color: colors.onSurfaceVariant),
                       ),
                     ),
                   ),

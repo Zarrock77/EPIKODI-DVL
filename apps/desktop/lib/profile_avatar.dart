@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'daemon_client.dart';
+import 'theme.dart';
 
 /// The avatar of a profile: its image, fetched from the daemon with the token, or the initial of its
 /// name on a circle in the accent role (ui-spec 6.4) when it has none or the image cannot be loaded.
@@ -50,12 +51,10 @@ class ProfileAvatar extends StatelessWidget {
       child: Center(
         child: Text(
           name.isEmpty ? '' : name.characters.first.toUpperCase(),
-          // Half the circle, as in the header chip of the spec (initial 24 in a circle of 48).
-          style: TextStyle(
-            color: colors.onPrimary,
-            fontSize: size / 2,
-            fontWeight: FontWeight.w700,
-          ),
+          // Label small in the circle of 48 of the header chip (ui-spec 6.4), and half of any other
+          // circle, so the initial keeps its proportion.
+          style: DvlTheme.of(context).text.labelSmall
+              .copyWith(color: colors.onPrimary, fontSize: size / 2),
         ),
       ),
     );

@@ -7,6 +7,7 @@ import 'daemon_client.dart';
 import 'poster_grid.dart';
 import 'sources_page.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// What a library section lists.
 enum LibraryKind {
@@ -26,7 +27,6 @@ enum LibraryKind {
 }
 
 /// Measures of the states of a section (ui-spec 6.13), in pixels of the 1920 × 1080 design canvas.
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class _StateMeasures {
   static const iconSize = 96.0;
   static const gap = 24.0;
@@ -285,8 +285,7 @@ class _Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -294,9 +293,8 @@ class _Waiting extends StatelessWidget {
           liveRegion: true,
           child: Text(
             text,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            style: DvlTheme.of(context).text.body
+                .copyWith(color: colors.onSurfaceVariant),
           ),
         ),
         const SizedBox(height: _StateMeasures.gap),
@@ -342,8 +340,8 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -359,9 +357,7 @@ class _EmptyState extends StatelessWidget {
             headingLevel: 2,
             child: Text(
               hasSources ? 'No ${kind.noun} yet' : 'The library is empty',
-              style: theme.textTheme.headlineLarge?.copyWith(
-                color: colors.onSurface,
-              ),
+              style: text.sectionTitle,
               textAlign: TextAlign.center,
             ),
           ),
@@ -370,9 +366,7 @@ class _EmptyState extends StatelessWidget {
             hasSources
                 ? 'Your sources hold no ${kind.noun}. Add a folder or a network share that does.'
                 : 'Add a folder of this computer or a network share.',
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurface,
-            ),
+            style: text.body,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: _StateMeasures.gap),

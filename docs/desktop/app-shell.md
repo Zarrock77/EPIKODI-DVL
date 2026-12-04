@@ -75,7 +75,9 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 - Measures are the canvas pixels of the specification (menu 300 wide, entries 252 × 64 every 76 px
   from y 150, Search at y 858 and Settings at y 934, content from x 372 to x 1824, key hint bar at
-  y 1000). They are named constants at the top of `app_shell.dart`.
+  y 1000). They are named constants at the top of `app_shell.dart`, scaled to the screen with the
+  rest of the app ([default-theme.md](default-theme.md#scale)). At a large text size, the labels of
+  the menu wrap and the menu scrolls.
 - Colours come from the colour roles of the current theme (`Theme.of(context).colorScheme`) until the
   default theme (#174) adds the DVL roles: menu `surfaceContainerLowest`, active entry
   `surfaceContainerHighest`, marker `primary`, text `onSurface`, inactive labels `onSurfaceVariant`.

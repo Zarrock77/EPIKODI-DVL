@@ -22,8 +22,7 @@ Notes written in the code (`shortcut:`):
   the daemon (#279).
 - `series_page.dart`: the page opens on the first season, even when the episode to continue is in
   another one. The runtime of an episode is not in the catalogue ([series-page.md](series-page.md)).
-- `detail_page.dart`: the measures of the detail pages are canvas pixels, not scaled to the screen
-  nor read from the theme (#174). The pages cover the menu of the app shell.
+- `detail_page.dart`: the pages cover the menu of the app shell.
 
 Limits found by reading the code (not marked in the code yet):
 
@@ -107,8 +106,7 @@ Limits found by reading the code (not marked in the code yet):
 - Player overlay (`lib/player_page.dart`): the clock and
   end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
   (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
-  ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app
-  does. The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
+  ring of the specification (#174). The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
@@ -136,8 +134,8 @@ Notes written in the code (`shortcut:`):
 - `home_section.dart`: the daemon publishes no event for the end of an index nor for a profile
   change, so Home follows the index progress itself (one reading per second while it runs), and
   only after a source changed in the app: an index running when the app starts is not followed.
-- `resume_dialog.dart`: the buttons of the resume dialog are 68 high, not the 64 of a dialog, and its
-  measures are not scaled to the screen (#174) ([resume-choice.md](resume-choice.md)).
+- `resume_dialog.dart`: the buttons of the resume dialog are 68 high, not the 64 of a dialog
+  ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
 - `home_section.dart`: the slot of the extension widgets is only a place and measures in
@@ -156,8 +154,8 @@ Limits found by reading the code:
 
 Notes written in the code (`shortcut:`), details in [themes.md](themes.md#known-limits):
 
-- `theme.dart` (`knownFonts`): the font files are not bundled yet (#174); Flutter draws the platform
-  font.
+- The user text size of the specification (100, 125 or 150 % in Settings) is not built: only the
+  system text size applies ([default-theme.md](default-theme.md#known-limits)).
 - `theme.dart` (`DvlTheme.hero`): read from the theme file, but the hero is not built.
 
 Limits found by reading the code:
@@ -199,15 +197,10 @@ Limits found by reading the code:
 
 Notes written in `lib/app_shell.dart` (`shortcut:`):
 
-- The measures of the frame are canvas pixels of the specification, not scaled to the screen height
-  (ui-spec 3.1) and not read from the theme: both come with the default theme (#174). On a window
-  too short for the menu (under 892 logical pixels, a 1080p screen at 125 % for example) the menu
-  scrolls instead of shrinking.
 - The product name at the top of the menu is written in the theme font: the DVL symbol and wordmark
   (SVG files in `docs/design/logo/`) come with the default theme.
-- The grid, the posters, the states and the settings rows use the same canvas pixels, not scaled
-  either (`PosterMeasures`, `ScreenMeasures` and the measures of each file); the grid shows as many
-  columns as fit, so a wide window without the scale shows more than 7.
+- The grid shows as many columns as fit: 7 on a 16:9 screen, more on a wider one, where the canvas
+  is wider than 1920 ([default-theme.md](default-theme.md#scale)).
 
 Limits found by reading the code:
 

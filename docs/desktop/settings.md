@@ -147,8 +147,7 @@ Colour roles come from the Material colour scheme, which the theme maps from its
 ## Known limits
 
 - The « Sources » tab stands for the administration screen of the sources (T30) until it exists.
-- The measures are canvas pixels, not scaled to the screen height, and the colours are the Material
-  roles listed above, like the app shell (#174, #395).
+- The colours are the Material roles listed above, like the app shell (#395).
 - The key hint bar of the shell says « Back: Menu » in the panel, where Back goes to the tab list.
 - The built-in speech synthesis (`SPEECH=true`) does not read the settings rows.
 - Checked with tests only: not yet with a real screen reader, and the contrast is computed from the

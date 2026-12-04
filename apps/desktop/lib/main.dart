@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 
 import 'app_shell.dart';
+import 'canvas.dart';
 import 'daemon_client.dart';
 import 'daemon_gate.dart';
 import 'daemon_launcher.dart';
@@ -261,20 +262,13 @@ class _SalonAppState extends State<SalonApp> {
       theme: theme.data,
       // The switch is instant: no animation to remove for « Reduce animations ».
       themeAnimationDuration: Duration.zero,
-      // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
-      // FocusNavigation wraps the navigator, so its keys work on every page and dialog; the volume
-      // scope too, so every player page shares one volume.
-      builder: (context, child) => FocusNavigation(
-        child: PlayerVolumeScope(
-          volume: _volume,
-          child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(
-                MediaQuery.textScalerOf(context).scale(1.0) * 1.15,
-              ),
-            ),
-            child: child!,
-          ),
+      // The canvas scales every page and dialog to the screen; the text sizes are those of a TV 3 m
+      // away already, so only the system text size is added on top. FocusNavigation wraps the
+      // navigator, so its keys work on every page and dialog; the volume scope too, so every player
+      // page shares one volume.
+      builder: (context, child) => TvCanvas(
+        child: FocusNavigation(
+          child: PlayerVolumeScope(volume: _volume, child: child!),
         ),
       ),
       home: _gate(

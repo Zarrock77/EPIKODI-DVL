@@ -5,11 +5,10 @@ import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'poster_grid.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// Measures of a row of posters, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.6 and 6.10).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
-// app shell; both come with the default theme (#174).
 abstract final class RowMeasures {
   /// Between two posters.
   static const posterGap = 24.0;
@@ -188,8 +187,7 @@ class _PosterRowState extends State<PosterRow> {
 
   /// The tile after the last poster: the size of a poster, its icon and its label.
   Widget _linkTile(RowLink link) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     return PosterCell(
       node: _linkNode,
       autofocus: false,
@@ -218,10 +216,7 @@ class _PosterRowState extends State<PosterRow> {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: colors.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
+              style: DvlTheme.of(context).text.labelSmall,
             ),
           ],
         ),
@@ -231,10 +226,10 @@ class _PosterRowState extends State<PosterRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     final content = widget.content;
-    final textStyle = theme.textTheme.titleLarge;
+    final secondary = text.body.copyWith(color: colors.onSurfaceVariant);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -246,34 +241,29 @@ class _PosterRowState extends State<PosterRow> {
               child: Semantics(
                 header: true,
                 headingLevel: 2,
-                child: Text(
-                  widget.title,
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
+                child: Text(widget.title, style: text.sectionTitle),
               ),
             ),
             if (content case RowPosters(:final posters, :final total)) ...[
               const SizedBox(width: RowMeasures.countGap),
-              Text(switch (total ?? posters.length) {
-                1 => '1 item',
-                final count => '$count items',
-              }, style: textStyle?.copyWith(color: colors.onSurfaceVariant)),
+              Text(
+                switch (total ?? posters.length) {
+                  1 => '1 item',
+                  final count => '$count items',
+                },
+                style: text.bodySmall.copyWith(color: colors.onSurfaceVariant),
+              ),
             ],
           ],
         ),
         switch (content) {
-          RowLoading(:final text) => Column(
+          RowLoading(text: final message) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: RowMeasures.textGap),
               Semantics(
                 liveRegion: true,
-                child: Text(
-                  text,
-                  style: textStyle?.copyWith(color: colors.onSurfaceVariant),
-                ),
+                child: Text(message, style: secondary),
               ),
               ExcludeSemantics(
                 child: _Strip(
@@ -295,11 +285,11 @@ class _PosterRowState extends State<PosterRow> {
               ),
             ],
           ),
-          RowEmpty(:final text, :final link) => Column(
+          RowEmpty(text: final message, :final link) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: RowMeasures.textGap),
-              Text(text, style: textStyle?.copyWith(color: colors.onSurface)),
+              Text(message, style: text.body),
               if (link != null)
                 // Room around it for its ring, as around the posters.
                 Padding(

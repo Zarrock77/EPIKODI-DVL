@@ -29,9 +29,112 @@ enum ColorRole {
 /// The rows of the home screen (`docs/desktop/home-screen.md`), that a theme orders and shows or hides.
 enum HomeRow { resume, recent, movies, series, music, podcasts, extensions }
 
-/// The font families a theme may use (ui-spec 2.3).
-// shortcut: the font files are not bundled yet (#174); until they are, Flutter draws the platform font.
+/// The font families a theme may use: the ones bundled as assets in `pubspec.yaml` (ui-spec 2.3).
 const knownFonts = {'Fraunces', 'Atkinson Hyperlegible Next'};
+
+/// The TV text styles (ui-spec 4, `typography.tv` of `design-tokens.json`), in canvas pixels: the
+/// `TvCanvas` (`canvas.dart`) scales them with the rest of the interface. Each one has the colour the
+/// spec gives it, `text` unless said otherwise; a screen may change the colour, never the size.
+/// Nothing is smaller than 24.
+@immutable
+class DvlTextStyles {
+  DvlTextStyles(DvlTheme theme)
+    : display = _title(theme, 96),
+      screenTitle = _title(theme, 64),
+      playerTitle = _title(theme, 44, onPicture: true),
+      dialogTitle = _title(theme, 36),
+      sectionTitle = _title(theme, 36),
+      posterTitle = _title(theme, 24, weight: FontWeight.w700, onPicture: true),
+      eyebrow = _text(
+        theme,
+        FontWeight.w700,
+        24,
+        1.2,
+      ).copyWith(letterSpacing: 3, color: theme.color(ColorRole.accent)),
+      lead = _text(theme, FontWeight.w400, 28, 1.35),
+      body = _text(theme, FontWeight.w400, 26, 1.35),
+      bodySmall = _text(theme, FontWeight.w400, 24, 1.4),
+      label = _text(theme, FontWeight.w700, 26, 1.2),
+      labelSmall = _text(theme, FontWeight.w700, 24, 1.2),
+      clock = _text(theme, FontWeight.w700, 30, 1.2),
+      subtitle = _text(
+        theme,
+        FontWeight.w700,
+        40,
+        1.3,
+      ).copyWith(color: theme.color(ColorRole.playerText));
+
+  /// A title in the title font: the weight of the theme, or [weight] (poster titles are 700 in every
+  /// theme). [onPicture]: over the dark veil of a picture (player, posters), so in `playerText`.
+  static TextStyle _title(
+    DvlTheme theme,
+    double size, {
+    FontWeight? weight,
+    bool onPicture = false,
+  }) {
+    final w = weight ?? theme.titleWeight;
+    return TextStyle(
+      fontFamily: theme.titleFont,
+      fontWeight: w,
+      // Fraunces is a variable font: the weight is an axis, set as well as fontWeight.
+      fontVariations: [FontVariation.weight(w.value.toDouble())],
+      fontSize: size,
+      height: 1.2,
+      color: theme.color(onPicture ? ColorRole.playerText : ColorRole.text),
+    );
+  }
+
+  static TextStyle _text(
+    DvlTheme theme,
+    FontWeight weight,
+    double size,
+    double height,
+  ) => TextStyle(
+    fontFamily: theme.textFont,
+    fontWeight: weight,
+    fontSize: size,
+    height: height,
+    color: theme.color(ColorRole.text),
+  );
+
+  /// Featured title of the home hero.
+  final TextStyle display;
+
+  /// The title of a screen (« Films », « Réglages »), and of a detail page.
+  final TextStyle screenTitle;
+
+  /// The title in the player overlay, over the player veil.
+  final TextStyle playerTitle;
+  final TextStyle dialogTitle;
+
+  /// The title of a row or of a part of a screen (« Derniers ajouts »).
+  final TextStyle sectionTitle;
+
+  /// The title on a poster, over its veil.
+  final TextStyle posterTitle;
+
+  /// A short section title in [accent]; write its text in upper case.
+  final TextStyle eyebrow;
+
+  /// A synopsis.
+  final TextStyle lead;
+
+  /// Metadata lines, menu entries, sentences.
+  final TextStyle body;
+
+  /// Descriptions, counters, key hint actions, chip labels.
+  final TextStyle bodySmall;
+
+  /// Buttons, setting names, the active menu entry, setting values.
+  final TextStyle label;
+
+  /// Badges, key caps, dialog buttons, list items.
+  final TextStyle labelSmall;
+  final TextStyle clock;
+
+  /// Subtitles in the player.
+  final TextStyle subtitle;
+}
 
 /// The colour pairs the interface draws one on the other, and the WCAG contrast each must reach
 /// (ui-spec 10, `docs/design/style-guide.md#2-colours`): 4.5:1 for text, 3:1 for the focus ring and the
@@ -105,6 +208,9 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
   final List<HomeRow> homeRows;
 
   Color color(ColorRole role) => colors[role]!;
+
+  /// The text styles, in the fonts of this theme.
+  late final DvlTextStyles text = DvlTextStyles(this);
 
   /// The theme of [context], or the default one above a tree without a theme (a test of one widget).
   static DvlTheme of(BuildContext context) =>
@@ -185,25 +291,32 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
       surfaceContainerHighest: color(ColorRole.surface2),
       outline: color(ColorRole.border),
     );
-    final base = ThemeData(
+    // The Material slots point at the TV styles, so a Material widget (a text field, a button, a
+    // dialog) gets them too: headlines are dialog titles, labels are button labels.
+    final styles = text;
+    return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: color(ColorRole.background),
       fontFamily: textFont,
-      extensions: [this],
-    );
-    TextStyle? title(TextStyle? style) =>
-        style?.copyWith(fontFamily: titleFont, fontWeight: titleWeight);
-    final text = base.textTheme;
-    return base.copyWith(
-      textTheme: text.copyWith(
-        displayLarge: title(text.displayLarge),
-        displayMedium: title(text.displayMedium),
-        displaySmall: title(text.displaySmall),
-        headlineLarge: title(text.headlineLarge),
-        headlineMedium: title(text.headlineMedium),
-        headlineSmall: title(text.headlineSmall),
+      textTheme: TextTheme(
+        displayLarge: styles.display,
+        displayMedium: styles.screenTitle,
+        displaySmall: styles.playerTitle.copyWith(color: color(ColorRole.text)),
+        headlineLarge: styles.dialogTitle,
+        headlineMedium: styles.dialogTitle,
+        headlineSmall: styles.dialogTitle,
+        titleLarge: styles.label,
+        titleMedium: styles.label,
+        titleSmall: styles.labelSmall,
+        bodyLarge: styles.body,
+        bodyMedium: styles.body,
+        bodySmall: styles.bodySmall,
+        labelLarge: styles.label,
+        labelMedium: styles.labelSmall,
+        labelSmall: styles.labelSmall,
       ),
+      extensions: [this],
     );
   }
 

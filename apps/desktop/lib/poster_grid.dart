@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'speech.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Loads [limit] items of a catalogue list from [offset].
@@ -17,8 +18,6 @@ typedef PageLoader = Future<CataloguePage> Function({
 
 /// Measures of the posters and of the grid, in pixels of the 1920 × 1080 design canvas
 /// (`docs/design/ui-spec.md`, 6.1, 6.6 and 11).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
-// app shell; both come with the default theme (#174).
 abstract final class PosterMeasures {
   /// A poster in a grid.
   static const width = 176.0;
@@ -520,10 +519,7 @@ class Poster extends StatelessWidget {
             title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
+            style: DvlTheme.of(context).text.posterTitle,
           ),
         ),
         if (part != null)
@@ -676,10 +672,7 @@ class _NotLoaded extends StatelessWidget {
                 'Not loaded',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: DvlTheme.of(context).text.labelSmall,
               ),
             ),
             Flexible(
@@ -687,9 +680,8 @@ class _NotLoaded extends StatelessWidget {
                 'Focus it to try again',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: DvlTheme.of(context).text.bodySmall
+                    .copyWith(color: colors.onSurfaceVariant),
               ),
             ),
           ],

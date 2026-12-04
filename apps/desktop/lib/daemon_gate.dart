@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'theme.dart';
 
 /// Shows a startup screen while [start] runs, then [builder]. When [start] fails, a full-screen
 /// error says why, with Retry (focused) and Quit. After a restart on [events], a notice is shown and
@@ -122,6 +123,7 @@ class _DaemonGateState extends State<DaemonGate> {
       );
     }
     final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final error = _error;
     return Scaffold(
       body: SafeArea(
@@ -139,7 +141,7 @@ class _DaemonGateState extends State<DaemonGate> {
                         const SizedBox(height: 24),
                         Text(
                           'Starting the daemon, this takes a few seconds.',
-                          style: theme.textTheme.headlineSmall,
+                          style: text.body,
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -161,10 +163,9 @@ class _DaemonGateState extends State<DaemonGate> {
                               Flexible(
                                 child: Text(
                                   'The daemon is not available',
-                                  style: theme.textTheme.headlineMedium
-                                      ?.copyWith(
-                                        color: theme.colorScheme.error,
-                                      ),
+                                  style: text.sectionTitle.copyWith(
+                                    color: theme.colorScheme.error,
+                                  ),
                                 ),
                               ),
                             ],
@@ -173,7 +174,7 @@ class _DaemonGateState extends State<DaemonGate> {
                         const SizedBox(height: 24),
                         Text(
                           error,
-                          style: theme.textTheme.titleLarge,
+                          style: text.body,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 32),

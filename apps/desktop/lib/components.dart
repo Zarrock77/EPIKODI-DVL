@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'focus_style.dart';
+import 'theme.dart';
 
 /// Measures of the shared parts of a screen, in pixels of the 1920 × 1080 design canvas
-/// (`docs/design/ui-spec.md`, 3.2 and 6.2).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
-// app shell; both come with the default theme (#174).
+/// (`docs/design/ui-spec.md`, 3.2 and 6.2), scaled to the screen by `TvCanvas`.
 abstract final class ScreenMeasures {
   /// From the bottom of the header (y 104) to the top of the screen title (y 150).
   static const titleGap = 46.0;
@@ -35,18 +34,12 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: ScreenMeasures.titleGap),
       child: Semantics(
         header: true,
         headingLevel: 1,
-        child: Text(
-          text,
-          style: theme.textTheme.displayLarge?.copyWith(
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
+        child: Text(text, style: DvlTheme.of(context).text.screenTitle),
       ),
     );
   }
@@ -90,8 +83,7 @@ class _DvlButtonState extends State<DvlButton> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final ink = widget.primary ? colors.onPrimary : colors.onSurface;
     const radius = ScreenMeasures.buttonHeight / 2;
     return FocusableActionDetector(
@@ -145,10 +137,7 @@ class _DvlButtonState extends State<DvlButton> {
                   ],
                   Text(
                     widget.label,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: ink,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: DvlTheme.of(context).text.label.copyWith(color: ink),
                   ),
                 ],
               ),
@@ -177,8 +166,8 @@ class ErrorAlert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     return Container(
       padding: const EdgeInsets.all(ScreenMeasures.alertPadding),
       decoration: BoxDecoration(
@@ -210,20 +199,12 @@ class ErrorAlert extends StatelessWidget {
                     const SizedBox(width: ScreenMeasures.buttonIconGap),
                     Text(
                       title,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.error,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: text.label.copyWith(color: colors.error),
                     ),
                   ],
                 ),
                 const SizedBox(height: ScreenMeasures.alertGap),
-                Text(
-                  message,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
+                Text(message, style: text.bodySmall),
               ],
             ),
           ),
@@ -270,8 +251,8 @@ class _DvlChipState extends State<DvlChip> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     final selected = widget.selected;
     const radius = ScreenMeasures.chipHeight / 2;
     return FocusableActionDetector(
@@ -327,12 +308,10 @@ class _DvlChipState extends State<DvlChip> {
                     ),
                     const SizedBox(width: ScreenMeasures.chipIconGap),
                   ],
+                  // Bold when chosen: the state is not shown by the fill alone.
                   Text(
                     widget.label,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                    ),
+                    style: selected ? text.labelSmall : text.bodySmall,
                   ),
                 ],
               ),

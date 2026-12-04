@@ -7,6 +7,7 @@ import 'focus_style.dart';
 import 'profile_avatar.dart';
 import 'profile_form.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// The app once the daemon answers: « Who is watching? » first, then [home] for the profile chosen.
 /// It keeps the active profile of the TV: [home] gives it another one after a switch.
@@ -228,7 +229,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
   }
 
   Widget _content(BuildContext context, List<Profile> profiles) {
-    final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 48),
       child: Column(
@@ -238,7 +238,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
             header: true,
             child: Text(
               _title,
-              style: theme.textTheme.displaySmall,
+              style: DvlTheme.of(context).text.screenTitle,
               textAlign: TextAlign.center,
             ),
           ),
@@ -340,7 +340,7 @@ class _ProfileCard extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               name,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: DvlTheme.of(context).text.label,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -394,7 +394,7 @@ class _AddCard extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               _label,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: DvlTheme.of(context).text.label,
               textAlign: TextAlign.center,
             ),
           ],
@@ -421,7 +421,7 @@ class _LoadError extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'The profiles could not be read. $text',
-            style: Theme.of(context).textTheme.titleLarge,
+            style: DvlTheme.of(context).text.body,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),

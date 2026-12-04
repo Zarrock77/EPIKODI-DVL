@@ -42,17 +42,14 @@ enum ShellSection {
 }
 
 /// Measures of the frame, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`, 3.2
-/// and 6.3 to 6.5).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet; both come
-// with the default theme (#174).
+/// and 6.3 to 6.5), scaled to the screen by `TvCanvas`.
 abstract final class _Frame {
   static const menuWidth = 300.0;
   static const logoLeft = 48.0;
   static const logoTop = 52.0;
   static const logoHeight = 48.0;
   static const entriesTop = 150.0;
-  static const entryLeft = 24.0;
-  static const entryWidth = 252.0;
+  static const entrySide = 24.0; // so the entry is 252 wide
   static const entryHeight = 64.0;
   static const entryGap = 12.0;
   static const entryRadius = 14.0;
@@ -423,8 +420,10 @@ class _AppShellState extends State<AppShell> {
     List<Widget> entries(Iterable<ShellSection> sections) => [
       for (final section in sections) ...[
         if (section != sections.first) const SizedBox(height: _Frame.entryGap),
+        // The entry takes the width the padding leaves, not a width of its own: the menu measures the
+        // height of its entries at that width (a label wraps at 150 % text size).
         Padding(
-          padding: const EdgeInsets.only(left: _Frame.entryLeft),
+          padding: const EdgeInsets.symmetric(horizontal: _Frame.entrySide),
           child: _MenuEntry(
             section: section,
             node: _entries[section]!,
@@ -647,7 +646,6 @@ class _Wordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       label: 'DVL',
       excludeSemantics: true,
@@ -655,13 +653,7 @@ class _Wordmark extends StatelessWidget {
         height: _Frame.logoHeight,
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text(
-            'DVL',
-            style: theme.textTheme.headlineLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: Text('DVL', style: DvlTheme.of(context).text.sectionTitle),
         ),
       ),
     );
@@ -694,8 +686,8 @@ class _MenuEntryState extends State<_MenuEntry> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     final active = widget.active;
     final color = active ? colors.onSurface : colors.onSurfaceVariant;
     return FocusableActionDetector(
@@ -734,7 +726,6 @@ class _MenuEntryState extends State<_MenuEntry> {
             focused: _focused,
             radius: _Frame.entryRadius,
             child: Container(
-              width: _Frame.entryWidth,
               constraints: const BoxConstraints(minHeight: _Frame.entryHeight),
               decoration: BoxDecoration(
                 color: active ? colors.surfaceContainerHighest : null,
@@ -771,9 +762,8 @@ class _MenuEntryState extends State<_MenuEntry> {
                   Expanded(
                     child: Text(
                       widget.section.label,
-                      style: theme.textTheme.titleLarge?.copyWith(
+                      style: (active ? text.label : text.body).copyWith(
                         color: color,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w400,
                       ),
                     ),
                   ),
@@ -852,8 +842,7 @@ class _ProfileChipState extends State<_ProfileChip> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final profile = widget.profile;
     return FocusableActionDetector(
       focusNode: widget.node,
@@ -906,9 +895,7 @@ class _ProfileChipState extends State<_ProfileChip> {
                   const SizedBox(width: _Frame.profileNameGap),
                   Text(
                     profile.name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                    ),
+                    style: DvlTheme.of(context).text.bodySmall,
                   ),
                   const SizedBox(width: _Frame.profileNameGap),
                   Icon(
@@ -966,13 +953,9 @@ class _ClockState extends State<_Clock> {
   @override
   Widget build(BuildContext context) {
     String two(int value) => value.toString().padLeft(2, '0');
-    final theme = Theme.of(context);
     return Text(
       '${two(_time.hour)}:${two(_time.minute)}',
-      style: theme.textTheme.headlineMedium?.copyWith(
-        color: theme.colorScheme.onSurface,
-        fontWeight: FontWeight.w700,
-      ),
+      style: DvlTheme.of(context).text.clock,
     );
   }
 }
@@ -1033,8 +1016,8 @@ class _KeyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1048,20 +1031,12 @@ class _KeyHint extends StatelessWidget {
             ),
             borderRadius: BorderRadius.circular(_Frame.keyCapRadius),
           ),
-          child: Text(
-            keyName,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: Text(keyName, style: text.labelSmall),
         ),
         const SizedBox(width: _Frame.hintKeyGap),
         Text(
           action,
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+          style: text.bodySmall.copyWith(color: colors.onSurfaceVariant),
         ),
       ],
     );
@@ -1076,8 +1051,8 @@ class _NotBuilt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final text = DvlTheme.of(context).text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1095,17 +1070,13 @@ class _NotBuilt extends StatelessWidget {
                 const SizedBox(height: 24),
                 Text(
                   'Not available yet',
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
+                  style: text.sectionTitle,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   'This section comes in a later version. Use the menu to open another one.',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
+                  style: text.body,
                   textAlign: TextAlign.center,
                 ),
               ],

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'theme.dart';
 
 /// The steps that add a source: its kind, then for a local folder its content and the folder, for a
 /// network share the WebDAV form. True once the daemon saved one (its index then runs on the daemon).
@@ -161,7 +162,7 @@ class _SourcesPageState extends State<SourcesPage> {
                 header: true,
                 child: Text(
                   'Sources',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  style: DvlTheme.of(context).text.screenTitle,
                 ),
               ),
               const SizedBox(height: 16),
@@ -251,7 +252,7 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final (icon, scan) = _scanState;
     final last = source.lastScanAt;
     final kind = source.kind == 'local' ? 'Local folder' : 'Network share';
@@ -268,7 +269,7 @@ class _SourceRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(source.name, style: theme.textTheme.titleMedium),
+                Text(source.name, style: text.label),
                 Text('$kind · ${source.url}'),
                 Row(
                   children: [
@@ -277,7 +278,7 @@ class _SourceRow extends StatelessWidget {
                     Expanded(child: Text(scan)),
                   ],
                 ),
-                Text(lastScan, style: theme.textTheme.bodySmall),
+                Text(lastScan, style: text.bodySmall),
               ],
             ),
           ),
@@ -445,7 +446,7 @@ class _FolderPickerState extends State<FolderPicker> {
                 header: true,
                 child: Text(
                   'Choose a folder',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  style: DvlTheme.of(context).text.screenTitle,
                 ),
               ),
               const SizedBox(height: 12),
@@ -455,7 +456,7 @@ class _FolderPickerState extends State<FolderPicker> {
                   path == null
                       ? 'Current folder: none, pick a drive'
                       : 'Current folder: $path',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: DvlTheme.of(context).text.body,
                 ),
               ),
               if (_error != null) ...[
@@ -543,10 +544,7 @@ class _FolderRow extends StatelessWidget {
             Icon(icon),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              child: Text(label, style: DvlTheme.of(context).text.labelSmall),
             ),
           ],
         ),
@@ -612,7 +610,7 @@ class _SharePageState extends State<_SharePage> {
                     header: true,
                     child: Text(
                       'Add a WebDAV source',
-                      style: Theme.of(context).textTheme.headlineMedium,
+                      style: DvlTheme.of(context).text.screenTitle,
                     ),
                   ),
                   const SizedBox(height: 24),

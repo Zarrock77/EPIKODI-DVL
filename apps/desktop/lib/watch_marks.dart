@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
+import 'theme.dart';
 
 /// Measures of the watch marks, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.6 and 6.9).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class WatchMeasures {
   static const badgeInset = 10.0; // from the top and left edges of a poster
   static const badgeHeight = 37.0;
@@ -92,7 +92,6 @@ class WatchBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return ExcludeSemantics(
       child: Container(
         constraints: const BoxConstraints(minHeight: WatchMeasures.badgeHeight),
@@ -118,10 +117,8 @@ class WatchBadge extends StatelessWidget {
                 state.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: DvlTheme.of(context).text.labelSmall
+                    .copyWith(color: Colors.white),
               ),
             ),
           ],
@@ -145,8 +142,7 @@ class WatchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
     final part = progress.part;
     final left = progress.timeLeft;
     return ExcludeSemantics(
@@ -175,9 +171,8 @@ class WatchBar extends StatelessWidget {
           if (left != null)
             Text(
               '${shortDuration(left)} left',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+              style: DvlTheme.of(context).text.bodySmall
+                  .copyWith(color: colors.onSurfaceVariant),
             ),
         ],
       ),

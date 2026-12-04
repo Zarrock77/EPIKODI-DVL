@@ -7,11 +7,11 @@ import 'focus_style.dart';
 import 'player_link.dart';
 import 'resume_dialog.dart';
 import 'speech.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Measures of the episode rows, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.8).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class _RowMeasures {
   static const listWidth = 1048.0; // the panel of the setting rows
   static const height = 78.0;
@@ -414,8 +414,8 @@ class _EpisodeRowState extends State<_EpisodeRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = Theme.of(context).colorScheme;
+    final styles = DvlTheme.of(context).text;
     final text = widget.text;
     final state = WatchState.of(widget.progress);
     return FocusableActionDetector(
@@ -468,13 +468,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    widget.name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text(widget.name, style: styles.label),
                   if (state != null) ...[
                     const SizedBox(height: _RowMeasures.textGap),
                     Wrap(
@@ -494,7 +488,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       text,
                       maxLines: _RowMeasures.textLines,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
+                      style: styles.bodySmall.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
                     ),

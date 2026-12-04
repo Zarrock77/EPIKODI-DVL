@@ -57,7 +57,7 @@ posters are not loaded in them.
   returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
   the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
-  entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
+  entry, and Right still goes into it; at 150 % text size the menu scrolls so that the whole ring
   stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
   open one selected; the ring is on the focused entry and the open one is bold; a click opens a
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
@@ -104,6 +104,8 @@ posters are not loaded in them.
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
 - `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
+- `theme_test.dart`: see [themes.md](themes.md#tests); its text styles and `canvas_test.dart`: see
+  [default-theme.md](default-theme.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
