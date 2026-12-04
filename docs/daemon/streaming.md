@@ -43,6 +43,9 @@ The cost is one local HTTP hop per read, negligible next to the bitrate of a vid
 - `400` for a `path` that is not clean (same checks as above). The path is then joined to the folder
   of the source and resolved (symlinks and junctions included): a target outside the folder, a
   missing file or a folder is `404`.
+- `secret.key`, the database and its side files (`-wal`, `.bak`) are `404` too, when the folder of
+  the source contains the data folder: a paired phone may stream, and must never get the key of the
+  share logins ([credentials.md](credentials.md)).
 - A file that exists but cannot be opened is `502` (`the file cannot be read`). The log line holds
   the source id and the error class only, never the path.
 
@@ -53,7 +56,7 @@ mock transport) and checks, byte for byte: the full `200` with `Accept-Ranges: b
 with its `Content-Range` and `Content-Length`, an open range (`bytes=a-`), the last bytes
 (`bytes=-n`) and a `416` past the end of the file. It runs offline in a few seconds. `tests/test_stream_local.py` does the same for a local folder
 (whole file, ranges, past the end, paths and links that leave the folder, unknown source, missing
-and unreadable file, device token allowed, no token refused).
+and unreadable file, device token allowed, no token refused, key and database never served).
 
 By hand on Windows: add a local folder holding a real video (`POST /sources` with `kind: local`),
 then play it from the desktop app and seek; the request above works the same with its source id.

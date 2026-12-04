@@ -11,11 +11,17 @@ Part of the [daemon documentation](README.md). The decision and the options comp
   A local folder, or a share added without a user name, keeps `credential_ref` `NULL`.
 - The key is the file `secret.key` next to the database (`MEDIAD_DB`'s folder, `~/.mediad/` by
   default). The daemon creates it at the first start where it is missing, readable by its owner only
-  on Linux (`0600`); on Windows it takes the access rules of the user's profile folder. A database in
-  memory (the tests) gets a key in memory.
+  on Linux (`0600`); on Windows it takes the access rules of its folder: the user's profile folder for
+  the default `~/.mediad/`, but with `MEDIAD_DB` elsewhere that folder's rules, which may let other
+  users read it. The key is written to a temporary file, then linked in place: two daemons starting
+  together read the same key, and a first start stopped half way leaves no empty key behind. A
+  database in memory (the tests) gets a key in memory.
 - Each index run, and each stream request, reads the row and decrypts the login on the event loop
   thread, then hands it to the WebDAV client for that run or that request only.
 - Removing a source deletes its row, and its encrypted login with it.
+- `GET /sources/{id}/stream` never serves `secret.key`, the database or its side files (`-wal`,
+  `.bak`), even from a local source that contains the data folder: it answers `404`, as for a missing
+  file ([streaming.md](streaming.md)).
 
 Code: `mediad/library/credentials.py` (key, `Credentials.encrypt` and `decrypt`), used by
 `mediad/api/app.py`.
@@ -42,7 +48,8 @@ added again.
 The user name and the password never appear in clear in the database file, its `-wal` or its `.bak`
 copy, the log (at every level, `httpx` included), any API answer (`GET /sources`, the error answers,
 `/openapi.json`) or the `/ws/events` messages. In the code the password is a `SecretStr`, so a `repr`
-shows `**********`. `tests/test_credential_leaks.py` checks all of this with easy-to-spot values
+shows `**********`, and the user name is left out of the `repr` of a login and of a source body. `tests/test_credential_leaks.py` checks all of this with easy-to-spot values, also in their
+`Authorization: Basic` form,
 through a whole path: index, stream, wrong password, unreachable share, restart, migration backup and
 removal.
 

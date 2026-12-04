@@ -50,9 +50,12 @@ data folder.**
 
 - **Key**: `secret.key`, next to the database file (`MEDIAD_DB`'s folder, `~/.mediad/` by default).
   It holds a Fernet key (32 random bytes, URL-safe base64). The daemon creates it at the first start
-  where it is missing, with `O_EXCL` so it never overwrites one, and with mode `0600` on Linux. On
-  Windows the file inherits the ACL of the user's profile folder (the user, `SYSTEM` and the
-  administrators). A database in memory (tests) gets a key in memory.
+  where it is missing: the key is written to a temporary file of the same folder, then linked in
+  place, so it never overwrites one and never leaves an empty or partial key (two daemons starting
+  together, a first start stopped half way). Mode `0600` on Linux. On Windows the file inherits the
+  ACL of its folder: for the default `~/.mediad/`, the user's profile folder (the user, `SYSTEM` and
+  the administrators); with `MEDIAD_DB` elsewhere, that folder's rules, which may let other users read
+  it. A database in memory (tests) gets a key in memory.
 - **What is encrypted**: the whole login, user name included, as one Fernet token of the UTF-8 JSON
   `{"username": ..., "password": ...}`. The user name is treated as a secret too: it is never logged
   nor returned, so the leak tests (#368) check both.
@@ -63,6 +66,10 @@ data folder.**
 - **Use**: the login is decrypted when a share is read (index, fingerprint, stream) and kept no longer
   than that request. It never reaches a log, an API answer, an event or an exception text; in the
   code the password is a `SecretStr`, so its `repr` hides it.
+- **Never served**: a local source may contain the data folder (the user's home folder, a whole
+  drive). `GET /sources/{id}/stream`, open to a paired phone, answers `404` for `secret.key`, the
+  database and its side files (`-wal`, `.bak`), so a phone cannot fetch the key and the encrypted
+  logins together.
 - **Removal**: removing a source deletes its row, and its encrypted login with it. SQLite may keep the
   freed page until it is reused, but that page only holds encrypted text.
 - **Secret missing**: a token that does not decrypt (other machine, new key, damaged row) never stops

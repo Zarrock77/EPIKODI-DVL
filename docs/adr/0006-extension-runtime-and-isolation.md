@@ -261,7 +261,8 @@ Negative:
   isolation is weaker than measured here.
 - Private IPv6 ranges cannot be denied with Deno 2.9.8 (finding 5); only `[::1]` is. An allowed name
   that resolves to a private IPv6 address of the local network is not blocked.
-- A widget cannot use a service that needs an API key until #91 is decided.
+- A widget cannot use a service that needs an API key until an extension story adds secret settings,
+  stored encrypted as share logins are ([ADR 0008](0008-share-credential-storage.md), #91).
 
 ## To validate
 
