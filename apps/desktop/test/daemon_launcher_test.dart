@@ -76,8 +76,15 @@ class Harness {
     processes.last.die(1);
   }
 
+  /// The next `/health` checks to drop, as a connection closed by the daemon under a request.
+  var droppedChecks = 0;
+
   late final http.Client client = MockClient((request) async {
     if (!up) throw http.ClientException('connection refused');
+    if (request.url.path == '/health' && droppedChecks > 0) {
+      droppedChecks--;
+      throw http.ClientException('connection closed before full header');
+    }
     if (request.url.path == '/sources') {
       return http.Response('[]', sourcesStatus);
     }
@@ -547,6 +554,32 @@ void main() {
       await launcher.stop();
     },
   );
+
+  test('a reused daemon is reported as stopped after three missed checks in a row, not before', () async {
+    final h = Harness()..up = true;
+    final launcher = h.launcher(
+      watchInterval: const Duration(milliseconds: 20),
+    );
+    await launcher.ensureRunning();
+    final events = <DaemonException?>[];
+    launcher.events.listen(events.add);
+
+    // A connection the daemon closed under a check, twice in a row: not a stop.
+    h.droppedChecks = 2;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(h.droppedChecks, 0); // every dropped check was made
+    expect(events, isEmpty);
+
+    // The count starts again after a good answer: two drops again are not a stop either.
+    h.droppedChecks = 2;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(events, isEmpty);
+
+    h.droppedChecks = 3;
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(events.single?.message, contains('did not start it'));
+    await launcher.stop();
+  });
 
   group('resolveCommand', () {
     test('uses the configured command line as is', () {

@@ -10,6 +10,7 @@ import 'package:salon_desktop/library_section.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
 
@@ -537,7 +538,7 @@ void main() {
 
 /// The Movies section alone, read again when [changed] notifies.
 Widget section(FakeClient client, SourcesChanged changed) => MaterialApp(
-  theme: appTheme,
+  theme: ThemeCatalog.shipped.defaultTheme.data,
   home: Scaffold(
     body: LibrarySection(
       client: client,

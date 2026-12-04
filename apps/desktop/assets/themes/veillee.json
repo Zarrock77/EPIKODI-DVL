@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "veillee",
+  "name": "Veillée",
+  "color": {
+    "background": "#12141C",
+    "menuBackground": "#0C0E14",
+    "surface": "#1C2030",
+    "surface2": "#2A3045",
+    "text": "#F4F1EA",
+    "textSecondary": "#B8B4AA",
+    "accent": "#F2B544",
+    "onAccent": "#12141C",
+    "focus": "#F4F1EA",
+    "border": "#666B80",
+    "success": "#7BD88F",
+    "warning": "#FFB38A",
+    "error": "#FF9A93",
+    "scrim": "#000000C7",
+    "playerText": "#FFFFFF",
+    "playerControl": "#FFFFFF2E",
+    "playerTrack": "#FFFFFF4D",
+    "qrModule": "#000000",
+    "qrBackground": "#FFFFFF"
+  },
+  "font": {
+    "title": {
+      "family": "Fraunces",
+      "weight": 600
+    },
+    "text": {
+      "family": "Atkinson Hyperlegible Next"
+    }
+  },
+  "home": {
+    "hero": true,
+    "rows": [
+      "resume",
+      "recent",
+      "movies",
+      "series",
+      "music",
+      "podcasts",
+      "extensions"
+    ]
+  }
+}

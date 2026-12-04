@@ -17,6 +17,7 @@ mockup.
 | [naming.md](naming.md) | #170, #171 | The name DVL and the check for close existing brands |
 | [logo.md](logo.md) | #172 | The DVL logo, its variants, the app icon and how to use them |
 | [style-guide.md](style-guide.md) | #173 | The 2-page style guide: logo, colours with checked contrast, fonts, sizes at 3 m, focus |
+| [theme-format.md](theme-format.md) | #154, #155 | The theme file format, field by field, the checks and the contrast rules, how to write a new theme, an example |
 | [ui-spec.md](ui-spec.md) | #173, #174 | The full build specification of the interface, precise enough for a developer or an AI agent: tokens, layout, every component, focus and navigation, accessibility rules |
 | [design-tokens.json](design-tokens.json) | #173 | The values of the themes, read by the apps |
 
