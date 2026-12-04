@@ -4,7 +4,10 @@ Every package is built in a temporary folder by `extension_package.build`; each 
 problem points to the right field or file.
 """
 
+import contextlib
+import json
 import os
+import random
 import stat
 import zipfile
 
@@ -101,7 +104,10 @@ def test_an_unknown_permission_is_named_with_its_index(tmp_path):
         ("", "a host name is missing"),
         ("exa mple.com", "is not a valid host name"),
         ("*.example.com", "is not a valid host name"),
-        ("1.2.3", "is not a valid host name"),
+        ("1.2.3", "an IP address is not allowed"),
+        ("0x8.0x8.0x8.0x8", "an IP address is not allowed"),  # 8.8.8.8 for the URL standard, so for Deno
+        ("8.8.8.0x8", "an IP address is not allowed"),
+        ("0x7f.0x1", "an IP address is not allowed"),  # the loopback
     ],
 )
 def test_each_refused_host_is_named(tmp_path, host, reason):
@@ -278,3 +284,76 @@ def test_settings_errors_point_to_the_setting(tmp_path):
     settings = [{"type": "number", "id": "token", "label": "Token"}]
     problem = _only(build(tmp_path, manifest(settings=settings)))
     assert problem.location == "settings[0].id" and "secret setting" in problem.message
+
+
+@pytest.mark.parametrize("method", [zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA])
+def test_a_compression_other_than_deflate_is_refused_before_anything_is_decompressed(tmp_path, method):
+    # zipfile bounds deflate only: a bzip2 entry declaring 10 bytes would decompress all it holds.
+    info = zipfile.ZipInfo("data.bin")
+    info.compress_type = method
+    problem = _only(build(tmp_path, entries=[(info, b"x" * 10)]))
+    assert problem.location == '"data.bin"' and "unsupported compression: use deflate" in problem.message
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("main.ts.", "ends a name with a dot or a space"),  # Windows writes it over main.ts
+        ("main.ts ", "ends a name with a dot or a space"),
+        ("assets./evil.svg", "ends a name with a dot or a space"),
+        ("assets /evil.svg", "ends a name with a dot or a space"),
+        ("Assets/evil.svg", "must be named assets/, in lower case"),  # the same folder as assets/ on Windows
+        ("ASSETS/big.png", "must be named assets/, in lower case"),
+        ("lib/x.ts:hidden", "a character Windows does not allow"),  # an alternate data stream
+        ("lib/C:x", "a character Windows does not allow"),
+        ("a<b>.ts", "a character Windows does not allow"),
+        ("CON", "reserves for a device"),
+        ("lib/nul.ts", "reserves for a device"),
+        ("lib/COM1.js", "reserves for a device"),
+        ("lib/" + "x" * 130 + ".ts", "is longer than 128 characters"),
+        ("lib/‮gnp.ts", "invisible direction mark"),
+    ],
+)
+def test_names_windows_would_rewrite_are_refused_on_every_system(tmp_path, name, reason):
+    problem = _only(build(tmp_path, entries=[(_entry(name), b"x")]))
+    assert problem.location == json.dumps(name, ensure_ascii=False) and reason in problem.message
+
+
+def test_a_file_that_is_also_a_folder_is_refused(tmp_path):
+    problem = _only(build(tmp_path, files={"lib": b"x", "lib/x.ts": b"x"}))
+    assert problem == Problem('"lib"', "is a file and also the folder of other entries")
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        (b'{"a": ' + b"[" * 30_000 + b"]" * 30_000 + b"}", "the nesting too deep"),
+        (b'{"api_version": ' + b"1" * 5000 + b"}", "a number is too long"),
+        (rb'{"permissions": ["\ud800"]}', "not valid Unicode"),  # a lone surrogate written as a JSON escape
+    ],
+)
+def test_a_hostile_manifest_is_a_package_error(tmp_path, data, message):
+    problem = _only(build(tmp_path, data))
+    assert problem.location == "manifest.json" and message in problem.message
+
+
+def test_an_archive_needing_a_newer_zip_version_is_a_package_error(tmp_path):
+    path = build(tmp_path)
+    raw = bytearray(path.read_bytes())
+    at = raw.index(b"PK\x01\x02") + 6  # "version needed to extract" of the first central directory entry
+    raw[at] = 221  # version 22.1
+    path.write_bytes(bytes(raw))
+    assert _problems(path)  # a PackageError, not NotImplementedError
+
+
+def test_random_damage_only_ever_gives_a_package_error(tmp_path):
+    original = build(tmp_path, files={"lib/a.ts": b"export const a = 1;\n" * 20}).read_bytes()
+    rng = random.Random(135)
+    for _ in range(1500):
+        raw = bytearray(original)
+        for _ in range(rng.randint(1, 4)):
+            raw[rng.randrange(len(raw))] = rng.randrange(256)
+        path = tmp_path / "damaged.dvlx"
+        path.write_bytes(bytes(raw))
+        with contextlib.suppress(PackageError):  # anything else fails the test
+            validate_package(path)
