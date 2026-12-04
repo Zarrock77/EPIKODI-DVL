@@ -25,18 +25,28 @@ Without a binary, everything else works and installing or starting an extension 
 | Always | Why |
 |---|---|
 | `--no-prompt --no-config --no-lock --no-remote --no-npm` | No prompt that would hang, no `deno.json` that grants more, no remote or npm import (ADR 0006, findings 2 to 4) |
-| `--deny-net=127.0.0.0/8,10.0.0.0/8,...,[::1]` | Checked on the resolved address: a granted name can never reach this machine or the local network |
+| `--deny-net=127.0.0.0/8,10.0.0.0/8,...,[::1],[::]` | Checked on the resolved address: a granted name can never reach this machine or the local network (`[::]` reaches the loopback on Linux) |
 | `--v8-flags=--max-old-space-size=128` | The JavaScript heap cap of ADR 0006, section 6 |
 
 | Permission | Flag |
 |---|---|
 | `network:<host>` | `--allow-net=<host>:443` (all the hosts in one flag) |
-| `storage` | `--allow-read=<data folder> --allow-write=<data folder>` |
+| `storage` | `--allow-read=. --allow-write=.`: the data folder, which is the working folder of the process. Deno splits a flag value on commas, so the path itself (`.../Doe, John/...`) would grant its pieces |
 | `library.read`, `library.write`, `player.control`, `widget` | none: checked by the daemon on each call |
 
 Never `-A`, `-P`, `--allow-run`, `--allow-ffi`, `--allow-sys`, `--allow-env`, nor an unscoped read or
 write (a test lists them). The environment holds only `PATH`, `SystemRoot` on Windows, `DENO_DIR` and
 `NO_COLOR=1`: no token or key of the daemon reaches an extension.
+
+**Imports.** Deno loads a module without asking for the read permission: a static `import` of
+`file:///.../secret.json` (with `type: "json"`), of a `.js` or `.ts` file, or a dynamic `import()`
+with a literal specifier, would read any file of the user. So before each start (install included),
+the daemon runs `deno info --json` on the entry, with the same hardening flags and the entry given as
+a file URL, and refuses to start an extension whose module graph holds a local file outside
+`extensions/<id>/`: `422` `invalid_package` at install, `failed` at a later start. A graph that does
+not hold the entry as a parsed module (a syntax error, an unreadable file) is refused too. A dynamic
+`import()` of a computed specifier is not in the graph: Deno refuses it at run time without the read
+permission.
 
 Folders, under the daemon data folder (next to `MEDIAD_DB`):
 
@@ -55,7 +65,8 @@ JSON-RPC 2.0, one JSON object per line on the child's stdin and stdout, in both 
   "settings": {...}}` (the settings hold their defaults until settings are stored, #139). Adding a
   method or an optional field keeps version `1`; removing or changing one makes a new version, which
   the manifest's `api_version` must ask for (an unknown one is refused at install, #135).
-- **Stop**: `shutdown`; the extension answers and exits.
+- **Stop**: `shutdown`; the extension answers and exits. The whole stop takes at most 2 s, whatever
+  the extension does: then it is killed.
 - **Calls of the extension** are checked in this order: the rate limit, the method, the permission.
 
 | Code | Meaning |
@@ -74,12 +85,20 @@ methods come with #139.
 - a line over 1 MiB on stdout;
 - a call of the daemon without an answer after 5 s (15 s for `initialize`, which includes Deno's start
   and, on Windows, a virus scan of a binary run for the first time; 2 s for `shutdown`, then a kill);
-- a line that is not JSON, or a JSON object that is neither a call nor an answer. stdout carries the
-  protocol only, so stray output means a broken extension; the SDK sends `console.log` to stderr;
+- a line that is not JSON (nested too deep included), a JSON object that is neither a call nor an
+  answer, or an `id` that is neither a whole number nor a text. stdout carries the protocol only, so
+  stray output means a broken extension; the SDK sends `console.log` to stderr. Any other error while
+  reading a message kills the process too: an extension is never left running with nobody reading it;
+- an extension that does not read its input for 5 s while the daemon writes to it (an answer or a
+  call): without this, one that calls the daemon in a loop and never reads would hold its stop, the
+  other extensions and the daemon's own stop;
 - the process exiting by itself.
 
+The empty lines of stdout are skipped, and the reader yields to the other requests after each line.
+
 stderr goes to the daemon log, one line at a time, cut at 500 characters and escaped:
-`extension org.dvl.weather: 'fetching Lyon'`.
+`extension org.dvl.weather: 'fetching Lyon'`. At most 20 lines a second: past it, a warning says the
+extension writes too much, the other lines of that second are dropped, and their count is logged.
 
 **SDK.** [`extensions/sdk/dvl.ts`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/extensions/sdk/dvl.ts)
 speaks the protocol for an extension: `on(method, handler)`, `call(method, params)`, `serve()`,
@@ -92,13 +111,18 @@ States (`extension.state`, and the `state` of the `extension.changed` event, ADR
 
 **Install** (`POST /extensions`, local token):
 
+0. before the body is read, the token is checked (`401`, `403`) and the upload is cut past the
+   package limit plus 64 KB of form (`413`, also for a chunked upload that gives no length): FastAPI
+   would otherwise spool the whole form to disk before it checks anything (`UploadGuard` in
+   `api/extensions.py`);
 1. validate the package (#135): an invalid one answers `422` `invalid_package` with every problem;
 2. the accepted permissions must be the declared ones (`422` `permissions_not_accepted`; the
    permission screen is #142);
 3. refuse an id already installed (`409`);
 4. copy the files to `extensions/<id>/` through a temporary folder;
 5. write `extension` and `extension_permission` in one transaction: `installed`;
-6. start the process and send `initialize`: `running`.
+6. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
+   `running`.
 
 A failure at 4 or 5 leaves nothing. A failure at 6 kills the process, deletes the rows and the files,
 and publishes `failed` then `removed`; the client gets `502` `source_unreachable` with the reason.
@@ -108,9 +132,12 @@ and publishes `failed` then `removed`; the client gets `502` `source_unreachable
 folder: `removed`. A running extension whose process breaks becomes `failed` (no automatic restart,
 #144); the user starts it again.
 
-**Daemon start and stop.** At start, the extensions whose state is `running` are started again (a
-failure sets that one `failed` only). At stop, every process is stopped and the states are kept, so
-they come back at the next start.
+**Daemon start and stop.** At start, the extensions whose state is `running` are started again, all
+at once and in the background: `/health` and the API answer at once (the desktop app gives the daemon
+30 s to answer). A failure of any kind, files missing included, sets that one `failed` only and never
+stops the daemon. At stop, the mDNS announcement is withdrawn first, then every process is stopped,
+all at once, and the states are kept, so they come back at the next start. The data folder is made
+absolute first: with a relative `MEDIAD_DB`, the process runs in another working folder.
 
 ## Running the tests
 
@@ -120,17 +147,22 @@ uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
 uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
-- `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment.
+- `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
+  the deny list, the modules outside the package in a `deno info` graph.
 - `test_extension_rpc.py`: the protocol against a fake child in Python (`tests/fake_extension.py`),
   without Deno: round trip, timeout, oversized line, invalid output, exit, permissions, rate limit,
-  stderr.
+  stderr and a stderr flood, an extension that never reads its input (a call and a stop), ids the
+  reader cannot handle.
+- `test_extension_api.py`: the routes, and an upload refused before its body is read (no token, or
+  past the limit without a length).
 - `test_extension_lifecycle.py` and the last test of `test_extension_api.py` run the extensions of
   `tests/extensions/` (a good one, one that never answers `initialize`, one that exits at once, and a
   malicious one) under Deno. They are skipped, with the command to run, when Deno is missing; the
   daemon CI job installs it on Ubuntu and Windows. The isolation tests check offline what must be
   refused: a file outside the data folder, writing outside it, an environment variable, starting a
-  process, the loopback (with and without a `network:` permission), a native library and a remote
-  import. The hand-run prototypes behind ADR 0006 are in
+  process, the loopback (with and without a `network:` permission), a native library, a remote
+  import and a static import of a file outside the package. They also check that a running extension
+  whose files are gone never stops the daemon. The hand-run prototypes behind ADR 0006 are in
   [`prototypes/extension-isolation/`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md).
 
 ## Known limits
@@ -140,7 +172,7 @@ From the consequences of ADR 0006 and what is left to later stories:
 - Deno's permissions are checks inside one process, not an OS sandbox: a Deno or V8 bug is an escape.
   The CPU and memory caps, the restart policy and stopping the extensions when the daemon is killed
   are #144; only the heap cap is set.
-- Private IPv6 ranges cannot be denied with Deno 2.9.8: only `[::1]` is.
+- Private IPv6 ranges cannot be denied with Deno 2.9.8: only `[::1]` and `[::]` are.
 - A name granted by `network:` that resolves to a private address is blocked by `--deny-net`; this
   needs DNS, so it is checked by the prototype, not by the offline tests.
 - shortcut: the accepted permissions must be exactly the declared ones until the permission screen
