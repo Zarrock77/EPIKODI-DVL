@@ -44,17 +44,20 @@ class ProfileAvatar extends StatelessWidget {
   }
 
   Widget _initial(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final name = this.name.trim();
     return DecoratedBox(
-      decoration: BoxDecoration(color: colors.primary, shape: BoxShape.circle),
+      decoration: BoxDecoration(
+        color: color(ColorRole.accent),
+        shape: BoxShape.circle,
+      ),
       child: Center(
         child: Text(
           name.isEmpty ? '' : name.characters.first.toUpperCase(),
           // Label small in the circle of 48 of the header chip (ui-spec 6.4), and half of any other
           // circle, so the initial keeps its proportion.
           style: DvlTheme.of(context).text.labelSmall
-              .copyWith(color: colors.onPrimary, fontSize: size / 2),
+              .copyWith(color: color(ColorRole.onAccent), fontSize: size / 2),
         ),
       ),
     );

@@ -44,7 +44,8 @@ Future<Duration?> chooseStart(
   return showDialog<Duration>(
     context: context,
     // The `background` role at 70 % (ui-spec 6.11).
-    barrierColor: Theme.of(context).scaffoldBackgroundColor
+    barrierColor: DvlTheme.of(context)
+        .color(ColorRole.background)
         .withValues(alpha: 0.7),
     builder: (_) => ResumeDialog(
       title: title,
@@ -94,16 +95,15 @@ class _ResumeDialogState extends State<ResumeDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     final (at, left) = (widget.resumeAt, widget.timeLeft);
     final resume = spokenResume(at);
     void close([Duration? start]) => Navigator.of(context).pop(start);
     return Dialog(
-      backgroundColor: colors.surfaceContainer,
+      backgroundColor: color(ColorRole.surface),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_Measures.radius),
-        side: BorderSide(color: colors.outline, width: _Measures.edge),
+        side: BorderSide(color: color(ColorRole.border), width: _Measures.edge),
       ),
       child: Focus(
         canRequestFocus: false,
@@ -146,7 +146,7 @@ class _ResumeDialogState extends State<ResumeDialog> {
                           if (left != null) '${shortDuration(left)} left',
                         ].join(' · '),
                         style: DvlTheme.of(context).text.bodySmall
-                            .copyWith(color: colors.onSurfaceVariant),
+                            .copyWith(color: color(ColorRole.textSecondary)),
                       ),
                     ),
                   ),

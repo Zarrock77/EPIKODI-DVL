@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'focus_style.dart';
+
 /// The colour roles of a theme (`docs/design/ui-spec.md`, 2.1). Widgets use a role, never a hex code.
 enum ColorRole {
   background,
@@ -173,8 +175,70 @@ double contrast(Color a, Color b) {
   return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
 }
 
-/// A theme of the app, loaded from a theme file (`docs/design/theme-format.md`): colour roles, fonts
-/// and the layout of the home screen. Widgets read it with [DvlTheme.of].
+/// The colours drawn over a picture or in place of one (`gradient` in `design-tokens.json`, ui-spec
+/// 6.6 and 6.12): black veils under white text, the same in every theme, since a theme file has no
+/// gradient. The veils of the detail pages are made of the `background` role instead.
+abstract final class PictureShades {
+  /// The top veil of the player overlay, from this colour to transparent (black 80 %).
+  static const playerVeilTop = Color(0xCC000000);
+
+  /// The bottom veil of the player overlay, from transparent to this colour (black 92 %).
+  static const playerVeilBottom = Color(0xEB000000);
+
+  /// The veil of the lower part of a poster, under its title (black 82 %).
+  static const posterVeil = Color(0xD1000000);
+
+  /// Under the progress bar of a poster (white 20 %).
+  static const posterTrack = Color(0x33FFFFFF);
+
+  /// A poster without image: a diagonal gradient from a warm colour to a dark tone.
+  static const placeholder = [Color(0xFFB9693A), Color(0xFF3A2216)];
+}
+
+/// The focus ring of a theme (ui-spec 6.1, `focus` in a theme file), drawn in the `focus` colour.
+@immutable
+class DvlFocus {
+  const DvlFocus({required this.width, required this.gap, required this.scale});
+
+  /// The stroke of the ring.
+  final double width;
+
+  /// Between the element and the ring.
+  final double gap;
+
+  /// The size of a focused poster or card, 1 being its own size.
+  final double scale;
+
+  /// How far the ring reaches outside the element: the room a list leaves around its items, so the
+  /// ring is never clipped.
+  double get extent => width + gap;
+}
+
+/// The durations of ui-spec 11 (`motion` in `design-tokens.json`), the same in every theme. With
+/// « Reduce animations » ([MediaQuery.disableAnimationsOf]) a movement is instant: [of] gives zero.
+@immutable
+class DvlMotion {
+  const DvlMotion();
+
+  /// A focused poster or card growing to the focus scale.
+  final focusScale = const Duration(milliseconds: 150);
+
+  /// A row or a grid scrolling to keep the focus in view.
+  final scroll = const Duration(milliseconds: 200);
+
+  /// The player overlay appearing or hiding (linear).
+  final overlayFade = const Duration(milliseconds: 150);
+
+  /// The easing of every movement but the overlay fade.
+  final curve = Curves.easeOutCubic;
+
+  /// [duration], or zero when the system or the user asks for no animation.
+  static Duration of(BuildContext context, Duration duration) =>
+      MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+}
+
+/// A theme of the app, loaded from a theme file (`docs/design/theme-format.md`): colour roles, fonts,
+/// focus ring and the layout of the home screen. Widgets read it with [DvlTheme.of].
 class DvlTheme extends ThemeExtension<DvlTheme> {
   DvlTheme({
     required this.id,
@@ -183,6 +247,7 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
     required this.titleFont,
     required this.titleWeight,
     required this.textFont,
+    required this.focus,
     required this.hero,
     required this.homeRows,
   });
@@ -199,6 +264,10 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
   final String titleFont;
   final FontWeight titleWeight;
   final String textFont;
+  final DvlFocus focus;
+
+  /// The durations of the movements, the same in every theme.
+  final motion = const DvlMotion();
 
   /// Whether the home screen shows the hero (ui-spec 6.10).
   // shortcut: the hero is not built yet; it reads this value when it is.
@@ -231,6 +300,18 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
     if (weight < 100 || weight > 900 || weight % 100 != 0) {
       throw FormatException('font.title.weight $weight is not 100 to 900');
     }
+    final ring = _get<Map<String, Object?>>(root, 'focus');
+    final focus = DvlFocus(
+      width: _get<num>(ring, 'width').toDouble(),
+      gap: _get<num>(ring, 'offset').toDouble(),
+      scale: _get<num>(ring, 'scale').toDouble(),
+    );
+    // WCAG 2.4.13 asks a focus indicator of 2 px at least; a scale under 1 would shrink the focus.
+    if (focus.width < 2 || focus.gap < 0 || focus.scale < 1) {
+      throw const FormatException(
+        'focus: width of 2 at least, offset of 0 at least, scale of 1 at least',
+      );
+    }
     final home = _get<Map<String, Object?>>(root, 'home');
     final rows = [
       for (final row in _get<List<Object?>>(home, 'rows'))
@@ -250,6 +331,7 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
       titleFont: _font(title),
       titleWeight: FontWeight.values[weight ~/ 100 - 1],
       textFont: _font(_get<Map<String, Object?>>(font, 'text')),
+      focus: focus,
       hero: _get<bool>(home, 'hero'),
       homeRows: rows,
     );
@@ -294,6 +376,8 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
     // The Material slots point at the TV styles, so a Material widget (a text field, a button, a
     // dialog) gets them too: headlines are dialog titles, labels are button labels.
     final styles = text;
+    // Every Material button shows the focus on its edge, in the colour and width of the ring.
+    final buttons = buttonFocus(color(ColorRole.focus), focus.width);
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
@@ -315,6 +399,25 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
         labelLarge: styles.label,
         labelMedium: styles.labelSmall,
         labelSmall: styles.labelSmall,
+      ),
+      filledButtonTheme: FilledButtonThemeData(style: buttons),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: buttons),
+      textButtonTheme: TextButtonThemeData(style: buttons),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: buttons),
+      iconButtonTheme: IconButtonThemeData(style: buttons),
+      // ui-spec 6.11: a `surface` box with a `border` edge, over the `background` at 70 %.
+      dialogTheme: DialogThemeData(
+        backgroundColor: color(ColorRole.surface),
+        barrierColor: color(ColorRole.background).withValues(alpha: 0.7),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: color(ColorRole.border), width: 2),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: color(ColorRole.surface2),
+        contentTextStyle: styles.body,
+        actionTextColor: color(ColorRole.accent),
       ),
       extensions: [this],
     );

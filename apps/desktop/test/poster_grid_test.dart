@@ -119,19 +119,14 @@ void main() {
       expect(find.text('Not loaded'), findsWidgets);
       expect(find.text('Focus it to try again'), findsWidgets);
       expect(find.byIcon(Icons.error_outline), findsWidgets);
-      final colors = ThemeCatalog.shipped.defaultTheme.data.colorScheme;
+      final color = ThemeCatalog.shipped.defaultTheme.color;
+      final box = color(ColorRole.surface2);
+      expect(contrast(color(ColorRole.text), box), greaterThanOrEqualTo(4.5));
       expect(
-        contrast(colors.onSurface, colors.surfaceContainerHigh),
+        contrast(color(ColorRole.textSecondary), box),
         greaterThanOrEqualTo(4.5),
       );
-      expect(
-        contrast(colors.onSurfaceVariant, colors.surfaceContainerHigh),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        contrast(colors.error, colors.surfaceContainerHigh),
-        greaterThanOrEqualTo(3),
-      );
+      expect(contrast(color(ColorRole.error), box), greaterThanOrEqualTo(3));
     },
     variant: windows,
   );
@@ -193,9 +188,13 @@ void main() {
   test(
     'the marks read at 4.5:1 or more on a light poster and on a dark one',
     () {
+      final color = ThemeCatalog.shipped.defaultTheme.color;
       for (final poster in [Colors.white, Colors.black]) {
-        final backing = Color.alphaBlend(WatchBadge.scrim, poster);
-        expect(contrast(Colors.white, backing), greaterThanOrEqualTo(4.5));
+        final backing = Color.alphaBlend(color(ColorRole.scrim), poster);
+        expect(
+          contrast(color(ColorRole.playerText), backing),
+          greaterThanOrEqualTo(4.5),
+        );
       }
     },
   );

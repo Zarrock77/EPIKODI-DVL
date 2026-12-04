@@ -79,9 +79,6 @@ Limits found by reading the code (not marked in the code yet):
 - The startup error tells the exit codes `2` and `1` apart, but `1` is also the code of any
   uncaught Python error (and `uv` uses `2` for its own errors): the quoted last line is then the
   real reason.
-- The startup and error screens use the seeded Material theme of the app, not the Veillée tokens
-  of `docs/design/ui-spec.md` (true of every screen today), and the buttons keep the 4 px outline
-  of `focus_style.dart`.
 - A command is not acknowledged: the daemon answers `200` once the message is sent, not once the
   player obeyed it.
 - The tracks and the selection read from libmpv (`aid`, `sid`) and the commands from the phone are
@@ -105,8 +102,8 @@ Limits found by reading the code (not marked in the code yet):
   - Checked by the widget tests only, not by hand with a real video.
 - Player overlay (`lib/player_page.dart`): the clock and
   end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
-  (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
-  ring of the specification (#174). The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
+  (#122) are not there; its buttons show the focus as a `playerText` stroke of the ring's width on
+  their edge, not 6 px away (the seek bar has the ring 6 px away). The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
@@ -160,8 +157,6 @@ Notes written in the code (`shortcut:`), details in [themes.md](themes.md#known-
 
 Limits found by reading the code:
 
-- Most widgets read the Material colour scheme mapped from the roles, and some keep raw `Colors.*`
-  (#395).
 - A theme changed from another client is applied only when the profile is chosen again: the app does
   not listen to `/ws/events` yet.
 
@@ -182,9 +177,8 @@ Limits found by reading the code:
 - « Who is watching? » opened from the profile menu goes back to the app with Back even in the
   manage mode, where the first screen leaves the manage mode first.
 - The interface specification gives no measures for screen T01: the cards use the existing
-  `FocusableCard` (its 4 px outline, not the 5 px ring 6 px away of the spec), a 96 avatar and a
-  180 wide content (a poster in a row), the seeded Material theme and English texts, like the other
-  screens.
+  `FocusableCard` (an outline of the ring's width, not the ring 6 px away of the spec), a 96 avatar
+  and a 180 wide content (a poster in a row) and English texts, like the other screens.
 - After a restart of the daemon the app goes back to « Who is watching? », with the focus on the
   active profile, even from a section of the app shell.
 - A play command sent by the phone while « Who is watching? » is shown opens the player above it,
@@ -197,8 +191,6 @@ Limits found by reading the code:
 
 Notes written in `lib/app_shell.dart` (`shortcut:`):
 
-- The product name at the top of the menu is written in the theme font: the DVL symbol and wordmark
-  (SVG files in `docs/design/logo/`) come with the default theme.
 - The grid shows as many columns as fit: 7 on a 16:9 screen, more on a wider one, where the canvas
   is wider than 1920 ([default-theme.md](default-theme.md#scale)).
 
@@ -207,8 +199,6 @@ Limits found by reading the code:
 - The interface text is in English, like the rest of the app, while the specification asks for
   French (ui-spec, rule 5); translating the whole interface is a separate decision.
 - The icons are Material icons standing in for the icon set of the specification.
-- Colours and text styles come from the current Material theme (indigo seed), mapped to the closest
-  roles of the specification ([app-shell.md](app-shell.md)), until the default theme (#174).
 - The profile in the header is not focusable yet (#303), and Up from the content does not reach the
   header.
 - A section left while it was still loading has not had the focus yet, so it stays out of reach of

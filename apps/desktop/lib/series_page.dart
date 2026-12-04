@@ -224,7 +224,7 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
       if (_seasons.length > 1)
         Padding(
           // Room for the ring of a focused chip.
-          padding: const EdgeInsets.all(FocusRing.extent),
+          padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           child: Wrap(
             spacing: ScreenMeasures.chipGap,
             runSpacing: ScreenMeasures.chipGap,
@@ -335,12 +335,13 @@ class _EpisodeListState extends State<_EpisodeList> {
     return Actions(
       actions: {DirectionalFocusIntent: _MoveAction(_move)},
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: _RowMeasures.listWidth + 2 * FocusRing.extent,
+        constraints: BoxConstraints(
+          maxWidth:
+              _RowMeasures.listWidth + 2 * DvlTheme.of(context).focus.extent,
         ),
         child: Padding(
           // Room for the ring of the first and last rows.
-          padding: const EdgeInsets.all(FocusRing.extent),
+          padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           child: Column(
             children: [
               for (final (i, episode) in episodes.indexed) ...[
@@ -414,7 +415,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final styles = DvlTheme.of(context).text;
     final text = widget.text;
     final state = WatchState.of(widget.progress);
@@ -437,7 +438,9 @@ class _EpisodeRowState extends State<_EpisodeRow> {
         // Just enough scroll to show the row with its ring.
         final box = context.findRenderObject()! as RenderBox;
         box.showOnScreen(
-          rect: (Offset.zero & box.size).inflate(FocusRing.extent),
+          rect: (Offset.zero & box.size).inflate(
+            DvlTheme.of(context).focus.extent,
+          ),
         );
       },
       // The Focus of the detector adds the focusable and focused states to this node.
@@ -461,7 +464,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
               ),
               padding: const EdgeInsets.all(_RowMeasures.padding),
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
+                color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_RowMeasures.radius),
               ),
               child: Column(
@@ -489,7 +492,7 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       maxLines: _RowMeasures.textLines,
                       overflow: TextOverflow.ellipsis,
                       style: styles.bodySmall.copyWith(
-                        color: colors.onSurfaceVariant,
+                        color: color(ColorRole.textSecondary),
                       ),
                     ),
                   ],

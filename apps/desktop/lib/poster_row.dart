@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
-import 'focus_style.dart';
 import 'poster_grid.dart';
 import 'speech.dart';
 import 'theme.dart';
@@ -141,26 +140,26 @@ class _PosterRowState extends State<PosterRow> {
       _nodes[index] ??= FocusNode(debugLabel: '${widget.title}: poster $index');
 
   /// The ring of a focused, grown poster reaches this far outside it.
-  static const _reach =
-      FocusRing.extent +
-      PosterMeasures.rowHeight * (PosterMeasures.focusedScale - 1) / 2;
+  double get _reach {
+    final focus = DvlTheme.of(context).focus;
+    return focus.extent + PosterMeasures.rowHeight * (focus.scale - 1) / 2;
+  }
 
   void _focused(String label, BuildContext cell) {
     widget.speak?.call(label);
-    final duration = MediaQuery.disableAnimationsOf(cell)
-        ? Duration.zero
-        : PosterMeasures.scrollDuration;
+    final motion = DvlTheme.of(context).motion;
+    final duration = DvlMotion.of(cell, motion.scroll);
     // Sideways, just enough to show the poster with its ring...
     final poster = cell.findRenderObject()! as RenderBox;
     poster.showOnScreen(
       rect: (Offset.zero & poster.size).inflate(_reach),
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: motion.curve,
     );
     // ... and the whole row, its title included, in the screen that scrolls the rows.
     (context.findRenderObject()! as RenderBox).showOnScreen(
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: motion.curve,
     );
   }
 
@@ -187,7 +186,7 @@ class _PosterRowState extends State<PosterRow> {
 
   /// The tile after the last poster: the size of a poster, its icon and its label.
   Widget _linkTile(RowLink link) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     return PosterCell(
       node: _linkNode,
       autofocus: false,
@@ -199,7 +198,7 @@ class _PosterRowState extends State<PosterRow> {
         height: PosterMeasures.rowHeight,
         padding: const EdgeInsets.all(PosterMeasures.titleInset),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
+          color: color(ColorRole.surface2),
           borderRadius: BorderRadius.circular(PosterMeasures.radius),
         ),
         child: Column(
@@ -208,7 +207,7 @@ class _PosterRowState extends State<PosterRow> {
             Icon(
               link.icon,
               size: PosterMeasures.iconSize,
-              color: colors.onSurface,
+              color: color(ColorRole.text),
             ),
             const SizedBox(height: RowMeasures.textGap),
             Text(
@@ -226,10 +225,10 @@ class _PosterRowState extends State<PosterRow> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     final content = widget.content;
-    final secondary = text.body.copyWith(color: colors.onSurfaceVariant);
+    final secondary = text.body.copyWith(color: color(ColorRole.textSecondary));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -251,7 +250,9 @@ class _PosterRowState extends State<PosterRow> {
                   1 => '1 item',
                   final count => '$count items',
                 },
-                style: text.bodySmall.copyWith(color: colors.onSurfaceVariant),
+                style: text.bodySmall.copyWith(
+                  color: color(ColorRole.textSecondary),
+                ),
               ),
             ],
           ],
@@ -274,7 +275,7 @@ class _PosterRowState extends State<PosterRow> {
                         width: PosterMeasures.rowWidth,
                         height: PosterMeasures.rowHeight,
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerHigh,
+                          color: color(ColorRole.surface2),
                           borderRadius: BorderRadius.circular(
                             PosterMeasures.radius,
                           ),

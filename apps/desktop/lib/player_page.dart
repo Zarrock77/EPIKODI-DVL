@@ -158,6 +158,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final volume = PlayerVolumeScope.of(context);
     final failure = _failure;
     return Scaffold(
+      // The bars around a video that does not fill the screen: black in every theme, not a role.
       backgroundColor: Colors.black,
       body: Stack(
         children: [
@@ -264,7 +265,6 @@ class PlayerVolumeScope extends InheritedNotifier<PlayerVolume> {
 /// How long the overlay stays after the last key while the video plays, and its fade (ui-spec 6.12
 /// and 11).
 const overlayHideDelay = Duration(seconds: 5);
-const overlayFade = Duration(milliseconds: 150);
 
 /// Shows the overlay built by [builder], and hides it [overlayHideDelay] after the last key or mouse
 /// move, only while the video plays (ui-spec 6.12). It never hides by itself while the video is
@@ -427,7 +427,9 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
             label: _visible ? null : AutoHideOverlay.hiddenLabel,
             child: AnimatedOpacity(
               opacity: _visible ? 1 : 0,
-              duration: instant ? Duration.zero : overlayFade,
+              duration: instant
+                  ? Duration.zero
+                  : DvlTheme.of(context).motion.overlayFade,
               // A hidden control can be neither clicked nor focused.
               child: IgnorePointer(
                 ignoring: !_visible,
@@ -464,9 +466,6 @@ abstract final class _Osd {
   static const pillHeight = 64.0;
   static const pillIcon = 25.0;
   static const valueGap = 16.0;
-  static const focusPadding = 8.0;
-  static const focusWidth =
-      4.0; // the width of focusRing, until the ring of ui-spec 6.1 (#174)
 }
 
 /// Seek and volume steps of the keys and buttons.
@@ -646,8 +645,11 @@ class PlayerOverlay extends StatelessWidget {
   }
 
   Widget _controls(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final text = DvlTheme.of(context).text;
+    final theme = DvlTheme.of(context);
+    final color = theme.color;
+    final text = theme.text;
+    // ui-spec 6.1: in the player the ring is white, with the width of the theme.
+    final focus = buttonFocus(color(ColorRole.playerText), theme.focus.width);
     return Row(
       children: [
         Expanded(
@@ -669,7 +671,7 @@ class PlayerOverlay extends StatelessWidget {
               // The level is written, so muting does not rely on the icon alone.
               Text(
                 muted ? 'Muted' : '$volume %',
-                style: text.label.copyWith(color: Colors.white),
+                style: text.label.copyWith(color: color(ColorRole.playerText)),
               ),
               const SizedBox(width: _Osd.valueGap),
               _RoundButton(
@@ -692,10 +694,10 @@ class PlayerOverlay extends StatelessWidget {
           tooltip: playing ? 'Pause' : 'Play',
           style: IconButton.styleFrom(
             fixedSize: const Size.square(_Osd.playButton),
-            backgroundColor: colors.primary,
-            foregroundColor: colors.onPrimary,
+            backgroundColor: color(ColorRole.accent),
+            foregroundColor: color(ColorRole.onAccent),
             iconSize: _Osd.controlIcon,
-          ).merge(focusRing),
+          ).merge(focus),
           // The name is also the icon's semantic label: NVDA on Windows does not read a tooltip.
           icon: Icon(
             playing ? Icons.pause : Icons.play_arrow,
@@ -715,11 +717,11 @@ class PlayerOverlay extends StatelessWidget {
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
                 fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurface,
+                backgroundColor: color(ColorRole.surface2),
+                foregroundColor: color(ColorRole.text),
                 iconSize: _Osd.pillIcon,
                 textStyle: text.labelSmall,
-              ).merge(focusRing),
+              ).merge(focus),
               onPressed: onBack,
               icon: const Icon(Icons.close),
               label: const Text('Leave playback'),
@@ -786,16 +788,16 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
   @override
   Widget build(BuildContext context) {
     final failure = widget.failure;
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     return Center(
       child: Container(
         width: _Alert.width,
         padding: const EdgeInsets.all(_Alert.padding),
         decoration: BoxDecoration(
-          color: colors.surface,
+          color: color(ColorRole.surface),
           borderRadius: BorderRadius.circular(_Alert.radius),
-          border: Border.all(color: colors.error, width: _Alert.edge),
+          border: Border.all(color: color(ColorRole.error), width: _Alert.edge),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -809,13 +811,13 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
                   Icon(
                     Icons.error_outline,
                     size: _Alert.icon,
-                    color: colors.error,
+                    color: color(ColorRole.error),
                   ),
                   const SizedBox(width: _Alert.iconGap),
                   Expanded(
                     child: Text(
                       failure.title,
-                      style: text.label.copyWith(color: colors.error),
+                      style: text.label.copyWith(color: color(ColorRole.error)),
                     ),
                   ),
                 ],
@@ -838,7 +840,7 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
                   ),
                   shape: const StadiumBorder(),
                   textStyle: text.labelSmall,
-                ).merge(focusRing),
+                ),
                 onPressed: widget.onBack,
                 child: const Text('Back to the library'),
               ),
@@ -861,7 +863,9 @@ class _Veil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // ui-spec 6.12: black 80 % at the top, 92 % at the bottom.
-    final dark = Colors.black.withValues(alpha: top ? 0.8 : 0.92);
+    final dark = top
+        ? PictureShades.playerVeilTop
+        : PictureShades.playerVeilBottom;
     return Container(
       height: height,
       decoration: BoxDecoration(
@@ -890,14 +894,16 @@ class _RoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    final ink = theme.color(ColorRole.playerText);
     return IconButton(
       tooltip: name,
       style: IconButton.styleFrom(
         fixedSize: const Size.square(_Osd.roundButton),
-        backgroundColor: Colors.white.withValues(alpha: 0.18),
-        foregroundColor: Colors.white,
+        backgroundColor: theme.color(ColorRole.playerControl),
+        foregroundColor: ink,
         iconSize: _Osd.controlIcon,
-      ).merge(focusRing),
+      ).merge(buttonFocus(ink, theme.focus.width)),
       // The name is also the icon's semantic label: NVDA on Windows does not read a tooltip.
       icon: Icon(icon, semanticLabel: name),
       onPressed: onPressed,
@@ -915,7 +921,7 @@ class _Times extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = DvlTheme.of(context).text.labelSmall
-        .copyWith(color: Colors.white);
+        .copyWith(color: DvlTheme.of(context).color(ColorRole.playerText));
     final left = duration > position ? duration - position : Duration.zero;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -970,7 +976,11 @@ class _SeekBarState extends State<_SeekBar> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = DvlTheme.of(context);
+    final color = theme.color;
+    // The ring of the theme, white as everywhere in the player, around the bar and its head.
+    final ring = theme.focus;
+    final inset = ring.gap + ring.width;
     final position = widget.position;
     final duration = widget.duration;
     final fraction = _enabled
@@ -995,21 +1005,24 @@ class _SeekBarState extends State<_SeekBar> {
         onKeyEvent: _onKey,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final width = constraints.maxWidth - 2 * _Osd.focusPadding;
+            final width = constraints.maxWidth - 2 * inset;
             return GestureDetector(
               onTapDown: _enabled
                   ? (details) => widget.onSeekTo(
-                      (details.localPosition.dx - _Osd.focusPadding) / width,
+                      (details.localPosition.dx - inset) / width,
                     )
                   : null,
               child: Container(
-                padding: const EdgeInsets.all(_Osd.focusPadding),
+                // The border adds its width to this padding.
+                padding: EdgeInsets.all(ring.gap),
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: _focused ? Colors.white : Colors.transparent,
-                    width: _Osd.focusWidth,
+                    // Always there, transparent when not focused: the bar does not move.
+                    color: color(ColorRole.playerText)
+                        .withValues(alpha: _focused ? 1 : 0),
+                    width: ring.width,
                   ),
-                  borderRadius: BorderRadius.circular(_Osd.barHead),
+                  borderRadius: BorderRadius.circular(_Osd.barHead + inset),
                 ),
                 child: SizedBox(
                   height: _Osd.barHead,
@@ -1017,15 +1030,15 @@ class _SeekBarState extends State<_SeekBar> {
                     alignment: Alignment.centerLeft,
                     clipBehavior: Clip.none,
                     children: [
-                      _track(width, Colors.white.withValues(alpha: 0.3)),
-                      _track(width * fraction, colors.primary),
+                      _track(width, color(ColorRole.playerTrack)),
+                      _track(width * fraction, color(ColorRole.accent)),
                       Positioned(
                         left: width * fraction - _Osd.barHead / 2,
                         child: Container(
                           width: _Osd.barHead,
                           height: _Osd.barHead,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
+                          decoration: BoxDecoration(
+                            color: color(ColorRole.playerText),
                             shape: BoxShape.circle,
                           ),
                         ),

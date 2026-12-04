@@ -1,17 +1,20 @@
 # Desktop app: default theme
 
-Part of the [desktop app documentation](README.md). User story #174, task #394.
+Part of the [desktop app documentation](README.md). User story #174, tasks #394 and #395.
 
 How the app applies the [style guide](../design/style-guide.md) and the
-[interface specification](../design/ui-spec.md) on a TV: the bundled fonts, the text styles and the
-scale of the whole interface. How a theme file is read and switched is in [themes.md](themes.md).
+[interface specification](../design/ui-spec.md) on a TV: the bundled fonts, the text styles, the
+scale of the whole interface, the colour roles, the focus ring, the motion and the logo. How a theme
+file is read and switched is in [themes.md](themes.md).
 
 ## Files
 
 | File | Role |
 |---|---|
 | `assets/fonts/` | The font files and their licences, declared in `pubspec.yaml` |
-| `lib/theme.dart` | `DvlTextStyles`, given by `DvlTheme.text`, and the Material `TextTheme` that points at them |
+| `assets/logo/` | The DVL symbol and wordmark for dark backgrounds, copied from [docs/design/logo](../design/logo.md) |
+| `lib/theme.dart` | `DvlTextStyles` (`DvlTheme.text`), `DvlFocus`, `DvlMotion`, `PictureShades`, and the `ThemeData` that points at them |
+| `lib/focus_style.dart` | `FocusRing`, `FocusableCard` and `buttonFocus`, drawn with the theme's ring |
 | `lib/canvas.dart` | `TvCanvas`: the single scale of the interface |
 | `lib/main.dart` | Wraps every page and dialog in `TvCanvas` (`MaterialApp.builder`) |
 
@@ -86,13 +89,65 @@ text size: the 15 % that `main.dart` used to add to every text is gone. The syst
 At 150 % the labels of the menu wrap and the menu scrolls: each entry takes the width its padding
 leaves (252), so the menu measures its height at that width.
 
+## Colour roles
+
+Every colour of `lib/` is a role of the current theme, read with
+`DvlTheme.of(context).color(ColorRole.x)` (the roles are listed in
+[theme format](../design/theme-format.md#colour-roles)): the background of the pages, `menuBackground`
+for the left menu, `surface` and `surface2` for panels, buttons and fields, `text` and
+`textSecondary`, `accent` and `onAccent`, `border`, `success`, `warning`, `error`, `scrim` under
+badges, `qrModule` on `qrBackground` for the pairing code, and the `player*` roles in the player
+overlay. The `ThemeData` mapping ([themes.md](themes.md#how-it-works)) gives the same roles to the
+Material widgets, with a dialog theme (`surface` with a `border` edge of 2 over `background` at 70 %)
+and a SnackBar theme (`surface2`, `body`, `accent` action).
+
+Two exceptions are not roles, the same in every theme:
+
+- `PictureShades` (`gradient` in the design tokens): the black veils of the player overlay and of a
+  poster under white text, the track of a poster's progress bar, and the gradient of a poster without
+  image. A theme file has no gradient.
+- The player page background, `Colors.black`: the bars around a video that does not fill the screen.
+  It is the only `Colors.` left in `lib/`.
+
+The detail pages draw their veils with the `background` role, so they follow the theme.
+
+## Focus
+
+The focus ring comes from the theme file (`focus`, [theme format](../design/theme-format.md#focus)):
+`DvlTheme.focus` gives its `width`, its `gap` to the element and the `scale` of a focused poster or
+card. Veillée: 5 px, 6 px away, 1.05; Repère: 6 px, 6 px away, 1.05.
+
+- `FocusRing` draws it outside the element in the `focus` role; a list leaves `focus.extent`
+  (width + gap) around its items so it is never clipped.
+- `FocusableCard` and the posters grow to `focus.scale`, with an edge of the ring's width.
+- `buttonFocus(colour, width)` is the focus of a Material button: a side of the ring's width when it
+  is focused. The `ThemeData` gives it to every filled, outlined, text, elevated and icon button, so a
+  screen sets no focus style of its own. The player passes `playerText` instead of `focus`.
+- The seek bar of the player draws its ring with the same width and gap.
+
+## Motion
+
+`DvlTheme.motion` (`DvlMotion`, ui-spec 11, the same in every theme): 150 ms for a focused element
+growing, 200 ms for a row or a grid scrolling, 150 ms for the player overlay fading, and the
+`easeOutCubic` curve. `DvlMotion.of(context, duration)` gives zero when « Reduce animations » is on
+(`MediaQuery.disableAnimationsOf`); every animation of the app goes through it.
+
+## Logo
+
+The top of the left menu shows the DVL symbol (48 high) and wordmark (36 high), 14 apart
+(ui-spec 6.3), from `assets/logo/`. A screen reader reads « DVL » once.
+
 ## Tests
 
 - `test/theme_test.dart`: each style (size, font, weight, line height, colour), the weight axis of
-  Fraunces, the title font and weight of Repère, and the Material slots, none under 24.
+  Fraunces, the title font and weight of Repère, and the Material slots, none under 24; the focus
+  ring of each theme given to every Material button, the dialog and SnackBar colours; a theme refused
+  without `focus`, with a width of 1 or a scale under 1.
 - `test/canvas_test.dart`: the canvas size seen inside and the size on the screen at 1080p, 720p, 4K
   and in a square window; a text of 24 drawn 48 high in 4K.
 - `test/app_shell_test.dart`: at 150 % text size the menu scrolls and keeps the focus ring in view.
+- The contrast tests of the screens (`settings_page_test.dart`, `poster_grid_test.dart`,
+  `resume_dialog_test.dart`...) read the roles of the default theme, and the focus tests its ring.
 
 ## Known limits
 
@@ -105,3 +160,7 @@ leaves (252), so the menu measures its height at that width.
   both until the specification says which style they are.
 - The fonts were checked in the Windows build (bundled, drawn in a rendering of the app shell), not
   yet on Linux nor on a TV (#396).
+- The focus of a Material button is a stroke on its edge, not a ring 6 px away like `FocusRing`:
+  Material draws the side of a button on its own shape.
+- `shortcut:` a poster without image has the same gradient for every item: the daemon gives no
+  colour per item, and the « motif » circle of ui-spec 6.6 is not drawn.

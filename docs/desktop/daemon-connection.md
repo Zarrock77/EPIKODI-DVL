@@ -112,7 +112,7 @@ when the daemon dies and reconnects by itself, with the new token, within `retry
 - `null`: it goes back to the first route (a player or a dialog on top used the old daemon), builds
   the library again (it reloads its sources and scans), and shows a notice: an icon (`restart_alt`)
   and the sentence « The daemon stopped and was started again. The screen was reloaded. » in a
-  `SnackBar` (10 s, `inverseSurface` colours, the icon in `onInverseSurface`), also announced with
+  `SnackBar` (10 s, the SnackBar theme: `surface2`, the icon in `text`), also announced with
   `SemanticsService.sendAnnouncement`;
 - an error: back to the first route too, then the error screen with Retry and Quit.
 
@@ -128,14 +128,13 @@ once). `runApp` happens before the daemon answers, so the window is never empty:
   is not available » in the theme `error` colour, the message of the exception, and two buttons:
   **Retry** (focused, runs `start` again in the same app) and **Quit** (through
   `ServicesBinding.exitApplication`, so the exit hook still stops the daemon). Left and Right move
-  between them, Enter activates, and both have the `focusRing` outline. The message is announced
+  between them, Enter activates, and both show the focus of the theme's ring on their edge. The message is announced
   with `SemanticsService.sendAnnouncement`, because the focus goes to Retry and Orca does not read
   live regions;
 - once `start` returns: `builder` (the library).
 
-The texts use the theme roles (`onSurface`, `error` on the screen background): the widget test
-checks a 4.5:1 contrast for both. The app theme is still the seeded Material one, not the Veillée
-tokens of `docs/design/ui-spec.md`.
+The texts use the theme roles (`text`, `error` on the `background`): the widget test checks a 4.5:1
+contrast for both.
 
 ## The daemon command
 

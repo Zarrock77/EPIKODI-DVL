@@ -5,7 +5,6 @@ import 'package:flutter/semantics.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'daemon_client.dart';
-import 'focus_style.dart';
 import 'theme.dart';
 
 /// Measures of the pairing dialog (D4 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
@@ -181,13 +180,11 @@ class _PairingDialogState extends State<PairingDialog> {
         if (_error != null || expired)
           FilledButton(
             autofocus: true,
-            style: focusRing,
             onPressed: _request,
             child: const Text('New code'),
           ),
         TextButton(
           autofocus: _error == null && !expired,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
         ),
@@ -228,6 +225,7 @@ class _PairingQrState extends State<PairingQr> {
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
+    final theme = DvlTheme.of(context);
     // A plain painter, not QrImageView: AlertDialog measures intrinsic sizes, which its LayoutBuilder refuses.
     return Semantics(
       image: true,
@@ -235,12 +233,25 @@ class _PairingQrState extends State<PairingQr> {
       child: Container(
         width: size,
         height: size,
-        // Fixed QR colours of the ui-spec (`qrBackground` white, `qrModule` black, the package default),
-        // the same in every theme: cameras read dark modules on a light square.
-        color: Colors.white,
+        // The QR roles of the theme: dark modules on a light square in every theme, the way cameras
+        // read them (ui-spec 2.1).
+        color: theme.color(ColorRole.qrBackground),
         // size = modules + 2 × 4 quiet modules, all of the same width.
         padding: EdgeInsets.all(4 * size / (_qr.moduleCount + 8)),
-        child: CustomPaint(painter: QrPainter.withQr(qr: _qr, gapless: true)),
+        child: CustomPaint(
+          painter: QrPainter.withQr(
+            qr: _qr,
+            gapless: true,
+            eyeStyle: QrEyeStyle(
+              eyeShape: QrEyeShape.square,
+              color: theme.color(ColorRole.qrModule),
+            ),
+            dataModuleStyle: QrDataModuleStyle(
+              dataModuleShape: QrDataModuleShape.square,
+              color: theme.color(ColorRole.qrModule),
+            ),
+          ),
+        ),
       ),
     );
   }

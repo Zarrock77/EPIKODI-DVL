@@ -69,20 +69,17 @@ class _DetailFrameState extends State<DetailFrame> {
       position.minScrollExtent,
       position.maxScrollExtent,
     );
+    final motion = DvlTheme.of(context).motion;
     if (MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(to);
     } else {
-      _scroll.animateTo(
-        to,
-        duration: PosterMeasures.scrollDuration,
-        curve: Curves.easeOutCubic,
-      );
+      _scroll.animateTo(to, duration: motion.scroll, curve: motion.curve);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
+    final background = DvlTheme.of(context).color(ColorRole.background);
     final backdrop = widget.backdrop;
     Color veil(double opacity) => background.withValues(alpha: opacity);
     return Scaffold(
@@ -214,14 +211,14 @@ class DetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     final detail = this.detail;
     final facts = this.facts;
     final state = WatchState.of(progress);
     final overview = detail?.overview;
     final cast = detail?.cast ?? const [];
-    final secondary = text.body.copyWith(color: colors.onSurfaceVariant);
+    final secondary = text.body.copyWith(color: color(ColorRole.textSecondary));
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -369,8 +366,9 @@ class Attribution extends StatelessWidget {
       padding: const EdgeInsets.only(top: DetailMeasures.gap),
       child: Text(
         text,
-        style: DvlTheme.of(context).text.bodySmall
-            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: DvlTheme.of(context).text.bodySmall.copyWith(
+          color: DvlTheme.of(context).color(ColorRole.textSecondary),
+        ),
       ),
     );
   }
@@ -388,8 +386,9 @@ class Waiting extends StatelessWidget {
       liveRegion: true,
       child: Text(
         text,
-        style: DvlTheme.of(context).text.body
-            .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        style: DvlTheme.of(context).text.body.copyWith(
+          color: DvlTheme.of(context).color(ColorRole.textSecondary),
+        ),
       ),
     );
   }

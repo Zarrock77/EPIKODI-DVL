@@ -285,7 +285,7 @@ class _Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -294,7 +294,7 @@ class _Waiting extends StatelessWidget {
           child: Text(
             text,
             style: DvlTheme.of(context).text.body
-                .copyWith(color: colors.onSurfaceVariant),
+                .copyWith(color: color(ColorRole.textSecondary)),
           ),
         ),
         const SizedBox(height: _StateMeasures.gap),
@@ -310,7 +310,7 @@ class _Waiting extends StatelessWidget {
                       width: PosterMeasures.width,
                       height: PosterMeasures.height,
                       decoration: BoxDecoration(
-                        color: colors.surfaceContainerHigh,
+                        color: color(ColorRole.surface2),
                         borderRadius: BorderRadius.circular(
                           PosterMeasures.radius,
                         ),
@@ -340,7 +340,7 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     return Center(
       child: Column(
@@ -349,7 +349,7 @@ class _EmptyState extends StatelessWidget {
           Icon(
             kind.icon,
             size: _StateMeasures.iconSize,
-            color: colors.onSurfaceVariant,
+            color: color(ColorRole.textSecondary),
           ),
           const SizedBox(height: _StateMeasures.gap),
           Semantics(

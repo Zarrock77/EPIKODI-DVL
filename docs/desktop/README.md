@@ -54,14 +54,14 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/resume_dialog.dart` | `chooseStart` and `ResumeDialog`: « Resume » or « Start over » for an item with a resume point, started from a poster or a row |
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
 | `lib/canvas.dart` | `TvCanvas`: lays the app out on the 1920 × 1080 canvas and scales it to the screen (see [default-theme.md](default-theme.md#scale)) |
-| `lib/theme.dart` | `DvlTheme` and its text styles, the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
+| `lib/theme.dart` | `DvlTheme` with its colour roles, text styles, focus ring and motion; the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip` |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the WebDAV form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
-| `lib/focus_style.dart` | The focus look: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and the `focusRing` button style |
+| `lib/focus_style.dart` | The focus look, drawn with the theme's ring: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and `buttonFocus` (the Material buttons) |
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/playback_monitor.dart` | `PlaybackMonitor`: what `PlayerPage` does with libmpv's reports (the playback reports to the link, a media that cannot be opened), apart from the page and libmpv so it is tested |
 | `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
@@ -96,7 +96,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/settings_page_test.dart` | The settings screen with a fake client: list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
-| `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles |
+| `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles, the focus ring given to the buttons |
 | `test/canvas_test.dart` | `TvCanvas` at 1080p, 720p, 4K and in a square window |
 | `test/daemon_gate_test.dart` | The startup and error screens with a fake launcher: one message per case, Retry, Quit, contrast, the restart notice |
 
@@ -155,7 +155,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
 | [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Display and themes » |
 | [themes.md](themes.md) | The themes: `DvlTheme`, the `ThemeData` mapping, the loader, the theme of each profile, the contrast check |
-| [default-theme.md](default-theme.md) | The look of the TV: the bundled fonts, the text styles, the scale of the interface, the text size |
+| [default-theme.md](default-theme.md) | The look of the TV: the bundled fonts, the text styles, the scale of the interface, the text size, the colour roles, the focus ring, the motion and the logo |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |

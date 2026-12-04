@@ -7,6 +7,7 @@ import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart'
     show FakeLink, backToMenu, libraryClient, pumpApp, windows;
@@ -263,7 +264,10 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowDown);
     expect(
       [outline('Spring'), scale('Spring')],
-      [4, FocusableCard.focusedScale],
+      [
+        ThemeCatalog.shipped.defaultTheme.focus.width,
+        ThemeCatalog.shipped.defaultTheme.focus.scale,
+      ],
     );
     expect(
       tester.getRect(tile('Spring')).width, // what is drawn, after the scale

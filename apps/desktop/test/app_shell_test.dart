@@ -277,7 +277,7 @@ void main() {
       void expectRingInView(ShellSection section) {
         final ring = tester
             .getRect(entry(section.label))
-            .inflate(FocusRing.extent);
+            .inflate(ThemeCatalog.shipped.defaultTheme.focus.extent);
         expect(
           ring.top >= menu.top && ring.bottom <= menu.bottom,
           isTrue,

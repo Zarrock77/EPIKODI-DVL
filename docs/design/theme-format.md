@@ -1,9 +1,9 @@
 # Theme format: writing a theme
 
-Part of the [design documentation](README.md). User story #154, tasks #387 and #155.
+Part of the [design documentation](README.md). User story #154, tasks #387 and #155; focus field: #395.
 
-A DVL theme is a **data file**, not code: one JSON file that gives the colours, the fonts and the
-layout of the home screen. The desktop app reads every theme file when it starts, and the user
+A DVL theme is a **data file**, not code: one JSON file that gives the colours, the fonts, the focus
+ring and the layout of the home screen. The desktop app reads every theme file when it starts, and the user
 switches between them in Settings, « Display and themes », without a restart. This page is for
 whoever writes a new theme. How the app reads it is in [desktop themes](../desktop/themes.md).
 
@@ -32,6 +32,9 @@ Every field is required. A file with a missing or wrong field is refused (see [C
 | `font.title.family` | string | Font of the titles (screen, section, dialog titles). |
 | `font.title.weight` | integer | Weight of the titles: 100 to 900, a multiple of 100. |
 | `font.text.family` | string | Font of everything else. |
+| `focus.width` | number | Stroke of the focus ring, 2 at least (ui-spec 6.1). |
+| `focus.offset` | number | Gap between the element and the ring, 0 at least. |
+| `focus.scale` | number | Size of a focused poster or card, 1 at least (1.05: 5 % bigger). |
 | `home.hero` | boolean | Whether the home screen shows the hero (ui-spec 6.10). |
 | `home.rows` | array of strings | The rows of the home screen, from top to bottom. A row not listed is hidden. Each row at most once. |
 
@@ -69,6 +72,14 @@ work offline. The app bundles their files ([desktop default theme](../desktop/de
 Fraunces at every weight (variable font), Atkinson Hyperlegible Next at 400 and 700 only, so a title
 weight of 800 is drawn with the 700 file.
 
+### Focus
+
+The ring of [ui-spec 6.1](ui-spec.md#61-focus-ring), drawn in the `focus` colour (the player draws it in
+`playerText`). Take the values from `themes.<id>.focus` in `design-tokens.json`: Veillée has a 5 px
+ring 6 px away, Repère a 6 px one. A width under 2 (WCAG 2.4.13) and a scale under 1 (the focused
+element would shrink) are refused. How the app draws it is in
+[desktop default theme](../desktop/default-theme.md#focus).
+
 ### Home rows
 
 | Id | Row |
@@ -98,6 +109,7 @@ The app refuses a theme file, writes the reason in its log (« Theme assets/them
 - a field is missing or has the wrong type, or `id` is not the file name;
 - a colour is not `#RRGGBB` or `#RRGGBBAA`, or a role of the contrast pairs is not opaque;
 - a font is not one of the bundled fonts, or the title weight is out of range;
+- the focus ring is thinner than 2, has a negative offset or a scale under 1;
 - a home row is unknown or listed twice;
 - a pair of colours misses its contrast (below).
 
@@ -166,6 +178,7 @@ The ratios of the shipped themes are in the [style guide](style-guide.md#checked
     "title": { "family": "Atkinson Hyperlegible Next", "weight": 800 },
     "text": { "family": "Atkinson Hyperlegible Next" }
   },
+  "focus": { "width": 6, "offset": 6, "scale": 1.05 },
   "home": {
     "hero": true,
     "rows": ["resume", "recent", "movies", "series", "music", "podcasts", "extensions"]
@@ -179,4 +192,4 @@ The ratios of the shipped themes are in the [style guide](style-guide.md#checked
   (epic #149) will need a way to register its id.
 - `shortcut:` the hero is not built yet: `home.hero` is read and kept, and the hero will follow it.
 - Sizes, radii and motion are the same in every theme (ui-spec 3, 11); a theme only changes colours,
-  fonts and the home rows.
+  fonts, the focus ring and the home rows.

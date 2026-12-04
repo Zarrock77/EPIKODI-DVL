@@ -168,7 +168,6 @@ class _SourcesPageState extends State<SourcesPage> {
               const SizedBox(height: 16),
               FilledButton.icon(
                 autofocus: true,
-                style: focusRing,
                 onPressed: _add,
                 icon: const Icon(Icons.add),
                 label: const Text('Add a source'),
@@ -191,7 +190,6 @@ class _SourcesPageState extends State<SourcesPage> {
                           _Notice(text: _loadError!, icon: Icons.error_outline),
                           const SizedBox(height: 16),
                           OutlinedButton(
-                            style: focusRing,
                             onPressed: _load,
                             child: const Text('Retry'),
                           ),
@@ -286,7 +284,6 @@ class _SourceRow extends StatelessWidget {
           Tooltip(
             message: 'Remove ${source.name}',
             child: OutlinedButton.icon(
-              style: focusRing,
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
               label: const Text('Remove'),
@@ -315,12 +312,10 @@ class _ConfirmRemove extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Remove'),
         ),
@@ -351,7 +346,6 @@ class _ChoiceDialog extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: OutlinedButton(
                 autofocus: i == 0,
-                style: focusRing,
                 onPressed: () => Navigator.of(context).pop(choice.key),
                 child: Text(choice.value),
               ),
@@ -360,7 +354,6 @@ class _ChoiceDialog extends StatelessWidget {
       ),
       actions: [
         TextButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
@@ -465,7 +458,6 @@ class _FolderPickerState extends State<FolderPicker> {
               ],
               const SizedBox(height: 16),
               FilledButton.icon(
-                style: focusRing,
                 onPressed: path == null || _saving ? null : () => _choose(path),
                 icon: const Icon(Icons.check),
                 label: const Text('Use this folder'),
@@ -645,7 +637,6 @@ class _SharePageState extends State<_SharePage> {
                   ],
                   const SizedBox(height: 24),
                   FilledButton(
-                    style: focusRing,
                     onPressed: _connect,
                     child: const Text('Connect'),
                   ),

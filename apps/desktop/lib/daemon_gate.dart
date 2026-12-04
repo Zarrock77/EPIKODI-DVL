@@ -6,7 +6,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'daemon_client.dart';
-import 'focus_style.dart';
 import 'theme.dart';
 
 /// Shows a startup screen while [start] runs, then [builder]. When [start] fails, a full-screen
@@ -75,7 +74,7 @@ class _DaemonGateState extends State<DaemonGate> {
           children: [
             Icon(
               Icons.restart_alt,
-              color: Theme.of(context).colorScheme.onInverseSurface,
+              color: DvlTheme.of(context).color(ColorRole.text),
             ),
             const SizedBox(width: 12),
             const Expanded(child: Text(restartNotice)),
@@ -122,7 +121,6 @@ class _DaemonGateState extends State<DaemonGate> {
         child: widget.builder(context),
       );
     }
-    final theme = Theme.of(context);
     final text = DvlTheme.of(context).text;
     final error = _error;
     return Scaffold(
@@ -157,14 +155,16 @@ class _DaemonGateState extends State<DaemonGate> {
                               Icon(
                                 Icons.error_outline,
                                 size: 48,
-                                color: theme.colorScheme.error,
+                                color: DvlTheme.of(context)
+                                    .color(ColorRole.error),
                               ),
                               const SizedBox(width: 16),
                               Flexible(
                                 child: Text(
                                   'The daemon is not available',
                                   style: text.sectionTitle.copyWith(
-                                    color: theme.colorScheme.error,
+                                    color: DvlTheme.of(context)
+                                        .color(ColorRole.error),
                                   ),
                                 ),
                               ),
@@ -182,14 +182,12 @@ class _DaemonGateState extends State<DaemonGate> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             FilledButton(
-                              style: focusRing,
                               autofocus: true,
                               onPressed: _start,
                               child: const Text('Retry'),
                             ),
                             const SizedBox(width: 24),
                             OutlinedButton(
-                              style: focusRing,
                               onPressed: widget.onQuit,
                               child: const Text('Quit'),
                             ),

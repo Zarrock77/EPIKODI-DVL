@@ -148,7 +148,9 @@ void main() {
             matching: find.byType(FocusRing),
           ),
         );
-        final ring = cell.inflate(FocusRing.extent);
+        final ring = cell.inflate(
+          ThemeCatalog.shipped.defaultTheme.focus.extent,
+        );
         expect(
           ring.top >= grid.top && ring.bottom <= grid.bottom,
           isTrue,

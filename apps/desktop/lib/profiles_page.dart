@@ -280,7 +280,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
           const SizedBox(height: 48),
           // One button whose text changes, so it keeps the focus when the mode changes.
           OutlinedButton.icon(
-            style: focusRing,
             onPressed: () => _setManaging(!_managing),
             icon: Icon(_managing ? Icons.check : Icons.edit_outlined),
             label: Text(_managing ? 'Done' : 'Manage profiles'),
@@ -373,7 +372,7 @@ class _AddCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableCard(
       label: _label,
       onFocused: () => speak?.call(_label),
@@ -387,7 +386,7 @@ class _AddCard extends StatelessWidget {
               height: _avatarSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: colors.outline, width: 2),
+                border: Border.all(color: color(ColorRole.border), width: 2),
               ),
               child: const Icon(Icons.add, size: 48),
             ),
@@ -427,7 +426,6 @@ class _LoadError extends StatelessWidget {
           const SizedBox(height: 24),
           FilledButton(
             autofocus: true,
-            style: focusRing,
             onPressed: onRetry,
             child: const Text('Retry'),
           ),
@@ -449,12 +447,10 @@ class _ConfirmQuit extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Quit'),
         ),

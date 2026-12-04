@@ -10,10 +10,11 @@ Part of the [desktop app documentation](README.md).
   and « Back to the library » on a playback error; closing a page or a dialog gives the focus back to
   the control that opened it, and each section of the app shell keeps its last focused element
   ([app-shell.md](app-shell.md)).
-- Visible focus without relying on color: the 5 px ring of the specification, 6 px outside the
-  element, around the focused menu entry, poster, settings row and `DvlButton`; the focused poster
-  also grows by 5 %. The older widgets keep a 4 px white outline (the sources of the sources page,
-  which also grow by 5 %) or a 4 px white side (their buttons).
+- Visible focus without relying on color: the ring of the theme (5 px, 6 px outside the element in
+  Veillée, 6 px in Repère) around the focused menu entry, poster, settings row and `DvlButton`; the
+  focused poster also grows by 5 %. The cards (profiles, sources) have an outline of the same width
+  and grow too, and the Material buttons a side of that width
+  ([default theme](default-theme.md#focus)).
 - Menu: a `navigation` region named « Main menu », each entry a link with its focused and selected
   states; the open entry also has a fill, a marker bar and a bold label (not colour alone). The open
   section is the `main` region, named after it.

@@ -17,6 +17,12 @@ The controls over the video (`lib/player_page.dart`), following the player scree
 - It is laid out on the 1920 × 1080 canvas, which the app scales to the screen height
   ([default-theme.md](default-theme.md#scale)), so it is the same on a 720p window and on a 4K
   screen, like the error view of [playback.md](playback.md#when-a-media-cannot-be-played).
+- Colours are the player roles of the theme: text and icons `playerText`, round buttons
+  `playerControl`, the track of the seek bar `playerTrack` with an `accent` fill; Play/Pause is
+  `accent` with `onAccent`, « Leave playback » `surface2` with `text`. The veils are the black
+  `PictureShades` of the design tokens ([default theme](default-theme.md#colour-roles)).
+- The focus is drawn in `playerText`, at the width of the theme's ring: a stroke on the edge of a
+  button, and around the seek bar a ring at the theme's gap.
 
 ## Seek bar
 

@@ -131,7 +131,7 @@ posters are not loaded in them.
   give the focus back to its row; Back leaves a player opened by a play command for the poster that
   had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
-  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
+  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the outline of the ring's width and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
 - `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key

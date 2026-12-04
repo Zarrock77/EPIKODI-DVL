@@ -203,20 +203,17 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                       children: [
                         if (widget.profile != null)
                           OutlinedButton.icon(
-                            style: focusRing,
                             onPressed: _delete,
                             icon: const Icon(Icons.delete_outline),
                             label: const Text('Delete the profile'),
                           ),
                         const Spacer(),
                         OutlinedButton(
-                          style: focusRing,
                           onPressed: () => Navigator.of(context).pop(),
                           child: const Text('Cancel'),
                         ),
                         const SizedBox(width: 24),
                         FilledButton(
-                          style: focusRing,
                           onPressed: _save,
                           child: const Text('Save'),
                         ),
@@ -307,12 +304,10 @@ class _ConfirmDelete extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Delete'),
         ),

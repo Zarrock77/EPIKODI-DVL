@@ -83,8 +83,10 @@ class _DvlButtonState extends State<DvlButton> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final ink = widget.primary ? colors.onPrimary : colors.onSurface;
+    final color = DvlTheme.of(context).color;
+    final ink = widget.primary
+        ? color(ColorRole.onAccent)
+        : color(ColorRole.text);
     const radius = ScreenMeasures.buttonHeight / 2;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
@@ -123,8 +125,8 @@ class _DvlButtonState extends State<DvlButton> {
               ),
               decoration: BoxDecoration(
                 color: widget.primary
-                    ? colors.primary
-                    : colors.surfaceContainerHighest,
+                    ? color(ColorRole.accent)
+                    : color(ColorRole.surface2),
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: Row(
@@ -166,15 +168,15 @@ class ErrorAlert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     return Container(
       padding: const EdgeInsets.all(ScreenMeasures.alertPadding),
       decoration: BoxDecoration(
-        color: colors.surfaceContainer,
+        color: color(ColorRole.surface),
         borderRadius: BorderRadius.circular(ScreenMeasures.alertRadius),
         border: Border.all(
-          color: colors.error,
+          color: color(ColorRole.error),
           width: ScreenMeasures.alertEdge,
         ),
       ),
@@ -194,12 +196,12 @@ class ErrorAlert extends StatelessWidget {
                     Icon(
                       Icons.error_outline,
                       size: ScreenMeasures.alertIconSize,
-                      color: colors.error,
+                      color: color(ColorRole.error),
                     ),
                     const SizedBox(width: ScreenMeasures.buttonIconGap),
                     Text(
                       title,
-                      style: text.label.copyWith(color: colors.error),
+                      style: text.label.copyWith(color: color(ColorRole.error)),
                     ),
                   ],
                 ),
@@ -251,7 +253,7 @@ class _DvlChipState extends State<DvlChip> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     final selected = widget.selected;
     const radius = ScreenMeasures.chipHeight / 2;
@@ -288,11 +290,11 @@ class _DvlChipState extends State<DvlChip> {
                 horizontal: ScreenMeasures.chipPadding,
               ),
               decoration: BoxDecoration(
-                color: selected ? colors.surfaceContainerHighest : null,
+                color: selected ? color(ColorRole.surface2) : null,
                 border: selected
                     ? null
                     : Border.all(
-                        color: colors.outline,
+                        color: color(ColorRole.border),
                         width: ScreenMeasures.chipEdge,
                       ),
                 borderRadius: BorderRadius.circular(radius),
@@ -304,7 +306,7 @@ class _DvlChipState extends State<DvlChip> {
                     Icon(
                       Icons.check,
                       size: ScreenMeasures.chipIconSize,
-                      color: colors.primary,
+                      color: color(ColorRole.accent),
                     ),
                     const SizedBox(width: ScreenMeasures.chipIconGap),
                   ],

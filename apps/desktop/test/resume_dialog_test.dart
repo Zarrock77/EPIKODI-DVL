@@ -286,10 +286,10 @@ void main() {
   test(
     'the text of the dialog has a contrast of 4.5:1 at least on its box',
     () {
-      final colors = ThemeCatalog.shipped.defaultTheme.data.colorScheme;
-      for (final text in [colors.onSurface, colors.onSurfaceVariant]) {
+      final color = ThemeCatalog.shipped.defaultTheme.color;
+      for (final text in [ColorRole.text, ColorRole.textSecondary]) {
         expect(
-          contrast(text, colors.surfaceContainer),
+          contrast(color(text), color(ColorRole.surface)),
           greaterThanOrEqualTo(4.5),
         );
       }

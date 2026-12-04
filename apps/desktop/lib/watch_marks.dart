@@ -15,7 +15,6 @@ abstract final class WatchMeasures {
   static const badgePaddingRight = 14.0;
   static const badgeIconSize = 22.0;
   static const badgeIconGap = 6.0;
-  static const scrimOpacity = 0.78; // black
   static const barHeight = 10.0;
   static const barWidth = 560.0; // the bar of the home hero
   static const barTextGap = 24.0;
@@ -87,11 +86,11 @@ class WatchBadge extends StatelessWidget {
 
   final WatchState state;
 
-  /// The backing: black at 78 %, whatever the poster under it.
-  static const scrim = Color.fromRGBO(0, 0, 0, WatchMeasures.scrimOpacity);
-
   @override
   Widget build(BuildContext context) {
+    final color = DvlTheme.of(context).color;
+    // White on the `scrim` (black at 78 %), whatever the poster under it, as over the player veils.
+    final ink = color(ColorRole.playerText);
     return ExcludeSemantics(
       child: Container(
         constraints: const BoxConstraints(minHeight: WatchMeasures.badgeHeight),
@@ -100,17 +99,13 @@ class WatchBadge extends StatelessWidget {
           right: WatchMeasures.badgePaddingRight,
         ),
         decoration: BoxDecoration(
-          color: scrim,
+          color: color(ColorRole.scrim),
           borderRadius: BorderRadius.circular(WatchMeasures.badgeRadius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              state.icon,
-              size: WatchMeasures.badgeIconSize,
-              color: Colors.white,
-            ),
+            Icon(state.icon, size: WatchMeasures.badgeIconSize, color: ink),
             const SizedBox(width: WatchMeasures.badgeIconGap),
             Flexible(
               child: Text(
@@ -118,7 +113,7 @@ class WatchBadge extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: DvlTheme.of(context).text.labelSmall
-                    .copyWith(color: Colors.white),
+                    .copyWith(color: ink),
               ),
             ),
           ],
@@ -142,7 +137,7 @@ class WatchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final part = progress.part;
     final left = progress.timeLeft;
     return ExcludeSemantics(
@@ -159,11 +154,11 @@ class WatchBar extends StatelessWidget {
                   WatchMeasures.barHeight / 2,
                 ),
                 child: ColoredBox(
-                  color: colors.surfaceContainerHighest,
+                  color: color(ColorRole.surface2),
                   child: FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: part,
-                    child: ColoredBox(color: colors.primary),
+                    child: ColoredBox(color: color(ColorRole.accent)),
                   ),
                 ),
               ),
@@ -172,7 +167,7 @@ class WatchBar extends StatelessWidget {
             Text(
               '${shortDuration(left)} left',
               style: DvlTheme.of(context).text.bodySmall
-                  .copyWith(color: colors.onSurfaceVariant),
+                  .copyWith(color: color(ColorRole.textSecondary)),
             ),
         ],
       ),

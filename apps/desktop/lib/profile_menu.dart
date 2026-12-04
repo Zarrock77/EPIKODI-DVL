@@ -33,7 +33,8 @@ Future<ProfileMenuChoice?> showProfileMenu(
 }) => showDialog<ProfileMenuChoice>(
   context: context,
   // The `background` role at 70 % (ui-spec 6.11).
-  barrierColor: Theme.of(context).scaffoldBackgroundColor
+  barrierColor: DvlTheme.of(context)
+      .color(ColorRole.background)
       .withValues(alpha: 0.7),
   builder: (_) => ProfileMenu(client: client, profile: profile, speak: speak),
 );
@@ -58,15 +59,14 @@ class ProfileMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     void close([ProfileMenuChoice? choice]) =>
         Navigator.of(context).pop(choice);
     return Dialog(
-      backgroundColor: colors.surfaceContainer,
+      backgroundColor: color(ColorRole.surface),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_Measures.radius),
-        side: BorderSide(color: colors.outline, width: _Measures.edge),
+        side: BorderSide(color: color(ColorRole.border), width: _Measures.edge),
       ),
       child: Semantics(
         scopesRoute: true,
@@ -157,8 +157,7 @@ class _OptionState extends State<_Option> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -193,7 +192,7 @@ class _OptionState extends State<_Option> {
                 horizontal: ScreenMeasures.buttonPadding,
               ),
               decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
+                color: color(ColorRole.surface2),
                 borderRadius: BorderRadius.circular(_Measures.optionRadius),
               ),
               child: Row(
@@ -201,7 +200,7 @@ class _OptionState extends State<_Option> {
                   Icon(
                     widget.icon,
                     size: _Measures.optionIcon,
-                    color: colors.onSurface,
+                    color: color(ColorRole.text),
                   ),
                   const SizedBox(width: ScreenMeasures.buttonIconGap),
                   Expanded(

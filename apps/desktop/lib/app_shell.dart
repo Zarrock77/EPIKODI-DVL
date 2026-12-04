@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
@@ -48,6 +49,8 @@ abstract final class _Frame {
   static const logoLeft = 48.0;
   static const logoTop = 52.0;
   static const logoHeight = 48.0;
+  static const wordmarkHeight = 36.0;
+  static const logoGap = 14.0;
   static const entriesTop = 150.0;
   static const entrySide = 24.0; // so the entry is 252 wide
   static const entryHeight = 64.0;
@@ -454,7 +457,7 @@ class _AppShellState extends State<AppShell> {
         },
         child: Container(
           width: _Frame.menuWidth,
-          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          color: DvlTheme.of(context).color(ColorRole.menuBackground),
           // Scrolls only when the window is too short for the menu.
           child: CustomScrollView(
             slivers: [
@@ -466,7 +469,7 @@ class _AppShellState extends State<AppShell> {
                     const SizedBox(height: _Frame.logoTop),
                     const Padding(
                       padding: EdgeInsets.only(left: _Frame.logoLeft),
-                      child: _Wordmark(),
+                      child: _Logo(),
                     ),
                     const SizedBox(
                       height:
@@ -638,11 +641,10 @@ class _ContentDirectionalAction extends Action<DirectionalFocusIntent> {
   }
 }
 
-/// The name of the product at the top of the menu (ui-spec 6.3).
-// shortcut: written in the theme font; the DVL symbol and wordmark (SVG in docs/design/logo/) come with
-// the default theme (#174).
-class _Wordmark extends StatelessWidget {
-  const _Wordmark();
+/// The DVL logo at the top of the menu (ui-spec 6.3): the symbol, then the wordmark, in their brand
+/// colours for dark backgrounds (`docs/design/logo.md`), the same in every theme.
+class _Logo extends StatelessWidget {
+  const _Logo();
 
   @override
   Widget build(BuildContext context) {
@@ -651,9 +653,18 @@ class _Wordmark extends StatelessWidget {
       excludeSemantics: true,
       child: SizedBox(
         height: _Frame.logoHeight,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text('DVL', style: DvlTheme.of(context).text.sectionTitle),
+        child: Row(
+          children: [
+            SvgPicture.asset(
+              'assets/logo/dvl-symbole-dark.svg',
+              height: _Frame.logoHeight,
+            ),
+            const SizedBox(width: _Frame.logoGap),
+            SvgPicture.asset(
+              'assets/logo/dvl-texte-dark.svg',
+              height: _Frame.wordmarkHeight,
+            ),
+          ],
         ),
       ),
     );
@@ -686,10 +697,10 @@ class _MenuEntryState extends State<_MenuEntry> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     final active = widget.active;
-    final color = active ? colors.onSurface : colors.onSurfaceVariant;
+    final ink = active ? color(ColorRole.text) : color(ColorRole.textSecondary);
     return FocusableActionDetector(
       focusNode: widget.node,
       mouseCursor: SystemMouseCursors.click,
@@ -709,7 +720,9 @@ class _MenuEntryState extends State<_MenuEntry> {
           // When the menu scrolls: just enough to show the entry with its ring around it.
           final box = context.findRenderObject()! as RenderBox;
           box.showOnScreen(
-            rect: (Offset.zero & box.size).inflate(FocusRing.extent),
+            rect: (Offset.zero & box.size).inflate(
+              DvlTheme.of(context).focus.extent,
+            ),
           );
         }
       },
@@ -728,7 +741,7 @@ class _MenuEntryState extends State<_MenuEntry> {
             child: Container(
               constraints: const BoxConstraints(minHeight: _Frame.entryHeight),
               decoration: BoxDecoration(
-                color: active ? colors.surfaceContainerHighest : null,
+                color: active ? color(ColorRole.surface2) : null,
                 borderRadius: BorderRadius.circular(_Frame.entryRadius),
               ),
               child: Row(
@@ -738,7 +751,7 @@ class _MenuEntryState extends State<_MenuEntry> {
                     height: _Frame.markerHeight,
                     decoration: active
                         ? BoxDecoration(
-                            color: colors.primary,
+                            color: color(ColorRole.accent),
                             borderRadius: BorderRadius.circular(
                               _Frame.markerRadius,
                             ),
@@ -751,7 +764,7 @@ class _MenuEntryState extends State<_MenuEntry> {
                   Icon(
                     widget.section.icon,
                     size: _Frame.entryIconSize,
-                    color: color,
+                    color: ink,
                   ),
                   const SizedBox(
                     width:
@@ -763,7 +776,7 @@ class _MenuEntryState extends State<_MenuEntry> {
                     child: Text(
                       widget.section.label,
                       style: (active ? text.label : text.body).copyWith(
-                        color: color,
+                        color: ink,
                       ),
                     ),
                   ),
@@ -842,7 +855,7 @@ class _ProfileChipState extends State<_ProfileChip> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final profile = widget.profile;
     return FocusableActionDetector(
       focusNode: widget.node,
@@ -880,7 +893,7 @@ class _ProfileChipState extends State<_ProfileChip> {
                 right: _Frame.profileRight,
               ),
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
+                color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_Frame.headerHeight / 2),
               ),
               child: Row(
@@ -901,7 +914,7 @@ class _ProfileChipState extends State<_ProfileChip> {
                   Icon(
                     Icons.keyboard_arrow_down,
                     size: _Frame.profileChevron,
-                    color: colors.onSurface,
+                    color: color(ColorRole.text),
                   ),
                 ],
               ),
@@ -1016,7 +1029,7 @@ class _KeyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -1026,7 +1039,7 @@ class _KeyHint extends StatelessWidget {
           padding: _Frame.keyCapPadding,
           decoration: BoxDecoration(
             border: Border.all(
-              color: colors.onSurfaceVariant,
+              color: color(ColorRole.textSecondary),
               width: _Frame.keyCapBorder,
             ),
             borderRadius: BorderRadius.circular(_Frame.keyCapRadius),
@@ -1036,7 +1049,7 @@ class _KeyHint extends StatelessWidget {
         const SizedBox(width: _Frame.hintKeyGap),
         Text(
           action,
-          style: text.bodySmall.copyWith(color: colors.onSurfaceVariant),
+          style: text.bodySmall.copyWith(color: color(ColorRole.textSecondary)),
         ),
       ],
     );
@@ -1051,7 +1064,7 @@ class _NotBuilt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     final text = DvlTheme.of(context).text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1065,7 +1078,7 @@ class _NotBuilt extends StatelessWidget {
                 Icon(
                   section.icon,
                   size: _Frame.emptyIconSize,
-                  color: colors.onSurfaceVariant,
+                  color: color(ColorRole.textSecondary),
                 ),
                 const SizedBox(height: 24),
                 Text(

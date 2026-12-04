@@ -86,8 +86,8 @@ The data the switch changes is kept per profile by the daemon, never by the app
 
 `ProfileAvatar` (`lib/profile_avatar.dart`) draws the SVG image of the daemon with `flutter_svg`,
 from the URL the daemon returned (`avatar_url`, `url`) and with the local token. Without an image,
-or when it cannot be loaded, it draws the initial of the name in the `onPrimary` role on a
-`primary` circle, half the size of the circle (as the header chip of the specification). The image
+or when it cannot be loaded, it draws the initial of the name in the `onAccent` role on an
+`accent` circle, half the size of the circle (as the header chip of the specification). The image
 is not read out: the card around it carries the name.
 
 ## Screen reader and keys

@@ -86,6 +86,43 @@ void main() {
       expect(theme.hero, isTrue);
     });
 
+    test('reads the focus ring, and gives it to every Material button', () {
+      final veillee = ThemeCatalog.shipped.defaultTheme;
+      expect(
+        (veillee.focus.width, veillee.focus.gap, veillee.focus.scale),
+        (5, 6, 1.05),
+      );
+      expect(veillee.focus.extent, 11);
+      // Repère has a thicker ring (design-tokens.json).
+      expect(ThemeCatalog.shipped['repere'].focus.width, 6);
+
+      final data = veillee.data;
+      for (final style in [
+        data.filledButtonTheme.style,
+        data.outlinedButtonTheme.style,
+        data.textButtonTheme.style,
+        data.elevatedButtonTheme.style,
+        data.iconButtonTheme.style,
+      ]) {
+        final side = style!.side!.resolve({WidgetState.focused})!;
+        expect(side.width, 5);
+        expect(side.color, veillee.color(ColorRole.focus));
+        expect(
+          style.side!.resolve({}),
+          isNull,
+        ); // the button's own edge otherwise
+      }
+      // Dialogs and notices on the roles too (ui-spec 6.11).
+      expect(
+        data.dialogTheme.backgroundColor,
+        veillee.color(ColorRole.surface),
+      );
+      expect(
+        data.snackBarTheme.backgroundColor,
+        veillee.color(ColorRole.surface2),
+      );
+    });
+
     test('gives the TV text styles of ui-spec 4, none under 24', () {
       final theme = DvlTheme.fromJson(veillee());
       final text = theme.text;
@@ -227,6 +264,18 @@ void main() {
       'a translucent text, which the luminance would not see': (
         (json) => json['color']['text'] = '#F4F1EA33',
         'colour text must be opaque',
+      ),
+      'a missing focus ring': (
+        (json) => json.remove('focus'),
+        '"focus" is missing',
+      ),
+      'a focus ring thinner than 2': (
+        (json) => json['focus']['width'] = 1,
+        'focus: width of 2 at least',
+      ),
+      'a focus scale that shrinks': (
+        (json) => json['focus']['scale'] = 0.9,
+        'scale of 1 at least',
       ),
       'a title weight out of range': (
         (json) => json['font']['title']['weight'] = 650,
