@@ -7,6 +7,7 @@ import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart' show Profile;
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart'
     show
@@ -430,6 +431,7 @@ void main() {
           client: FakeClient(),
           profile: const Profile(1, 'Camille'),
           onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
           now: () => now,
         ),
       ),

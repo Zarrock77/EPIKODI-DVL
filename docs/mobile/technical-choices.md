@@ -10,6 +10,24 @@ disk in clear. `shared_preferences` writes plain XML, readable on a rooted phone
 Writing that by hand would need native code, so the dependency is worth it. It is mocked in tests
 through the `TokenStore` interface.
 
+## QR code scanner: `mobile_scanner`
+
+| Candidate | Verdict |
+|---|---|
+| **`mobile_scanner`** (7.5, BSD-3-Clause) | Chosen. CameraX preview and Google ML Kit barcode reading, a widget with `onDetect` and an `errorBuilder` that reports a refused permission, so no permission package is needed. |
+| `qr_code_scanner` | Discontinued, built on the old camera API. |
+| `camera` + a Dart QR decoder | Two packages and our own frame loop, for the same result. |
+
+**Offline**: on Android the plugin depends by default on `com.google.mlkit:barcode-scanning`, the
+*bundled* ML Kit model, which ships inside the APK (a few MB) and needs neither the network nor
+Google Play services. The unbundled variant (`play-services-mlkit-barcode-scanning`, downloaded by
+Play services on first use) is only used when the Gradle property
+`dev.steenbakker.mobile_scanner.useUnbundled=true` is set, which this repository does not do.
+
+The plugin's own manifest adds the `CAMERA` permission and declares the camera as not required,
+so a phone without a camera can still install the app and type the code. Its minimum Android
+version is API 23.
+
 ## Choice of the mDNS package: `nsd`
 
 | Candidate | Verdict |

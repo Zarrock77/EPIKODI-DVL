@@ -284,8 +284,8 @@ def create_app(
         return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=409)
 
     add_catalogue_routes(app, db, any_token, image_folder)
-    add_profile_routes(app, db, any_token, local_only)
     events = EventHub(lambda: player.snapshot())
+    add_profile_routes(app, db, any_token, local_only, events.publish)
     progress = ProgressRecorder(db, clock)
 
     def publish(type_: str, **fields) -> None:
