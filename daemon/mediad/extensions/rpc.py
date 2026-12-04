@@ -24,8 +24,10 @@ log = logging.getLogger("mediad.extensions")
 PROTOCOL_VERSION = "1"
 MAX_LINE = 1024 * 1024  # bytes of one message; a longer line kills the process
 CALL_TIMEOUT = 5.0  # seconds a call of the daemon waits for its answer; then the process is killed
+SEND_TIMEOUT = 5.0  # seconds a message waits for room in the input of the process; then it is killed
 RATE = 20  # calls per second an extension may make; the next ones are refused
 STDERR_LINE = 500  # characters of one stderr line kept in the daemon log
+STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others are counted, then dropped
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INTERNAL_ERROR = -32700, -32600, -32601, -32603
 PERMISSION_DENIED, RATE_LIMITED = -32001, -32002
@@ -82,7 +84,7 @@ class Channel:
         future = asyncio.get_running_loop().create_future()
         self._pending[call_id] = future
         try:
-            await self._send({"jsonrpc": "2.0", "id": call_id, "method": method, "params": params or {}})
+            await self._send({"jsonrpc": "2.0", "id": call_id, "method": method, "params": params or {}}, timeout)
             return await asyncio.wait_for(future, timeout)
         except TimeoutError:
             await self.fail(f"no answer to {method} in {timeout:g} s")
@@ -91,17 +93,20 @@ class Channel:
             self._pending.pop(call_id, None)
 
     async def stop(self, grace: float) -> None:
-        """`shutdown`, then kill after `grace` seconds if the process is still there; `on_failure` is not called."""
+        """`shutdown`, then kill after `grace` seconds in all if the process is still there, whatever it does
+        (an extension that reads nothing cannot hold the stop); `on_failure` is not called."""
         self._closing = True  # the exit that follows is expected, not a failure
         with contextlib.suppress(ExtensionFailed, RpcError, TimeoutError):
-            await self.call("shutdown", timeout=grace)
-            await asyncio.wait_for(self.process.wait(), grace)
+            async with asyncio.timeout(grace):
+                await self.call("shutdown", timeout=grace)
+                await self.process.wait()
         await self.close()
 
     async def close(self) -> None:
         """Kill the process if it still runs and stop reading it; `on_failure` is not called."""
         self._closing = True
         await self._kill()
+        self.process.stdin.transport.abort()  # what it never read is dropped, not kept until the pipe drains
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
@@ -128,15 +133,31 @@ class Channel:
             if not future.done():
                 future.set_exception(error)
 
-    async def _send(self, message: dict) -> None:
+    async def _send(self, message: dict, timeout: float | None = None) -> None:
+        """Write one message; a process that stops reading its input is killed after `timeout` seconds."""
+        timeout = SEND_TIMEOUT if timeout is None else timeout
         try:
-            self.process.stdin.write(json.dumps(message, ensure_ascii=False).encode() + b"\n")
-            await self.process.stdin.drain()
+            # ASCII: an id holding a lone surrogate is escaped instead of failing to encode.
+            self.process.stdin.write(json.dumps(message).encode() + b"\n")
+            await asyncio.wait_for(self.process.stdin.drain(), timeout)
+        except TimeoutError:
+            await self.fail(f"it does not read its input ({timeout:g} s)")
+            raise ExtensionFailed(self.failure or "it does not read its input") from None
         except (ConnectionError, RuntimeError) as exc:  # the process is gone
             await self.fail(f"its input is closed ({type(exc).__name__})")
-            raise ExtensionFailed(self.failure) from None
+            raise ExtensionFailed(self.failure or "its input is closed") from None
 
     async def _read_stdout(self) -> None:
+        """Read the messages until the process exits; any error of the reader kills the process, so an
+        extension is never left running with nobody reading it."""
+        try:
+            await self._read_messages()
+        except ExtensionFailed:
+            pass  # already failed while answering
+        except Exception as exc:
+            await self.fail(f"it sent a message the daemon cannot handle ({type(exc).__name__})")
+
+    async def _read_messages(self) -> None:
         while True:
             try:
                 line = await self.process.stdout.readline()
@@ -150,18 +171,21 @@ class Channel:
             if len(line) > MAX_LINE:
                 await self.fail(f"a message is longer than {MAX_LINE} bytes")
                 return
+            await asyncio.sleep(0)  # a flood of buffered lines, even empty ones, never holds the event loop
             if not line.strip():
                 continue
             try:
                 message = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 # stdout carries the protocol only (logs go to stderr): anything else is a broken extension.
                 await self.fail("its output is not JSON (write logs to stderr)")
                 return
             await self._receive(message)
 
     async def _receive(self, message: Any) -> None:
-        if isinstance(message, dict) and isinstance(message.get("method"), str):
+        if isinstance(message, dict) and "id" in message and not _valid_id(message["id"]):
+            await self.fail("it sent an id that is neither a whole number nor a text")
+        elif isinstance(message, dict) and isinstance(message.get("method"), str):
             answer = self._dispatch(message)
             if "id" in message and answer is not None:
                 await self._send({"jsonrpc": "2.0", "id": message["id"], **answer})
@@ -202,16 +226,48 @@ class Channel:
             return _error(INTERNAL_ERROR, "internal error")
 
     async def _read_stderr(self) -> None:
-        """Each line of stderr goes to the daemon log with the extension id, cut and escaped (%r)."""
-        buffer = b""
-        while chunk := await self.process.stderr.read(64 * 1024):
-            buffer += chunk
-            *lines, buffer = buffer.split(b"\n")
-            buffer = buffer[-MAX_LINE:]  # a line without an end is never kept whole
-            for line in lines:
-                if line.strip():
+        """Each line of stderr goes to the daemon log with the extension id, cut and escaped (%r).
+
+        At most STDERR_RATE lines a second: a flood would fill the disk and hold the event loop. The
+        first line past it is reported, the others of that second are dropped, and their count is
+        logged when the next second starts or the reading ends.
+        """
+        buffer, window, kept, dropped = b"", self._clock(), 0, 0
+        try:
+            while chunk := await self.process.stderr.read(64 * 1024):
+                buffer += chunk
+                *lines, buffer = buffer.split(b"\n")
+                buffer = buffer[-MAX_LINE:]  # a line without an end is never kept whole
+                for line in lines:
+                    if not line.strip():
+                        continue
+                    if self._clock() - window >= 1.0:
+                        self._report_dropped(dropped)
+                        window, kept, dropped = self._clock(), 0, 0
+                    if kept >= STDERR_RATE:
+                        if not dropped:
+                            log.warning(
+                                "extension %s writes more than %d lines a second to stderr: the others are dropped",
+                                self.extension_id,
+                                STDERR_RATE,
+                            )
+                        dropped += 1
+                        continue
+                    kept += 1
                     text = line.removesuffix(b"\r").decode(errors="replace")[:STDERR_LINE]  # Windows ends with \r\n
                     log.info("extension %s: %r", self.extension_id, text)
+                await asyncio.sleep(0)  # between two chunks, the requests of the daemon go first
+        finally:
+            self._report_dropped(dropped)
+
+    def _report_dropped(self, dropped: int) -> None:
+        if dropped:
+            log.warning("extension %s: %d lines of stderr dropped", self.extension_id, dropped)
+
+
+def _valid_id(value: Any) -> bool:
+    """JSON-RPC ids are whole numbers or texts here: a list cannot be looked up, `true` is no number."""
+    return isinstance(value, str) or (isinstance(value, int) and not isinstance(value, bool))
 
 
 def _error(code: int, message: str, data: dict | None = None) -> dict:

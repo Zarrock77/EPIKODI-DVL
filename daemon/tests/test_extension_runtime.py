@@ -11,14 +11,14 @@ from mediad.extensions import runtime
 from mediad.extensions.runtime import DENY_NET, HARDENING, find_deno, launch_command
 
 DENO, ENTRY = Path("/opt/dvl/deno"), Path("/x/ext/main.ts")
-DATA, DENO_DIR = Path("/x/data/org.dvl.a"), Path("/x/deno")
+DENO_DIR = Path("/x/deno")
 FORBIDDEN = ("-A", "-P", "--allow-all", "--allow-run", "--allow-ffi", "--allow-sys", "--allow-env", "--allow-hrtime")
 ALL = ["network:api.example.com", "network:cdn.example.org", "storage", "library.read", "library.write",
        "player.control", "widget"]  # fmt: skip
 
 
 def _flags(permissions):
-    argv, _ = launch_command(DENO, ENTRY, DATA, DENO_DIR, permissions)
+    argv, _ = launch_command(DENO, ENTRY, DENO_DIR, permissions)
     assert argv[:2] == [str(DENO), "run"] and argv[-1] == str(ENTRY)
     return argv[2:-1]
 
@@ -32,9 +32,40 @@ def test_network_permissions_allow_their_hosts_on_443_only():
     assert f"--deny-net={DENY_NET}" in _flags(ALL[:2])  # the local network stays refused
 
 
-def test_storage_allows_the_data_folder_only():
+def test_storage_allows_the_data_folder_only_as_the_working_folder():
+    # `.`: the process runs in its data folder, and a path holding a comma would be split by Deno.
     flags = _flags(["storage"])
-    assert [f for f in flags if f.startswith("--allow")] == [f"--allow-read={DATA}", f"--allow-write={DATA}"]
+    assert [f for f in flags if f.startswith("--allow")] == ["--allow-read=.", "--allow-write=."]
+
+
+def test_the_unspecified_ipv6_address_is_denied_like_the_loopback():
+    assert {"[::1]", "[::]"} <= set(DENY_NET.split(","))  # `[::]` reaches the loopback on Linux
+
+
+def test_a_local_module_outside_the_extension_folder_is_found(tmp_path):
+    code = tmp_path / "extensions" / "org.dvl.a"
+    (code / "lib").mkdir(parents=True)
+    secret = tmp_path / "secret.json"
+    graph = {
+        "roots": [(code / "main.ts").as_uri()],
+        "modules": [
+            {"kind": "esm", "specifier": (code / "main.ts").as_uri(), "dependencies": [
+                {"specifier": "./lib/a.ts", "code": {"specifier": (code / "lib" / "a.ts").as_uri()}},
+                {"specifier": "../../secret.json", "code": {"specifier": secret.as_uri()}},
+            ]},
+            {"kind": "esm", "specifier": (code / "lib" / "a.ts").as_uri()},
+            {"kind": "asserted", "specifier": secret.as_uri()},
+            {"kind": "external", "specifier": "https://deno.land/x/mod.ts"},
+            {"kind": "node", "specifier": "node:fs"},
+        ],
+        "redirects": {},
+    }  # fmt: skip
+    assert runtime.outside_modules(graph, code, code / "main.ts") == [str(secret)]
+    inside = [{"kind": "esm", "specifier": (code / "main.ts").as_uri()}, graph["modules"][1]]
+    assert runtime.outside_modules({"modules": inside}, code, code / "main.ts") == []
+    # Deno read `C:\...` as a URL of scheme `c:`: no local root, so the imports are unknown
+    external = {"modules": [{"kind": "external", "specifier": str(code / "main.ts")}]}
+    assert runtime.outside_modules(external, code, code / "main.ts") is None
 
 
 def test_the_api_permissions_add_no_flag():
@@ -52,7 +83,7 @@ def test_the_environment_holds_no_secret_of_the_daemon(monkeypatch):
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "local-secret")
     monkeypatch.setenv("TMDB_READ_TOKEN", "tmdb-secret")
     monkeypatch.setenv("PATH", "/usr/bin")
-    _, env = launch_command(DENO, ENTRY, DATA, DENO_DIR, ALL)
+    _, env = launch_command(DENO, ENTRY, DENO_DIR, ALL)
     assert set(env) - {"SystemRoot"} == {"PATH", "DENO_DIR", "NO_COLOR"}
     assert env["DENO_DIR"] == str(DENO_DIR) and env["NO_COLOR"] == "1"
     assert "secret" not in repr(env)

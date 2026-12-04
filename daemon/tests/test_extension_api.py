@@ -1,5 +1,7 @@
 """The extension routes (#384): list, install, start, stop and remove through the HTTP API."""
 
+import asyncio
+
 from authed import LOCAL, LOCAL_HEADERS, authed
 from extension_package import build, manifest, pack
 
@@ -82,3 +84,33 @@ def test_the_whole_lifecycle_through_the_api_with_its_events(tmp_path, deno):
             ("extension.changed", GOOD, s) for s in ("installed", "running", "stopped", "running", "removed")
         ]
         assert [e["seq"] for e in states] == sorted(e["seq"] for e in states)
+
+
+def _post_raw(app, headers: list[tuple[bytes, bytes]], chunks: int, chunk: bytes = b"x" * 1024 * 1024) -> tuple:
+    """POST /extensions straight to the ASGI app: (status, how many body chunks the app asked for)."""
+    asked, sent = [0], []
+
+    async def receive():
+        asked[0] += 1
+        return {"type": "http.request", "body": chunk, "more_body": asked[0] < chunks}
+
+    async def send(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "POST", "path": "/extensions", "raw_path": b"/extensions",
+             "query_string": b"", "headers": headers, "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 8000),
+             "scheme": "http", "http_version": "1.1", "root_path": ""}  # fmt: skip
+    asyncio.run(app(scope, receive, send))
+    return sent[0]["status"], asked[0]
+
+
+def test_an_upload_without_the_local_token_is_refused_before_its_body_is_read():
+    multipart = (b"content-type", b"multipart/form-data; boundary=x")
+    status, asked = _post_raw(create_app(LOCAL), [multipart, (b"content-length", b"314572800")], chunks=300)
+    assert (status, asked) == (401, 0)  # nothing of the 300 MB was read
+
+
+def test_an_upload_larger_than_a_package_is_cut_even_without_a_length():
+    headers = [(b"content-type", b"multipart/form-data; boundary=x"), (b"authorization", f"Bearer {LOCAL}".encode())]
+    status, asked = _post_raw(create_app(LOCAL), headers, chunks=300)  # chunked: no content-length
+    assert status == 413 and asked <= routes.MAX_UPLOAD_BYTES // (1024 * 1024) + 1

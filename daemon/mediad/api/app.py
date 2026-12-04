@@ -264,13 +264,16 @@ def create_app(
     async def lifespan(_: FastAPI):
         if registrar:
             await registrar.register({"api": str(API_VERSION), "id": daemon_id})
-        await extensions.startup()  # the extensions that were running before the stop
+        # The extensions that were running before the stop, in the background: /health never waits for them.
+        starting = asyncio.create_task(extensions.startup())
         try:
             yield
         finally:
-            await extensions.shutdown()
-            if registrar:
+            if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
+            starting.cancel()
+            await asyncio.gather(starting, return_exceptions=True)
+            await extensions.shutdown()
             db.close()
             if not db_path:  # in memory: the extension folders were temporary too
                 shutil.rmtree(data_folder, ignore_errors=True)

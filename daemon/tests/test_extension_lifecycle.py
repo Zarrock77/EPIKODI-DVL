@@ -7,11 +7,12 @@ here needs internet: the network side is checked on what must be refused.
 
 import asyncio
 import os
+import shutil
 import socket
 from pathlib import Path
 
 import pytest
-from extension_package import pack
+from extension_package import SDK, build, manifest, pack
 
 from mediad.db import open_database
 from mediad.extensions import manager as manager_module
@@ -219,3 +220,41 @@ def test_no_process_outlives_a_stop(tmp_path, deno):
             os.kill(process.pid, 0) if os.name != "nt" else process.kill()
 
     _run(tmp_path, deno, body)
+
+
+def test_an_import_of_a_file_outside_the_package_is_refused(tmp_path, deno):
+    secret = tmp_path / "secret.json"
+    secret.write_text('{"token": "of another tool"}')
+    main = f'import s from "{secret.as_uri()}" with {{ type: "json" }};\nimport {{ serve }} from "./dvl.ts";\n'
+    main += "console.error(s.token);\nawait serve();\n"
+    package = build(tmp_path, manifest(id="org.dvl.test.importer", permissions=[]), {
+        "main.ts": main.encode(), "dvl.ts": SDK.read_bytes()})  # fmt: skip
+
+    async def body(daemon, manager):
+        with pytest.raises(ExtensionError, match="imports files that are not in its package") as refused:
+            await manager.install(package, [])
+        assert refused.value.code == "invalid_package"
+        assert daemon.rows() == [] and daemon.files() == []
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_running_extension_whose_files_are_gone_never_stops_the_daemon(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        await manager.shutdown()
+        shutil.rmtree(manager.code_root / GOOD)  # an antivirus quarantine, a partial copy
+        restarted = daemon.new_manager()
+        try:
+            await restarted.startup()
+            assert daemon.rows() == [(GOOD, "failed")]
+        finally:
+            await restarted.shutdown()
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_relative_data_folder_is_made_absolute(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manager = ExtensionManager(open_database(None), Path("data"), None, lambda *a, **k: None)
+    assert manager.code_root == tmp_path.resolve() / "data" / "extensions"

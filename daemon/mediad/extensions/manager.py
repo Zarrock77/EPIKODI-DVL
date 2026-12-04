@@ -7,6 +7,7 @@ published as `extension.changed` (ADR 0003, section 6). docs/daemon/extension-ru
 """
 
 import asyncio
+import json
 import logging
 import shutil
 import sqlite3
@@ -22,7 +23,7 @@ from typing import Literal
 from .manifest import MANIFEST, Manifest
 from .package import validate_package
 from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, RpcError
-from .runtime import launch_command
+from .runtime import info_command, launch_command, outside_modules
 
 log = logging.getLogger("mediad.extensions")
 
@@ -54,6 +55,7 @@ class ExtensionManager:
     ) -> None:
         """`folder` is the daemon data folder; `deno` None means no runtime: nothing can start."""
         self._db, self._deno, self._publish, self._methods = db, deno, publish, methods
+        folder = folder.resolve()  # a relative MEDIAD_DB: the process runs in another working folder
         self.code_root, self.data_root, self.deno_dir = (
             folder / "extensions",
             folder / "extension-data",
@@ -148,21 +150,28 @@ class ExtensionManager:
             raise ExtensionError(502, "source_unreachable", f"{extension_id} did not answer {method}: {exc}") from None
 
     async def startup(self) -> None:
-        """At daemon start, start again the extensions that were running; a failure stops only that one."""
-        for (extension_id,) in self._db.execute("SELECT id FROM extension WHERE state = 'running'").fetchall():
-            async with self._lock:
-                try:
-                    self._runtime()
-                    await self._spawn(extension_id)
-                except ExtensionError as exc:
-                    log.warning("extension %s not started again: %s", extension_id, exc)
-                    self._set_state(extension_id, "failed")
+        """At daemon start, start again the extensions that were running, all at once; a failure of any
+        kind stops only that one. The app lifespan runs it in the background: the API never waits for it."""
+        async with self._lock:
+            rows = self._db.execute("SELECT id FROM extension WHERE state = 'running'").fetchall()
+            await asyncio.gather(*(self._start_again(extension_id) for (extension_id,) in rows))
+
+    async def _start_again(self, extension_id: str) -> None:
+        try:
+            self._runtime()
+            await self._spawn(extension_id)
+        except ExtensionError as exc:
+            log.warning("extension %s not started again: %s", extension_id, exc)
+            self._set_state(extension_id, "failed")
+        except Exception:
+            log.exception("extension %s not started again", extension_id)
+            self._set_state(extension_id, "failed")
 
     async def shutdown(self) -> None:
-        """At daemon stop: stop the processes, keep the states, so the running ones come back at the next start."""
+        """At daemon stop: stop the processes all at once, keep the states, so the running ones come back
+        at the next start."""
         async with self._lock:
-            for extension_id in list(self._running):
-                await self._stop_process(extension_id)
+            await asyncio.gather(*(self._stop_process(extension_id) for extension_id in list(self._running)))
 
     # --- Inside -------------------------------------------------------------------------------
 
@@ -196,12 +205,20 @@ class ExtensionManager:
     async def _spawn(self, extension_id: str) -> None:
         """Start the process, `initialize` it, then `running`; on failure it is killed, ExtensionError says why."""
         (path,) = self._db.execute("SELECT path FROM extension WHERE id = ?", (extension_id,)).fetchone()
-        manifest = Manifest.model_validate_json((Path(path) / MANIFEST).read_bytes())
+        code = Path(path)
+        try:  # an antivirus quarantine, a partial copy of the data folder, stricter manifest rules
+            manifest = Manifest.model_validate_json((code / MANIFEST).read_bytes())
+        except (OSError, ValueError):
+            self._set_state(extension_id, "failed")
+            raise ExtensionError(
+                502, "source_unreachable", "its files are missing or damaged: remove the extension, then install it"
+            ) from None
         permissions = self._permissions(extension_id)
         data = self.data_root / extension_id
         data.mkdir(parents=True, exist_ok=True)
         self.deno_dir.mkdir(parents=True, exist_ok=True)
-        argv, env = launch_command(self._runtime(), Path(path) / manifest.entry, data, self.deno_dir, permissions)
+        await self._check_imports(extension_id, code, code / manifest.entry)
+        argv, env = launch_command(self._runtime(), code / manifest.entry, self.deno_dir, permissions)
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv,
@@ -231,9 +248,48 @@ class ExtensionManager:
             await channel.close()
             self._set_state(extension_id, "failed")
             raise ExtensionError(502, "source_unreachable", f"the extension did not start: {reason}") from None
+        except BaseException:  # cancelled while it starts (the daemon stops): no process is left behind
+            await channel.close()
+            raise
         self._running[extension_id] = channel
         self._set_state(extension_id, "running")
         log.info("extension started: %s", extension_id)
+
+    async def _check_imports(self, extension_id: str, code: Path, entry: Path) -> None:
+        """Refuse a start whose code imports a file outside `code`: Deno loads a module without asking for
+        the read permission, so `import s from "file:///.../secret.json"` would read any file of the user."""
+        argv, env = info_command(self._runtime(), entry, self.deno_dir)
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                env=env,
+                cwd=code,
+                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+            )
+        except OSError as exc:
+            self._set_state(extension_id, "failed")
+            raise ExtensionError(502, "source_unreachable", f"the extension cannot start: {exc.strerror}") from None
+        try:
+            out, _ = await asyncio.wait_for(process.communicate(), INITIALIZE_TIMEOUT)
+            outside = outside_modules(json.loads(out), code, entry) if process.returncode == 0 else None
+        except (TimeoutError, ValueError, AttributeError):
+            outside = None
+        finally:
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+        if outside is None:
+            self._set_state(extension_id, "failed")
+            raise ExtensionError(502, "source_unreachable", "the code of the extension cannot be read by Deno")
+        if outside:
+            self._set_state(extension_id, "failed")
+            log.warning("extension %s imports %d files outside its folder: not started", extension_id, len(outside))
+            raise ExtensionError(
+                422, "invalid_package", "the extension imports files that are not in its package: it is not started"
+            )
 
     def _failed(self, extension_id: str) -> None:
         """The process of a running extension broke (crash, timeout, oversized line): `failed`, no restart (#144)."""

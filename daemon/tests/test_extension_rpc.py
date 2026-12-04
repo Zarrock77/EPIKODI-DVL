@@ -116,3 +116,70 @@ def test_stderr_goes_to_the_log_with_the_extension_id(caplog):
     with caplog.at_level(logging.INFO, logger="mediad.extensions"):
         _run(body)
     assert "extension org.dvl.fake: 'hello\\rforged line'" in caplog.text
+
+
+def test_an_extension_that_never_reads_its_input_cannot_hold_a_call_or_a_stop(monkeypatch):
+    monkeypatch.setattr(rpc, "SEND_TIMEOUT", 0.5)
+
+    async def body(channel, failures):
+        with pytest.raises(ExtensionFailed):
+            await channel.call("flood", timeout=30)  # the answers to its calls fill the pipe
+        assert failures == ["it does not read its input (0.5 s)"]
+        assert channel.process.returncode is not None
+
+    _run(body)
+
+
+def test_a_stop_ends_within_its_grace_whatever_the_extension_does(monkeypatch):
+    async def body(channel, failures):
+        flood = asyncio.create_task(channel.call("flood", timeout=30))
+        await asyncio.sleep(0.5)  # the pipe is full: the reader waits to answer
+        started = asyncio.get_running_loop().time()
+        await channel.stop(1.0)
+        assert asyncio.get_running_loop().time() - started < 3
+        assert channel.process.returncode is not None and failures == []
+        with pytest.raises(ExtensionFailed):
+            await flood
+
+    _run(body)
+
+
+def test_a_flood_on_stderr_is_cut_to_its_rate(caplog):
+    async def body(channel, failures):
+        await channel.call("stderr_flood", {"count": 5000})
+        for _ in range(100):
+            if "the others are dropped" in caplog.text:
+                break
+            await asyncio.sleep(0.05)
+
+    with caplog.at_level(logging.INFO, logger="mediad.extensions"):
+        _run(body)
+    assert caplog.text.count("extension org.dvl.fake: 'x'") <= 2 * rpc.STDERR_RATE  # at most two windows
+    assert "lines a second to stderr: the others are dropped" in caplog.text
+    assert "lines of stderr dropped" in caplog.text  # the count, at the latest when the reading ends
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"jsonrpc": "2.0", "id": [1], "result": 1}',  # an id that cannot be looked up
+        '{"jsonrpc": "2.0", "id": true, "method": "dvl.version"}',
+        "[" * 100_000 + "]" * 100_000,  # nested too deep for the parser
+    ],
+)
+def test_a_message_the_reader_cannot_handle_kills_the_extension(line):
+    async def body(channel, failures):
+        with pytest.raises(ExtensionFailed):
+            await channel.call("raw", {"line": line}, timeout=5)
+        assert len(failures) == 1 and channel.process.returncode is not None
+
+    _run(body)
+
+
+def test_an_id_holding_a_lone_surrogate_is_answered_without_breaking_the_channel():
+    async def body(channel, failures):
+        with pytest.raises(ExtensionFailed):  # `raw` never answers the call itself
+            await channel.call("raw", {"line": r'{"jsonrpc": "2.0", "id": "\ud800", "method": "dvl.version"}'}, 1)
+        assert failures == ["no answer to raw in 1 s"]  # not a reader that died on the echo of the id
+
+    _run(body)
