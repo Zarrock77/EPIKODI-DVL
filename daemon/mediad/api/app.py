@@ -293,9 +293,9 @@ def create_app(
         return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=409)
 
     add_catalogue_routes(app, db, any_token, image_folder)
-    add_profile_routes(app, db, any_token, local_only)
-    logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     events = EventHub(lambda: player.snapshot())
+    add_profile_routes(app, db, any_token, local_only, events.publish)
+    logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     # Extensions live in the data folder next to the database; in memory, in a temporary folder.
     data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
     extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)

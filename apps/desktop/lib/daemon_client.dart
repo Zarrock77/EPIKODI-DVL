@@ -479,6 +479,13 @@ abstract class DaemonClient {
   /// Its history, progress and settings are deleted with it. The last profile is refused.
   Future<void> deleteProfile(int id);
   Future<List<AvatarChoice>> avatars();
+
+  /// The theme id saved for profile [id] (`GET /profiles/{id}/settings`); it may be a theme this app
+  /// does not have.
+  Future<String> profileTheme(int id);
+
+  /// Saves [theme] for profile [id]. The other settings of the profile stay as they are.
+  Future<void> saveProfileTheme(int id, String theme);
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -503,6 +510,7 @@ class HttpDaemonClient implements DaemonClient {
     );
     if (adapter != null) dio.httpClientAdapter = adapter;
     _api = api.RestClient(dio);
+    _dio = dio;
   }
 
   @override
@@ -512,6 +520,7 @@ class HttpDaemonClient implements DaemonClient {
   /// Set it again when the daemon was started with a new one.
   String? token;
   late final api.RestClient _api;
+  late final Dio _dio;
 
   @override
   Map<String, String> get authHeaders => {
@@ -817,6 +826,18 @@ class HttpDaemonClient implements DaemonClient {
     for (final a in (await _send(_api.profiles.listAvatars)).items)
       AvatarChoice(a.name, a.label, a.url),
   ];
+
+  @override
+  Future<String> profileTheme(int id) async =>
+      (await _send(() => _api.profiles.profileSettings(profileId: id))).theme;
+
+  @override
+  Future<void> saveProfileTheme(int id, String theme) =>
+      // A raw request: the generated client sends every key, and a null key is a reset to its default.
+      _send(
+        () =>
+            _dio.patch<void>('/profiles/$id/settings', data: {'theme': theme}),
+      );
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {

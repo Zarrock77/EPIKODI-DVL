@@ -31,3 +31,21 @@ Tests live in `daemon/tests/`: `test_recognize.py` (name recognition, including 
 `test_webdav.py` (listing and walking), `test_api.py` (health, no password returned), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing, devices kept across a restart, database created at `MEDIAD_DB`), `test_mdns.py` (lifespan, mDNS turned off, service type), `test_config.py` (settings read from the environment, wrong values refused, log level and format), `test_db.py` (migrations, backup, newer database refused, see [database.md](database.md)), `test_player.py` (player channel: forwarding of play, pause and resume, 409, position reports, ignored garbage, disconnection, replacement and close of the old socket), `test_control_api.py` (the control API with a fake player on `/ws/player`: each playback command and each remote key sends its message, a seek or volume delta computed from the last report and kept in range, `409` `player_not_connected` for every route without a player, `nothing_playing` and `volume_unknown`, `422` `invalid_body` for an unknown key, a seek with both fields or none, a volume out of range, a paired phone allowed, no token or a revoked phone refused with `401` and nothing sent, `/ws/player` refused to a phone, a key never delivered later, the `tracks` report kept and published as `playback.tracks`), `test_stream.py` (streaming: 200, Range 206, traversal and SSRF attempts, 502, closing of the upstream response).
 `test_extension_runtime.py`, `test_extension_rpc.py`, `test_extension_lifecycle.py` and `test_extension_api.py` (launch flags, protocol, lifecycle and isolation under Deno, routes: [extension-runtime.md](extension-runtime.md)), `test_extension_manifest.py` (manifest fields, the committed JSON Schema, the example of the [developer guide](../extensions/package-format.md)) and `test_extension_package.py` (package validation: every field, refused hosts, zip slip, links, zip bombs, fake images) build their packages with `extension_package.py`.
 The shared fixtures are in `conftest.py` and `dav_mock.py`.
+
+## Integration tests against the demo share
+
+`tests/integration/` holds tests marked `integration` that run against the
+[demo network share](../demo-library/share.md), as a NAS would serve it. They are skipped, with a
+reason, unless `MEDIAD_TEST_SHARE_URL` is set, so `uv run pytest` stays offline and green without
+Docker. `uv run pytest -m integration` without that variable stops with an error instead
+(`tests/integration/conftest.py`), so a run that selects them cannot pass with every test skipped. To run them, start the share, then (bash, from `daemon/`, with the login of `.env`):
+
+```
+MEDIAD_TEST_SHARE_URL=http://127.0.0.1:8080/media MEDIAD_TEST_SHARE_USER=demo MEDIAD_TEST_SHARE_PASSWORD=change-me uv run pytest -m integration -rs
+```
+
+They need at least one file of 4 bytes or more on the share. Today they check that the share is
+indexed with its login, that a wrong password is refused (the index fails with `401` today; once #428 is merged the
+source is refused at once with `502 share_login_refused`, and the test accepts both), and that a `Range` of a
+file is streamed by `GET /sources/{id}/stream`. The CI runs them in the job *Daemon against the demo
+share* ([pipeline](../ci/pipeline.md#jobs)). The full set of network source tests is #365.

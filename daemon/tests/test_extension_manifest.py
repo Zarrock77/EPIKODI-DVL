@@ -41,7 +41,7 @@ def test_an_id_must_be_a_lower_case_reverse_domain(id_):
     assert loc == ("id",) and ("reverse domain" in msg or "64 characters" in msg)
 
 
-@pytest.mark.parametrize("version", ["1.0", "01.0.0", "v1.0.0", "1.0.0-", "1.0.0+"])
+@pytest.mark.parametrize("version", ["1.0", "01.0.0", "v1.0.0", "1.0.0-", "1.0.0+", "1\u0661.0.0"])  # Arabic-Indic
 def test_the_version_must_be_semver(version):
     assert _errors(manifest(version=version)) == [
         (("version",), "must be a semantic version such as 1.0.0 or 2.1.0-beta.1")
@@ -49,7 +49,7 @@ def test_the_version_must_be_semver(version):
 
 
 def test_a_text_field_cannot_be_blank_or_hold_a_line_break():
-    assert _errors(manifest(name="  ")) == [(("name",), "must not be empty")]
+    assert _errors(manifest(name="  ")) == [(("name",), "must not be empty or only invisible characters")]
     assert _errors(manifest(name="a\nb"))[0][0] == ("name",)
     assert Manifest.model_validate(manifest(description="Line one.\nLine two.")).description.count("\n") == 1
 

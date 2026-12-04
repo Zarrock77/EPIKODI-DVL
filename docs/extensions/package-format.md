@@ -32,10 +32,20 @@ permissions allow it (ADR 0006, section 2). Bundle every dependency in the packa
 | Compression of a file of more than 1 MB | at most 100 times smaller than the file (else it looks like a zip bomb) |
 | `manifest.json` | 64 KB, UTF-8 JSON |
 | One image in `assets/` | 256 KB, PNG or JPEG |
+| Compression of each file | deflate, or none: bzip2, LZMA and Zstandard are refused (the daemon could not bound what they decompress) |
+| A path in the package | 128 characters |
 
 Paths use `/` between folders. A package is refused when an entry is an absolute path, uses a
 backslash or a drive letter, holds `..`, `.` or an empty part, is a link (Unix symlink, Windows
 symlink or junction) or any other special file, or when two names differ only by their case.
+
+Names that Windows would write somewhere else than they say are refused too, on every system, so a
+package behaves the same everywhere: a character among `< > : " | ? *` (`lib/x.ts:hidden` would be a
+hidden stream), a name ending with a dot or a space (`main.ts.` would overwrite `main.ts`), a device
+name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension),
+an images folder not written `assets/` in lower case (`Assets/` is the same folder on Windows), a
+file whose name is also the folder of other entries, and a name holding a direction mark or a line
+separator (`lib/\u202egnp.ts` shows as `lib/st.png`).
 
 ## The manifest
 
@@ -48,7 +58,7 @@ daemon's own messages are clearer than the schema's.
 |---|---|---|
 | `id` | Lower-case reverse domain name, at least two parts, at most 64 characters: a domain the author controls, written backwards | `"org.dvl.weather"` |
 | `name` | Text, 1 to 40 characters, no line break. Shown to the user | `"Weather"` |
-| `version` | [Semantic version](https://semver.org/) | `"1.2.0"`, `"2.0.0-beta.1"` |
+| `version` | [Semantic version](https://semver.org/), with the digits `0` to `9` only | `"1.2.0"`, `"2.0.0-beta.1"` |
 | `author` | Text, 1 to 64 characters | `"DVL team"` |
 | `description` | Text, 1 to 280 characters; line breaks allowed | `"Shows the weather of a city."` |
 | `type` | One of `source` (adds media), `metadata` (completes the library), `widget` (a home-screen item), `playback` (reacts to what plays). The extension points themselves are the API of #139 | `"widget"` |
@@ -58,6 +68,12 @@ daemon's own messages are clearer than the schema's.
 | `settings` | Optional. List of at most 10 settings, each with its own `id` (see below) | |
 | `icon` | Optional. Path of a PNG or JPEG file of `assets/` | `"assets/icon.png"` |
 
+The texts the user reads before accepting the install (`name`, `author`, `description`, the labels
+and values of the settings) must show something: a text made only of spaces or invisible marks is
+refused. They must not hold a direction mark (it reverses what follows: `Weather` then U+202E then
+`gnp.exe` shows as `Weatherexe.png`), a line or paragraph separator, or a lone surrogate. A joiner
+inside an emoji is kept.
+
 ### Permissions
 
 The user reads them, in plain language, before accepting the install (#142). Ask only for what the
@@ -65,7 +81,7 @@ extension uses.
 
 | Permission | What the extension may do |
 |---|---|
-| `network:<host>` | Call `https://<host>` (port 443 only). One permission per host. Never the local network: `localhost`, IP addresses, `.local` names and names without a dot are refused, and a name that resolves to a private address is blocked by the runtime (ADR 0006, section 2) |
+| `network:<host>` | Call `https://<host>` (port 443 only). One permission per host. Never the local network: `localhost`, IP addresses (also written in hexadecimal, such as `0x8.0x8.0x8.0x8`: a name must end with a label that starts with a letter), `.local` names and names without a dot are refused, and a name that resolves to a private address is blocked by the runtime (ADR 0006, section 2) |
 | `storage` | Read and write files in its own data folder, and nowhere else |
 | `library.read` | Read the library: movies, series, music |
 | `library.write` | Change the metadata of the library (a metadata provider) |
@@ -89,8 +105,8 @@ no secret setting: an `id` made of words such as `password`, `token`, `key` or `
 | `type` | `text`, `number` or `choice` |
 | `id` | A lower-case letter, then up to 31 lower-case letters, digits or `_`. Unique in the manifest |
 | `label` | Text shown next to the field, 1 to 40 characters |
-| `default` | Optional. `text`: up to 200 characters (empty by default). `number`: a number (0 by default), between `min` and `max`. `choice`: the `value` of one choice (the first choice by default) |
-| `min`, `max` | `number` only, optional |
+| `default` | Optional. `text`: up to 200 characters (empty by default), no control character. `number`: a number (0 by default), between `min` and `max`. `choice`: the `value` of one choice (the first choice by default) |
+| `min`, `max` | `number` only, optional. Like `default`, a finite number: `Infinity` and `NaN` are refused |
 | `choices` | `choice` only: 2 to 20 objects `{"value", "label"}`, `value` of 1 to 32 characters and unique |
 
 ## How the package is checked
@@ -105,9 +121,11 @@ come first: when one fails, nothing is decompressed and only those problems are 
 | `package: is not a zip archive, or it is damaged` | Build the package again with a zip tool |
 | `package: is 23068672 bytes once uncompressed, the limit is 20971520` | Remove what the extension does not use; see [Limits](#limits) |
 | `"../evil.ts": goes outside the package (..)` | Zip the extension folder itself, with relative paths |
-| `"lib\evil.ts": uses a backslash: package paths separate folders with /` | Use a zip tool that writes `/` |
+| `"lib\\evil.ts": uses a backslash: package paths separate folders with /` (the name is quoted as in JSON, so the backslash shows twice) | Use a zip tool that writes `/` |
 | `"link.ts": is a link or a special file: a package holds plain files and folders only` | Replace the link by the file itself |
 | `"data.bin": is compressed more than 100 times: refused as a possible zip bomb` | Do not ship large blank or repeated data |
+| `"data.bin": uses an unsupported compression: use deflate (or no compression)` | Build the package with the default zip method (deflate) |
+| `"main.ts.": ends a name with a dot or a space, which Windows removes` | Rename the file |
 | `"lib/data.ts": cannot be read: the file is damaged or encrypted` | Build the package again, without a password |
 | `manifest.json: is missing: it must be at the root of the package` | Zip the content of the folder, not the folder |
 | `manifest.json: is not valid JSON: Expecting ',' delimiter at line 4, column 3` | Fix the JSON at that place |

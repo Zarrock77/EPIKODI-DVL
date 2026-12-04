@@ -42,6 +42,8 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | DELETE | `/profiles/{profile_id}` | Delete a profile and its data: `204`, or `409` `last_profile`. Local token only. |
 | GET | `/profiles/active` | The profile active for every client, or `409` `no_active_profile`. Any token. |
 | POST | `/profiles/{profile_id}/activate` | Make a profile active: `200` with it. Local token only. |
+| GET | `/profiles/{profile_id}/settings` | The settings of a profile (theme, subtitle style), defaults included. Any token. Keys and rules: [profiles.md](profiles.md#settings-of-a-profile). |
+| PATCH | `/profiles/{profile_id}/settings` | Change some settings: only the keys sent change, `null` resets one; an unknown key or value is a `422`. Publishes `profile.settings_changed`. Local token only. |
 | GET | `/avatars` | The avatars shipped with the daemon: `name`, `label`, `url`. Any token. |
 | GET | `/avatars/{name}` | One avatar image (SVG). Any token. Rules and licences: [profiles.md](profiles.md). |
 | GET | `/extensions` | `{"items": [...]}`: `id`, `name`, `version`, `type`, `state`, `permissions` of each installed extension. Any token. |

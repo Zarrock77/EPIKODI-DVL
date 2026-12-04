@@ -70,6 +70,7 @@ DEVICE_OK = [
     ("GET", "/continue-watching", None),
     ("GET", "/profiles", None),
     ("GET", "/profiles/active", None),
+    ("GET", "/profiles/1/settings", None),
     ("GET", "/avatars", None),
     ("GET", "/avatars/x", None),
     ("GET", "/images/1?size=thumb", None),
@@ -87,6 +88,7 @@ LOCAL_ONLY = [
     ("PATCH", "/profiles/1", {"name": "Renamed"}),
     ("DELETE", "/profiles/1", None),
     ("POST", "/profiles/1/activate", None),
+    ("PATCH", "/profiles/1/settings", {"theme": "repere"}),
     ("POST", "/extensions", None),  # no package: a 422 for the local token
     ("POST", "/extensions/x/start", None),
     ("POST", "/extensions/x/stop", None),

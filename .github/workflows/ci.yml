@@ -121,6 +121,57 @@ jobs:
       - name: Single executable
         run: uv run python scripts/build_exe.py
 
+  daemon-share:
+    name: Daemon against the demo share
+    needs: changes
+    if: needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: daemon
+    env:
+      # Login of daemon/compose.yaml; the password is drawn at random by the first step.
+      DEMO_SHARE_USER: ci
+      DEMO_SHARE_ROOT: ./share-ci
+    steps:
+      - name: Random share password
+        # No password in the repository (CLAUDE.md): a new one per run, masked in the logs.
+        working-directory: .
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "DEMO_SHARE_PASSWORD=$password" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - run: uv sync --locked
+      - name: Generated library
+        # A few small files with names to recognise: no demo media is downloaded in CI.
+        run: |
+          mkdir -p share-ci/Films "share-ci/Series/Demo Show"
+          for name in "Films/Big.Buck.Bunny.2008.1080p.mkv" "Films/Sintel (2010).mkv" \
+                      "Series/Demo Show/Demo.Show.S01E01.mkv"; do
+            head -c 65536 /dev/urandom > "share-ci/$name"
+          done
+      - name: Start the demo share
+        run: docker compose up --detach --wait --build
+      - name: Integration tests
+        env:
+          MEDIAD_TEST_SHARE_URL: http://127.0.0.1:8080/media
+          MEDIAD_TEST_SHARE_USER: ${{ env.DEMO_SHARE_USER }}
+          MEDIAD_TEST_SHARE_PASSWORD: ${{ env.DEMO_SHARE_PASSWORD }}
+        run: uv run pytest -m integration -rs
+      - name: Share logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop the demo share
+        if: always()
+        run: docker compose down
+
   desktop:
     name: Desktop app (${{ matrix.os }})
     needs: changes
@@ -294,7 +345,7 @@ jobs:
     # because its part did not change is fine.
     name: CI result
     if: always()
-    needs: [changes, lint, daemon, api-client, desktop, mobile, docs, secrets]
+    needs: [changes, lint, daemon, daemon-share, api-client, desktop, mobile, docs, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

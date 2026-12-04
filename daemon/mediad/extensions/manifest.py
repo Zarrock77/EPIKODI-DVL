@@ -28,9 +28,10 @@ NETWORK = "network:"
 _LABEL = r"[a-z](?:[a-z0-9-]*[a-z0-9])?"
 ID_PATTERN = rf"^{_LABEL}(?:\.{_LABEL})+$"
 # semver.org, section "Is there a suggested regular expression"
+# [0-9] instead of \d: in Python \d also matches the other Unicode digits, which the exported schema refuses.
 SEMVER_PATTERN = (
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
-    r"(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
+    r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+    r"(?:-((?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?"
     r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$"
 )
 SETTING_ID_PATTERN = r"^[a-z][a-z0-9_]{0,31}$"
@@ -43,17 +44,36 @@ def _fail(message: str) -> PydanticCustomError:
     return PydanticCustomError("manifest", message)
 
 
-def _text(limit: int, multiline: bool = False):
-    """A text of 1 to `limit` characters, not blank, without control characters (a line break only if `multiline`)."""
+# Marks that change the direction of the text around them: "Weather‮gnp.exe" shows as "Weatherexe.png".
+_BIDI = {chr(c) for c in [*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F, 0x061C]}
+
+
+def unsafe_character(text: str) -> bool:
+    """Whether `text` holds a direction mark, a line or paragraph separator, or a lone surrogate.
+
+    They change what a user reads before accepting an install (and what a screen reader speaks).
+    """
+    return any(c in _BIDI or unicodedata.category(c) in ("Cs", "Zl", "Zp") for c in text)
+
+
+def _visible(c: str) -> bool:
+    return unicodedata.category(c)[0] not in "CZ"  # neither a control, a format mark nor a space
+
+
+def _text(limit: int, multiline: bool = False, empty: bool = False):
+    """A text of at most `limit` characters with something visible in it (or empty, if `empty`), without
+    control characters (a line break only if `multiline`), direction marks or line separators."""
 
     def check(value: str) -> str:
-        if not value.strip():
-            raise _fail("must not be empty")
+        if not (value or empty) or (value and not any(map(_visible, value))):
+            raise _fail("must not be empty or only invisible characters")
         if len(value) > limit:
             raise _fail(f"must be at most {limit} characters")
         allowed = "\n" if multiline else ""
         if any(unicodedata.category(c) == "Cc" and c not in allowed for c in value):
             raise _fail("must not hold control characters" + ("" if multiline else " such as a line break"))
+        if unsafe_character(value):
+            raise _fail("must not hold direction marks or line separators")
         return value
 
     return AfterValidator(check)
@@ -110,8 +130,10 @@ def host_problem(host: str) -> str | None:
     if "." not in host:
         return "a name without a dot is not allowed: it names a machine of the local network"
     labels = host.split(".")
-    if len(host) > 253 or not all(_HOST_LABEL.fullmatch(label) for label in labels) or labels[-1].isdigit():
+    if len(host) > 253 or not all(_HOST_LABEL.fullmatch(label) for label in labels):
         return "is not a valid host name"
+    if not labels[-1][0].isalpha():  # every top-level domain does; "0x8.0x8.0x8.0x8" is the address 8.8.8.8
+        return "an IP address is not allowed, use a host name (its last label must start with a letter)"
     return None
 
 
@@ -173,6 +195,7 @@ def _id(value: str) -> str:
     return value
 
 
+Finite = Annotated[float, Field(allow_inf_nan=False)]  # Infinity and NaN: not JSON, and no usable bound
 Id = Annotated[str, Field(json_schema_extra={"pattern": ID_PATTERN, "maxLength": 64}), AfterValidator(_id)]
 Label = Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 40}), _text(40)]
 SettingId = Annotated[str, Field(json_schema_extra={"pattern": SETTING_ID_PATTERN}), AfterValidator(_setting_id)]
@@ -187,16 +210,16 @@ class TextSetting(_Strict):
     type: Literal["text"]
     id: SettingId
     label: Label
-    default: Annotated[str, Field(max_length=200)] = ""
+    default: Annotated[str, Field(json_schema_extra={"maxLength": 200}), _text(200, empty=True)] = ""
 
 
 class NumberSetting(_Strict):
     type: Literal["number"]
     id: SettingId
     label: Label
-    default: float = 0  # a whole number is accepted and read as a float
-    min: float | None = None
-    max: float | None = None
+    default: Finite = 0  # a whole number is accepted and read as a float
+    min: Finite | None = None
+    max: Finite | None = None
 
     @model_validator(mode="after")
     def _within_bounds(self):

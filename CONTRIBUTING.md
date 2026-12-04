@@ -72,6 +72,15 @@ jobs of the parts you changed (daemon, desktop, mobile): a pull request is merge
 **`CI result`** check is green, and a skipped job counts as passed. See
 [`docs/ci/pipeline.md`](docs/ci/pipeline.md).
 
+## Demo network share
+
+To work on network sources without a NAS, `daemon/compose.yaml` serves the demo library read-only over
+WebDAV behind a login. From `daemon/`: install the library
+(`uv run python scripts/install_demo_library.py --reduced`), copy `.env.example` to `.env`, then
+`docker compose up -d --wait`. Add `http://127.0.0.1:8080/media` as a WebDAV source in the desktop
+app, with the `DEMO_SHARE_USER` and `DEMO_SHARE_PASSWORD` of `.env`. Stop it with `docker compose down`.
+Details in [`docs/demo-library/share.md`](docs/demo-library/share.md).
+
 ## What every change carries
 
 - **Documentation** of the code it adds or changes, in the same pull request, under the folder of its
