@@ -15,6 +15,12 @@ recognised from (`media.recognized_path`): new files and renamed ones, plus the 
 tags the run read again (changed files). An unchanged file is never recognised again, so a second
 scan writes nothing. A `missing` file keeps its rows.
 
+The run is one transaction, and each file is written in a savepoint of its own: a file whose rows
+cannot be written (a value SQLite refuses, for example) is rolled back alone, logged by its media id
+at WARNING (never its path) and recognised again at the next run; the other files are written. An
+audio file that could not be read now keeps its rows and is read again at the next run
+([music.md](music.md#failures)).
+
 ## What it writes
 
 | Recognition | Rows |
