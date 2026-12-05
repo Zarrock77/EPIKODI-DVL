@@ -59,6 +59,7 @@ nav:
           - daemon/player-channel.md
           - daemon/events.md
           - daemon/streaming.md
+          - daemon/credentials.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
       - Desktop app:
@@ -129,6 +130,7 @@ nav:
       - adr/0005-data-storage-and-image-cache.md
       - adr/0006-extension-runtime-and-isolation.md
       - adr/0007-packaging-and-daemon-lifecycle.md
+      - adr/0008-share-credential-storage.md
       - adr/0009-network-share-protocol.md
   - Extensions:
       - extensions/README.md

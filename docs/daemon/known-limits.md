@@ -9,10 +9,10 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   HTTPS is a later issue). The pairing attempts are limited per client IP (5 wrong codes, 5 minutes) and
   globally (30), the counts live in memory, and phones behind one NAT share an IP budget
   (`shortcut:` in `api/auth.py`). `POST /pair` has no other rate limit.
-- **Share logins are kept in memory, in clear text.** Sources are saved in the database, but the
-  `username` and `password` of a WebDAV source are not (`source.credential_ref` stays `NULL`): after a
-  restart the share answers `401` until the source is added again. Encrypted storage (#91) is needed
-  before the login is saved.
+- **Share logins are only as safe as the data folder.** They are encrypted in the database, but the key
+  file `secret.key` sits next to it: a copy of the whole folder exposes them, and a database moved
+  without its key loses them. A login cannot be changed: remove the source and add it again. See
+  [credentials.md](credentials.md#known-limits).
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
 - **The image cache keeps unused images until they are evicted**, caches TMDB images only, and
@@ -37,7 +37,7 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
 - **A self-signed HTTPS certificate is refused**: such a share fails its check as
   `source_unreachable`; use the http address of the NAS ([ADR 0009](../adr/0009-network-share-protocol.md)).
 - **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue,
-  the profiles and the playback progress are; share logins, the index progress and the player state are still in memory.
+  the profiles, the playback progress and the share logins (encrypted) are; the index progress and the player state are still in memory.
   Each story adds its tables as a migration ([database.md](database.md)). The `extensions` package
   is empty until its story starts (`shortcut:` in its `__init__.py`).
 - **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the

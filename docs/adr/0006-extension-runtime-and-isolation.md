@@ -178,7 +178,9 @@ script. The desktop app draws it with its own components, colours and focus ring
 - **Settings**: the manifest declares settings (a text, a number or a choice, with a label), drawn as a
   form by the client and stored by the daemon; they come back in the parameters of `widget.render`.
   They are stored in clear, so the first version has **no secret setting** (an API key, a password):
-  that waits for the credential storage decision (#91, ADR 0005).
+  that waits for the credential storage decision. That decision is now
+  [ADR 0008](0008-share-credential-storage.md) (#91): an extension story that needs a secret setting can
+  store it encrypted the same way.
 - **Size**: at most 16 KB per answer. The slot measures, and how this format fits them, are in the
   [home screen page](../desktop/home-screen.md#the-widget-slot) (#284).
 
@@ -259,7 +261,8 @@ Negative:
   isolation is weaker than measured here.
 - Private IPv6 ranges cannot be denied with Deno 2.9.8 (finding 5); only `[::1]` is. An allowed name
   that resolves to a private IPv6 address of the local network is not blocked.
-- A widget cannot use a service that needs an API key until #91 is decided.
+- A widget cannot use a service that needs an API key until an extension story adds secret settings,
+  stored encrypted as share logins are ([ADR 0008](0008-share-credential-storage.md), #91).
 
 ## To validate
 
