@@ -11,8 +11,8 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   (`shortcut:` in `api/auth.py`). `POST /pair` has no other rate limit.
 - **Share logins are only as safe as the data folder.** They are encrypted in the database, but the key
   file `secret.key` sits next to it: a copy of the whole folder exposes them, and a database moved
-  without its key loses them. A login cannot be changed: remove the source and add it again. See
-  [credentials.md](credentials.md#known-limits).
+  without its key loses them. A login cannot be changed: remove the source and add it again. A share whose check fails is
+  not saved, so its login is never stored. See [credentials.md](credentials.md#known-limits).
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
 - **The image cache keeps unused images until they are evicted**, caches TMDB images only, and
@@ -33,7 +33,8 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   log then holds the path ([streaming.md](streaming.md#local-sources)). The `webdav_transport` injected by tests must handle both
   sync (scan) and async (stream) requests, as `httpx.MockTransport` does.
 - **No SMB.** Only WebDAV shares and local folders are implemented: the choice, and what a user whose
-  NAS only offers SMB does, are in [ADR 0009](../adr/0009-network-share-protocol.md).
+  NAS only offers SMB does, are in [ADR 0009](../adr/0009-network-share-protocol.md). How network
+  sources work and their own limits: [network-sources.md](network-sources.md#known-limits).
 - **A self-signed HTTPS certificate is refused**: such a share fails its check as
   `source_unreachable`; use the http address of the NAS ([ADR 0009](../adr/0009-network-share-protocol.md)).
 - **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue,

@@ -5,7 +5,7 @@
 The daemon (package `mediad`, proof of concept) is the single authority of the media center
 backend, as described in ADR 0002. In its current state it does nine things:
 
-1. connects to a WebDAV share and lists its tree,
+1. connects to a WebDAV share, checks it and lists its tree ([network-sources.md](network-sources.md)),
 2. recognizes movie and episode file names,
 3. indexes them into a catalogue of movies and series, enriched from TMDB (overview, rating, cast) and
    listed page by page by the API, and keeps their images in a local cache, so the library shows
@@ -78,6 +78,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [api-client.md](api-client.md) | The generated Dart client (`packages/api_client`) and how to regenerate it |
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
 | [discovery.md](discovery.md) | mDNS announcement: service, TXT record (`api`, `id`), address rules, goodbye on stop, how to check it |
+| [network-sources.md](network-sources.md) | WebDAV shares: adding one, the connection check and its outcomes, indexing, streaming, logins, the demo share and its tests |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [credentials.md](credentials.md) | Share logins encrypted in the database: the key file, a login that cannot be read, the leak tests |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |

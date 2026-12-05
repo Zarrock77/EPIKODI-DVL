@@ -58,6 +58,7 @@ nav:
           - daemon/image-cache.md
           - daemon/player-channel.md
           - daemon/events.md
+          - daemon/network-sources.md
           - daemon/streaming.md
           - daemon/credentials.md
           - daemon/run-and-test.md
