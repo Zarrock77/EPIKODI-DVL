@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 
 /// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `tracks`, `back`.
 class Calls {
@@ -313,6 +314,7 @@ void main() {
       WidgetTester tester, {
       required bool raised,
       List<String> lines = const ['Hello,', 'world'],
+      SubtitleStyle style = const SubtitleStyle(),
     }) async {
       tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1;
@@ -323,7 +325,7 @@ void main() {
             body: Stack(
               fit: StackFit.expand,
               children: [
-                PlayerSubtitles(lines: lines, raised: raised),
+                PlayerSubtitles(lines: lines, raised: raised, style: style),
                 Calls().overlay(),
               ],
             ),
@@ -361,7 +363,8 @@ void main() {
         final decoration =
             tester.widget<DecoratedBox>(box().first).decoration
                 as BoxDecoration;
-        expect(decoration.color, Colors.black.withValues(alpha: 0.78));
+        // `scrim` of the tokens, #000000C7: black at 78 %.
+        expect(decoration.color, SubtitleBackground.translucent.color);
         expect(decoration.borderRadius, BorderRadius.circular(8));
       },
     );
@@ -383,5 +386,34 @@ void main() {
       expect(find.bySemanticsLabel(RegExp('Hello')), findsNothing);
       semantics.dispose();
     });
+
+    testWidgets(
+      'drawn in the style of the profile, still above the seek bar at 200 %',
+      (tester) async {
+        await showSubtitles(
+          tester,
+          raised: true,
+          style: const SubtitleStyle(
+            size: 200,
+            color: SubtitleColor.yellow,
+            background: SubtitleBackground.opaque,
+          ),
+        );
+
+        final text = tester.widget<Text>(find.text('Hello,\nworld'));
+        expect(text.style?.fontSize, 80);
+        expect(text.style?.color, SubtitleColor.yellow.color);
+        final decoration =
+            tester.widget<DecoratedBox>(box().first).decoration
+                as BoxDecoration;
+        expect(decoration.color, SubtitleBackground.opaque.color);
+        final subtitles = tester.getRect(box().first);
+        expect(subtitles.width, lessThanOrEqualTo(1600));
+        expect(
+          subtitles.bottom,
+          lessThanOrEqualTo(tester.getRect(seekBar()).top),
+        );
+      },
+    );
   });
 }

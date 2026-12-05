@@ -309,6 +309,12 @@ listed. Sizes are canvas pixels.
 - Subtitles: box black 78 %, radius 8, centred, max 800 wide, padding 24 × 14, Subtitle 40 white.
   They stay above the controls, never hidden by them. Their size, colour and background follow the
   subtitle settings (T21).
+- Subtitle settings (T21, chosen by the product owner on 5 December 2026, #377; values in the
+  `subtitle` entry of the tokens): size 75 to 200 % by 25 (the box max width grows in proportion);
+  text colour White `#FFFFFF`, Yellow `#FFD60A`, Amber `#F2B544` or Cream `#F4F1EA` (colours already
+  in the tokens, each 4.5:1 at least on both boxes); background None, Translucent box (`scrim`) or
+  Opaque box (black); with None the text gets a 2 px black outline. Delay -5 to +5 s by 0.1 s, in
+  T21 for the profile and in T15 for the video that plays only.
 - Seek bar at y 820 (6.9). Controls at y 896, from the left as in most players: round « Reculer
   10 s » and « Avancer 10 s » **76** (white 18 %, icon 36 white) around Play/Pause **100** in `accent`
   with the icon in `onAccent`, gap 62; then the volume (round mute, minus and plus 76, the level

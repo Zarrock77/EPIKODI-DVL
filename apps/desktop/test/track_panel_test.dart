@@ -32,15 +32,17 @@ const forcedFile = SubtitleFile(
   forced: true,
 );
 
-/// The panel over a page, as the player opens it. The choices go to [chosen]; an audio choice is then
-/// reported back as libmpv does.
+/// The panel over a page, as the player opens it. The choices go to [chosen]; an audio choice and a
+/// delay are then reported back as the player does.
 Future<void> open(
   WidgetTester tester, {
   ValueNotifier<AudioTracks>? audio,
   ValueNotifier<SubtitleTracks>? subtitles,
+  ValueNotifier<Duration>? delay,
   List<String>? chosen,
 }) async {
   final audioTracks = audio ?? ValueNotifier(const AudioTracks());
+  final subtitleDelay = delay ?? ValueNotifier(Duration.zero);
   tester.view.physicalSize = const Size(1920, 1080);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -53,6 +55,7 @@ Future<void> open(
             (_) => TrackPanel(
               subtitles: subtitles ?? ValueNotifier(const SubtitleTracks()),
               audio: audioTracks,
+              delay: subtitleDelay,
               onSubtitles: (choice) => chosen?.add(switch (choice) {
                 SubtitlesOff() => 'off',
                 EmbeddedSubtitles(:final track) => 'track ${track.id}',
@@ -65,6 +68,10 @@ Future<void> open(
                   selectedId: track.id,
                   described: audioTracks.value.described,
                 );
+              },
+              onDelay: (value) {
+                chosen?.add('delay ${value.inMilliseconds}');
+                subtitleDelay.value = value;
               },
             ),
           ),
@@ -443,6 +450,93 @@ void main() {
       await tester.pump();
 
       expect(checked('French · Commentary · 5.1'), isTrue);
+    });
+  });
+
+  group('subtitle delay', () {
+    /// The delay row, found by its value.
+    Finder delayRow(String value) =>
+        find.widgetWithText(FocusableActionDetector, value);
+
+    testWidgets('shows the delay of the video as an adjustable row', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await open(
+        tester,
+        delay: ValueNotifier(const Duration(milliseconds: 300)),
+      );
+
+      expect(find.text('SUBTITLE DELAY'), findsOneWidget);
+      expect(
+        tester.getSemantics(delayRow('+0.3 s')),
+        isSemantics(
+          label: 'Subtitle delay, For this video',
+          hint: 'Later: the subtitles show after the speech.',
+          value: '0.3 seconds later',
+          increasedValue: '0.4 seconds later',
+          decreasedValue: '0.2 seconds later',
+          isSlider: true,
+          hasIncreaseAction: true,
+          hasDecreaseAction: true,
+        ),
+      );
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'Down reaches it; Right and Left change it by 0.1 s, announced, the focus kept',
+      (tester) async {
+        final announced = listenToAnnouncements(tester);
+        final chosen = <String>[];
+        await open(tester, chosen: chosen);
+
+        await press(tester, LogicalKeyboardKey.arrowDown); // from Off
+        expect(hasFocus(tester, delayRow('0 s')), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+
+        expect(chosen, ['delay 100', 'delay 0', 'delay -100']);
+        expect(announced, [
+          'Subtitle delay: 0.1 seconds later',
+          'Subtitle delay: No delay',
+          'Subtitle delay: 0.1 seconds earlier',
+        ]);
+        expect(hasFocus(tester, delayRow('-0.1 s')), isTrue);
+        expect(find.byType(TrackPanel), findsOneWidget); // it stays open
+      },
+    );
+
+    testWidgets('stops at +5 s: Right does nothing, its chevron is gone', (
+      tester,
+    ) async {
+      final chosen = <String>[];
+      await open(
+        tester,
+        delay: ValueNotifier(const Duration(seconds: 5)),
+        chosen: chosen,
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+
+      expect(chosen, isEmpty);
+      expect(hasFocus(tester, delayRow('+5.0 s')), isTrue);
+      expect(
+        find.descendant(
+          of: delayRow('+5.0 s'),
+          matching: find.byIcon(Icons.chevron_right),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: delayRow('+5.0 s'),
+          matching: find.byIcon(Icons.chevron_left),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

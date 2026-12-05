@@ -4,7 +4,7 @@ Part of the [desktop app documentation](README.md).
 
 The panel the player opens to choose the subtitles and the audio track (`lib/track_panel.dart`),
 screen T15 of the [interface specification](../design/ui-spec.md#7-screens). User story #122, tasks
-#374 (audio) and #376 (subtitles). How the subtitles are drawn over the video is in
+#374 (audio), #376 (subtitles) and #377 (subtitle delay). How the subtitles are drawn over the video is in
 [player-overlay.md](player-overlay.md#subtitles).
 
 ## Opening and closing
@@ -77,6 +77,20 @@ A track is marked « Audio description » when:
 - or its title says so: « Audio description », « Audiodescription », « Described video »,
   « Descriptive audio », « visually impaired », or `AD` as a word in capitals.
 
+## Subtitle delay
+
+Below the two columns, « Subtitle delay » holds one row, « For this video », with a value picker
+(ui-spec 6.8, `ValuePicker`): Left and Right move the delay by 0.1 s, from -5 s to +5 s; a positive
+delay shows the subtitles later. Down from either column reaches it, Up goes back.
+
+- The video starts with the delay of the profile ([settings](settings.md#subtitles)). A change here
+  is for the video that plays only: the right delay depends on the file, so it is not saved, and the
+  next video starts again from the profile's delay (decided by the product owner on 2026-12-05).
+- `PlayerPage` gives it to libmpv (`sub-delay`, in seconds, through `NativePlayer.setProperty`);
+  libmpv then shifts the text that `Player.stream.subtitle` gives, so `PlayerSubtitles` follows.
+- It is one adjustable node named « Subtitle delay, For this video », its value spoken in words
+  (« 0.3 seconds later »); a change is announced « Subtitle delay: 0.3 seconds later ».
+
 ## Accessibility
 
 - What plays has a check icon and the other rows keep its room, so it is not shown by colour alone.
@@ -92,8 +106,8 @@ A track is marked « Audio description » when:
 `test/track_panel_test.dart` checks the words (languages, channels, titles that say audio
 description, embedded subtitles, files and their flags), which subtitles are shown, the order of the
 subtitles column, the checks and the `selected` state, the first focus, the choices and their
-announcements, Right from the subtitles to the audio, tracks that change while the panel is open, and
-Back. `test/auto_hide_overlay_test.dart` checks the Menu key from a hidden overlay, an overlay that
+announcements, Right from the subtitles to the audio, tracks that change while the panel is open, the
+subtitle delay (its semantics, Down to it, Left and Right announced, the end at +5 s), and Back. `test/auto_hide_overlay_test.dart` checks the Menu key from a hidden overlay, an overlay that
 stays under the panel, and the focus back on Play/Pause. `test/daemon_client_test.dart` checks the
 list of files with its absolute URLs.
 

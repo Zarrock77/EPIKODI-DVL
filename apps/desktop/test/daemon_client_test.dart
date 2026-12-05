@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 
 /// Answers every request with [answer] instead of reaching the network.
 class FakeAdapter implements HttpClientAdapter {
@@ -809,4 +810,48 @@ void main() {
       expect(sent, ['PATCH /profiles/2/settings {"theme":"repere"}']);
     },
   );
+
+  test('the subtitle style is read from the settings of the profile, and saved with its four keys only', () async {
+    final sent = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      adapter: FakeAdapter((request) {
+        sent.add(
+          '${request.method} ${request.path} ${jsonEncode(request.data)}',
+        );
+        return reply({
+          'theme': 'veillee',
+          'subtitle_size': 125,
+          'subtitle_color': '#FFD60A',
+          'subtitle_background': '#000000',
+          'subtitle_delay_ms': -300,
+        }, 200);
+      }),
+    );
+
+    expect(
+      await client.subtitleStyle(2),
+      const SubtitleStyle(
+        size: 125,
+        color: SubtitleColor.yellow,
+        background: SubtitleBackground.opaque,
+        delay: Duration(milliseconds: -300),
+      ),
+    );
+
+    await client.saveSubtitleStyle(
+      2,
+      const SubtitleStyle(
+        size: 75,
+        color: SubtitleColor.amber,
+        background: SubtitleBackground.none,
+        delay: Duration(milliseconds: 1200),
+      ),
+    );
+    expect(
+      sent.last,
+      'PATCH /profiles/2/settings {"subtitle_size":75,"subtitle_color":"#F2B544",'
+      '"subtitle_background":"#00000000","subtitle_delay_ms":1200}',
+    );
+  });
 }

@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
 import 'components.dart';
 import 'daemon_client.dart' show SubtitleFile;
 import 'focus_style.dart';
+import 'subtitle_style.dart';
 
 /// Measures of the track panel (T15 in `docs/design/ui-spec.md`), in pixels of the design canvas: a
 /// dialog of 6.11, its rows as the option rows of the profile menu (D1), the check icon of a list item.
@@ -271,21 +272,28 @@ Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
 /// the files next to the video. Audio: the audio tracks of the media. What plays is marked with a check.
 /// A choice calls [onSubtitles] or [onAudio] and is announced (« Subtitles: English, External file »,
 /// « Audio: English, Audio description »); the panel stays open. The focus starts on the subtitles
-/// shown, « Off » when there are none.
+/// shown, « Off » when there are none. Below the columns, the subtitle delay of this video, a value
+/// picker: Left and Right call [onDelay].
 class TrackPanel extends StatelessWidget {
   const TrackPanel({
     super.key,
     required this.subtitles,
     required this.audio,
+    required this.delay,
     required this.onSubtitles,
     required this.onAudio,
+    required this.onDelay,
   });
 
   /// The tracks and what plays; the panel follows their changes.
   final ValueListenable<SubtitleTracks> subtitles;
   final ValueListenable<AudioTracks> audio;
+
+  /// The subtitle delay of the video that plays.
+  final ValueListenable<Duration> delay;
   final ValueChanged<SubtitleChoice> onSubtitles;
   final ValueChanged<AudioTrack> onAudio;
+  final ValueChanged<Duration> onDelay;
 
   static const title = 'Subtitles and audio';
 
@@ -344,6 +352,27 @@ class TrackPanel extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: _Measures.sectionGap),
+                ValueListenableBuilder<Duration>(
+                  valueListenable: delay,
+                  builder: (context, value, _) => _section('Subtitle delay', [
+                    _DelayRow(
+                      choices: PickerChoices<Duration>(
+                        options: SubtitleStyle.delays,
+                        value: value,
+                        describe: (delay) => delayName(delay).written,
+                        speak: (delay) => delayName(delay).spoken,
+                        onChanged: (delay) {
+                          onDelay(delay);
+                          _announce(
+                            context,
+                            'Subtitle delay: ${delayName(delay).spoken}',
+                          );
+                        },
+                      ),
+                    ),
+                  ]),
                 ),
               ],
             ),
@@ -557,6 +586,66 @@ class _TrackRowState extends State<_TrackRow> {
                   ),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The subtitle delay of the video that plays: a value picker (ui-spec 6.8) in a row of the panel.
+/// Left and Right change it by 0.1 s, for this video only; the profile keeps its own delay.
+class _DelayRow extends StatefulWidget {
+  const _DelayRow({required this.choices});
+
+  final PickerChoices<Duration> choices;
+
+  @override
+  State<_DelayRow> createState() => _DelayRowState();
+}
+
+class _DelayRowState extends State<_DelayRow> {
+  var _focused = false;
+
+  static const name = 'For this video';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return FocusableActionDetector(
+      shortcuts: adjustShortcuts,
+      actions: widget.choices.actions,
+      onFocusChange: (focused) => setState(() => _focused = focused),
+      child: widget.choices.semantics(
+        label: 'Subtitle delay, $name',
+        hint: 'Later: the subtitles show after the speech.',
+        child: FocusRing(
+          focused: _focused,
+          radius: _Measures.rowRadius,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: _Measures.rowHeight),
+            padding: const EdgeInsets.symmetric(
+              horizontal: ScreenMeasures.buttonPadding,
+            ),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(_Measures.rowRadius),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    name,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: colors.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                ValuePicker(choices: widget.choices),
+              ],
             ),
           ),
         ),

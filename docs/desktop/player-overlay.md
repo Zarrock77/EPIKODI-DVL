@@ -68,8 +68,17 @@ turned off.
 ## Subtitles
 
 `media_kit_video` draws its own subtitle line; it is turned off (`SubtitleViewConfiguration(visible:
-false)`) and `PlayerSubtitles` draws the lines of `Player.stream.subtitle` as ui-spec 6.12 says: a
-black 78 % box, radius 8, centred, at most 800 wide, padding 24 × 14, bold white 40.
+false)`) and `PlayerSubtitles` draws the lines of `Player.stream.subtitle` as ui-spec 6.12 says,
+through `SubtitleBox` (`lib/subtitle_style.dart`): by default a black 78 % box (`scrim`), radius 8,
+centred, at most 800 wide, padding 24 × 14, bold white 40.
+
+- The size, the text colour and the background follow the subtitle style of the active profile
+  ([settings](settings.md#subtitles)), at once when it changes. `PlayerPage` gets it as a
+  `ValueListenable<SubtitleStyle>` from `SalonApp`, so a video sent from the phone uses it too. The
+  box gets wider in proportion to the size (1600 at 200 %), so a line holds about as many words. With
+  no background the text gets a black outline, so it stays readable on a light picture.
+- The delay is libmpv's (`sub-delay`), set from the profile, and changed for one video in the
+  [track panel](track-panel.md#subtitle-delay).
 
 - `AutoHideOverlay` builds them under the controls (its `underlay`), so they never fade with them.
   While the overlay is shown they sit 16 above the seek bar (`_Osd.controls`, the height of the seek

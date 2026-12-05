@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'subtitle_style.dart';
 import 'track_panel.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
@@ -36,6 +38,7 @@ class PlayerPage extends StatefulWidget {
     this.headers,
     this.link,
     this.subtitleFiles,
+    required this.subtitleStyle,
   });
 
   final NowPlaying media;
@@ -53,6 +56,10 @@ class PlayerPage extends StatefulWidget {
   /// media from outside the library. Their URLs are the daemon's, as [url] is: libmpv sends them the
   /// same [headers].
   final Future<List<SubtitleFile>> Function()? subtitleFiles;
+
+  /// The subtitle style of the active profile: the subtitles are drawn with it, and its delay is the
+  /// one playback starts with.
+  final ValueListenable<SubtitleStyle> subtitleStyle;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -89,6 +96,8 @@ class _PlayerPageState extends State<PlayerPage> {
   String? _subtitleId; // libmpv's `sid`; null: off
   final _loadedFiles =
       <int, String>{}; // libmpv's track id of each file loaded, by file id
+  // The subtitle delay of this video: the profile's at the start, then changed in the track panel only.
+  late final _delay = ValueNotifier(widget.subtitleStyle.value.delay);
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
@@ -238,14 +247,24 @@ class _PlayerPageState extends State<PlayerPage> {
     return ids;
   }
 
+  /// Gives libmpv the subtitle delay of this video (`sub-delay`, in seconds; positive shows them later).
+  Future<void> _applyDelay() async {
+    if (_player.platform case final NativePlayer native) {
+      final seconds = _delay.value.inMilliseconds / 1000;
+      await native.setProperty('sub-delay', seconds.toStringAsFixed(3));
+    }
+  }
+
   void _openTracks() => unawaited(
     showTrackPanel(
       context,
       (_) => TrackPanel(
         subtitles: _subtitles,
         audio: _audio,
+        delay: _delay,
         onSubtitles: (choice) => unawaited(_chooseSubtitles(choice)),
         onAudio: _player.setAudioTrack,
+        onDelay: (delay) => _delay.value = delay,
       ),
     ),
   );
@@ -277,6 +296,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (widget.subtitleFiles case final load?) {
       unawaited(_loadSubtitleFiles(load));
     }
+    _delay.addListener(() => unawaited(_applyDelay()));
+    if (_delay.value != Duration.zero) unawaited(_applyDelay());
     // The tracks libmpv plays, also when it chose them itself (`auto`): media_kit only knows the ones
     // set through it.
     if (_player.platform case final NativePlayer native) {
@@ -306,6 +327,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _audio.dispose();
     _subtitles.dispose();
+    _delay.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -351,7 +373,14 @@ class _PlayerPageState extends State<PlayerPage> {
                       stream: _player.stream.subtitle,
                       initialData: _player.state.subtitle,
                       builder: (context, lines) =>
-                          PlayerSubtitles(lines: lines.data!, raised: shown),
+                          ValueListenableBuilder<SubtitleStyle>(
+                            valueListenable: widget.subtitleStyle,
+                            builder: (context, style, _) => PlayerSubtitles(
+                              lines: lines.data!,
+                              raised: shown,
+                              style: style,
+                            ),
+                          ),
                     ),
                     builder: (context, playFocus) => StreamBuilder<Duration>(
                       stream: _player.stream.position,
@@ -665,15 +694,6 @@ abstract final class _Osd {
       barToTimes +
       barHead +
       2 * (focusPadding + focusWidth);
-  // The subtitle box of ui-spec 6.12.
-  static const subtitleWidth = 800.0;
-  static const subtitleRadius = 8.0;
-  static const subtitlePadding = EdgeInsets.symmetric(
-    horizontal: 24,
-    vertical: 14,
-  );
-  static const subtitleSize = 40.0;
-  static const subtitleLineHeight = 1.35; // body text (ui-spec 4)
 }
 
 /// Seek and volume steps of the keys and buttons.
@@ -984,16 +1004,22 @@ class _Pill extends StatelessWidget {
   }
 }
 
-/// The subtitles over the video (ui-spec 6.12): a black 78 % box, radius 8, centred, at most 800 wide,
-/// in bold white 40. They sit above the controls while the overlay is [raised] (shown), never under
-/// them, and go down to the bottom margin when it hides. Hidden from the screen reader, which would
-/// read them over the audio.
+/// The subtitles over the video (ui-spec 6.12), drawn as [style] says ([SubtitleBox]): by default a
+/// black 78 % box, radius 8, centred, at most 800 wide, in bold white 40. They sit above the controls
+/// while the overlay is [raised] (shown), never under them, and go down to the bottom margin when it
+/// hides. Hidden from the screen reader, which would read them over the audio.
 class PlayerSubtitles extends StatelessWidget {
-  const PlayerSubtitles({super.key, required this.lines, required this.raised});
+  const PlayerSubtitles({
+    super.key,
+    required this.lines,
+    required this.raised,
+    this.style = const SubtitleStyle(),
+  });
 
   /// The lines libmpv shows now (`Player.stream.subtitle`).
   final List<String> lines;
   final bool raised;
+  final SubtitleStyle style;
 
   @override
   Widget build(BuildContext context) {
@@ -1012,34 +1038,7 @@ class PlayerSubtitles extends StatelessWidget {
           ),
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: text.isEmpty
-                ? null
-                : ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: _Osd.subtitleWidth,
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(
-                          _Osd.subtitleRadius,
-                        ),
-                      ),
-                      child: Padding(
-                        padding: _Osd.subtitlePadding,
-                        child: Text(
-                          text,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: _Osd.subtitleSize,
-                            fontWeight: FontWeight.w700,
-                            height: _Osd.subtitleLineHeight,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+            child: text.isEmpty ? null : SubtitleBox(text: text, style: style),
           ),
         ),
       ),

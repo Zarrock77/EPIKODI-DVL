@@ -18,6 +18,7 @@ import 'player_link.dart';
 import 'player_page.dart';
 import 'profiles_page.dart';
 import 'speech.dart';
+import 'subtitle_style.dart';
 import 'theme.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
@@ -159,6 +160,9 @@ class _SalonAppState extends State<SalonApp> {
 
   /// The theme shown: the one of the active profile, switched from the settings.
   final _themes = ThemeSelection(ThemeCatalog.shipped);
+
+  /// The subtitle style of the active profile, also for a video sent from the phone.
+  final _subtitles = SubtitleStyleSelection();
   StreamSubscription<PlayCommand>? _commands;
   StreamSubscription<RemoteKey>? _keys;
   StreamSubscription<PlaybackCommand>? _volumeCommands;
@@ -186,6 +190,7 @@ class _SalonAppState extends State<SalonApp> {
     _volumeCommands?.cancel();
     _volume.dispose();
     _themes.dispose();
+    _subtitles.dispose();
     super.dispose();
   }
 
@@ -205,6 +210,7 @@ class _SalonAppState extends State<SalonApp> {
               url: command.url,
               headers: headersFor(widget.client, command.url),
               link: widget.link,
+              subtitleStyle: _subtitles,
             ),
       ),
     );
@@ -286,6 +292,7 @@ class _SalonAppState extends State<SalonApp> {
             profile: profile,
             onProfileChanged: onChanged,
             themes: _themes,
+            subtitles: _subtitles,
             routes: _routes,
             link: widget.link,
             playerBuilder: widget.playerBuilder,

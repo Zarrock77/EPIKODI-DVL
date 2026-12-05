@@ -118,10 +118,15 @@ Limits found by reading the code (not marked in the code yet):
   - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
     of the media, under its file name.
   - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws
-    the text lines in the box of the specification. Size, colour, background and delay per profile
-    come with #377.
+    the text lines in the style of the profile.
   - The raised position of the subtitles is computed for 100 % text: at 150 % the times under the
     seek bar are taller and the subtitles may touch the bar.
+  - The subtitle style (#377) was checked by widget tests only: `sub-delay` was not tried on a real
+    file, nor the sizes on a TV. A style saved from another client is applied when the profile is
+    chosen again, like the theme (the app does not listen to `/ws/events` yet). The delay changed in
+    the panel is for the video that plays only, on purpose.
+  - The preview of « Subtitles » in Settings is drawn at canvas size, not scaled to the screen like
+    the player (#174).
   - The phone has no Menu key: from the phone the panel is reached with the arrows; the phone picks a
     track itself through #358.
   - Not scaled to the screen yet, like the other dialogs (#174).

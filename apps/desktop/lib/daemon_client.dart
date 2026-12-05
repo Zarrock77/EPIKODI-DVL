@@ -1,6 +1,8 @@
 import 'package:api_client/export.dart' as api;
 import 'package:dio/dio.dart';
 
+import 'subtitle_style.dart';
+
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
   DaemonException(this.message, {this.code});
@@ -517,6 +519,12 @@ abstract class DaemonClient {
 
   /// Saves [theme] for profile [id]. The other settings of the profile stay as they are.
   Future<void> saveProfileTheme(int id, String theme);
+
+  /// The subtitle style saved for profile [id] (`GET /profiles/{id}/settings`).
+  Future<SubtitleStyle> subtitleStyle(int id);
+
+  /// Saves [style] for profile [id]: its four `subtitle_*` keys, the other settings stay as they are.
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style);
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -884,6 +892,33 @@ class HttpDaemonClient implements DaemonClient {
         () =>
             _dio.patch<void>('/profiles/$id/settings', data: {'theme': theme}),
       );
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) async {
+    final settings = await _send(
+      () => _api.profiles.profileSettings(profileId: id),
+    );
+    return SubtitleStyle.fromSettings(
+      size: settings.subtitleSize,
+      color: settings.subtitleColor,
+      background: settings.subtitleBackground,
+      delayMs: settings.subtitleDelayMs,
+    );
+  }
+
+  @override
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style) => _send(
+    // A raw request, as for the theme: the generated client would send the theme key too.
+    () => _dio.patch<void>(
+      '/profiles/$id/settings',
+      data: {
+        'subtitle_size': style.size,
+        'subtitle_color': style.color.hex,
+        'subtitle_background': style.background.hex,
+        'subtitle_delay_ms': style.delay.inMilliseconds,
+      },
+    ),
+  );
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {

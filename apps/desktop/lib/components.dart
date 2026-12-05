@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'focus_style.dart';
 
@@ -366,6 +367,145 @@ class _DvlChipState extends State<DvlChip> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Moves a value picker one choice back or on (ui-spec 6.8: Left and Right).
+class AdjustIntent extends Intent {
+  const AdjustIntent({required this.forward});
+
+  final bool forward;
+}
+
+/// The keys of a value picker: Left and Right change the value instead of moving the focus. At either
+/// end they do nothing, so the focus does not jump away by surprise.
+const adjustShortcuts = <ShortcutActivator, Intent>{
+  SingleActivator(LogicalKeyboardKey.arrowLeft): AdjustIntent(forward: false),
+  SingleActivator(LogicalKeyboardKey.arrowRight): AdjustIntent(forward: true),
+};
+
+/// The choices of a value picker and the one shown. They do not wrap around. Read it through its
+/// members only ([written], [step]...): it is passed around as a `PickerChoices<Object?>`.
+@immutable
+class PickerChoices<T> {
+  const PickerChoices({
+    required this.options,
+    required this.value,
+    required this.describe,
+    this.speak,
+    required this.onChanged,
+  });
+
+  final List<T> options;
+  final T value;
+
+  /// The words written for a choice (« 125 % », « +0.3 s »).
+  final String Function(T) describe;
+
+  /// The words spoken for a choice (« 0.3 seconds later »); null: the written ones.
+  final String Function(T)? speak;
+  final ValueChanged<T> onChanged;
+
+  T? get _previous {
+    final index = options.indexOf(value);
+    return index > 0 ? options[index - 1] : null;
+  }
+
+  T? get _next {
+    final index = options.indexOf(value);
+    return index >= 0 && index < options.length - 1 ? options[index + 1] : null;
+  }
+
+  bool get hasPrevious => _previous != null;
+  bool get hasNext => _next != null;
+
+  /// The value shown, written.
+  String get written => describe(value);
+
+  /// The value shown, spoken.
+  String get spoken => _spoken(value);
+
+  String _spoken(T choice) => (speak ?? describe)(choice);
+
+  /// Moves one choice on ([forward]) or back; nothing at the ends.
+  void step({required bool forward}) {
+    if ((forward ? _next : _previous) case final choice?) onChanged(choice);
+  }
+
+  /// The actions of the focusable row that holds the picker, with [adjustShortcuts].
+  Map<Type, Action<Intent>> get actions => {
+    AdjustIntent: CallbackAction<AdjustIntent>(
+      onInvoke: (intent) {
+        step(forward: intent.forward);
+        return null;
+      },
+    ),
+  };
+
+  /// The row as a screen reader knows it: an adjustable control named [label] (with its [hint]), its
+  /// value and the values Left and Right would give.
+  Widget semantics({
+    required String label,
+    String? hint,
+    required Widget child,
+  }) {
+    final before = _previous;
+    final after = _next;
+    return Semantics(
+      slider: true,
+      label: label,
+      hint: hint,
+      value: spoken,
+      increasedValue: after == null ? null : _spoken(after),
+      decreasedValue: before == null ? null : _spoken(before),
+      onIncrease: after == null ? null : () => onChanged(after),
+      onDecrease: before == null ? null : () => onChanged(before),
+      excludeSemantics: true,
+      child: child,
+    );
+  }
+}
+
+/// The value of a value picker (ui-spec 6.8): « ‹ 125 % › », chevrons 24 `text`, the value in Label 26
+/// `accent`, gap 16. A click on a chevron changes the value; the chevron of an end is left out (its room
+/// kept), so the end is not shown by colour alone.
+class ValuePicker extends StatelessWidget {
+  const ValuePicker({super.key, required this.choices});
+
+  final PickerChoices<Object?> choices;
+
+  static const chevronSize = 24.0;
+  static const gap = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    Widget chevron(IconData icon, {required bool forward}) => SizedBox.square(
+      dimension: chevronSize,
+      child: (forward ? choices.hasNext : choices.hasPrevious)
+          ? GestureDetector(
+              onTap: () => choices.step(forward: forward),
+              child: Icon(icon, size: chevronSize, color: colors.onSurface),
+            )
+          : null,
+    );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        chevron(Icons.chevron_left, forward: false),
+        const SizedBox(width: gap),
+        Text(
+          choices.written,
+          style: theme.textTheme.titleLarge?.copyWith(
+            color: colors.primary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(width: gap),
+        chevron(Icons.chevron_right, forward: true),
+      ],
     );
   }
 }
