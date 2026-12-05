@@ -17,7 +17,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
   or « Resume » ([detail-pages.md](detail-pages.md)), and a series by season and episode
   ([series-page.md](series-page.md)), each item marked « Started » or « Watched » for the active
   profile ([watch-marks.md](watch-marks.md));
-- its Settings screen pairs and revokes phones, and opens the sources ([settings.md](settings.md));
+- its Settings screen pairs and revokes phones, opens the sources, and switches the theme at once,
+  saved per profile ([settings.md](settings.md), [themes.md](themes.md));
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
@@ -148,7 +149,8 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
-| [settings.md](settings.md) | The settings screen and its « Devices and remote » section: pair, list and revoke phones |
+| [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Display and themes » |
+| [themes.md](themes.md) | The themes: `DvlTheme`, the `ThemeData` mapping, the loader, the theme of each profile, the contrast check |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |

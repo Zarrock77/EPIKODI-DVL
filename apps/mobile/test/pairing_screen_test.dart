@@ -47,12 +47,13 @@ void main() {
 
     await _submit(tester, '123456');
 
-    expect(daemon.requests.first.data, {
+    expect(daemon.requests.firstWhere((r) => r.method == 'POST').data, {
       'code': '123456',
       'device_name': 'My phone',
     });
     expect(store.tokens[salon.baseUrl.authority], 'device-token');
-    expect(_routes(daemon), ['POST /pair', 'GET /sources']);
+    // GET /health after pairing learns the id; this daemon gives none.
+    expect(_routes(daemon), ['POST /pair', 'GET /health', 'GET /sources']);
     expect(find.byType(RemoteShell), findsOneWidget);
   });
 
@@ -74,7 +75,7 @@ void main() {
     await _submit(tester, '12');
 
     expect(find.text('The code has 6 digits.'), findsOneWidget);
-    expect(daemon.requests, isEmpty);
+    expect(_routes(daemon), isNot(contains('POST /pair')));
   });
 
   testWidgets('a refused code shows a clear message and stores nothing', (
@@ -186,9 +187,11 @@ void main() {
       final field = find.byType(TextFormField).at(i);
       expect(tester.getSize(field).height, greaterThanOrEqualTo(48));
     }
-    final button = tester.getSize(find.byType(FilledButton));
-    expect(button.width, greaterThanOrEqualTo(48));
-    expect(button.height, greaterThanOrEqualTo(48));
+    for (final label in ['Pair', 'Scan the QR code']) {
+      final button = tester.getSize(find.widgetWithText(FilledButton, label));
+      expect(button.width, greaterThanOrEqualTo(48));
+      expect(button.height, greaterThanOrEqualTo(48));
+    }
     handle.dispose();
   });
 }

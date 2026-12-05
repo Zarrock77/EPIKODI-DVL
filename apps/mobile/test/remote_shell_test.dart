@@ -115,7 +115,7 @@ void main() {
   ) async {
     final session = DaemonSession(salon, 'saved', httpAdapter: FakeDaemon());
     await tester.pumpWidget(
-      themed(SettingsScreen(session: session, devTools: true)),
+      themed(SettingsScreen(session: session, onForget: () {}, devTools: true)),
     );
     await tester.pumpAndSettle();
 

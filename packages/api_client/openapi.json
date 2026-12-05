@@ -657,6 +657,98 @@
         }
       }
     },
+    "/profiles/{profile_id}/settings": {
+      "get": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Profile Settings",
+        "operationId": "profile_settings",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "profiles"
+        ],
+        "summary": "Change Profile Settings",
+        "operationId": "change_profile_settings",
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Profile Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileSettingsChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/profiles/{profile_id}": {
       "patch": {
         "tags": [
@@ -2626,6 +2718,109 @@
           "items"
         ],
         "title": "ProfileList"
+      },
+      "ProfileSettings": {
+        "properties": {
+          "theme": {
+            "type": "string",
+            "title": "Theme",
+            "default": "veillee"
+          },
+          "subtitle_size": {
+            "type": "integer",
+            "maximum": 200.0,
+            "minimum": 50.0,
+            "title": "Subtitle Size",
+            "default": 100
+          },
+          "subtitle_color": {
+            "type": "string",
+            "title": "Subtitle Color",
+            "default": "#FFFFFF"
+          },
+          "subtitle_background": {
+            "type": "string",
+            "title": "Subtitle Background",
+            "default": "#000000C7"
+          },
+          "subtitle_delay_ms": {
+            "type": "integer",
+            "maximum": 60000.0,
+            "minimum": -60000.0,
+            "title": "Subtitle Delay Ms",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "ProfileSettings",
+        "description": "The settings of a profile: a closed list, each key with its default. Adding a key is an\nadditive change (ADR 0003, section 5)."
+      },
+      "ProfileSettingsChange": {
+        "properties": {
+          "theme": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theme"
+          },
+          "subtitle_size": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 200.0,
+                "minimum": 50.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Size"
+          },
+          "subtitle_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Color"
+          },
+          "subtitle_background": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Background"
+          },
+          "subtitle_delay_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60000.0,
+                "minimum": -60000.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtitle Delay Ms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ProfileSettingsChange",
+        "description": "A partial change: only the keys sent change, and `null` resets a key to its default. An unknown\nkey is a `422`."
       },
       "Progress": {
         "properties": {

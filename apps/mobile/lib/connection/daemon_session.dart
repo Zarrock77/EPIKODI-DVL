@@ -62,12 +62,27 @@ class DaemonConnector {
   /// Null in the app; tests give a fake one, so no screen needs a network.
   final HttpClientAdapter? httpAdapter;
 
-  /// The session of a daemon this phone already paired with, null otherwise. Calls nothing.
+  /// The session of a daemon this phone already paired with at this address, null otherwise.
+  /// Calls nothing.
   Future<DaemonSession?> stored(DaemonEndpoint endpoint) async {
     final token = await store.read(endpoint);
     return token == null
         ? null
         : DaemonSession(endpoint, token, httpAdapter: httpAdapter);
+  }
+
+  /// The address this phone paired the id of [endpoint] at, when it is not [endpoint]'s: the
+  /// daemon moved, or another device claims its id. Null otherwise. Calls nothing.
+  Future<String?> pairedElsewhere(DaemonEndpoint endpoint) async {
+    final address = await store.pairedAddress(endpoint);
+    return address == endpoint.baseUrl.authority ? null : address;
+  }
+
+  /// The user checked on the TV that [endpoint] is the daemon paired elsewhere: its token may go
+  /// there from now on.
+  Future<DaemonSession?> confirmAddress(DaemonEndpoint endpoint) async {
+    await store.confirmAddress(endpoint);
+    return stored(endpoint);
   }
 
   /// `POST /pair`, then stores the token. Throws an [AppError], [AppErrorKind.codeRefused] when
@@ -91,10 +106,30 @@ class DaemonConnector {
           ? AppError(AppErrorKind.codeRefused, code: appError.code)
           : appError;
     }
-    await store.write(endpoint, token);
-    return DaemonSession(endpoint, token, httpAdapter: httpAdapter);
+    // Learn the id of a typed or scanned address, so the token follows the daemon if its IP changes.
+    final known = endpoint.id == null
+        ? endpoint.withId(await _idOrNull(endpoint))
+        : endpoint;
+    await store.write(known, token);
+    return DaemonSession(known, token, httpAdapter: httpAdapter);
   }
 
-  /// Drops the token of [endpoint], after the daemon refused it.
+  /// `GET /health` (open route): the daemon id at [endpoint], null when it gives none. Throws when
+  /// the daemon does not answer.
+  Future<String?> daemonId(DaemonEndpoint endpoint) async =>
+      (await api.RestClient(
+        daemonDio(endpoint, adapter: httpAdapter),
+      ).health.health()).daemonId;
+
+  /// [daemonId], null when the daemon does not answer: the id is a bonus, never a reason to fail.
+  Future<String?> _idOrNull(DaemonEndpoint endpoint) async {
+    try {
+      return await daemonId(endpoint);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Drops the token of [endpoint]: the daemon refused it, or the user forgot this daemon.
   Future<void> forget(DaemonEndpoint endpoint) => store.delete(endpoint);
 }

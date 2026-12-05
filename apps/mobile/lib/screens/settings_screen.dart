@@ -14,10 +14,14 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.session,
+    required this.onForget,
     this.devTools = devToolsEnabled,
   });
 
   final DaemonSession session;
+
+  /// "Forget this media center": the shell drops the token and goes back to the list.
+  final VoidCallback onForget;
   final bool devTools;
 
   @override
@@ -66,6 +70,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               '${widget.session.endpoint.name} · '
               '${widget.session.endpoint.baseUrl.authority}',
+            ),
+            const SizedBox(height: 8),
+            // Only this phone forgets: the TV lists it until it is revoked there.
+            DvlButton.secondary(
+              label: 'Forget this media center',
+              onPressed: widget.onForget,
             ),
             const SizedBox(height: 16),
             Semantics(

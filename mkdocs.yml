@@ -81,6 +81,7 @@ nav:
           - desktop/sources.md
           - desktop/pairing.md
           - desktop/settings.md
+          - desktop/themes.md
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md
@@ -109,6 +110,7 @@ nav:
           - demo-library/manifest.md
           - demo-library/hard-names.md
           - demo-library/install.md
+          - demo-library/share.md
       - POC report: poc-report.md
   - Design:
       - design/README.md
@@ -118,6 +120,7 @@ nav:
       - design/logo.md
       - design/style-guide.md
       - design/ui-spec.md
+      - design/theme-format.md
   - ADR:
       - adr/0001-stack.md
       - adr/0002-daemon-clients-architecture.md
