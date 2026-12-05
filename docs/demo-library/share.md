@@ -30,7 +30,8 @@ Requirements: Docker with Compose v2 (Docker Desktop on Windows, Docker Engine o
 2. Copy `.env.example` to `.env` (ignored by git) and keep or change `DEMO_SHARE_USER` and
    `DEMO_SHARE_PASSWORD`. Every `docker compose` command below needs them.
 3. Start: `docker compose up -d --wait` (the first run builds the image).
-4. In the desktop app, *Sources*, *Add a WebDAV source*: address `http://127.0.0.1:8080/media`,
+4. In the desktop app, Settings, « Sources », « Manage the sources », « Add a source », « A network share
+   (WebDAV) » ([user guide](../user/network-share.md)): address `http://127.0.0.1:8080/media`,
    user name and password of `.env`.
 5. Stop: `docker compose down`.
 

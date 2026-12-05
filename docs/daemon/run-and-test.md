@@ -40,8 +40,26 @@ Docker. `uv run pytest -m integration` without that variable stops with an error
 MEDIAD_TEST_SHARE_URL=http://127.0.0.1:8080/media MEDIAD_TEST_SHARE_USER=demo MEDIAD_TEST_SHARE_PASSWORD=change-me uv run pytest -m integration -rs
 ```
 
-They need at least one file of 4 bytes or more on the share. Today they check that the share is
-indexed with its login, that a wrong password is refused (the index fails with `401` today; once #428 is merged the
-source is refused at once with `502 share_login_refused`, and the test accepts both), and that a `Range` of a
-file is streamed by `GET /sources/{id}/stream`. The CI runs them in the job *Daemon against the demo
-share* ([pipeline](../ci/pipeline.md#jobs)). The full set of network source tests is #365.
+Without Docker, the same server runs outside a container: in another terminal, set `DEMO_SHARE_USER` and
+`DEMO_SHARE_PASSWORD`, then `uv run python scripts/demo_webdav.py --read-only` (add `--root <folder>` to
+serve another folder than `media-demo/`).
+
+`tests/integration/test_demo_share.py` reads what the share holds from the share itself (with the login,
+not through the daemon), so it works on the full or reduced demo library as on the few generated files of
+the CI. It checks, through the API:
+
+- the connection check (`POST /sources/check`): `204` with the login, `502 share_login_refused` with a
+  wrong password, `502 not_a_share` with a wrong path; a share refused at its check is not saved;
+- the index finds every video of the share, and `GET /media` lists each one;
+- each file of the [demo manifest](../demo-library/manifest.md) found on the share is recognised as its
+  `expect` says, compared as in `test_recognize.py` ([hard names](../demo-library/hard-names.md)); at
+  least one must be on the share;
+- a second index adds, changes, removes and renames nothing (incremental);
+- `GET /sources/{id}/stream` with `Range: bytes=0-1023` answers `206` with the bytes the share gives;
+  it needs one video of 1024 bytes or more;
+- a stopped share answers `502 source_unreachable` on the stream. The test reaches the share through a
+  local relay (fixture `unpluggable_share` in `tests/integration/conftest.py`) and stops the relay: its
+  port then refuses connections, as the share's port does when its container stops, while the share
+  keeps serving the other tests.
+
+The CI runs them in the job *Daemon against the demo share* ([pipeline](../ci/pipeline.md#jobs)).
