@@ -54,7 +54,8 @@ a local source), `name` (1 to 64 characters, shown to the user), `content` (`mov
 `mixed`, see [data-model.md](data-model.md)), and for a share only, optional `username` and
 `password`. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
 `last_scan_at` (end of the last complete index, ISO 8601 UTC, `null` before). Sources are kept in the
-database across restarts; a share login is not (see [known-limits.md](known-limits.md)).
+database across restarts, a share login encrypted ([credentials.md](credentials.md)). It is never
+returned.
 
 Folder listing: `path` (the folder listed, `null` for the roots), `parent` (the folder above, `null`
 at a root: list the roots instead) and `folders`, each with `name` and an absolute `path` that can

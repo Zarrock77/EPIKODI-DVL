@@ -109,5 +109,6 @@ daemon listens on every interface; publish the port on `127.0.0.1` unless you wa
 network, so it would advertise a wrong address; clients need the daemon address typed in. To reach a
 WebDAV share running on the host, use `http://host.docker.internal:<port>` as the source URL. The image
 runs as a non-root user and has a health check on `/health`. Sources, indexed files and paired devices
-are in the SQLite file `MEDIAD_DB`, inside the container unless that path is on a volume; share
-logins are kept in memory only, so they are lost when the container restarts.
+are in the SQLite file `MEDIAD_DB`, inside the container unless that path is on a volume. Share
+logins are encrypted in that database with the key `secret.key` next to it: put the whole folder of
+`MEDIAD_DB` on the volume, or the logins are lost when the container is recreated.

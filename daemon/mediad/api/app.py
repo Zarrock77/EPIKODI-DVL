@@ -1,9 +1,6 @@
 """HTTP API of the POC.
 
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
-
-shortcut: the login of a WebDAV source stays in memory, in clear text, and is lost at restart (the source
-itself is in the database); the encrypted storage issue (#91) replaces this with `source.credential_ref`.
 """
 
 import asyncio
@@ -25,7 +22,7 @@ from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, SecretStr, model_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import FileResponse, JSONResponse, StreamingResponse
@@ -34,6 +31,7 @@ from ..config import Settings
 from ..db import open_database
 from ..library import images, local, tmdb
 from ..library.catalogue import update_catalogue
+from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
 from ..library.local import LocalError
@@ -54,8 +52,10 @@ from .profiles import add_profile_routes
 API_VERSION = 1
 TIMEOUT = httpx.Timeout(10.0)
 MB = 1024 * 1024
-log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
+log = logging.getLogger("mediad")  # events only: never a token, a code, a source login or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
+# The key of the data folder cannot decrypt the login of a share (another machine, a new key): ADR 0008.
+LOGIN_LOST = "the login of this share cannot be read on this machine: remove the source and add it again with its login"
 
 
 SourceKind = Literal["local", "webdav"]
@@ -68,8 +68,8 @@ class SourceIn(BaseModel):
     url: str  # a folder of this machine (local) or a share URL (webdav)
     name: str = Field(min_length=1, max_length=64)
     content: SourceContent
-    username: str | None = None
-    password: str | None = None
+    username: str | None = Field(default=None, repr=False)  # a secret too (ADR 0008)
+    password: SecretStr | None = None  # its repr is '**********', so a log or an error cannot show it
 
 
 def checked_location(source: SourceIn) -> str:
@@ -220,6 +220,20 @@ class PlayerStatus(BaseModel):
     queue: Queue = Field(default_factory=Queue)
 
 
+def private_files(db_path: Path | None) -> Callable[[Path], bool]:
+    """Whether a resolved file is the key, the database or one of its side files (`-wal`, `.bak`...)."""
+    if db_path is None:
+        return lambda file: False
+    folder = db_path.parent.resolve()
+    names = (KEY_FILE.casefold(), db_path.name.casefold(), db_path.resolve().name.casefold())
+
+    def private(file: Path) -> bool:
+        name = file.name.casefold()  # Windows folders ignore case
+        return file.parent == folder and (name == names[0] or name.startswith(names[1:]))
+
+    return private
+
+
 def create_app(
     local_token: str,
     tmdb_token: str | None = None,
@@ -243,6 +257,8 @@ def create_app(
         image_folder.mkdir(parents=True, exist_ok=True)
         images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
+    credentials = Credentials(load_key(db_path.parent if db_path else None))  # next to the database (ADR 0008)
+    private = private_files(db_path)
     daemon_id = db.execute("SELECT id FROM daemon").fetchone()[0]  # created by migration 0010
 
     async def any_token(conn: HTTPConnection) -> None:
@@ -285,7 +301,6 @@ def create_app(
     add_catalogue_routes(app, db, any_token, image_folder)
     events = EventHub(lambda: player.snapshot())
     add_profile_routes(app, db, any_token, local_only, events.publish)
-    logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     progress = ProgressRecorder(db, clock)
 
     def publish(type_: str, **fields) -> None:
@@ -349,15 +364,20 @@ def create_app(
         # The id comes back from the database, so "1" and "01" are the same key in `indexing`.
         return SourceOut(**dict(zip(SourceOut.model_fields, row, strict=True)))
 
+    def login_of(source: SourceOut) -> tuple[str, str] | None:
+        """The httpx `auth` of a share (None without a login), or LoginUnreadable. On the event loop thread."""
+        (ref,) = db.execute("SELECT credential_ref FROM source WHERE id = ?", (source.id,)).fetchone()
+        return None if ref is None else credentials.decrypt(ref).httpx_auth()
+
     @contextmanager
     def read_source(
-        source: SourceOut, errors: list[str]
+        source: SourceOut, login: tuple[str, str] | None, errors: list[str]
     ) -> Iterator[tuple[Iterable[Entry], Callable[[Entry], str | None]]]:
         """The files of `source` (skipped folders go to `errors`) and the function that fingerprints one."""
         if source.kind == "local":
             yield local.walk(source.url, errors), partial(local.fingerprint, source.url)
             return
-        with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
+        with httpx.Client(auth=login, timeout=TIMEOUT, transport=webdav_transport) as dav:
             yield walk(dav, source.url, errors=errors), partial(fingerprint, dav, source.url)
 
     def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
@@ -379,8 +399,8 @@ def create_app(
             )
         }
 
-        def walk_source() -> None:
-            with read_source(source, errors) as (files, fingerprint_of):
+        def walk_source(login: tuple[str, str] | None) -> None:
+            with read_source(source, login, errors) as (files, fingerprint_of):
                 for e in files:
                     if is_video(e.path):
                         row = known.get(e.path)
@@ -391,13 +411,18 @@ def create_app(
                         progress.found += 1
 
         try:
-            await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
+            # The login is read here: the database stays on the event loop thread.
+            await asyncio.to_thread(walk_source, login_of(source))
             changes = apply_scan(db, source_id, entries, complete=not errors)
             if not errors:
                 now = datetime.now(UTC).isoformat()
                 db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
         except (WebDavError, LocalError) as exc:
             progress.state, progress.error = "failed", str(exc)
+            return
+        except LoginUnreadable:
+            log.warning("index %s: the stored login cannot be decrypted", source_id)
+            progress.state, progress.error = "failed", LOGIN_LOST
             return
         except Exception:
             log.exception("index %s failed", source_id)
@@ -473,12 +498,14 @@ def create_app(
     async def add_source(source: SourceIn, background: BackgroundTasks) -> SourceOut:
         # A sleeping network drive can take the OS timeout to answer: never on the event loop.
         url = await asyncio.to_thread(checked_location, source)
-        (source_id,) = db.execute(
-            "INSERT INTO source (kind, url, name, content) VALUES (?, ?, ?, ?) RETURNING CAST(id AS TEXT)",
-            (source.kind, url, source.name, source.content),
-        ).fetchone()
+        ref = None
         if source.username:
-            logins[source_id] = (source.username, source.password or "")
+            ref = credentials.encrypt(Login(source.username, source.password or SecretStr("")))
+        (source_id,) = db.execute(
+            "INSERT INTO source (kind, url, name, content, credential_ref) VALUES (?, ?, ?, ?, ?)"
+            " RETURNING CAST(id AS TEXT)",
+            (source.kind, url, source.name, source.content, ref),
+        ).fetchone()
         log.info("source added: %s (%s)", source_id, source.kind)
         saved = get_source(source_id)
         begin_index(saved, background)  # follow it with GET /sources/{id}/index
@@ -493,8 +520,8 @@ def create_app(
         source = get_source(source_id)
         if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is being indexed: remove it once the index is done")
-        db.execute("DELETE FROM source WHERE id = ?", (source.id,))  # its media go too (ON DELETE CASCADE)
-        logins.pop(source.id, None)
+        # Its media go too (ON DELETE CASCADE), and its encrypted login with the row.
+        db.execute("DELETE FROM source WHERE id = ?", (source.id,))
         indexing.pop(source.id, None)
         log.info("source removed: %s", source.id)
         return Response(status_code=204)
@@ -540,7 +567,12 @@ def create_app(
         wanted = request.headers.get("range", "")
         if _RANGE.fullmatch(wanted):
             headers["Range"] = wanted
-        client = httpx.AsyncClient(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport)
+        try:
+            login = login_of(source)
+        except LoginUnreadable as exc:  # answered like a login the share refused (502)
+            log.warning("stream %s: the stored login cannot be decrypted", source_id)
+            raise HTTPException(502, LOGIN_LOST) from exc
+        client = httpx.AsyncClient(auth=login, timeout=TIMEOUT, transport=webdav_transport)
 
         async def close() -> None:  # idempotent: runs when the body ends, fails or the client leaves
             await upstream.aclose()
@@ -580,7 +612,8 @@ def create_app(
         """A file of a local source; Starlette answers the `Range` header (200, 206 or 416)."""
         try:
             file = local.resolve(source.url, path)
-            if file is None:
+            # A local source may hold the data folder: its key and database are never served (ADR 0008).
+            if file is None or private(file):
                 raise HTTPException(404, "the source has no such file")
             with file.open("rb"):  # an unreadable file is refused here, not half way through the answer
                 pass
