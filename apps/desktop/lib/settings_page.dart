@@ -7,6 +7,7 @@ import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'pairing_dialog.dart';
 import 'sources_page.dart';
+import 'theme.dart';
 
 /// Measures of the settings screen, in pixels of the design canvas (`docs/design/ui-spec.md`, 6.8).
 // shortcut: not scaled to the screen height and not read from the theme yet, like the app shell; both
@@ -43,7 +44,8 @@ enum _Section {
   devices('Devices and remote', Icons.settings_remote_outlined),
   // shortcut: the sources belong to the administration screens (T30, ui-spec 7); they sit here until
   // those screens exist.
-  sources('Sources', Icons.folder_open);
+  sources('Sources', Icons.folder_open),
+  display('Display and themes', Icons.palette_outlined);
 
   const _Section(this.label, this.icon);
 
@@ -53,7 +55,8 @@ enum _Section {
 
 /// The settings screen (ui-spec 6.8, T20 to T27): the list of sections on the left, the open one on
 /// the right. « Devices and remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004);
-/// « Sources »: the row that opens the sources page.
+/// « Display and themes » (T22): the themes, the one of the profile marked; « Sources »: the row
+/// that opens the sources page.
 ///
 /// The focus starts on the first row of the panel. Enter on a tab opens its panel, on its first row.
 /// Left and Back go from the panel to the open tab, then (through the app shell) to the menu.
@@ -61,11 +64,19 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.client,
+    required this.profile,
+    required this.themes,
     required this.onSourcesChanged,
     this.defaultShareUrl = 'http://127.0.0.1:8080/media',
   });
 
   final DaemonClient client;
+
+  /// The active profile: the theme chosen here is saved for it.
+  final Profile profile;
+
+  /// The theme of the app, switched at once by a row of « Display and themes ».
+  final ThemeSelection themes;
 
   /// Called when the sources page closes: the library sections read the library again.
   final VoidCallback onSourcesChanged;
@@ -86,6 +97,19 @@ class _SettingsPageState extends State<SettingsPage> {
   final _pair = FocusNode(debugLabel: 'Pair a phone');
   final _sources = FocusNode(debugLabel: 'Manage the sources');
   final _retryNode = FocusNode(debugLabel: 'Retry');
+
+  /// One node per theme: the focus stays on the row of the theme just chosen.
+  late final _themeRows = {
+    for (final id in widget.themes.catalog.themes.keys)
+      id: FocusNode(debugLabel: 'Theme: $id'),
+  };
+
+  /// Why the theme just chosen could not be saved.
+  String? _themeError;
+
+  /// The last theme chosen here, and the saves still running, in order.
+  var _themeChoice = 0;
+  Future<void> _themeSaves = Future.value();
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
@@ -113,6 +137,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _sources,
       _retryNode,
       ..._rows.values,
+      ..._themeRows.values,
     ]) {
       node.dispose();
     }
@@ -163,6 +188,8 @@ class _SettingsPageState extends State<SettingsPage> {
       switch (section) {
         case _Section.devices:
           _pair.requestFocus();
+        case _Section.display:
+          _themeRows[widget.themes.value.id]?.requestFocus();
         case _Section.sources:
           _sources.requestFocus();
       }
@@ -187,6 +214,29 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (_) => PairingDialog(client: widget.client),
     );
     await _load(); // the phone paired meanwhile shows up
+  }
+
+  /// Shows [theme] at once, then saves it for the profile. A refusal is written and read out; the theme
+  /// stays shown until the app starts again.
+  Future<void> _chooseTheme(DvlTheme theme) async {
+    final choice = ++_themeChoice;
+    widget.themes.select(theme.id);
+    setState(() => _themeError = null);
+    _say('Setting applied.');
+    // One save after the other: the daemon keeps the last choice, as the screen shows it.
+    final save = _themeSaves.then(
+      (_) => widget.client.saveProfileTheme(widget.profile.id, theme.id),
+    );
+    _themeSaves = save.then<void>((_) {}, onError: (_) {});
+    try {
+      await save;
+    } on DaemonException catch (e) {
+      // A refusal of a choice already replaced is not news.
+      if (!mounted || choice != _themeChoice) return;
+      final text = 'The theme could not be saved: ${e.message}';
+      setState(() => _themeError = text);
+      _say(text);
+    }
   }
 
   Future<void> _revoke(PairedDevice device) async {
@@ -238,12 +288,14 @@ class _SettingsPageState extends State<SettingsPage> {
       _notice = text;
       _refused = refused;
     });
-    SemanticsService.sendAnnouncement(
-      View.of(context),
-      text,
-      TextDirection.ltr,
-    );
+    _say(text);
   }
+
+  void _say(String text) => SemanticsService.sendAnnouncement(
+    View.of(context),
+    text,
+    TextDirection.ltr,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -316,6 +368,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       },
                       child: switch (_open) {
                         _Section.devices => _devicesPanel(theme),
+                        _Section.display => _displayPanel(theme),
                         _Section.sources => _sourcesPanel(theme),
                       },
                     ),
@@ -325,6 +378,64 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  /// The panel of « Display and themes » (T22): one row per theme, by name. Enter switches the whole
+  /// app at once; the theme shown is marked « Active » with a check, not by colour alone.
+  Widget _displayPanel(ThemeData theme) {
+    final colors = theme.colorScheme;
+    final shown = widget.themes.value;
+    final error = _themeError;
+    return ListView(
+      // Room for the focus ring around the rows.
+      padding: const EdgeInsets.all(FocusRing.extent),
+      children: [
+        const Eyebrow('Themes'),
+        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+        for (final option in widget.themes.catalog.themes.values) ...[
+          if (option != widget.themes.catalog.themes.values.first)
+            const SizedBox(height: _Measures.rowGap),
+          _SettingRow(
+            node: _themeRows[option.id],
+            label: 'Theme ${option.name}',
+            selected: option == shown,
+            icon: Icons.palette_outlined,
+            name: option.name,
+            trailing: option == shown
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check,
+                        size: _Measures.chevronSize,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: _Measures.rowGap),
+                      Text(
+                        'Active',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  )
+                : null,
+            onPressed: () => _chooseTheme(option),
+          ),
+        ],
+        if (error != null) ...[
+          const SizedBox(height: _Measures.sectionGap),
+          _Status(
+            icon: Icons.error_outline,
+            text: error,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -480,11 +591,15 @@ class _SettingRow extends StatefulWidget {
     required this.name,
     this.description,
     this.trailing,
+    this.selected,
     required this.onPressed,
   });
 
   final FocusNode? node;
   final String label;
+
+  /// Announced as selected or not, in a list of choices (the themes). Null: no selected state.
+  final bool? selected;
   final IconData icon;
   final String name;
   final String? description;
@@ -525,6 +640,7 @@ class _SettingRowState extends State<_SettingRow> {
       },
       child: Semantics(
         button: true,
+        selected: widget.selected,
         label: widget.label,
         hint: description,
         onTap: widget.onPressed,

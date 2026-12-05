@@ -9,6 +9,8 @@ import '../models/avatar_list.dart';
 import '../models/profile.dart';
 import '../models/profile_in.dart';
 import '../models/profile_list.dart';
+import '../models/profile_settings.dart';
+import '../models/profile_settings_change.dart';
 
 part 'profiles_client.g.dart';
 
@@ -31,6 +33,19 @@ abstract class ProfilesClient {
   /// Activate Profile
   @POST('/profiles/{profile_id}/activate')
   Future<Profile> activateProfile({@Path('profile_id') required int profileId});
+
+  /// Profile Settings
+  @GET('/profiles/{profile_id}/settings')
+  Future<ProfileSettings> profileSettings({
+    @Path('profile_id') required int profileId,
+  });
+
+  /// Change Profile Settings
+  @PATCH('/profiles/{profile_id}/settings')
+  Future<ProfileSettings> changeProfileSettings({
+    @Path('profile_id') required int profileId,
+    @Body() required ProfileSettingsChange body,
+  });
 
   /// Change Profile
   @PATCH('/profiles/{profile_id}')

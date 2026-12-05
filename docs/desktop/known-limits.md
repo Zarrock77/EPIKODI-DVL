@@ -74,8 +74,9 @@ Limits found by reading the code (not marked in the code yet):
   `mediad.exe`. NVDA reads the notice, twice ([screen-reader-check.md](screen-reader-check.md)).
   Killing only `uv.exe` may leave its Python child holding the port: the restarts then fail with a
   message that names the port, as the child refuses the new token.
-- A reused daemon is checked every 5 s only, and a daemon of ours that hangs without exiting is not
-  detected (only its exit is watched). A video that was playing is closed by a restart, not resumed.
+- A reused daemon that stopped is reported about 6 s later (three missed checks, 2 s apart), and a
+  daemon of ours that hangs without exiting is not detected (only its exit is watched). A video that
+  was playing is closed by a restart, not resumed.
 - The startup error tells the exit codes `2` and `1` apart, but `1` is also the code of any
   uncaught Python error (and `uv` uses `2` for its own errors): the quoted last line is then the
   real reason.
@@ -155,7 +156,7 @@ Notes written in the code (`shortcut:`):
   measures are not scaled to the screen (#174) ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `home_section.dart` (`_Row`): the slot of the extension widgets is only a place and measures in
+- `home_section.dart`: the slot of the extension widgets is only a place and measures in
   [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
 
 Limits found by reading the code:
@@ -166,6 +167,21 @@ Limits found by reading the code:
 - The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
   grid does.
 - The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
+
+## Themes
+
+Notes written in the code (`shortcut:`), details in [themes.md](themes.md#known-limits):
+
+- `theme.dart` (`knownFonts`): the font files are not bundled yet (#174); Flutter draws the platform
+  font.
+- `theme.dart` (`DvlTheme.hero`): read from the theme file, but the hero is not built.
+
+Limits found by reading the code:
+
+- Most widgets read the Material colour scheme mapped from the roles, and some keep raw `Colors.*`
+  (#395).
+- A theme changed from another client is applied only when the profile is chosen again: the app does
+  not listen to `/ws/events` yet.
 
 ## Profiles
 

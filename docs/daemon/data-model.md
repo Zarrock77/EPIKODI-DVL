@@ -273,7 +273,7 @@ erDiagram
 | `favourite` | `profile_id`, `item_kind`, `item_id` | `item_kind` is `movie`, `series`, `album`, `artist`, `track` or `podcast`; primary key of the three |
 | `playlist` | `profile_id`, `name`, `created_at` | |
 | `playlist_item` | `playlist_id`, `position`, `media_id` | Order inside the playlist |
-| `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitles language...), value as text |
+| `profile_setting` | `profile_id`, `key`, `value` | Per-profile settings (theme, subtitle style), value as JSON text; a key without a row has its default ([profiles.md](profiles.md#settings-of-a-profile)) |
 | `active_profile` | `profile_id` | The profile active for every client; one row (`id` = 1), `NULL` until the TV chooses one |
 
 ### Extensions and devices

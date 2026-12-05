@@ -791,4 +791,22 @@ void main() {
     );
     expect(seen, contains('DELETE /profiles/2'));
   });
+
+  test(
+    'saving a theme sends the theme only, so the other settings keep theirs',
+    () async {
+      final sent = <String>[];
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter((request) {
+          sent.add(
+            '${request.method} ${request.path} ${jsonEncode(request.data)}',
+          );
+          return reply({}, 200);
+        }),
+      );
+      await client.saveProfileTheme(2, 'repere');
+      expect(sent, ['PATCH /profiles/2/settings {"theme":"repere"}']);
+    },
+  );
 }

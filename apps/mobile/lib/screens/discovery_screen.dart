@@ -2,28 +2,40 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'discovery.dart';
-import 'daemon_page.dart';
-import 'pairing_client.dart';
-import 'token_store.dart';
+import '../connection/daemon_session.dart';
+import '../connection/discovery.dart';
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+import '../widgets/dvl_button.dart';
+import 'pairing_screen.dart';
+import 'qr_scan_screen.dart';
 
-class HomePage extends StatefulWidget {
-  const HomePage({
+/// First screen: the daemons found on the network, and the address typed by hand.
+class DiscoveryScreen extends StatefulWidget {
+  const DiscoveryScreen({
     super.key,
     required this.discovery,
-    required this.pairingClient,
-    required this.tokenStore,
+    required this.connector,
+    this.scanner = cameraScanner,
+    this.banner,
+    this.onOpen,
   });
 
   final DaemonDiscovery discovery;
-  final PairingClient pairingClient;
-  final TokenStore tokenStore;
+  final DaemonConnector connector;
+  final ScannerView scanner;
+
+  /// Shown above the list, for example when the daemon paired last was not found at launch.
+  final Widget? banner;
+
+  /// Called when the user opens a daemon, for example to drop [banner].
+  final VoidCallback? onOpen;
 
   @override
-  State<HomePage> createState() => _HomePageState();
+  State<DiscoveryScreen> createState() => _DiscoveryScreenState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _DiscoveryScreenState extends State<DiscoveryScreen> {
   StreamSubscription<List<DaemonEndpoint>>? _subscription;
   List<DaemonEndpoint> _daemons = const [];
   bool _discoveryFailed = false;
@@ -49,16 +61,23 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _open(DaemonEndpoint daemon) {
+  void _open(DaemonEndpoint daemon, {String? code}) {
+    widget.onOpen?.call();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => DaemonPage(
+        builder: (_) => PairingScreen(
           daemon: daemon,
-          client: widget.pairingClient,
-          store: widget.tokenStore,
+          connector: widget.connector,
+          scanner: widget.scanner,
+          code: code,
         ),
       ),
     );
+  }
+
+  Future<void> _scan() async {
+    final invite = await scanPairingQr(context, widget.scanner);
+    if (invite != null && mounted) _open(invite.daemon, code: invite.code);
   }
 
   Future<void> _enterAddress() async {
@@ -73,19 +92,29 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Media center remote')),
+      appBar: AppBar(title: const Text('Choose a media center')),
       body: SafeArea(
         child: Column(
           children: [
+            // Scrolls on its own: at 200 % text it may not fit above the list.
+            if (widget.banner case final banner?)
+              Flexible(child: SingleChildScrollView(child: banner)),
             Expanded(child: _body()),
             Padding(
-              padding: const EdgeInsets.all(16),
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(minTarget, minTarget),
-                ),
-                onPressed: _enterAddress,
-                child: const Text('Enter the address by hand'),
+              padding: const EdgeInsets.all(DvlSizes.sideMargin),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DvlButton.secondary(
+                    label: 'Scan the QR code',
+                    onPressed: _scan,
+                  ),
+                  const SizedBox(height: DvlSizes.targetGap),
+                  DvlButton.secondary(
+                    label: 'Enter the address by hand',
+                    onPressed: _enterAddress,
+                  ),
+                ],
               ),
             ),
           ],
@@ -96,29 +125,36 @@ class _HomePageState extends State<HomePage> {
 
   Widget _body() {
     if (_discoveryFailed) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('The network search failed. Check that Wi-Fi is on.'),
-            const SizedBox(height: 16),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(minTarget, minTarget),
-              ),
-              onPressed: () => setState(_startDiscovery),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
+      return ListView(
+        padding: const EdgeInsets.all(DvlSizes.sideMargin),
+        children: [
+          const AlertBox(
+            title: 'Network search failed',
+            message:
+                'The phone could not search the network. Check that Wi-Fi '
+                'is on, then retry, or enter the address by hand.',
+          ),
+          const SizedBox(height: 16),
+          DvlButton.primary(
+            label: 'Retry',
+            onPressed: () => setState(_startDiscovery),
+          ),
+        ],
       );
     }
     if (_daemons.isEmpty) {
       return const Center(
-        child: Text('Searching for a media center on the network…'),
+        child: Padding(
+          padding: EdgeInsets.all(DvlSizes.sideMargin),
+          child: Text(
+            'Searching for a media center on the network…',
+            textAlign: TextAlign.center,
+          ),
+        ),
       );
     }
     return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         for (final daemon in _daemons)
           Semantics(
@@ -127,7 +163,9 @@ class _HomePageState extends State<HomePage> {
             onTap: () => _open(daemon),
             excludeSemantics: true,
             child: ListTile(
-              minTileHeight: minTarget,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: DvlSizes.sideMargin,
+              ),
               title: Text(daemon.name),
               subtitle: Text('${daemon.host}:${daemon.port}'),
               onTap: () => _open(daemon),
@@ -183,20 +221,11 @@ class _AddressDialogState extends State<_AddressDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(minTarget, minTarget),
-          ),
+        DvlButton.secondary(
+          label: 'Cancel',
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(minTarget, minTarget),
-          ),
-          onPressed: _submit,
-          child: const Text('Connect'),
-        ),
+        DvlButton.primary(label: 'Connect', onPressed: _submit),
       ],
     );
   }

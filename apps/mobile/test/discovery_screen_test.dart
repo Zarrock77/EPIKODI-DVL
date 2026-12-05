@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_mobile/discovery.dart';
+import 'package:nsd/nsd.dart' as nsd;
+import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/main.dart';
 
 import 'fakes.dart';
@@ -10,10 +13,10 @@ Future<FakeDiscovery> _pump(WidgetTester tester) async {
   await tester.pumpWidget(
     RemoteApp(
       discovery: discovery,
-      pairingClient: FakeClient(),
-      tokenStore: FakeStore(),
+      connector: connector(FakeDaemon(), FakeStore()),
     ),
   );
+  await tester.pump(); // the launch screen finds no daemon paired before
   return discovery;
 }
 
@@ -47,13 +50,13 @@ void main() {
     final discovery = await _pump(tester);
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
-    expect(find.textContaining('network search failed'), findsOneWidget);
+    expect(find.text('Network search failed'), findsOneWidget);
 
     await tester.tap(find.text('Retry'));
     await tester.pump();
 
     expect(discovery.streams, hasLength(2));
-    expect(find.textContaining('network search failed'), findsNothing);
+    expect(find.text('Network search failed'), findsNothing);
   });
 
   testWidgets('a daemon row is a labelled button of at least 48 dp', (
@@ -82,9 +85,11 @@ void main() {
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
 
-    final size = tester.getSize(find.byType(FilledButton));
-    expect(size.width, greaterThanOrEqualTo(48));
-    expect(size.height, greaterThanOrEqualTo(48));
+    for (final label in ['Retry', 'Scan the QR code']) {
+      final size = tester.getSize(find.widgetWithText(FilledButton, label));
+      expect(size.width, greaterThanOrEqualTo(48));
+      expect(size.height, greaterThanOrEqualTo(48));
+    }
   });
 
   test('parseAddress reads host or host:port and refuses the rest', () {
@@ -140,24 +145,36 @@ void main() {
     discovery.current.addError(StateError('no wifi'));
     await tester.pump();
 
-    final size = tester.getSize(find.byType(OutlinedButton));
+    final size = tester.getSize(
+      find.widgetWithText(FilledButton, 'Enter the address by hand'),
+    );
     expect(size.width, greaterThanOrEqualTo(48));
     expect(size.height, greaterThanOrEqualTo(48));
   });
 
-  test('theme text colors reach 4.5:1 contrast', () {
-    final scheme = ColorScheme.fromSeed(seedColor: Colors.indigo);
-    double ratio(Color a, Color b) {
-      final (hi, lo) = (a.computeLuminance(), b.computeLuminance());
-      return (hi > lo ? hi + 0.05 : lo + 0.05) /
-          (hi > lo ? lo + 0.05 : hi + 0.05);
-    }
-
-    expect(ratio(scheme.onSurface, scheme.surface), greaterThanOrEqualTo(4.5));
-    expect(
-      ratio(scheme.onSurfaceVariant, scheme.surface),
-      greaterThanOrEqualTo(4.5),
+  test('a service found by mDNS gives the id of its TXT record', () {
+    final daemon = endpointOf(
+      nsd.Service(
+        name: 'Living room',
+        host: 'salon.local',
+        port: 8000,
+        txt: {'api': utf8.encode('1'), 'id': utf8.encode('abc')},
+      ),
     );
-    expect(ratio(scheme.onPrimary, scheme.primary), greaterThanOrEqualTo(4.5));
+    expect(
+      (daemon?.name, daemon?.port, daemon?.id),
+      ('Living room', 8000, 'abc'),
+    );
   });
+
+  test(
+    'a service of an older daemon has no id, an unresolved one is skipped',
+    () {
+      expect(
+        endpointOf(const nsd.Service(host: 'salon.local', port: 8000))?.id,
+        isNull,
+      );
+      expect(endpointOf(const nsd.Service(name: 'Living room')), isNull);
+    },
+  );
 }

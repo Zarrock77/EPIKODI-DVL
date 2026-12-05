@@ -4,16 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
-import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/poster_grid.dart';
+import 'package:salon_desktop/theme.dart';
 import 'package:salon_desktop/watch_marks.dart';
 
-import 'daemon_gate_test.dart' show contrast;
 import 'fake_client.dart';
 
 /// A grid of [first], 1000 px wide: four columns (on the TV screen of [useTvScreen]).
 Widget grid(CataloguePage first, PageLoader load) => MaterialApp(
-  theme: appTheme,
+  theme: ThemeCatalog.shipped.defaultTheme.data,
   home: Scaffold(
     body: Align(
       alignment: Alignment.topLeft,
@@ -120,7 +119,7 @@ void main() {
       expect(find.text('Not loaded'), findsWidgets);
       expect(find.text('Focus it to try again'), findsWidgets);
       expect(find.byIcon(Icons.error_outline), findsWidgets);
-      final colors = appTheme.colorScheme;
+      final colors = ThemeCatalog.shipped.defaultTheme.data.colorScheme;
       expect(
         contrast(colors.onSurface, colors.surfaceContainerHigh),
         greaterThanOrEqualTo(4.5),
