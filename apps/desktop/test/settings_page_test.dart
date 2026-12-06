@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,14 +8,17 @@ import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/settings_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/theme.dart';
 
-import 'daemon_gate_test.dart' show contrast, recordAnnouncements;
+import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'fake_client.dart'
     show
         FakeClient,
         backToMenu,
         libraryClient,
-        openDevicesTab,
+        openSettingsTab,
         pumpApp,
         windows;
 import 'semantics_check.dart';
@@ -66,7 +70,7 @@ Future<void> openSettingsScreen(
 /// Opens Settings, then its « Devices and remote » tab.
 Future<void> openSettings(WidgetTester tester, FakeClient client) async {
   await openSettingsScreen(tester, client: client);
-  await openDevicesTab(tester);
+  await openSettingsTab(tester, 'Devices and remote');
 }
 
 void main() {
@@ -328,10 +332,7 @@ void main() {
         await press(tester, LogicalKeyboardKey.arrowDown);
       }
       await press(tester, LogicalKeyboardKey.enter); // Settings
-      await press(tester, LogicalKeyboardKey.arrowLeft);
-      await press(tester, LogicalKeyboardKey.arrowDown);
-      await press(tester, LogicalKeyboardKey.arrowDown);
-      await press(tester, LogicalKeyboardKey.enter); // the Sources tab
+      await openSettingsTab(tester, 'Sources');
       final before = client.gridPages.length;
       expect(before, 1);
 
@@ -354,7 +355,7 @@ void main() {
       final client = FakeClient()..revokeError = 'This device is not paired.';
       await openSettingsScreen(tester, client: client);
       expectReadableFocus(tester); // Accessibility
-      await openDevicesTab(tester);
+      await openSettingsTab(tester, 'Devices and remote');
       expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.arrowDown);
@@ -375,6 +376,19 @@ void main() {
       await press(tester, LogicalKeyboardKey.arrowLeft);
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.enter); // the Sources panel
+      expectReadableFocus(tester);
+
+      // The daemon refuses to save: the error is written in both panels.
+      client.saveSettingsError = 'disk full';
+      await openSettingsTab(tester, 'Display and themes');
+      expectReadableFocus(tester);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.textContaining('could not be saved'), findsOneWidget);
+      expectReadableFocus(tester);
+      await openSettingsTab(tester, 'Subtitles');
+      expectReadableFocus(tester);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+      expect(find.textContaining('could not be saved'), findsOneWidget);
       expectReadableFocus(tester);
       semantics.dispose();
     },
@@ -456,6 +470,30 @@ void main() {
   );
 
   testWidgets(
+    'the speech names a dialog by its title, then reads the row the focus comes back to',
+    (tester) async {
+      final spoken = <String>[];
+      await openSettingsScreen(
+        tester,
+        settings: DeviceSettings(speech: true),
+        spoken: spoken,
+      );
+      await openSettingsTab(tester, 'Devices and remote');
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      spoken.clear();
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(spoken, ['Revoke Pixel 8? Cancel, button']);
+      spoken.clear();
+
+      // The page is hidden from the semantics until the dialog has faded out.
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(spoken, ['Settings. Revoke Pixel 8, 1 of 2, button, ID d1']);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'a setting that cannot be saved is written and announced, and still applies',
     (tester) async {
       // A file where the folder of the settings should be: it cannot be created.
@@ -501,4 +539,381 @@ void main() {
       expect(contrast(text, fill), greaterThanOrEqualTo(4.5));
     }
   });
+
+  group('Subtitles', () {
+    /// The text of the preview line.
+    Text preview(WidgetTester tester) =>
+        tester.widget<Text>(find.text('The subtitles will look like this.'));
+
+    testWidgets(
+      'four value pickers with the values of the profile, the focus on Size, and a preview',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openSettings(tester, FakeClient());
+        await openSettingsTab(tester, 'Subtitles');
+
+        expect(find.text('SUBTITLES'), findsOneWidget);
+        expect(focused(tester, row('Size')), isTrue);
+        for (final value in ['100 %', 'White', 'Translucent box', '0 s']) {
+          expect(find.text(value), findsOneWidget);
+        }
+        expect(
+          tester.getSemantics(row('Size')),
+          isSemantics(
+            label: 'Size',
+            value: '100 %',
+            increasedValue: '125 %',
+            decreasedValue: '75 %',
+            isSlider: true,
+            isFocused: true,
+            hasIncreaseAction: true,
+            hasDecreaseAction: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(row('Delay')),
+          isSemantics(
+            label: 'Delay',
+            value: 'No delay',
+            increasedValue: '0.1 seconds later',
+            decreasedValue: '0.1 seconds earlier',
+            isSlider: true,
+          ),
+        );
+        expect(preview(tester).style?.fontSize, 40);
+        expect(preview(tester).style?.color, SubtitleColor.white.color);
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Left and Right change a value at once, announced and saved for the profile, the focus kept',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient();
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Subtitles');
+
+        await press(tester, LogicalKeyboardKey.arrowRight); // Size 125 %
+        expect(
+          focused(tester, row('Size')),
+          isTrue,
+        ); // Right did not leave the row
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowRight); // Yellow
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowRight); // Opaque box
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowLeft); // -0.1 s
+        expect(
+          focused(tester, row('Delay')),
+          isTrue,
+        ); // Left did not go to the tab
+
+        expect(
+          announced,
+          containsAllInOrder([
+            'Size: 125 %. Setting applied.',
+            'Text colour: Yellow. Setting applied.',
+            'Background: Opaque box. Setting applied.',
+            'Delay: 0.1 seconds earlier. Setting applied.',
+          ]),
+        );
+        expect(
+          client.subtitleStyles[1],
+          const SubtitleStyle(
+            size: 125,
+            color: SubtitleColor.yellow,
+            background: SubtitleBackground.opaque,
+            delay: Duration(milliseconds: -100),
+          ),
+        );
+        expect(find.text('-0.1 s'), findsOneWidget);
+        expect(preview(tester).style?.fontSize, 50);
+        expect(preview(tester).style?.color, SubtitleColor.yellow.color);
+        final box =
+            tester
+                    .widget<DecoratedBox>(
+                      find
+                          .ancestor(
+                            of: find.text('The subtitles will look like this.'),
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration;
+        expect(box.color, SubtitleBackground.opaque.color);
+
+        // Back goes to the tab, as from any row.
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(focused(tester, row('Subtitles')), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a value stops at its end: Left at 75 % keeps it and the focus',
+      (tester) async {
+        final client = FakeClient()
+          ..subtitleStyles[1] = const SubtitleStyle(size: 75);
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Subtitles');
+
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+
+        expect(find.text('75 %'), findsOneWidget);
+        expect(focused(tester, row('Size')), isTrue);
+        expect(
+          find.descendant(
+            of: row('Size'),
+            matching: find.byIcon(Icons.chevron_left),
+          ),
+          findsNothing,
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets('no background: the text gets a black outline', (tester) async {
+      final client = FakeClient()
+        ..subtitleStyles[1] = const SubtitleStyle(
+          background: SubtitleBackground.none,
+        );
+      await openSettings(tester, client);
+      await openSettingsTab(tester, 'Subtitles');
+
+      expect(find.text('None'), findsOneWidget);
+      expect(preview(tester).style?.shadows, isNotEmpty);
+    }, variant: windows);
+
+    testWidgets(
+      'a style the daemon cannot save stays applied, and the refusal is written and read out',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient()..saveSettingsError = 'disk full';
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Subtitles');
+
+        await press(tester, LogicalKeyboardKey.arrowRight);
+
+        const message = 'The subtitle style could not be saved: disk full';
+        expect(find.text(message), findsOneWidget);
+        expect(announced, contains(message));
+        expect(find.text('125 %'), findsOneWidget);
+        expect(focused(tester, row('Size')), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets('the style saved for the profile is shown from the start', (
+      tester,
+    ) async {
+      await openSettings(
+        tester,
+        FakeClient()
+          ..subtitleStyles[1] = const SubtitleStyle(
+            size: 150,
+            color: SubtitleColor.cream,
+            delay: Duration(milliseconds: 1500),
+          ),
+      );
+      await openSettingsTab(tester, 'Subtitles');
+      expect(find.text('150 %'), findsOneWidget);
+      expect(find.text('Cream'), findsOneWidget);
+      expect(find.text('+1.5 s'), findsOneWidget);
+    }, variant: windows);
+
+    testWidgets('a daemon that cannot say gives the default style', (
+      tester,
+    ) async {
+      await openSettings(tester, FakeClient()..settingsError = 'offline');
+      await openSettingsTab(tester, 'Subtitles');
+      expect(find.text('100 %'), findsOneWidget);
+      expect(find.text('White'), findsOneWidget);
+    }, variant: windows);
+  });
+
+  group('Display and themes', () {
+    /// The background of the screen now.
+    Color background(WidgetTester tester) =>
+        Theme.of(tester.element(find.byType(SettingsPage)))
+            .scaffoldBackgroundColor;
+
+    final repere = ThemeCatalog.shipped['repere'];
+    final veillee = ThemeCatalog.shipped.defaultTheme;
+
+    testWidgets(
+      'lists the themes by name, the one shown selected and marked « Active »',
+      (tester) async {
+        await openSettings(tester, FakeClient());
+        await openSettingsTab(tester, 'Display and themes');
+
+        expect(find.text('THEMES'), findsOneWidget);
+        expect(focused(tester, row(veillee.name)), isTrue);
+        expect(
+          tester.getSemantics(
+            find.bySemanticsLabel('Theme ${veillee.name}, 1 of 2'),
+          ),
+          isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+        );
+        expect(
+          tester.getSemantics(
+            find.bySemanticsLabel('Theme ${repere.name}, 2 of 2'),
+          ),
+          isSemantics(isButton: true, isSelected: false, hasTapAction: true),
+        );
+        expect(find.text('Active'), findsOneWidget);
+        expect(background(tester), veillee.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Enter switches the whole app at once, announced, saved for the profile, the focus kept',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient();
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Display and themes');
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        expect(background(tester), repere.color(ColorRole.background));
+        expect(
+          Theme.of(tester.element(row(repere.name))).colorScheme.primary,
+          repere.color(ColorRole.accent),
+        );
+        expect(announced, contains('Setting applied.'));
+        expect(client.themes, {1: 'repere'});
+        expect(focused(tester, row(repere.name)), isTrue);
+        expect(
+          tester.getSemantics(
+            find.bySemanticsLabel('Theme ${repere.name}, 2 of 2'),
+          ),
+          isSemantics(isButton: true, isSelected: true, hasTapAction: true),
+        );
+
+        // The arrows still work from the row: the focus was not lost by the switch.
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focused(tester, row(veillee.name)), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a theme the daemon cannot save stays shown, and the refusal is written and read out',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient()..saveSettingsError = 'disk full';
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Display and themes');
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter);
+
+        const message = 'The theme could not be saved: disk full';
+        expect(find.text(message), findsOneWidget);
+        expect(announced, contains(message));
+        expect(background(tester), repere.color(ColorRole.background));
+        expect(focused(tester, row(repere.name)), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'the other rows have no selected state: only a list of choices has one',
+      (tester) async {
+        await openSettings(tester, FakeClient());
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Pair a phone')),
+          isSemantics(isButton: true, hasSelectedState: false),
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a theme chosen while the theme of the profile is still read is not undone by the answer',
+      (tester) async {
+        final client = _Gated();
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Display and themes');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter); // Repère
+
+        client.read.complete('veillee'); // the answer read at start comes late
+        await tester.pumpAndSettle();
+        expect(background(tester), repere.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'two quick choices are saved in order, and only the last one reports a refusal',
+      (tester) async {
+        final client = _Gated()..read.complete('veillee');
+        await openSettings(tester, client);
+        await openSettingsTab(tester, 'Display and themes');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.enter); // Repère, its save waits
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        await press(tester, LogicalKeyboardKey.enter); // Veillée
+        expect(client.saving, ['repere']); // the second waits for the first
+
+        client.saves.removeAt(0).completeError(DaemonException('busy'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('could not be saved'), findsNothing);
+        expect(client.saving, ['repere', 'veillee']);
+        client.saves.removeAt(0).complete();
+        await tester.pumpAndSettle();
+        expect(client.themes, {1: 'veillee'});
+        expect(background(tester), veillee.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+
+    testWidgets('the theme saved for the profile is shown from the start', (
+      tester,
+    ) async {
+      await openSettings(tester, FakeClient()..themes[1] = 'repere');
+      expect(background(tester), repere.color(ColorRole.background));
+    }, variant: windows);
+
+    testWidgets(
+      'a theme that no longer exists, or a daemon that cannot say, gives the default theme',
+      (tester) async {
+        await openSettings(tester, FakeClient()..themes[1] = 'removed-since');
+        expect(background(tester), veillee.color(ColorRole.background));
+
+        await tester.pumpWidget(const SizedBox()); // the app starts again
+        await openSettings(tester, FakeClient()..settingsError = 'offline');
+        expect(background(tester), veillee.color(ColorRole.background));
+      },
+      variant: windows,
+    );
+  });
+}
+
+/// A daemon that answers the theme of the profile, and each save, when the test says so.
+class _Gated extends FakeClient {
+  final read = Completer<String>();
+  final saves = <Completer<void>>[];
+
+  /// The themes whose save started, in order.
+  final saving = <String>[];
+
+  @override
+  Future<String> profileTheme(int id) => read.future;
+
+  @override
+  Future<void> saveProfileTheme(int id, String theme) async {
+    saving.add(theme);
+    final done = Completer<void>();
+    saves.add(done);
+    await done.future;
+    themes[id] = theme;
+  }
 }

@@ -78,16 +78,26 @@ void announce(
   BuildContext context,
   String text, {
   Assertiveness assertiveness = Assertiveness.polite,
-}) {
-  unawaited(
-    SemanticsService.sendAnnouncement(
-      View.of(context),
-      text,
-      TextDirection.ltr,
-      assertiveness: assertiveness,
-    ),
-  );
-  SpeechScope.maybeOf(context)?.say(text);
+}) => announcerOf(context)(text, assertiveness: assertiveness);
+
+/// [announce] for a result that may come once [context] is gone (a panel closed meanwhile): read it
+/// from the context first, call it later.
+void Function(String text, {Assertiveness assertiveness}) announcerOf(
+  BuildContext context,
+) {
+  final view = View.of(context);
+  final speech = SpeechScope.maybeOf(context);
+  return (text, {assertiveness = Assertiveness.polite}) {
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        view,
+        text,
+        TextDirection.ltr,
+        assertiveness: assertiveness,
+      ),
+    );
+    speech?.say(text);
+  };
 }
 
 /// The built-in speech synthesis, for a person with no screen reader: while [enabled] is true it
@@ -117,6 +127,11 @@ class BuiltInSpeech {
   FocusNode? _lastFocus;
   int? _lastRoute;
   String? _lastRegion;
+
+  /// Since when the focus is on an element that is not in the semantics tree yet, and how long to wait
+  /// for it: while a dialog or a page closes, what is under it is hidden until the end of the animation.
+  Duration? _waitingSince;
+  static const _longestWait = Duration(milliseconds: 500);
 
   void _switch() {
     if (enabled.value && _semantics == null) {
@@ -171,12 +186,18 @@ class BuiltInSpeech {
   void _flush() {
     _flushScheduled = false;
     if (_semantics == null) return;
+    final focus = FocusManager.instance.primaryFocus;
+    final node = focus == _lastFocus ? null : _focusedNode();
+    if (focus != _lastFocus && node == null) {
+      final now = SchedulerBinding.instance.currentFrameTimeStamp;
+      // The announcements wait too: read now, they would be cut by the element that comes.
+      if (now - (_waitingSince ??= now) < _longestWait) return _scheduleFlush();
+    }
+    _waitingSince = null;
     final texts = [..._pending];
     _pending.clear();
-    final focus = FocusManager.instance.primaryFocus;
     if (focus != _lastFocus) {
       _lastFocus = focus;
-      final node = _focusedNode();
       if (node != null) {
         final (title, element) = _read(node);
         if (title != null &&
@@ -288,7 +309,7 @@ String describeNode(SemanticsData data) {
       : flags.isSlider
       ? 'slider'
       : flags.isTextField
-      ? 'text field'
+      ? (flags.isObscured ? 'password field' : 'text field')
       : flags.isLink
       ? 'link'
       : flags.isButton
@@ -300,7 +321,8 @@ String describeNode(SemanticsData data) {
       : null;
   return [
     if (data.label.isNotEmpty) data.label,
-    if (data.value.isNotEmpty) data.value,
+    // The value of a hidden password is its bullets: nothing to read.
+    if (data.value.isNotEmpty && !flags.isObscured) data.value,
     ?role,
     if (flags.isToggled == Tristate.isTrue) 'on',
     if (flags.isToggled == Tristate.isFalse) 'off',

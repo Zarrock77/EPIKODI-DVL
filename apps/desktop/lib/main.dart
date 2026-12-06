@@ -18,6 +18,8 @@ import 'player_link.dart';
 import 'player_page.dart';
 import 'profiles_page.dart';
 import 'speech.dart';
+import 'subtitle_style.dart';
+import 'theme.dart';
 
 // Override with: flutter run --dart-define=DAEMON_URL=http://192.168.1.10:8000
 const daemonUrl = String.fromEnvironment(
@@ -35,6 +37,7 @@ const _windowed = bool.fromEnvironment('WINDOWED');
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized(); // before runApp: the exit listener below needs the binding
   MediaKit.ensureInitialized();
+  ThemeCatalog.shipped = await ThemeCatalog.load(rootBundle);
   final launcher = DaemonLauncher(
     daemonUrl,
     command: _daemonCommand.isNotEmpty
@@ -81,15 +84,6 @@ Future<void> main() async {
     );
   }
 }
-
-/// The theme of the app, also used by the tests that check contrast.
-final appTheme = ThemeData(
-  useMaterial3: true,
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: Colors.indigo,
-    brightness: Brightness.dark,
-  ),
-);
 
 /// The keyboard key each key of the phone's remote stands for. Home has none: [SalonApp] closes every
 /// page above the first screen, and the app shell, when it is that screen, opens its Home section.
@@ -173,6 +167,12 @@ class _SalonAppState extends State<SalonApp> {
     final speak? => BuiltInSpeech(speak: speak, enabled: _settings.speechOn),
     null => null,
   };
+
+  /// The theme shown: the one of the active profile, switched from the settings.
+  final _themes = ThemeSelection(ThemeCatalog.shipped);
+
+  /// The subtitle style of the active profile, also for a video sent from the phone.
+  final _subtitles = SubtitleStyleSelection();
   StreamSubscription<PlayCommand>? _commands;
   StreamSubscription<RemoteKey>? _keys;
   StreamSubscription<PlaybackCommand>? _volumeCommands;
@@ -200,6 +200,8 @@ class _SalonAppState extends State<SalonApp> {
     _volumeCommands?.cancel();
     _volume.dispose();
     _speech?.dispose();
+    _themes.dispose();
+    _subtitles.dispose();
     super.dispose();
   }
 
@@ -219,6 +221,7 @@ class _SalonAppState extends State<SalonApp> {
               url: command.url,
               headers: headersFor(widget.client, command.url),
               link: widget.link,
+              subtitleStyle: _subtitles,
             ),
       ),
     );
@@ -257,12 +260,22 @@ class _SalonAppState extends State<SalonApp> {
 
   @override
   Widget build(BuildContext context) {
+    // A new theme rebuilds the app in place: the routes and the focused element stay.
+    return ValueListenableBuilder(
+      valueListenable: _themes,
+      builder: (context, theme, _) => _app(theme),
+    );
+  }
+
+  Widget _app(DvlTheme theme) {
     return MaterialApp(
       navigatorKey: _navigator,
       navigatorObservers: [_routes],
       title: 'Media center',
       debugShowCheckedModeBanner: false,
-      theme: appTheme,
+      theme: theme.data,
+      // The switch is instant: no animation to remove for « Reduce animations ».
+      themeAnimationDuration: Duration.zero,
       // Bigger text for a TV 3 m away, on top of the system text size setting (not instead of it).
       // FocusNavigation wraps the navigator, so its keys work on every page and dialog; the volume
       // scope too, so every player page shares one volume; the settings of the device and the
@@ -293,6 +306,8 @@ class _SalonAppState extends State<SalonApp> {
             client: widget.client,
             profile: profile,
             onProfileChanged: onChanged,
+            themes: _themes,
+            subtitles: _subtitles,
             routes: _routes,
             link: widget.link,
             playerBuilder: widget.playerBuilder,

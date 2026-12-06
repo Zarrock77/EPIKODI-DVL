@@ -36,6 +36,7 @@ nav:
       - user/README.md
       - Getting started: getting-started.md
       - user/install.md
+      - user/network-share.md
   - Technical:
       - Architecture overview: architecture.md
       - Daemon:
@@ -57,7 +58,10 @@ nav:
           - daemon/image-cache.md
           - daemon/player-channel.md
           - daemon/events.md
+          - daemon/network-sources.md
           - daemon/streaming.md
+          - daemon/subtitles.md
+          - daemon/credentials.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
       - Desktop app:
@@ -76,10 +80,12 @@ nav:
           - desktop/watch-marks.md
           - desktop/playback.md
           - desktop/player-overlay.md
+          - desktop/track-panel.md
           - desktop/player-channel.md
           - desktop/sources.md
           - desktop/pairing.md
           - desktop/settings.md
+          - desktop/themes.md
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md
@@ -108,6 +114,7 @@ nav:
           - demo-library/manifest.md
           - demo-library/hard-names.md
           - demo-library/install.md
+          - demo-library/share.md
       - POC report: poc-report.md
   - Design:
       - design/README.md
@@ -117,6 +124,7 @@ nav:
       - design/logo.md
       - design/style-guide.md
       - design/ui-spec.md
+      - design/theme-format.md
   - ADR:
       - adr/0001-stack.md
       - adr/0002-daemon-clients-architecture.md
@@ -125,5 +133,7 @@ nav:
       - adr/0005-data-storage-and-image-cache.md
       - adr/0006-extension-runtime-and-isolation.md
       - adr/0007-packaging-and-daemon-lifecycle.md
+      - adr/0008-share-credential-storage.md
+      - adr/0009-network-share-protocol.md
   - Extensions:
       - extensions/README.md

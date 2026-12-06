@@ -82,6 +82,7 @@ class _PairingDialogState extends State<PairingDialog> {
     final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
+      semanticLabel: 'Pair a phone',
       title: Semantics(
         header: true,
         headingLevel: 1,

@@ -106,6 +106,7 @@ class _BenchPage extends StatelessWidget {
                   onSeek: player.seek,
                   onVolume: (level) => player.setVolume(level.toDouble()),
                   onMute: () {},
+                  onTracks: () {}, // nor the track panel
                   onBack: () => exit(0),
                 ),
               ),

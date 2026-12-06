@@ -5,6 +5,9 @@ disappears from the list: [discovery.md](../daemon/discovery.md).
 
 ## How it works
 
+0. At launch, `LaunchScreen` first tries to reconnect to the media center paired last (see
+   [Reconnecting at launch](#reconnecting-at-launch)); the steps below are what follows when there
+   is none, or when it was not found.
 1. `DiscoveryScreen` subscribes to `DaemonDiscovery.daemons()`, a stream that emits the full list
    of daemons each time it changes. While it is empty it shows "Searching…". Each daemon is a row.
 2. Tapping a row opens `PairingScreen`. It asks `DaemonConnector.stored` for a session built on the
@@ -33,6 +36,78 @@ disappears from the list: [discovery.md](../daemon/discovery.md).
    discovery failed). It opens a dialog; the typed address goes through `parseAddress` and, if valid,
    opens the same `PairingScreen` as a tapped row. See the next section.
 
+## Pairing by scanning the QR code
+
+The "Pair a phone" window of the desktop app shows a QR code of `mediad://pair?v=1&host=...&port=...&code=...`
+(format in ADR 0004). The phone reads it instead of making the user find the daemon and type the code.
+
+1. **Entry points**: a "Scan the QR code" button on the discovery screen (above "Enter the address by
+   hand") and under the pairing form. Both open `QrScanScreen` (`lib/screens/qr_scan_screen.dart`): a short
+   explanation, the camera preview, and a "Type the code instead" button that goes back.
+2. **Camera permission**: asked by the scanner plugin when the preview starts, so only after the tap.
+   If it is refused, or the camera cannot start, the preview is replaced by a message that points
+   to the typed code and to the phone settings.
+3. **Parsing** (`parsePairingUri`, `lib/connection/pairing_uri.dart`): the scheme must be `mediad` and the host `pair`; `v` must be `1`;
+   `host` and `port` go through `parseAddress`, the same strict check as a typed address; `code`
+   must be 6 digits. Another `v` shows "newer version of DVL ... type the code"; any other text
+   shows "Not a pairing QR code", both as an `AlertBox`. The scan screen stays open in both cases.
+4. **Pairing**: a valid code opens the `PairingScreen` of the scanned address with the code filled in
+   and the text "QR code read: the code is filled in. Check the address, then pair." The user taps
+   Pair: the scan does not pair by itself, because ADR 0004 accepts the risk of a QR code printed
+   by someone else only because the phone shows the address before pairing. Then the flow is the
+   one of a typed code: `POST /pair` with the wrong-code limits, the token stored, the remote opened.
+   Scanning from the pairing form of another daemon replaces that screen with the scanned one.
+
+The typed code stays a complete path for every screen reader user and every phone without a camera.
+Opening the app from the system camera (a deep link on `mediad://`) is out of scope.
+
+## Reconnecting at launch
+
+`TokenStore` (`lib/connection/token_store.dart`) keeps, in the Android Keystore, the token of each daemon and the
+**last daemon** written: its id, name and address. A daemon is keyed by its **id**, so the phone
+recognises it when its IP changes. The id comes from the `id` of the mDNS TXT record
+(`endpointOf` in `lib/connection/discovery.dart`), or, for a typed or scanned address, from the
+`daemon_id` of `GET /health` (`DaemonConnector.daemonId`), asked right after pairing. Only a daemon
+too old to give an id is keyed by `host:port`. Writing a token makes that daemon the last one.
+
+**The id proves nothing.** It is public (mDNS, open `GET /health`), so any device on the Wi-Fi can
+claim it. A token kept by id is therefore only sent to the **address it was issued for**, kept next
+to it (`device_address@<id>`), or to one the user confirmed. When the id is found at another address
+(the daemon moved, or a device pretends to be it), `PairingScreen` shows that address in large text
+with "This phone is paired with <name> at <old address>. Check that the address above is the one
+shown on the TV…" and two buttons: **Use this address** (the token may go there from now on, the
+address and the last daemon are updated) or **Pair again** (the form). Nothing is sent before that
+choice. A typed or scanned address carries no id: it only finds a token kept under its own
+`host:port`, and `stored()` calls nothing.
+
+A token kept by `host:port` (a daemon paired before ids, or too old to give one) is only read for an
+endpoint without an id: another daemon that later gets that IP does not receive it. It moves to the
+id when the id is learnt at that same address: right after pairing, or at launch when the last
+daemon, stored without an id, answers `GET /health` with one. Deleting a token forgets the last
+daemon when it has the same address or the same id. What the daemon announces:
+[discovery](../daemon/discovery.md).
+
+`LaunchScreen` (`lib/screens/launch_screen.dart`) is the first screen. With no last daemon it shows the discovery
+list at once. Otherwise it shows "Connecting to <name>…" while `findLastDaemon` (`lib/connection/reconnect.dart`) runs, for 6 seconds at
+most:
+
+1. `GET /health` on the last address (`DaemonConnector.daemonId`). It is taken when it answers with the same id,
+   or when one side has no id (an older daemon, or a last daemon stored before ids, which then
+   learns the id).
+2. At the same time, when the last daemon has an id, mDNS is browsed for that id: a daemon found at
+   another address is opened there, and the pairing screen asks the user to check that address on
+   the TV before the token goes there (see above).
+3. Found: its `PairingScreen` opens on top of the discovery list. Its usual flow checks the token
+   with `GET /sources`: the remote opens, or, on `401` (the phone was revoked on the TV), the token is
+   deleted and the pairing form says "This phone is no longer paired".
+4. Not found in time, or another daemon answers at the last address: the discovery list, with
+   "<name> not found. Check that the media center is on and on the same Wi-Fi..." and a
+   "Reconnect to <name>" button. Never an endless spinner. The message goes away once the user
+   opens another media center from the list.
+
+**Forget**: "Forget this media center", in Settings (from the remote's status line), deletes the token and the last
+daemon on the phone and goes back to the list. The TV still lists the phone until it is revoked there.
+
 ## Connecting without discovery (manual address)
 
 mDNS is multicast, and multicast does not always get through: Android emulators sit behind a
@@ -59,9 +134,10 @@ that receives the pairing code, and nothing else than a host and a port can be p
 
 **What happens next**: the entry becomes a `DaemonEndpoint` named after its host, then the flow is
 exactly the one of a discovered daemon: the form shows the address in large text (compare it with the
-one on the desktop app), the user types the 6-digit code, the token is stored under `host:port` in
-the `TokenStore`. A phone paired once by hand and then discovered at the same `host:port` finds its
-token again.
+one on the desktop app), the user types the 6-digit code, the token is stored in the `TokenStore`
+under the daemon id learnt from `GET /health` (by `host:port` only for a daemon too old to give one),
+with this address as the one the token may go to. The same daemon discovered later by mDNS at that
+address finds its token; at another address, the user is asked to check it first.
 
 **Accessibility**: the dialog field has a visible label ("Address") and a helper text with an
 example; an invalid entry shows its error under the field; the three buttons (open, Cancel,
@@ -76,7 +152,7 @@ read on the desktop app of the daemon the user means to reach.
 `daemon/mediad/api/mdns.py`, and asks the plugin for IPv4 addresses. A service is listed only once the
 OS has resolved its address and port.
 
-`DaemonDiscovery` and `DaemonConnector` (which holds the `TokenStore`) are injected in `RemoteApp`,
+`DaemonDiscovery`, `DaemonConnector` (which holds the `TokenStore`) and the QR scanner are injected in `RemoteApp`,
 so tests use fakes and need neither a network, a daemon nor the Android keystore. The token is never
 logged, shown or put in a URL. The calls go through the generated `packages/api_client` (see
 [generated client](../daemon/api-client.md)); how the session is built is in the

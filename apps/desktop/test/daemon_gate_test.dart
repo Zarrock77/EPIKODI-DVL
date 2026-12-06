@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/daemon_gate.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/theme.dart' show contrast;
 
 import 'semantics_check.dart';
 
@@ -44,11 +45,6 @@ class _ScreenState extends State<Screen> {
 
   @override
   Widget build(BuildContext context) => const Scaffold(body: Text('Library'));
-}
-
-double contrast(Color a, Color b) {
-  final la = a.computeLuminance(), lb = b.computeLuminance();
-  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
 }
 
 List<String> recordAnnouncements(WidgetTester tester) {

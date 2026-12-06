@@ -45,6 +45,8 @@ recognised but not played. When the folder holds `LICENCES.md` (the installed li
 none of them and serves the real media as they are, so the library plays. Empty files created by an
 earlier run stay in the folder: delete `daemon/media-demo/` before installing to get the library alone.
 
+To serve it behind a login, like a NAS, use the [demo network share](share.md) in Docker.
+
 ## Test it
 
 `daemon/tests/test_install_demo_library.py` runs offline, with downloads served from memory, in

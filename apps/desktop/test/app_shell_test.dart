@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart' show Profile;
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart'
     show
@@ -452,6 +455,8 @@ void main() {
           client: FakeClient(),
           profile: const Profile(1, 'Camille'),
           onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
+          subtitles: SubtitleStyleSelection(),
           now: () => now,
         ),
       ),
@@ -462,4 +467,64 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(find.text('20:46'), findsOneWidget);
   });
+
+  testWidgets(
+    'uses the subtitle style saved for the profile, and the other one after a switch',
+    (tester) async {
+      const large = SubtitleStyle(size: 150, color: SubtitleColor.yellow);
+      final client = FakeClient()..subtitleStyles[2] = large;
+      final subtitles = SubtitleStyleSelection();
+      Widget shell(Profile profile) => MaterialApp(
+        home: AppShell(
+          client: client,
+          profile: profile,
+          onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
+          subtitles: subtitles,
+        ),
+      );
+      useTvScreen(tester);
+      await tester.pumpWidget(shell(const Profile(1, 'Camille')));
+      await tester.pumpAndSettle();
+      expect(subtitles.value, const SubtitleStyle());
+
+      await tester.pumpWidget(shell(const Profile(2, 'Sam')));
+      await tester.pumpAndSettle();
+      expect(subtitles.value, large);
+    },
+  );
+
+  testWidgets(
+    'a subtitle style chosen while the saved one is read is not undone by the answer',
+    (tester) async {
+      final client = _SlowStyle();
+      final subtitles = SubtitleStyleSelection();
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppShell(
+            client: client,
+            profile: const Profile(1, 'Camille'),
+            onProfileChanged: (_) {},
+            themes: ThemeSelection(ThemeCatalog.shipped),
+            subtitles: subtitles,
+          ),
+        ),
+      );
+      const chosen = SubtitleStyle(size: 200);
+      subtitles.select(chosen); // in Settings, before the daemon answers
+
+      client.read.complete(const SubtitleStyle(size: 75));
+      await tester.pumpAndSettle();
+      expect(subtitles.value, chosen);
+    },
+  );
+}
+
+/// A daemon that answers the subtitle style of the profile when the test says so.
+class _SlowStyle extends FakeClient {
+  final read = Completer<SubtitleStyle>();
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) => read.future;
 }

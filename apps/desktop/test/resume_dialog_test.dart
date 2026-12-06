@@ -5,10 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/home_section.dart';
 import 'package:salon_desktop/library_section.dart' show SourcesChanged;
-import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/resume_dialog.dart';
+import 'package:salon_desktop/theme.dart';
 
-import 'daemon_gate_test.dart' show contrast;
 import 'detail_page_test.dart' show Played, expectFocused;
 import 'fake_client.dart';
 import 'home_section_test.dart'
@@ -165,7 +164,7 @@ void main() {
       useTvScreen(tester);
       await tester.pumpWidget(
         MaterialApp(
-          theme: appTheme,
+          theme: ThemeCatalog.shipped.defaultTheme.data,
           home: Scaffold(
             body: HomeSection(
               client: client,
@@ -267,7 +266,7 @@ void main() {
     useTvScreen(tester);
     await tester.pumpWidget(
       MaterialApp(
-        theme: appTheme,
+        theme: ThemeCatalog.shipped.defaultTheme.data,
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -292,7 +291,7 @@ void main() {
   test(
     'the text of the dialog has a contrast of 4.5:1 at least on its box',
     () {
-      final colors = appTheme.colorScheme;
+      final colors = ThemeCatalog.shipped.defaultTheme.data.colorScheme;
       for (final text in [colors.onSurface, colors.onSurfaceVariant]) {
         expect(
           contrast(text, colors.surfaceContainer),

@@ -25,6 +25,13 @@ the look is in [theme.md](theme.md).
 - **Text size**: the system font size is followed without limit; every screen is rendered at 200 %
   in a test without overflow.
 
+- **QR code**: scanning is optional, the typed code is a complete path. The scan screen explains
+  what to aim at, names the preview "Camera preview", and shows as `AlertBox` a refused camera and
+  a QR code that is not ours or of another version; the pairing form announces "QR code read" once
+  the code is filled in.
+- **Launch**: "Connecting to <name>…" is a live region; "<name> not found" is an `AlertBox` with the
+  "Reconnect to <name>" button. Both screens are in `accessibility_test.dart`.
+
 ## Not done yet
 
 - A TalkBack pass on a real phone (#165).

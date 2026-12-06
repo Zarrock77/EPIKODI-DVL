@@ -54,6 +54,9 @@ String _describe(SemanticsNode node) =>
 /// - a focus node the keys can reach whose semantics are not focusable: the screen reader does not
 ///   follow the focus there;
 /// - two nodes flagged as focused: the screen reader follows the one flagged;
+/// - a dialog announced « Alert », the default of [AlertDialog], not by its title;
+/// - a heading merged with the texts around it (a title read « Spring 1:05 80 % »): it needs
+///   `container: true`;
 /// - a heading without level, or a screen (or a dialog) without a title of level 1 (ui-spec 10:
 ///   screen title level 1, section titles level 2).
 ///
@@ -68,9 +71,15 @@ void expectReadableFocus(WidgetTester tester) {
     // A node merged into its parent is read with it: the parent carries its label and flags.
     if (!node.isMergedIntoParent && !node.isInvisible) {
       final data = node.getSemanticsData();
+      if (data.flagsCollection.namesRoute && data.label == 'Alert') {
+        defects.add('a dialog named « Alert »: give it its title');
+      }
       if (data.flagsCollection.isHeader) {
         if (data.headingLevel == 0) {
           defects.add('a heading without level: ${_describe(node)}');
+        }
+        if (data.label.contains('\n')) {
+          defects.add('a heading read with other texts: ${_describe(node)}');
         }
         if (data.headingLevel == 1) titles++;
       }

@@ -429,6 +429,7 @@ class _ConfirmQuit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      semanticLabel: 'Quit DVL?',
       title: Semantics(
         header: true,
         headingLevel: 1,

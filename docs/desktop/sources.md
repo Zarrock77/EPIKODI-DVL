@@ -1,6 +1,7 @@
 # Desktop app: sources screen
 
-Part of the [desktop app documentation](README.md). User story #82, task #270.
+Part of the [desktop app documentation](README.md). User story #82, task #270; the share form
+is user story #89, task #364.
 
 The sources are the local folders and network shares the library is made of. They are saved by the
 daemon ([its API](../daemon/api.md)); the app only shows them and sends the user's choices.
@@ -23,8 +24,8 @@ their story (see [known-limits.md](known-limits.md)).
 
 | File | What is in it |
 |---|---|
-| `lib/sources_page.dart` | `SourcesPage` (list, progress, removal), `showAddSource` (the add steps), `FolderPicker`, the WebDAV form of the POC |
-| `lib/daemon_client.dart` | `sources()`, `addSource()`, `removeSource()`, `indexProgress()`, `folders()` and their models `Source`, `IndexProgress`, `FolderList`, `Folder` |
+| `lib/sources_page.dart` | `SourcesPage` (list, progress, removal), `showAddSource` (the add steps), `FolderPicker`, `SharePage` (the network share form) |
+| `lib/daemon_client.dart` | `sources()`, `addSource()`, `checkSource()`, `removeSource()`, `indexProgress()`, `folders()` and their models `Source`, `IndexProgress`, `FolderList`, `Folder` |
 | `lib/settings_page.dart`, `lib/library_section.dart` | Where the page and the add steps are opened from, and the library read again after |
 
 ## How it works
@@ -43,8 +44,24 @@ their story (see [known-limits.md](known-limits.md)).
      drives at a root); "Use this folder", above the list, saves the folder shown
      (`POST /sources`, kind `local`, named after the folder, cut at 64 characters). The daemon
      starts its index at once, and the sources page shows its progress.
-  4. for a share, the WebDAV form of the POC (address, optional login) is shown, until #89 reworks
-     it.
+  4. for a share, `SharePage` (ui-spec T31) asks, from top to bottom:
+     - the **address**, prefilled with the demo share (`defaultShareUrl`,
+       [configuration.md](configuration.md));
+     - an optional **user name** and **password**; the password is hidden until the « Show the
+       password » chip is chosen. A password without a user name is refused by the form itself,
+       under the user name, before any call (the daemon refuses it too);
+     - the **name**, the host of the address until the user types one (64 characters at most);
+     - **what the share holds**: « Movies », « Series » or « Movies and series » (the default);
+     - then « Cancel », « Test the connection » (`POST /sources/check`, nothing saved) and « Add
+       the share » (`POST /sources`, which runs the same check first).
+
+     The outcome is written under the buttons with an icon: « The connection works » (check),
+     « Login refused » (lock), « Unreachable » (cloud off) or « Not a share » (folder off), each
+     with what to do. A refusal is also written under the field to fix (the address, or the user
+     name for a login), which takes the focus. The codes come from the daemon
+     ([its error codes](../daemon/control-api.md#error-codes)); an address the daemon refuses
+     (`invalid_body`) shows its sentence. Once the share is added the page closes, and the
+     sources page shows it with its index progress.
 - **Remove**: a confirmation, "Remove <name>?", says the media of this source will leave the
   library and that its files stay where they are. Cancel has the focus. The daemon refuses while the
   source is being indexed (409); the reason is written out on the page.
@@ -59,7 +76,14 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 - In the picker the first folder has the focus when a folder opens; in a folder without sub folders
   the focus is on "Up", and "Use this folder" is just above it.
 - Back closes the dialog or the page on top, at any step: nothing is saved before "Use this
-  folder" or "Connect".
+  folder" or "Add the share". While « Add the share » waits for the daemon (it checks the share
+  first, which can take up to its [listing limits](../daemon/network-sources.md#listing-limits)),
+  Back and « Cancel » do not close the form: the daemon would still save the share, and the list
+  behind would not show it. They announce « The share is being added: wait for the answer. »
+  (assertive) instead.
+- In the share form the address has the focus first. Up and Down leave a text field (Left and
+  Right stay in it, for the cursor); Down from a field reaches the control nearest below it.
+  Enter in any field adds the share; Enter on a chip chooses it.
 
 ## Accessibility
 
@@ -71,6 +95,11 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 - Errors are written out with an icon in a live region: an unreadable folder (403 from
   `GET /folders`; the folder shown stays), a folder or share the daemon refuses (the first reason of
   a 422 body is shown, not a generic message), a removal refused.
+- In the share form every field and button has the focus ring of ui-spec 6.1 and a spoken
+  name; the chips are buttons with a selected state (the content, and « Show the password »).
+  The title is announced on arrival. Each outcome is written with an icon, never shown by a
+  colour alone; a refusal is announced at once (assertive announcement), a success politely.
+  The outcome line is not a live region, so it is read once.
 - The scan state is text with an icon, never a colour; "Use this folder" is disabled on the drive
   list (nothing to save there) and stays focusable so it can be read.
 - No animation is added; the focus ring and the card growth are those of
@@ -79,7 +108,8 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 ## Tests
 
 `test/sources_page_test.dart`, with the fake client of `test/fake_client.dart`. The folder picker,
-its content type dialog and the list of sources also pass `expectReadableFocus`
+its content type dialog, the list of sources and the share form (also after a refusal) pass
+`expectReadableFocus`
 ([accessibility.md](accessibility.md#checked-by-the-tests)):
 
 - the folder picker and the content type: from the empty library, the keys only add a local folder,
@@ -90,6 +120,11 @@ its content type dialog and the list of sources also pass `expectReadableFocus`
 - the list shows the kind, the last scan and the scan progress, asked again while it runs;
 - the removal confirmation has the focus on Cancel, and Back returns to the « Sources » row; the
   « Remove » button is named after its source;
-- a removal refused by the daemon is written out.
+- a removal refused by the daemon is written out;
+- the share form: a full add with a login using the keys only (the name follows the host, a
+  content chip, Enter), the connection test and its outcome, a refused login (under the user
+  name, focused, announced), an unreachable share (under the address), Back without saving, a
+  password without a user name refused before any call, Cancel and Back waiting while the share is
+  added (then the list shows it), and the password hidden until « Show the password ».
 
 `test/daemon_client_test.dart` checks the new calls against a fake HTTP adapter and the 422 reason.

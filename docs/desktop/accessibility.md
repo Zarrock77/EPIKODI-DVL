@@ -30,8 +30,12 @@ Part of the [desktop app documentation](README.md).
 - Player: every control has a spoken name (« Back 10 seconds », « Volume up », « Mute »...); the seek
   bar is a slider whose value is « 6:12 of 14:48 », with the values after Left and Right; a seek, a
   volume change, mute and play/pause are announced with the new value (« Forward 10 seconds, 6:22 »,
-  « Volume 85 % », « Muted », « Paused »), through `SemanticsService.sendAnnouncement`. The volume
-  level is written on screen, so muting does not rely on the icon alone.
+  « Volume 85 % », « Muted », « Paused »), through `announce` (`lib/speech.dart`). The volume
+  level is written on screen, so muting does not rely on the icon alone. The audio tracks are 2 key
+  presses away (Menu), each one read with its place in the list, the one that plays marked with a
+  check and the `selected` state, and a choice announced politely
+  ([track-panel.md](track-panel.md#accessibility)). The subtitles stay above the controls and are
+  hidden from the screen reader ([player-overlay.md](player-overlay.md#subtitles)).
 - Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
   screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
   animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to
@@ -108,14 +112,17 @@ Learnt from the NVDA check; a label alone is not enough.
   not focusable: the screen reader would not follow the focus there (a `Focus` under
   `excludeSemantics`, for example);
 - two nodes are flagged as focused;
+- a dialog is named « Alert », the default of `AlertDialog`, instead of its title (`semanticLabel`);
+- a heading is merged with the texts around it: the player title was read with the times and the
+  volume (« Big Buck Bunny 1:05 80 % »); such a heading needs `container: true`;
 - a heading has no level, or no heading of level 1 titles the screen.
 
 It runs in the tests of every screen: each section of the app shell, Home (with rows, empty, with a
 row in error), the Movies grid (also a failed page, the empty library and the unreachable daemon),
 the movie and series pages, the resume dialog, « Who is watching? » and « Quit DVL? », the profile
-form and the manage mode, the profile menu, Settings (both panels, the confirmation, the pairing
-dialog, the errors), the sources page and the folder picker, the startup error screen, the player
-controls and the playback error. The states a screen must show (`selected` on the open menu entry,
+form and the manage mode, the profile menu, Settings (every panel, the confirmation, the pairing
+dialog, the errors), the sources page, the folder picker and the share form, the startup error screen,
+the player controls, the track panel and the playback error. The states a screen must show (`selected` on the open menu entry,
 `toggled` on a switch) stay checked by the screen's own `isSemantics` tests: the helper cannot know
 which states apply.
 

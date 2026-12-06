@@ -11,6 +11,7 @@ import 'package:salon_desktop/library_section.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
 import 'semantics_check.dart';
@@ -339,9 +340,9 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       await tester.tap(find.text('A network share (WebDAV)'));
       await tester.pumpAndSettle();
-      expect(find.text('Add a WebDAV source'), findsOneWidget);
+      expect(find.text('Add a network share'), findsOneWidget);
       client.movieItems = [spring];
-      await tester.tap(find.text('Connect'));
+      await tester.tap(find.text('Add the share'));
       await tester.pumpAndSettle();
 
       expect(client.added, ['http://127.0.0.1:8080/media']);
@@ -547,7 +548,7 @@ void main() {
 
 /// The Movies section alone, read again when [changed] notifies.
 Widget section(FakeClient client, SourcesChanged changed) => MaterialApp(
-  theme: appTheme,
+  theme: ThemeCatalog.shipped.defaultTheme.data,
   home: Scaffold(
     body: LibrarySection(
       client: client,

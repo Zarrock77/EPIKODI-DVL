@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
 import 'package:salon_mobile/connection/discovery.dart';
 import 'package:salon_mobile/connection/token_store.dart';
@@ -27,6 +28,8 @@ class FakeDiscovery implements DaemonDiscovery {
   }
 }
 
+/// Same rules as `SecureTokenStore`: keyed by id, else by `host:port`; a token kept by id only
+/// goes to the address in [allowed].
 class FakeStore implements TokenStore {
   FakeStore([String? token]) {
     if (token != null) tokens[salon.baseUrl.authority] = token;
@@ -34,17 +37,56 @@ class FakeStore implements TokenStore {
 
   final tokens = <String, String>{};
 
-  @override
-  Future<String?> read(DaemonEndpoint daemon) async =>
-      tokens[daemon.baseUrl.authority];
+  /// Id -> the `host:port` its token may be sent to.
+  final allowed = <String, String>{};
+  DaemonEndpoint? lastDaemon;
+
+  static String _key(DaemonEndpoint d) => d.id ?? d.baseUrl.authority;
 
   @override
-  Future<void> write(DaemonEndpoint daemon, String token) async =>
-      tokens[daemon.baseUrl.authority] = token;
+  Future<String?> read(DaemonEndpoint daemon) async {
+    final token = tokens[_key(daemon)];
+    final id = daemon.id;
+    if (token == null || id == null) return token;
+    return allowed[id] == daemon.baseUrl.authority ? token : null;
+  }
 
   @override
-  Future<void> delete(DaemonEndpoint daemon) async =>
+  Future<void> write(DaemonEndpoint daemon, String token) async {
+    tokens[_key(daemon)] = token;
+    if (daemon.id case final id?) {
+      allowed[id] = daemon.baseUrl.authority;
       tokens.remove(daemon.baseUrl.authority);
+    }
+    lastDaemon = daemon;
+  }
+
+  @override
+  Future<String?> pairedAddress(DaemonEndpoint daemon) async =>
+      daemon.id != null && tokens.containsKey(daemon.id)
+      ? allowed[daemon.id]
+      : null;
+
+  @override
+  Future<void> confirmAddress(DaemonEndpoint daemon) async {
+    final token = daemon.id == null ? null : tokens[daemon.id];
+    if (token != null) await write(daemon, token);
+  }
+
+  @override
+  Future<void> delete(DaemonEndpoint daemon) async {
+    tokens.remove(_key(daemon));
+    allowed.remove(daemon.id);
+    final last = lastDaemon;
+    if (last != null &&
+        (last.baseUrl.authority == daemon.baseUrl.authority ||
+            (daemon.id != null && last.id == daemon.id))) {
+      lastDaemon = null;
+    }
+  }
+
+  @override
+  Future<DaemonEndpoint?> last() async => lastDaemon;
 }
 
 /// A JSON answer of the daemon.
@@ -120,3 +162,18 @@ DaemonConnector connector(FakeDaemon daemon, FakeStore store) =>
 
 /// [home] in an app with the DVL theme, as `RemoteApp` builds it.
 Widget themed(Widget home) => MaterialApp(theme: dvlTheme(), home: home);
+
+/// Stands for the camera: [read] hands a text to the scan screen as if a QR code was seen.
+class FakeScanner {
+  ValueChanged<String>? _onScanned;
+
+  Widget call(ValueChanged<String> onScanned) {
+    _onScanned = onScanned;
+    return const SizedBox.expand();
+  }
+
+  Future<void> read(WidgetTester tester, String text) async {
+    _onScanned!(text);
+    await tester.pumpAndSettle();
+  }
+}

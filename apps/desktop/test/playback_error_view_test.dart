@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_desktop/main.dart' show appTheme;
 import 'package:salon_desktop/playback_failure.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 
-import 'daemon_gate_test.dart' show contrast;
 import 'player_overlay_test.dart' show Calls, hasFocus;
 import 'semantics_check.dart';
 
@@ -41,7 +40,7 @@ Future<void> showOnPlayer(WidgetTester tester, Widget child) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      theme: appTheme,
+      theme: ThemeCatalog.shipped.defaultTheme.data,
       home: Scaffold(backgroundColor: Colors.black, body: child),
     ),
   );

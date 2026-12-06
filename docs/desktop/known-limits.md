@@ -104,10 +104,30 @@ Limits found by reading the code (not marked in the code yet):
     overlay back. The mouse cursor stays visible over a hidden overlay.
   - Checked by the widget tests only, not by hand with a real video.
 - Player overlay (`lib/player_page.dart`): the clock and
-  end time of the specification (« 20:45 · ends at 20:54 ») and the « Subtitles and audio » button
-  (#122) are not there; its focus look is the 4 px white outline of the other controls, not yet the
+  end time of the specification (« 20:45 · ends at 20:54 ») are not there; its focus look is the 4 px white outline of the other controls, not yet the
   ring of the specification (#174); it scales itself to the canvas (`shortcut:`) until the whole app
   does. The volume is kept while the app runs, not across restarts. Mute sets the libmpv volume to 0.
+- Track panel (`lib/track_panel.dart`, [track-panel.md](track-panel.md)):
+  - `shortcut:` the language names cover about thirty common ISO 639 codes; any other code is written
+    as it is in the file.
+  - The `visual-impaired` flag was found in the bundled libmpv (Windows build of 2023-09-24), but no
+    file with that flag was played by hand: that mark is checked by widget tests only. The rest of the
+    panel was checked by hand on Windows on 2026-12-05, with `test5.mkv` (audio and embedded subtitle
+    tracks, delay) and Tears of Steel (its two `.srt` files).
+  - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
+    of the media, under its file name.
+  - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws
+    the text lines in the style of the profile.
+  - The raised position of the subtitles is computed for 100 % text: at 150 % the times under the
+    seek bar are taller and the subtitles may touch the bar.
+  - The subtitle style (#377) was checked by hand on a computer screen, not on a TV. A style saved from another client is applied when the profile is
+    chosen again, like the theme (the app does not listen to `/ws/events` yet). The delay changed in
+    the panel is for the video that plays only, on purpose.
+  - The preview of « Subtitles » in Settings is drawn at canvas size, not scaled to the screen like
+    the player (#174).
+  - The phone has no Menu key: from the phone the panel is reached with the arrows; the phone picks a
+    track itself through #358.
+  - Not scaled to the screen yet, like the other dialogs (#174).
 - Linux was checked on one machine only (Intel GPU, Hyprland): the 4K bench, and the app with the
   daemon it starts, the library, playback through the stream route, pairing and closing
   ([playback-measurements.md](playback-measurements.md)). On Windows the 4K playback uses
@@ -126,7 +146,10 @@ Limits found by reading the code (not marked in the code yet):
   installed (without it, the app stays silent and logs it); on Windows the first sentence waits for
   PowerShell to start (about a second). It speaks with the default voice of the system, whatever
   its language, while the app is in English. It reads the screen title only when the focus enters a
-  page, a dialog or a section, not a region inside them. Not heard yet through the whole app (#399).
+  page, a dialog or a section, not a region inside them. It reads an element when the focus reaches
+  it, not when its state changes under the focus: Enter on a chip (« Show the password », what a
+  share holds) is silent, where a screen reader may say the new state. Not heard yet through the
+  whole app (#399).
 - At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
   test of the detail page, which checks its page alone).
 - Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since
@@ -145,7 +168,7 @@ Notes written in the code (`shortcut:`):
   measures are not scaled to the screen (#174) ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `home_section.dart` (`_Row`): the slot of the extension widgets is only a place and measures in
+- `home_section.dart`: the slot of the extension widgets is only a place and measures in
   [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
 
 Limits found by reading the code:
@@ -156,6 +179,21 @@ Limits found by reading the code:
 - The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
   grid does.
 - The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
+
+## Themes
+
+Notes written in the code (`shortcut:`), details in [themes.md](themes.md#known-limits):
+
+- `theme.dart` (`knownFonts`): the font files are not bundled yet (#174); Flutter draws the platform
+  font.
+- `theme.dart` (`DvlTheme.hero`): read from the theme file, but the hero is not built.
+
+Limits found by reading the code:
+
+- Most widgets read the Material colour scheme mapped from the roles, and some keep raw `Colors.*`
+  (#395).
+- A theme changed from another client is applied only when the profile is chosen again: the app does
+  not listen to `/ws/events` yet.
 
 ## Profiles
 

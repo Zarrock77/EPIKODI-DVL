@@ -46,6 +46,13 @@ void main() {
               label: 'Retry',
               child: const SizedBox(width: 10, height: 10),
             ),
+            Semantics(
+              textField: true,
+              obscured: true,
+              label: 'Password',
+              value: '••••••',
+              child: const SizedBox(width: 10, height: 10),
+            ),
           ],
         ),
       ),
@@ -66,6 +73,11 @@ void main() {
     expect(
       spokenFor(tester, find.bySemanticsLabel('Retry')),
       'Retry, button, unavailable',
+    );
+    // A hidden password: not its bullets.
+    expect(
+      spokenFor(tester, find.bySemanticsLabel('Password')),
+      'Password, password field',
     );
     semantics.dispose();
   });
@@ -110,6 +122,41 @@ void main() {
       link.playbackController.add(const VolumeCommand(level: 40, muted: false));
       await tester.pumpAndSettle();
       expect(spoken, ['Volume 40 %']);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a result that comes once its panel is closed is still read (announcerOf)',
+    (tester) async {
+      final spoken = <String>[];
+      await pumpApp(
+        tester,
+        SalonApp(
+          client: libraryClient(),
+          settings: DeviceSettings(speech: true),
+          speak: (text) async => spoken.add(text),
+        ),
+      );
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      late void Function(String) announceLater;
+      showDialog<void>(
+        context: navigator.context,
+        builder: (context) {
+          announceLater = announcerOf(context);
+          return const Dialog(child: Text('Panel'));
+        },
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+      await tester.pumpAndSettle();
+      spoken.clear();
+
+      announceLater('Subtitles: English');
+      await tester.pumpAndSettle();
+      expect(spoken, ['Subtitles: English']);
     },
     variant: windows,
   );

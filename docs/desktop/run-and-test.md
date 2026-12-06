@@ -95,7 +95,7 @@ posters are not loaded in them.
   prints a warning about `HttpClient`.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
-- `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
+- `sources_page_test.dart` (15 tests): see [sources.md](sources.md#tests).
 - `daemon_client_test.dart` also covers (2 more tests): sources, folders, index progress and
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
@@ -104,14 +104,15 @@ posters are not loaded in them.
   absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
-- `settings_page_test.dart` (18 tests): see [settings.md](settings.md#tests).
-- `speech_test.dart` (4 tests) and `device_settings_test.dart` (4 tests): see
+  and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
+- `speech_test.dart` (5 tests) and `device_settings_test.dart` (4 tests): see
   [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
   [settings.md](settings.md#built-in-speech-setting).
-  and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
-  a change that sends both fields, deletion and the avatars.
+  a change that sends both fields, deletion and the avatars; and the subtitle files of a media (1 more
+  test), with their URL made absolute.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
 - `player_link_test.dart` (16 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
@@ -142,21 +143,33 @@ posters are not loaded in them.
   back on its row; Home closes the player and opens Home; in the player, Up and Right reach and move
   the seek bar and keep the overlay shown, and Play/Pause plays and shows the hidden overlay; a key
   never types into a text field, and Down leaves it.
-- `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
+- `player_overlay_test.dart` (16 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
   times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
   has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
-  move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
+  move 10 seconds within the video; `+`, `-`, `M`, the Play/Pause media key and Menu; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
-  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
-- `auto_hide_overlay_test.dart` (12 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on; the
+  subtitles sit above the seek bar while the overlay is shown, at the bottom margin in their box
+  when it is hidden, and are not drawn without a line nor read by the screen reader.
+- `auto_hide_overlay_test.dart` (14 tests, the overlay in `AutoHideOverlay` on a page pushed over a
   « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
   5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
-  shown, neither Up past the seek bar nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
+  shown, neither Up past « Leave playback » nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
   key also plays or pauses; it stays while paused or loading and comes back on a pause; it never
   hides by itself with `accessibleNavigation`, with semantics on, or with animations off; the first
   Back hides it and the second one leaves; with animations off Back hides it at once, and the hidden
-  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it. The tests that
-  expect it to hide run with `semanticsEnabled: false` (on, it never hides).
+  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it; Menu opens
+  the track panel in 2 presses from a hidden overlay, the overlay stays under the panel, and Back gives
+  the focus back to Play/Pause. The tests that expect it to hide run with `semanticsEnabled: false`
+  (on, it never hides).
+- `track_panel_test.dart` (21 tests, the panel over a page): language names from ISO 639 codes, the
+  channels, the titles that say audio description, the words of the audio rows, of the embedded
+  subtitles and of the files, and which subtitles are shown; the subtitles column in its order, with
+  the check, the `selected` state and the focus on what is shown (« Off » when nothing is); a subtitle
+  choice and « Off » call back and are announced; the panel follows libmpv; the audio rows, Right from
+  the subtitles to them, a choice that calls back, moves the check and is announced; audio
+  descriptions marked from the flag or the title; no audio track; Back gives the focus back to its
+  button.
 - `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view

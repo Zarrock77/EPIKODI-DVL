@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'device_settings.dart';
 import 'focus_navigation.dart';
@@ -9,6 +10,8 @@ import 'focus_style.dart';
 import 'pairing_dialog.dart';
 import 'sources_page.dart';
 import 'speech.dart';
+import 'subtitle_style.dart';
+import 'theme.dart';
 
 /// Measures of the settings screen, in pixels of the design canvas (`docs/design/ui-spec.md`, 6.8).
 // shortcut: not scaled to the screen height and not read from the theme yet, like the app shell; both
@@ -48,9 +51,11 @@ abstract final class _Measures {
   static const switchStateGap = 16.0;
 }
 
-/// A section of the settings: a tab of the list and its panel.
+/// A section of the settings: a tab of the list and its panel, in the order of ui-spec 7.
 enum _Section {
   accessibility('Accessibility', Icons.visibility_outlined),
+  subtitles('Subtitles', Icons.subtitles_outlined),
+  display('Display and themes', Icons.palette_outlined),
   devices('Devices and remote', Icons.settings_remote_outlined),
   // shortcut: the sources belong to the administration screens (T30, ui-spec 7); they sit here until
   // those screens exist.
@@ -64,8 +69,11 @@ enum _Section {
 
 /// The settings screen (ui-spec 6.8, T20 to T27): the list of sections on the left, the open one on
 /// the right. « Accessibility » (T20): the built-in speech, a setting of the device
-/// ([DeviceSettings]); « Devices and remote » (T26): pair a phone, list and revoke the paired ones
-/// (ADR 0004); « Sources »: the row that opens the sources page.
+/// ([DeviceSettings]); « Subtitles » (T21): size, colour, background and delay of the subtitles, with
+/// a preview; « Display and themes » (T22): the themes, the one of the profile marked; « Devices and
+/// remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004); « Sources »: the row that
+/// opens the sources page. What is chosen applies at once; the subtitles and the theme are saved for
+/// the profile.
 ///
 /// The focus starts on the first row of the panel. Enter on a tab opens its panel, on its first row.
 /// Left and Back go from the panel to the open tab, then (through the app shell) to the menu.
@@ -73,11 +81,23 @@ class SettingsPage extends StatefulWidget {
   const SettingsPage({
     super.key,
     required this.client,
+    required this.profile,
+    required this.themes,
+    required this.subtitles,
     required this.onSourcesChanged,
     this.defaultShareUrl = 'http://127.0.0.1:8080/media',
   });
 
   final DaemonClient client;
+
+  /// The active profile: the theme and the subtitle style chosen here are saved for it.
+  final Profile profile;
+
+  /// The theme of the app, switched at once by a row of « Display and themes ».
+  final ThemeSelection themes;
+
+  /// The subtitle style of the app, changed at once by the rows of « Subtitles ».
+  final SubtitleStyleSelection subtitles;
 
   /// Called when the sources page closes: the library sections read the library again.
   final VoidCallback onSourcesChanged;
@@ -99,6 +119,26 @@ class _SettingsPageState extends State<SettingsPage> {
   final _pair = FocusNode(debugLabel: 'Pair a phone');
   final _sources = FocusNode(debugLabel: 'Manage the sources');
   final _retryNode = FocusNode(debugLabel: 'Retry');
+
+  /// One node per theme: the focus stays on the row of the theme just chosen.
+  late final _themeRows = {
+    for (final id in widget.themes.catalog.themes.keys)
+      id: FocusNode(debugLabel: 'Theme: $id'),
+  };
+
+  /// Why the theme just chosen could not be saved.
+  String? _themeError;
+  final _themeSaves = _Saves();
+
+  /// The rows of « Subtitles », in order: size, colour, background, delay.
+  final _subtitleRows = [
+    for (final name in ['size', 'colour', 'background', 'delay'])
+      FocusNode(debugLabel: 'Subtitle $name'),
+  ];
+
+  /// Why the subtitle style just chosen could not be saved.
+  String? _subtitleError;
+  final _subtitleSaves = _Saves();
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
@@ -130,6 +170,8 @@ class _SettingsPageState extends State<SettingsPage> {
       _sources,
       _retryNode,
       ..._rows.values,
+      ..._themeRows.values,
+      ..._subtitleRows,
     ]) {
       node.dispose();
     }
@@ -182,6 +224,10 @@ class _SettingsPageState extends State<SettingsPage> {
           _speech.requestFocus();
         case _Section.devices:
           _pair.requestFocus();
+        case _Section.subtitles:
+          _subtitleRows.first.requestFocus();
+        case _Section.display:
+          _themeRows[widget.themes.value.id]?.requestFocus();
         case _Section.sources:
           _sources.requestFocus();
       }
@@ -206,6 +252,36 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (_) => PairingDialog(client: widget.client),
     );
     await _load(); // the phone paired meanwhile shows up
+  }
+
+  /// Shows [theme] at once, then saves it for the profile. A refusal is written and read out; the theme
+  /// stays shown until the app starts again.
+  Future<void> _chooseTheme(DvlTheme theme) async {
+    widget.themes.select(theme.id);
+    setState(() => _themeError = null);
+    announce(context, 'Setting applied.');
+    final refusal = await _themeSaves.run(
+      () => widget.client.saveProfileTheme(widget.profile.id, theme.id),
+    );
+    if (refusal == null || !mounted) return;
+    final text = 'The theme could not be saved: $refusal';
+    setState(() => _themeError = text);
+    announce(context, text);
+  }
+
+  /// Applies [style] at once (the player draws with it), says [what] changed, then saves it for the
+  /// profile. A refusal is written and read out; the style stays until the app starts again.
+  Future<void> _chooseSubtitles(SubtitleStyle style, String what) async {
+    widget.subtitles.select(style);
+    setState(() => _subtitleError = null);
+    announce(context, '$what. Setting applied.');
+    final refusal = await _subtitleSaves.run(
+      () => widget.client.saveSubtitleStyle(widget.profile.id, style),
+    );
+    if (refusal == null || !mounted) return;
+    final text = 'The subtitle style could not be saved: $refusal';
+    setState(() => _subtitleError = text);
+    announce(context, text);
   }
 
   Future<void> _revoke(PairedDevice device) async {
@@ -348,6 +424,8 @@ class _SettingsPageState extends State<SettingsPage> {
                       child: switch (_open) {
                         _Section.accessibility => _accessibilityPanel(theme),
                         _Section.devices => _devicesPanel(theme),
+                        _Section.subtitles => _subtitlesPanel(theme),
+                        _Section.display => _displayPanel(theme),
                         _Section.sources => _sourcesPanel(theme),
                       },
                     ),
@@ -370,7 +448,7 @@ class _SettingsPageState extends State<SettingsPage> {
       // Room for the focus ring around the rows.
       padding: const EdgeInsets.all(FocusRing.extent),
       children: [
-        const _Eyebrow('Reading and vision'),
+        const Eyebrow('Reading and vision'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         _SettingRow(
           node: _speech,
@@ -395,13 +473,189 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  /// The panel of « Display and themes » (T22): one row per theme, by name. Enter switches the whole
+  /// app at once; the theme shown is marked « Active » with a check, not by colour alone.
+  Widget _displayPanel(ThemeData theme) {
+    final colors = theme.colorScheme;
+    final shown = widget.themes.value;
+    final themes = widget.themes.catalog.themes.values;
+    final error = _themeError;
+    return ListView(
+      // Room for the focus ring around the rows.
+      padding: const EdgeInsets.all(FocusRing.extent),
+      children: [
+        const Eyebrow('Themes'),
+        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+        for (final (i, option) in themes.indexed) ...[
+          if (i > 0) const SizedBox(height: _Measures.rowGap),
+          _SettingRow(
+            node: _themeRows[option.id],
+            label: 'Theme ${option.name}, ${i + 1} of ${themes.length}',
+            selected: option == shown,
+            icon: Icons.palette_outlined,
+            name: option.name,
+            trailing: option == shown
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check,
+                        size: _Measures.chevronSize,
+                        color: colors.primary,
+                      ),
+                      const SizedBox(width: _Measures.rowGap),
+                      Text(
+                        'Active',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  )
+                : null,
+            onPressed: () => _chooseTheme(option),
+          ),
+        ],
+        if (error != null) ...[
+          const SizedBox(height: _Measures.sectionGap),
+          _Status(
+            icon: Icons.error_outline,
+            text: error,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// The panel of « Subtitles » (T21): one value picker per part of the style, then a preview line
+  /// drawn as the player draws the subtitles. It follows the style of the profile once it is read.
+  Widget _subtitlesPanel(ThemeData theme) {
+    final colors = theme.colorScheme;
+    return ValueListenableBuilder<SubtitleStyle>(
+      valueListenable: widget.subtitles,
+      builder: (context, style, _) {
+        final error = _subtitleError;
+        Widget row<T>({
+          required int index,
+          required String name,
+          required IconData icon,
+          String? description,
+          required List<T> options,
+          required T value,
+          required String Function(T) describe,
+          String Function(T)? speak,
+          required SubtitleStyle Function(T) apply,
+        }) {
+          final picker = PickerChoices<T>(
+            options: options,
+            value: value,
+            describe: describe,
+            speak: speak,
+            onChanged: (choice) => _chooseSubtitles(
+              apply(choice),
+              '$name: ${(speak ?? describe)(choice)}',
+            ),
+          );
+          return Padding(
+            padding: EdgeInsets.only(top: index == 0 ? 0 : _Measures.rowGap),
+            child: _SettingRow(
+              node: _subtitleRows[index],
+              label: name,
+              icon: icon,
+              name: name,
+              description: description,
+              picker: picker,
+            ),
+          );
+        }
+
+        return ListView(
+          // Room for the focus ring around the rows.
+          padding: const EdgeInsets.all(FocusRing.extent),
+          children: [
+            const Eyebrow('Subtitles'),
+            const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+            row(
+              index: 0,
+              name: 'Size',
+              icon: Icons.format_size,
+              options: SubtitleStyle.sizes,
+              value: style.size,
+              describe: sizeName,
+              apply: (size) => style.copyWith(size: size),
+            ),
+            row(
+              index: 1,
+              name: 'Text colour',
+              icon: Icons.format_color_text,
+              options: SubtitleColor.values,
+              value: style.color,
+              describe: (color) => color.label,
+              apply: (color) => style.copyWith(color: color),
+            ),
+            row(
+              index: 2,
+              name: 'Background',
+              icon: Icons.rectangle_outlined,
+              options: SubtitleBackground.values,
+              value: style.background,
+              describe: (background) => background.label,
+              apply: (background) => style.copyWith(background: background),
+            ),
+            row(
+              index: 3,
+              name: 'Delay',
+              icon: Icons.timer_outlined,
+              description: 'Later: the subtitles show after the speech. The player can change it for one video.',
+              options: SubtitleStyle.delays,
+              value: style.delay,
+              describe: (delay) => delayName(delay).written,
+              speak: (delay) => delayName(delay).spoken,
+              apply: (delay) => style.copyWith(delay: delay),
+            ),
+            // Under the rows, next to the focus: the preview may be out of sight.
+            if (error != null) ...[
+              const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+              _Status(
+                icon: Icons.error_outline,
+                text: error,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: colors.onSurface,
+                ),
+              ),
+            ],
+            const SizedBox(height: _Measures.sectionGap),
+            const Eyebrow('Preview'),
+            const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+            Container(
+              padding: const EdgeInsets.all(_Measures.rowPadding),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(_Measures.rowRadius),
+              ),
+              alignment: Alignment.center,
+              child: SubtitleBox(
+                text: 'The subtitles will look like this.',
+                style: style,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   /// The panel of « Sources »: one link row to the sources page (ui-spec 6.8).
   Widget _sourcesPanel(ThemeData theme) {
     return ListView(
       // Room for the focus ring around the rows.
       padding: const EdgeInsets.all(FocusRing.extent),
       children: [
-        const _Eyebrow('Sources'),
+        const Eyebrow('Sources'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         _SettingRow(
           node: _sources,
@@ -429,7 +683,7 @@ class _SettingsPageState extends State<SettingsPage> {
       // Room for the focus ring around the rows.
       padding: const EdgeInsets.all(FocusRing.extent),
       children: [
-        const _Eyebrow('Devices and remote'),
+        const Eyebrow('Devices and remote'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         _SettingRow(
           node: _pair,
@@ -445,7 +699,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onPressed: _pairPhone,
         ),
         const SizedBox(height: _Measures.sectionGap),
-        const _Eyebrow('Paired phones'),
+        const Eyebrow('Paired phones'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         if (_loadError != null) ...[
           _Status(icon: Icons.error_outline, text: _loadError!, style: body),
@@ -516,29 +770,23 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 }
 
-/// A section title of the panel (ui-spec 4, Eyebrow): bold, upper case, letter spacing 3, accent.
-class _Eyebrow extends StatelessWidget {
-  const _Eyebrow(this.text);
+/// Saves of one setting, one after the other: the daemon keeps the last choice, as the screen shows it.
+class _Saves {
+  var _choice = 0;
+  Future<void> _last = Future.value();
 
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      header: true,
-      headingLevel: 2,
-      label: text,
-      excludeSemantics: true,
-      child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 3,
-        ),
-      ),
-    );
+  /// Runs [save] once the saves before it are done. Gives the daemon's reason when it refuses the
+  /// latest choice; null when it saved it, and for a choice already replaced (its refusal is not news).
+  Future<String?> run(Future<void> Function() save) async {
+    final choice = ++_choice;
+    final running = _last.then((_) => save());
+    _last = running.then<void>((_) {}, onError: (_) {});
+    try {
+      await running;
+      return null;
+    } on DaemonException catch (e) {
+      return choice == _choice ? e.message : null;
+    }
   }
 }
 
@@ -564,7 +812,8 @@ class _Status extends StatelessWidget {
 
 /// A focusable row of the panel (ui-spec 6.8): Enter (or a click) runs [onPressed]. The ring is around
 /// the whole row. [label] is the spoken name, a button for a screen reader, or a switch with its
-/// state when [toggled] is set.
+/// state when [toggled] is set. A row with a [picker] is a value picker instead: Left and Right change
+/// its value, shown at the right.
 class _SettingRow extends StatefulWidget {
   const _SettingRow({
     this.node,
@@ -574,21 +823,27 @@ class _SettingRow extends StatefulWidget {
     required this.name,
     this.description,
     this.trailing,
-    required this.onPressed,
-  });
+    this.selected,
+    this.onPressed,
+    this.picker,
+  }) : assert((onPressed == null) != (picker == null));
 
   final FocusNode? node;
   final String label;
 
-  /// The state of a switch row (« Speech, switch, on »). Null: a button.
+  /// The state of a switch row (« Speech, switch, on »). Null: not a switch.
   final bool? toggled;
+
+  /// Announced as selected or not, in a list of choices (the themes). Null: no selected state.
+  final bool? selected;
 
   /// Null for a switch row: the mockup gives it no icon.
   final IconData? icon;
   final String name;
   final String? description;
   final Widget? trailing;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
+  final PickerChoices<Object?>? picker;
 
   @override
   State<_SettingRow> createState() => _SettingRowState();
@@ -602,16 +857,38 @@ class _SettingRowState extends State<_SettingRow> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final description = widget.description;
+    final picker = widget.picker;
+    final onPressed = widget.onPressed;
+    final trailing = picker == null
+        ? widget.trailing
+        : ValuePicker(choices: picker);
+    Widget spoken(Widget child) => picker != null
+        ? picker.semantics(label: widget.label, hint: description, child: child)
+        : Semantics(
+            button: widget.toggled == null,
+            toggled: widget.toggled,
+            selected: widget.selected,
+            label: widget.label,
+            hint: description,
+            onTap: onPressed,
+            excludeSemantics: true,
+            child: child,
+          );
     return FocusableActionDetector(
       focusNode: widget.node,
-      mouseCursor: SystemMouseCursors.click,
+      mouseCursor: picker == null
+          ? SystemMouseCursors.click
+          : MouseCursor.defer,
+      shortcuts: picker == null ? const {} : adjustShortcuts,
       actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            widget.onPressed();
-            return null;
-          },
-        ),
+        if (onPressed != null)
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              onPressed();
+              return null;
+            },
+          ),
+        ...?picker?.actions,
       },
       onFocusChange: (focused) {
         setState(() => _focused = focused);
@@ -622,15 +899,9 @@ class _SettingRowState extends State<_SettingRow> {
           );
         }
       },
-      child: Semantics(
-        button: widget.toggled == null,
-        toggled: widget.toggled,
-        label: widget.label,
-        hint: description,
-        onTap: widget.onPressed,
-        excludeSemantics: true,
-        child: GestureDetector(
-          onTap: widget.onPressed,
+      child: spoken(
+        GestureDetector(
+          onTap: onPressed,
           child: FocusRing(
             focused: _focused,
             radius: _Measures.rowRadius,
@@ -676,9 +947,9 @@ class _SettingRowState extends State<_SettingRow> {
                       ],
                     ),
                   ),
-                  if (widget.trailing != null) ...[
+                  if (trailing != null) ...[
                     const SizedBox(width: _Measures.rowIconGap),
-                    widget.trailing!,
+                    trailing,
                   ],
                 ],
               ),
@@ -869,6 +1140,7 @@ class _ConfirmRevoke extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      semanticLabel: 'Revoke ${device.name}?',
       title: Semantics(
         header: true,
         headingLevel: 1,

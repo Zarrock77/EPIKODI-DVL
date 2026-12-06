@@ -108,6 +108,11 @@ How it works (`lib/speech.dart`):
   frames in a row is read in one sentence, announcements first, so the button that gets the focus
   after an error does not cut the error (« The daemon did not answer within 30 s. The daemon is not
   available. Retry, button »). A title just announced by its screen is not read twice.
+- While a dialog or a page closes, what is under it is hidden from the semantics until the end of the
+  animation: the speech waits for the element that has the focus (500 ms at most), then reads it.
+- `announcerOf(context)` is `announce` for a result that may come once its panel is closed (a
+  subtitle file loaded after Back).
+- A hidden password is read « password field », without its bullets.
 - Each new sentence cuts the one being read, as the focus moved on.
 - The voice: `spd-say` (speech-dispatcher) on Linux; on Windows the system voice (SAPI,
   `System.Speech`) through one PowerShell process started with the first sentence and kept for the
@@ -117,8 +122,72 @@ How it works (`lib/speech.dart`):
 - The switch's description says not to use it with a screen reader: both would speak.
 
 Tests: `test/speech_test.dart` (what is said for each role and state, the startup error with its
-button, a volume from the phone, nothing with the switch off), `test/settings_page_test.dart` (the
+button, a volume from the phone, a result after its panel closed, nothing with the switch off), `test/settings_page_test.dart` (the
 switch) and, in the test of each screen, the sentences heard on that screen with a fake voice.
+
+## Full walkthrough (#399)
+
+**Not run yet.** The protocol below is ready; the results, the date and the versions (NVDA, Orca, the
+system) go here once it is done. Run it three times, with the keyboard only: NVDA on Windows, Orca on
+Linux, then the built-in speech with no screen reader.
+
+Before starting:
+
+- a build of the app, and a demo library with **real** files
+  (`daemon/scripts/install_demo_library.py --reduced`, then `daemon/scripts/demo_webdav.py`): an empty
+  file cannot be played;
+- a film with an external subtitle file, for step 4;
+- a phone with the mobile app on the same Wi-Fi, for step 7;
+- NVDA or Orca started before the app, « Speech » off; for NVDA, the speech log
+  (`--log-level=12`), for Orca `--debug-file`;
+- for the built-in speech, the screen reader closed and « Speech » on.
+
+The expected sentences are the ones the built-in speech says, taken from the app in a test with fake
+data: the titles, the counts and the addresses change with the library. NVDA and Orca must give the
+same name, role, state and position, in their own words and order.
+
+| Step | Keys | Expected |
+|---|---|---|
+| 1. First launch | Open the app | « Who is watching? Camille, profile, 1 of 2, button » |
+| | Right | « Sam, profile, 2 of 2, button » |
+| 2. Home and Movies | Enter on a profile | « Home. Big Buck Bunny, 2008, movie, 1 of 3, button » |
+| | Right | « Spring, movie, 2 of 3, button » |
+| | Back | « Home, link, selected » |
+| | Down, then Enter | « Movies, link », then « Movies. Big Buck Bunny, 2008, 1 of 2, button » |
+| | Right | « Spring, 2 of 2, button » |
+| 3. A film, then play | Enter on the film | « Spring. Play, button » |
+| | Enter on Play | The title of the film, then « Pause, button » |
+| | Right | « Forward 10 seconds, button » |
+| | Up, then Right | « Position, 1:05 of 1:30:00, slider », then « Forward 10 seconds, 1:15 » |
+| 4. Subtitles and audio | Menu | « Subtitles and audio. Off, 1 of 3, button, selected » |
+| | Down, then Enter | « French, 2 of 3, button », then « Subtitles: French » |
+| | Right | « French, Commentary, 5.1, 2 of 2, button » (an audio track) |
+| | Down, then Right | « Subtitle delay, For this video, No delay, slider… », then « Subtitle delay: 0.1 seconds later » |
+| | Back | The title of the film, then the control that had the focus |
+| | Back | « Player controls hidden. Press any key to show them. » |
+| | Back | « Spring. Play, button » |
+| 5. Settings | Settings in the menu, Enter | « Settings. Speech, switch, off, Reads aloud the element that gets the focus… » (« on » with the built-in speech) |
+| | Enter, twice | With a screen reader, the new state each time and « Setting applied. » (the speech talks over it between the two). With the built-in speech, silence, then « Setting applied. Settings. Speech, switch, on… » |
+| | Left, Down, Enter | « Accessibility, button, selected », « Subtitles, button », « Size, 100 %, slider » |
+| | Right | « Size: 125 %. Setting applied. » |
+| | Back, Down, Enter | « Subtitles, button, selected », « Display and themes, button », « Theme Veillée, 1 of 2, button, selected » |
+| | Down, then Enter | « Theme Contraste élevé (Repère), 2 of 2, button », then « Setting applied. » |
+| 6. Add a share | Left, Down twice, Enter | « Manage the sources, button, Add or remove a folder or a network share. » |
+| | Enter | « Sources. Add a source, button » |
+| | Enter | « Add a source. A folder of this computer, button » |
+| | Down, then Enter | « A network share (WebDAV), button », then « Add a network share. Address, http://127.0.0.1:8080/media, text field » |
+| | Down, then Down | « User name (optional), text field », then « Password (optional), password field » |
+| | « Test the connection », Enter | « The connection works: the share answers. It can be added. » |
+| | A wrong address, Enter | The reason at once (« Unreachable: the share does not answer… »); the focus is in the address |
+| | Back | The page under the form, then its focused button |
+| 7. Pair a phone | Settings, « Devices and remote », Enter | « Pair a phone, button, Show a code and a QR code for the phone app. » |
+| | Enter | « Pairing code: 1 2 3 4 5 1. Pair a phone. Close, button » |
+| | Pair the phone, then Back | « Settings. Pair a phone, button… » |
+| | Down | « Revoke <phone>, 1 of 1, button, ID … » |
+
+Preparing it found three defects, fixed with widget tests: the dialogs were named « Alert » instead of
+their title; the title of the player was read with the times and the volume; the built-in speech said
+nothing when a dialog or a page closed.
 
 ## Limits
 

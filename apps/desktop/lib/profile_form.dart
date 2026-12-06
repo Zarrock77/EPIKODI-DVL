@@ -297,6 +297,7 @@ class _ConfirmDelete extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      semanticLabel: 'Delete $name?',
       title: Semantics(
         header: true,
         headingLevel: 1,
