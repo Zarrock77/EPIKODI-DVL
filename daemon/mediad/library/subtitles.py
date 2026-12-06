@@ -17,6 +17,9 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 SUBTITLE_EXTENSIONS = {".srt", ".vtt", ".ass"}
+# The player reads a subtitle file whole into memory. A real one is well under 1 MB: above this, the file is
+# misnamed or made to be large, and it is not offered.
+MAX_SUBTITLE_BYTES = 5 * 1024 * 1024
 _FORCED = "forced"
 _HEARING_IMPAIRED = {"sdh", "cc"}  # not "hi": it is also the code of Hindi
 

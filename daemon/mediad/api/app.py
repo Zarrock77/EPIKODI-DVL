@@ -38,7 +38,7 @@ from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
 from ..library.recognize import is_video
-from ..library.subtitles import apply_subtitles, is_subtitle
+from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
@@ -440,7 +440,8 @@ def create_app(
                 for e in files:
                     folders.add(posixpath.dirname(e.path))
                     if is_subtitle(e.path):
-                        subtitles.append(e.path)
+                        if e.size <= MAX_SUBTITLE_BYTES:
+                            subtitles.append(e.path)
                     elif is_video(e.path):
                         row = known.get(e.path)
                         # Only new, changed or not yet fingerprinted files cost two reads of the file.

@@ -40,6 +40,8 @@ videos of the source, in the same pass as the videos:
 - a link whose subtitle file is gone, or whose video is gone or renamed, is removed: a renamed video
   keeps its subtitles only when they are renamed with it;
 - a subtitle file without its video is not listed;
+- a file above 5 MB (`MAX_SUBTITLE_BYTES`) is not listed either: the player reads a subtitle file whole
+  into memory, and a real one is well under 1 MB;
 - when the walk skipped folders, the links of those folders are kept, their files were not seen.
 
 Only the path is stored. The language and the flags are read from the file name when the API
@@ -64,7 +66,8 @@ video. Each item:
 
 `uv run pytest tests/test_subtitles.py`: the names of the table above, files that belong to no
 video, the longest name, links kept, removed and kept through an incomplete walk, a renamed video,
-and the route on a local folder (list, stream of the file, a file added later, `404`, token).
+and the route on a local folder (list, stream of the file, a file added later, a file too large,
+`404`, token).
 
 ## Known limits
 
@@ -72,3 +75,5 @@ and the route on a local folder (list, stream of the file, a file added later, `
   639, so `Movie.abc.srt` reads as the language `abc`.
 - Only the folder of the video is searched: a `Subs/` sub folder is not.
 - The file is served as it is: its text encoding is not checked or converted, the player reads it.
+- The size is the one the share gives during the index: a share that gives none, or a file that grew
+  since, is not stopped by the 5 MB limit.

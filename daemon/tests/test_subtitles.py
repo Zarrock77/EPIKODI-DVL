@@ -4,7 +4,14 @@ from authed import LOCAL, authed
 from mediad.api.app import create_app
 from mediad.db import open_database
 from mediad.library.index import apply_scan
-from mediad.library.subtitles import Description, apply_subtitles, describe, is_subtitle, owner
+from mediad.library.subtitles import (
+    MAX_SUBTITLE_BYTES,
+    Description,
+    apply_subtitles,
+    describe,
+    is_subtitle,
+    owner,
+)
 from mediad.library.webdav import Entry
 
 TOS = "/Films/Tears of Steel (2012)/Tears of Steel (2012).mkv"
@@ -148,6 +155,21 @@ def test_a_subtitle_file_added_later_is_listed_after_the_next_index(library):
     client.post("/sources/1/index")
     languages = [s["language"] for s in client.get(f"/media/{media_id}/subtitles").json()]
     assert languages == ["de", "en", "fr"]
+
+
+def test_a_file_too_large_for_a_subtitle_is_not_listed(library):
+    folder = library / "Films" / "Tears of Steel (2012)"
+    with (folder / "Tears of Steel (2012).de.srt").open("wb") as largest:
+        largest.truncate(MAX_SUBTITLE_BYTES)
+    with (folder / "Tears of Steel (2012).es.srt").open("wb") as too_large:
+        too_large.truncate(MAX_SUBTITLE_BYTES + 1)
+    client, media_id = _index(library)
+    assert [s["language"] for s in client.get(f"/media/{media_id}/subtitles").json()] == ["de", "en", "fr"]
+
+    with (folder / "Tears of Steel (2012).en.srt").open("wb") as grown:  # linked, then too large
+        grown.truncate(MAX_SUBTITLE_BYTES + 1)
+    client.post("/sources/1/index")
+    assert [s["language"] for s in client.get(f"/media/{media_id}/subtitles").json()] == ["de", "fr"]
 
 
 def test_an_unknown_or_missing_video_is_404(library):
