@@ -112,17 +112,16 @@ Limits found by reading the code (not marked in the code yet):
   - `shortcut:` the language names cover about thirty common ISO 639 codes; any other code is written
     as it is in the file.
   - The `visual-impaired` flag was found in the bundled libmpv (Windows build of 2023-09-24), but no
-    file with that flag, nor with several audio tracks, was played by hand: the panel is checked by
-    widget tests only. The subtitle files were not checked by hand either (Tears of Steel and its demo
-    `.srt` files): neither the token sent with `sub-add` nor the `sid` read after it.
+    file with that flag was played by hand: that mark is checked by widget tests only. The rest of the
+    panel was checked by hand on Windows on 2026-12-05, with `test5.mkv` (audio and embedded subtitle
+    tracks, delay) and Tears of Steel (its two `.srt` files).
   - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
     of the media, under its file name.
   - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws
     the text lines in the style of the profile.
   - The raised position of the subtitles is computed for 100 % text: at 150 % the times under the
     seek bar are taller and the subtitles may touch the bar.
-  - The subtitle style (#377) was checked by widget tests only: `sub-delay` was not tried on a real
-    file, nor the sizes on a TV. A style saved from another client is applied when the profile is
+  - The subtitle style (#377) was checked by hand on a computer screen, not on a TV. A style saved from another client is applied when the profile is
     chosen again, like the theme (the app does not listen to `/ws/events` yet). The delay changed in
     the panel is for the video that plays only, on purpose.
   - The preview of « Subtitles » in Settings is drawn at canvas size, not scaled to the screen like
