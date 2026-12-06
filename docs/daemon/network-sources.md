@@ -30,14 +30,15 @@ The address rules come first and answer `422`:
 
 `POST /sources/check` takes the same body and saves nothing. `POST /sources` runs the same check
 first, so a share that fails it is never saved. For a share, the daemon sends one `PROPFIND` with
-`Depth: 1` and the login, off the event loop, with a 10 s timeout:
+`Depth: 1` and the login, off the event loop. The answer is read as it arrives, with
+[time and size limits](#listing-limits):
 
 | Outcome | Answer |
 |---|---|
 | The share lists the folder | `204` (`201` and the source for `POST /sources`) |
 | `401` or `403`: no login, a wrong one, or one without access | `502` `share_login_refused` |
-| No answer: unknown host, connection refused, timeout, TLS failure (a self-signed certificate included) | `502` `source_unreachable` |
-| An answer, but not a WebDAV folder: another status (`404` for a wrong path), or a body that is not XML | `502` `not_a_share` |
+| No answer: unknown host, connection refused, timeout, TLS failure (a self-signed certificate included), or an answer not finished in 20 s | `502` `source_unreachable` |
+| An answer, but not a WebDAV folder: another status (`404` for a wrong path), a body that is not XML, or more than 16 MB for one folder | `502` `not_a_share` |
 
 The three failures answer `502` because the share failed, not the daemon. Each code tells the client
 what to say ([error codes](control-api.md#error-codes)). The log line says the code only, never the
@@ -57,6 +58,21 @@ comparison with the previous index, the progress fields and the incremental rule
 - A root that cannot be read (the share stopped, a login refused since) fails the index:
   `state: "failed"` with the reason in `error`.
 - The walk stops at 20 folders deep (a symlink loop on the share), reported as a skipped folder.
+
+### Listing limits
+
+Every folder listing, for the check as for the index, is read by `_propfind` in
+`mediad/library/webdav.py` within two limits, constants of that module:
+
+- **Time**: each network read waits at most 10 s (the client timeout), and the whole answer at most
+  20 s (`LIST_SECONDS`). Past it, the listing fails as `source_unreachable`: a share that sends its
+  answer a byte at a time cannot hold the check, or an index, for hours.
+- **Size**: at most 16 MB for one folder (`MAX_LIST_BYTES`; 10 000 entries are about 5 MB). Past it,
+  the listing fails as `not_a_share`, before the rest is read: a huge answer cannot fill the
+  daemon's memory.
+
+In the index, a sub folder that fails one of these limits is skipped like any other unreadable
+folder.
 
 ## Streaming
 
@@ -81,7 +97,7 @@ once and keeps it nowhere. The user name and the password never appear in an ans
   [demo share](../demo-library/share.md), and
   [CONTRIBUTING.md](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md#demo-network-share)
   for contributors.
-- Offline tests (`uv run pytest`): `test_webdav.py` (listing and walking), `test_source_check.py`
+- Offline tests (`uv run pytest`): `test_webdav.py` (listing and walking, the time and size limits of a listing), `test_source_check.py`
   (each check outcome), `test_stream_webdav.py` (streaming from a real wsgidav server in the test),
   `test_credentials.py` and `test_credential_leaks.py` (logins).
 - Integration tests against the demo share (`tests/integration/`, marker `integration`): check,
@@ -97,6 +113,9 @@ once and keeps it nowhere. The user name and the password never appear in an ans
   upstream connection per request and no cache ([streaming.md](streaming.md)).
 - A login cannot be changed: remove the source and add it again. A database moved without its
   `secret.key` loses its logins ([credentials.md](credentials.md#known-limits)).
+- The 20 s of a listing are checked as each piece of the answer arrives, so they can be passed by
+  one read timeout (10 s), and headers sent a byte at a time are only bounded by that timeout per
+  read (`shortcut:` in `webdav.py`).
 - `httpx` logs each request URL at INFO, so the share address can appear in the daemon log through
   that logger (never the login).
 - The rest of the daemon's limits: [known-limits.md](known-limits.md).

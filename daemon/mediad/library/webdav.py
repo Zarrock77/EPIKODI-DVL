@@ -1,6 +1,7 @@
 """Minimal WebDAV client: list a directory and walk a tree with PROPFIND."""
 
 import hashlib
+import time
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -11,6 +12,8 @@ import httpx
 _DAV = "{DAV:}"
 FINGERPRINT_BYTES = 64 * 1024  # read from the start and the end of a file
 MAX_DEPTH = 20  # a symlink loop on the share would otherwise recurse until Python gives up
+LIST_SECONDS = 20.0  # for a whole folder listing; a NAS answers in well under a second
+MAX_LIST_BYTES = 16 * 2**20  # a folder of 10 000 entries is about 5 MB of XML
 
 
 class WebDavError(Exception):
@@ -38,18 +41,39 @@ class Entry:
     fingerprint: str | None = None  # set by fingerprint(), only for the files that need it
 
 
-def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry]:
-    url = base_url.rstrip("/") + quote(path)  # base_url is already encoded, path is decoded
+def _propfind(client: httpx.Client, url: str) -> bytes:
+    """The body of a PROPFIND `Depth: 1` answer, read as it arrives, within LIST_SECONDS and MAX_LIST_BYTES.
+
+    The client timeout applies to each read only: a server dripping its body, or sending a huge
+    one, would otherwise hold the caller and fill the memory.
+    """
+    deadline = time.monotonic() + LIST_SECONDS
     try:
-        response = client.request("PROPFIND", url, headers={"Depth": "1"})
+        with client.stream("PROPFIND", url, headers={"Depth": "1"}) as response:
+            if response.status_code in (401, 403):
+                raise LoginRefused(f"{url} refused the login ({response.status_code})")
+            if response.status_code != 207:
+                raise NotAShare(f"{url} answered {response.status_code}, expected 207")
+            body = bytearray()
+            # shortcut: the deadline is checked as each piece arrives, so it can be passed by one read timeout,
+            # and the headers are only bounded by that timeout per read; an async client with a cancel would
+            # bound both if a share ever does it.
+            for chunk in response.iter_bytes():
+                body += chunk
+                if len(body) > MAX_LIST_BYTES:
+                    raise NotAShare(f"{url} sent more than {MAX_LIST_BYTES} bytes for one folder")
+                if time.monotonic() > deadline:
+                    raise ShareUnreachable(f"{url} did not finish its answer in {LIST_SECONDS:g} s")
+            return bytes(body)
     except httpx.HTTPError as exc:
         raise ShareUnreachable(f"cannot reach {url}: {exc}") from exc
-    if response.status_code in (401, 403):
-        raise LoginRefused(f"{url} refused the login ({response.status_code})")
-    if response.status_code != 207:
-        raise NotAShare(f"{url} answered {response.status_code}, expected 207")
+
+
+def list_dir(client: httpx.Client, base_url: str, path: str = "/") -> list[Entry]:
+    url = base_url.rstrip("/") + quote(path)  # base_url is already encoded, path is decoded
+    body = _propfind(client, url)
     try:
-        root = ET.fromstring(response.content)
+        root = ET.fromstring(body)
     except ET.ParseError as exc:
         raise NotAShare(f"{url} returned invalid XML") from exc
 
