@@ -454,6 +454,18 @@ abstract class DaemonClient {
     String? username,
     String? password,
   });
+
+  /// Checks a source as [addSource] would, without saving it. For a share, the daemon reads it with
+  /// the login: a [DaemonException] with the code `share_login_refused`, `source_unreachable` or
+  /// `not_a_share` when it fails (`POST /sources/check`).
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  });
   Future<void> removeSource(String id);
   Future<IndexProgress> indexProgress(String sourceId);
 
@@ -721,18 +733,41 @@ class HttpDaemonClient implements DaemonClient {
   }) async {
     final s = await _send(
       () => _api.sources.addSource(
-        body: api.SourceIn(
-          kind: api.SourceInKind.fromJson(kind),
-          url: url,
-          name: name,
-          content: api.SourceInContent.fromJson(content),
-          username: username != null && username.isNotEmpty ? username : null,
-          password: password != null && password.isNotEmpty ? password : null,
-        ),
+        body: _sourceIn(url, name, kind, content, username, password),
       ),
     );
     return Source.from(s);
   }
+
+  @override
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  }) => _send(
+    () => _api.sources.checkSource(
+      body: _sourceIn(url, name, kind, content, username, password),
+    ),
+  );
+
+  api.SourceIn _sourceIn(
+    String url,
+    String name,
+    String kind,
+    String content,
+    String? username,
+    String? password,
+  ) => api.SourceIn(
+    kind: api.SourceInKind.fromJson(kind),
+    url: url,
+    name: name,
+    content: api.SourceInContent.fromJson(content),
+    username: username != null && username.isNotEmpty ? username : null,
+    password: password != null && password.isNotEmpty ? password : null,
+  );
 
   @override
   Future<void> removeSource(String id) =>

@@ -107,9 +107,9 @@ def test_a_share_added_before_a_restart_still_scans_after_it(tmp_path, share):
 
 def test_a_wrong_password_is_refused_by_the_share(share):
     client = authed(create_app(LOCAL))
-    sid = client.post("/sources", json=webdav(share, username=USER, password="wrong")).json()["id"]
-    progress = client.get(f"/sources/{sid}/index").json()
-    assert progress["state"] == "failed" and "401" in progress["error"]
+    response = client.post("/sources", json=webdav(share, username=USER, password="wrong"))
+    assert response.status_code == 502 and response.json()["code"] == "share_login_refused"
+    assert client.get("/sources").json() == []  # checked before it is saved (#363)
 
 
 def test_a_login_the_key_cannot_read_fails_the_share_only(tmp_path, share):
