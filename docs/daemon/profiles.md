@@ -106,8 +106,11 @@ and the subtitle style (#122). They are a closed list, typed and validated by th
   needs the local token, like every other change of a profile.
 - The generated Dart client sends every key of `ProfileSettingsChange`, `null` included, so a call
   through it resets the keys it does not set. A client that changes one key sends that key only, in
-  a raw request (the desktop app does for `theme`); a key never sent keeps following the daemon
-  default.
+  a raw request (the desktop app does for `theme`, and sends the four `subtitle_*` keys together); a
+  key never sent keeps following the daemon default.
+- The desktop app offers a smaller set of subtitle values than the daemon accepts (sizes 75 to 200 %,
+  four colours, three backgrounds, -5 s to +5 s); it reads any other value as the nearest one it
+  offers ([desktop settings](../desktop/settings.md#subtitles)).
 - A change of at least one key publishes `profile.settings_changed` with the `profile_id` on
   `/ws/events` ([events.md](events.md)), so the TV applies a change made from another client.
 - The values are stored as JSON text in `profile_setting`, one row per key that was set. A key the model no longer has is ignored when read. Adding a key is an additive

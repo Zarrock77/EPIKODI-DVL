@@ -15,6 +15,8 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   not saved, so its login is never stored. See [credentials.md](credentials.md#known-limits).
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
+- **Subtitle files are recognised by name only**, in the folder of the video, and a short part of the
+  name is taken for a language code unchecked. See [subtitles.md](subtitles.md#known-limits).
 - **The image cache keeps unused images until they are evicted**, caches TMDB images only, and
   cannot fetch again offline what it evicted. See [image-cache.md](image-cache.md#known-limits).
 - **mDNS advertises one IPv4 address**, resolved once at startup, and a hard kill leaves the service

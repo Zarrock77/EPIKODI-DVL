@@ -60,6 +60,7 @@ nav:
           - daemon/events.md
           - daemon/network-sources.md
           - daemon/streaming.md
+          - daemon/subtitles.md
           - daemon/credentials.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
@@ -79,6 +80,7 @@ nav:
           - desktop/watch-marks.md
           - desktop/playback.md
           - desktop/player-overlay.md
+          - desktop/track-panel.md
           - desktop/player-channel.md
           - desktop/sources.md
           - desktop/pairing.md

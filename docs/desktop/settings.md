@@ -9,7 +9,7 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 ## Sections
 
-There are three sections, in this order: Devices and remote, Sources, Display and themes.
+There are four sections, in this order: Devices and remote, Sources, Subtitles, Display and themes.
 **Devices and remote** (T26) is open when the screen opens; its panel holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
@@ -33,6 +33,35 @@ share. »), that opens the [sources page](sources.md). When the page closes, the
 and Series to read the library again (`onSourcesChanged`). The sources belong to the administration
 screens (T30); the tab stands for them until those exist (`shortcut:` in `settings_page.dart`).
 
+## Subtitles
+
+**Subtitles** (T21, user story #122, task #377) sets how the subtitles of the active profile look,
+in four value pickers (ui-spec 6.8), then shows a preview:
+
+| Row | Values (Left, Right) | Default |
+|---|---|---|
+| Size | 75 %, 100 %, 125 %, 150 %, 175 %, 200 % of the Subtitle style (40 px) | 100 % |
+| Text colour | White, Yellow, Amber, Cream | White |
+| Background | None, Translucent box (black at 78 %), Opaque box | Translucent box |
+| Delay | -5 s to +5 s by 0.1 s; « Later » shows the subtitles after the speech | 0 s |
+
+- The colours are the list the product owner chose on 2026-12-05 among the colours of the tokens
+  (`subtitle` in [design-tokens.json](../design/design-tokens.json)); every one has a contrast of 4.5:1
+  at least on both boxes.
+- A change applies at once: the preview and any video played next use it, « Size: 125 %. Setting
+  applied. » is read out, and the style is saved for the active profile (`saveSubtitleStyle`, `PATCH
+  /profiles/{id}/settings` with the four `subtitle_*` keys). Saves run one after the other, as for
+  the themes.
+- When the daemon refuses the save, « The subtitle style could not be saved: <reason> » is written
+  under the rows with an error icon and read out; the style stays applied until the app starts again.
+- **Preview**: « The subtitles will look like this. », drawn by `SubtitleBox`, as the player draws the
+  subtitles (see [player-overlay.md](player-overlay.md#subtitles)).
+- The style of a profile is loaded when the app shell opens and when another profile is chosen, like
+  the theme (`AppShell`, `DaemonClient.subtitleStyle`). A value the daemon keeps that this screen
+  does not offer is shown as the nearest one; a daemon that cannot answer gives the default style.
+- The delay set here is where each video starts; the [track panel](track-panel.md#subtitle-delay)
+  changes it for the video that plays only.
+
 ## Display and themes
 
 **Display and themes** (T22, user story #154, task #388) lists the themes of the app by name, one
@@ -55,8 +84,7 @@ row each, the default theme first ([themes.md](themes.md)):
 
 ## Other sections
 
-The other sections of T20 to T27 (accessibility, subtitles, playback, profile, parental control,
-system) come with their own user stories; each one adds a tab and its panel.
+The other sections of T20 to T27 (accessibility, playback, profile, parental control, system) come with their own user stories; each one adds a tab and its panel.
 
 ## Keys
 
@@ -64,11 +92,12 @@ system) come with their own user stories; each one adds a tab and its panel.
 |---|---|---|
 | Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Pair a phone »), as the specification asks (7, T20 to T27). |
 | Panel | Up, Down | Previous or next row. |
-| Panel | Left | To the open tab (not the tab nearest to the row). |
+| Panel | Left | To the open tab (not the tab nearest to the row); on a value picker, see below. |
+| Value picker (Subtitles) | Left, Right | The previous or next value; the focus stays on the row. At either end nothing happens. |
 | Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page, or shows a theme. |
 | Panel | Back | To the open tab. |
 | Tab list | Up, Down | Previous or next tab. |
-| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources »), or to the theme shown. |
+| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources », « Size »), or to the theme shown. |
 | Tab list | Left, Back | To the menu ([app-shell.md](app-shell.md)), then Home. |
 | Dialog | Back | Closes it; the focus goes back to the row that opened it. |
 
@@ -91,6 +120,9 @@ Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (
 - Separator 2 wide in `surface2`, 20 after the tab list; the panel 22 after it.
 - Setting row: `surface` fill, radius 16, padding 28, at least 78 high, gap 10 between rows; icon 32,
   name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row.
+- Value picker (ui-spec 6.8, `ValuePicker` in `lib/components.dart`): « ‹ 125 % › » at the right of
+  the row, chevrons 24 in `text`, the value bold in `accent`, gap 16. The chevron of an end is left
+  out, its room kept. A click on a chevron changes the value.
 - Each section of the panel starts with an Eyebrow title (bold, upper case, letter spacing 3,
   `accent`).
 - The focus is the ring of ui-spec 6.1 (`FocusRing`, 5 px, 6 px away) around the whole row or tab.
@@ -114,6 +146,10 @@ Colour roles come from the Material colour scheme, which the theme maps from its
 - Every state is written in text with an icon (empty list, refusal, result).
 - The theme rows are buttons « Theme <name> », the one shown announced as selected; a theme switch
   is announced « Setting applied. », and the focus and its ring stay on the row.
+- Each value picker is one adjustable node (a slider for the screen reader) named by its row
+  (« Size »), with its value and the values Left and Right would give (« 125 % », « 75 % »), and the
+  increase and decrease actions; the delay is spoken in words (« 0.3 seconds later », « No delay »).
+  A change is announced with the row name, the new value and « Setting applied. ».
 
 ## Tests
 
@@ -143,6 +179,13 @@ Colour roles come from the Material colour scheme, which the theme maps from its
   answer gives the default theme; a late answer does not undo a choice; two quick choices are saved
   in order; the other rows have no selected state. Switching profile is tested in
   `profile_menu_test.dart`.
+- « Subtitles »: the four pickers with the values of the profile, their semantics and the first
+  focus; Left and Right change a value at once, announced, saved through the fake client
+  (`subtitleStyles`), the focus kept and the preview redrawn; a value that stops at its end; the
+  outline with no background; a refused save written and announced; the saved style shown from the
+  start, and the default one when the daemon cannot answer. `app_shell_test.dart` checks the style
+  of each profile and an answer that comes after a choice; `subtitle_style_test.dart` the reading of
+  the daemon values, the delays and the contrast of each colour.
 
 ## Known limits
 

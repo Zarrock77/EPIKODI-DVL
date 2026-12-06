@@ -8,6 +8,7 @@ import ipaddress
 import logging
 import mimetypes
 import os
+import posixpath
 import re
 import secrets
 import time
@@ -37,6 +38,7 @@ from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
 from ..library.recognize import is_video
+from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
@@ -424,6 +426,8 @@ def create_app(
         source_id = source.id
         progress = indexing[source_id]
         entries, errors = [], []
+        subtitles: list[str] = []
+        folders: set[str] = set()  # the folders the walk read, for the subtitles of an incomplete walk
         known = {
             path: (size, mtime, status, print_)
             for path, size, mtime, status, print_ in db.execute(
@@ -434,7 +438,11 @@ def create_app(
         def walk_source(login: tuple[str, str] | None) -> None:
             with read_source(source, login, errors) as (files, fingerprint_of):
                 for e in files:
-                    if is_video(e.path):
+                    folders.add(posixpath.dirname(e.path))
+                    if is_subtitle(e.path):
+                        if e.size <= MAX_SUBTITLE_BYTES:
+                            subtitles.append(e.path)
+                    elif is_video(e.path):
                         row = known.get(e.path)
                         # Only new, changed or not yet fingerprinted files cost two reads of the file.
                         if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
@@ -446,6 +454,7 @@ def create_app(
             # The login is read here: the database stays on the event loop thread.
             await asyncio.to_thread(walk_source, login_of(source))
             changes = apply_scan(db, source_id, entries, complete=not errors)
+            linked = apply_subtitles(db, source_id, subtitles, folders if errors else None)
             if not errors:
                 now = datetime.now(UTC).isoformat()
                 db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
@@ -473,7 +482,10 @@ def create_app(
         ).fetchone()[0]
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
-        log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
+        log.info(
+            "index %s: %d videos, %d subtitle files, %s, %d skipped folders",
+            source_id, len(entries), linked, changes, len(errors),
+        )  # fmt: skip
         await run_enrichment(source_id)  # after the index is done: a client never waits for TMDB
 
     @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(any_token)])

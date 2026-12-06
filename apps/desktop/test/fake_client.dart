@@ -6,6 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
+import 'package:salon_desktop/subtitle_style.dart';
 
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(
@@ -266,6 +267,15 @@ class FakeClient implements DaemonClient {
     return avatarChoices;
   }
 
+  /// The answers of `subtitles` by media id; none for a media missing here.
+  Map<int, List<SubtitleFile>> subtitleFiles = {};
+
+  @override
+  Future<List<SubtitleFile>> subtitles(int mediaId) async {
+    _reach();
+    return subtitleFiles[mediaId] ?? const [];
+  }
+
   /// The theme saved for each profile; a profile not listed has the default one.
   final themes = <int, String>{};
 
@@ -283,6 +293,21 @@ class FakeClient implements DaemonClient {
   Future<void> saveProfileTheme(int id, String theme) async {
     if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
     themes[id] = theme;
+  }
+
+  /// The subtitle style saved for each profile; a profile not listed has the default one.
+  final subtitleStyles = <int, SubtitleStyle>{};
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) async {
+    if (settingsError != null) throw DaemonException(settingsError!);
+    return subtitleStyles[id] ?? const SubtitleStyle();
+  }
+
+  @override
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style) async {
+    if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
+    subtitleStyles[id] = style;
   }
 
   @override

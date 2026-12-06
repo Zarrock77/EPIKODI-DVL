@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 
 /// Answers every request with [answer] instead of reaching the network.
 class FakeAdapter implements HttpClientAdapter {
@@ -541,6 +542,49 @@ void main() {
     expect(calls, ['GET /devices Bearer abc', 'DELETE /devices/d1 Bearer abc']);
   });
 
+  test(
+    'the subtitle files of a media are listed with their URL made absolute',
+    () async {
+      final calls = <String>[];
+      final client = HttpDaemonClient(
+        'http://d:8000',
+        token: 'abc',
+        adapter: FakeAdapter((request) {
+          calls.add('${request.method} ${request.path}');
+          return reply([
+            {
+              'id': 7,
+              'language': 'fr',
+              'forced': true,
+              'hearing_impaired': false,
+              'format': 'srt',
+              'file_name': 'Film.fr.forced.srt',
+              'url': '/sources/s1/stream?path=Film.fr.forced.srt',
+            },
+          ], 200);
+        }),
+      );
+
+      final file = (await client.subtitles(12)).single;
+
+      expect(calls, ['GET /media/12/subtitles']);
+      expect(
+        [
+          file.id,
+          file.language,
+          file.forced,
+          file.hearingImpaired,
+          file.fileName,
+        ],
+        [7, 'fr', true, false, 'Film.fr.forced.srt'],
+      );
+      expect(
+        file.url,
+        'http://d:8000/sources/s1/stream?path=Film.fr.forced.srt',
+      );
+    },
+  );
+
   test('a refused revocation reports the daemon reason', () async {
     final client = HttpDaemonClient(
       'http://d',
@@ -814,4 +858,48 @@ void main() {
       expect(sent, ['PATCH /profiles/2/settings {"theme":"repere"}']);
     },
   );
+
+  test('the subtitle style is read from the settings of the profile, and saved with its four keys only', () async {
+    final sent = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      adapter: FakeAdapter((request) {
+        sent.add(
+          '${request.method} ${request.path} ${jsonEncode(request.data)}',
+        );
+        return reply({
+          'theme': 'veillee',
+          'subtitle_size': 125,
+          'subtitle_color': '#FFD60A',
+          'subtitle_background': '#000000',
+          'subtitle_delay_ms': -300,
+        }, 200);
+      }),
+    );
+
+    expect(
+      await client.subtitleStyle(2),
+      const SubtitleStyle(
+        size: 125,
+        color: SubtitleColor.yellow,
+        background: SubtitleBackground.opaque,
+        delay: Duration(milliseconds: -300),
+      ),
+    );
+
+    await client.saveSubtitleStyle(
+      2,
+      const SubtitleStyle(
+        size: 75,
+        color: SubtitleColor.amber,
+        background: SubtitleBackground.none,
+        delay: Duration(milliseconds: 1200),
+      ),
+    );
+    expect(
+      sent.last,
+      'PATCH /profiles/2/settings {"subtitle_size":75,"subtitle_color":"#F2B544",'
+      '"subtitle_background":"#00000000","subtitle_delay_ms":1200}',
+    );
+  });
 }

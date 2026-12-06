@@ -36,6 +36,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `overview`, `air_date`, `media_id`, `stream_url`, `progress`, and the page's `attribution`. |
 | GET | `/images/{image_id}?size=thumb\|large` | One cached image, `Cache-Control` of a year; `404` `not_found` when it was never fetched or was evicted. See [image-cache.md](image-cache.md). |
 | GET | `/media` | The present files by path, paginated: `media_id`, `path`, `stream_url`, `to_review`. `to_review=true` keeps the files no rule recognised (#104). |
+| GET | `/media/{media_id}/subtitles` | The subtitle files next to a present video: `id`, `language`, `forced`, `hearing_impaired`, `format`, `file_name`, `url` (the daemon stream route); `404` `not_found` for an unknown or missing video. See [subtitles.md](subtitles.md). |
 | GET | `/continue-watching` | The movies and episodes the active profile stopped in the middle of, last saved first, paginated; `409` `no_active_profile` before the TV chose a profile. Fields in [progress.md](progress.md#what-the-api-shows). Not a plural noun on purpose (exception to ADR 0003, section 2): it is named after the home screen row; keep the name. |
 | GET | `/profiles` | The profiles, in creation order: `id`, `name`, `avatar` (`null`: the initial), `avatar_url`, `created_at`. Any token. |
 | POST | `/profiles` | Create a profile. Body: `name`, optional `avatar`. `201` with the profile. Local token only. |

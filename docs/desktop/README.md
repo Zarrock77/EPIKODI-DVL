@@ -22,8 +22,9 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
-  driven by the keyboard that hide while the video plays, and a clear message when a media cannot be
-  played ([playback.md](playback.md), [player-overlay.md](player-overlay.md));
+  driven by the keyboard that hide while the video plays, the choice of the subtitles (inside the
+  media or files next to it) and of the audio track (audio description marked), and a clear message when a media cannot be played ([playback.md](playback.md),
+  [player-overlay.md](player-overlay.md), [track-panel.md](track-panel.md));
 - it registers on the daemon as **the player**: a play command sent to the daemon opens the player
   here, and what plays, its position, its pauses, its stop and the volume are reported back
   ([player-channel.md](player-channel.md));
@@ -53,18 +54,21 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
 | `lib/resume_dialog.dart` | `chooseStart` and `ResumeDialog`: « Resume » or « Start over » for an item with a resume point, started from a poster or a row |
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
-| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip` |
+| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`) |
+| `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
+| `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
 | `lib/focus_style.dart` | The focus look: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and the `focusRing` button style |
-| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, `PlayerSubtitles` (the subtitles above the controls), the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
+| `lib/track_panel.dart` | `TrackPanel` and `showTrackPanel`: « Subtitles and audio » over the player; `SubtitleTracks`, `SubtitleChoice`, `AudioTracks`, and the words of a track (language names, channels, audio description, subtitle files) |
 | `lib/playback_monitor.dart` | `PlaybackMonitor`: what `PlayerPage` does with libmpv's reports (the playback reports to the link, a media that cannot be opened), apart from the page and libmpv so it is tested |
 | `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown, its QR code and the daemon address |
-| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); its « Devices and remote » section pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; its « Sources » section opens the sources page |
+| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); its « Devices and remote » section pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; its « Sources » section opens the sources page; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
@@ -85,6 +89,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
 | `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
+| `test/track_panel_test.dart` | The track panel with fake tracks and subtitle files: words, order, check, focus, choices, announcements, audio description, subtitle delay, Back |
+| `test/subtitle_loader_test.dart` | `SubtitleLoader` with a fake libmpv: a file loaded once, a failed one, a file chosen twice, a closed player |
+| `test/subtitle_style_test.dart` | `SubtitleStyle`: the daemon values read as the choices of the screen, the delays and their words, the contrast of each colour on both boxes |
 | `test/playback_error_view_test.dart` | Widget tests of the playback error view (message, focus, announcement, contrast) |
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
@@ -146,10 +153,11 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [watch-marks.md](watch-marks.md) | The « Started » and « Watched » marks: rules, where they show, spoken labels, contrast |
 | [playback.md](playback.md) | How a media is played: from the library or a command, through the stream route, formats, the end, the errors |
 | [player-overlay.md](player-overlay.md) | The controls over the video: layout, seek bar, volume, automatic hiding |
+| [track-panel.md](track-panel.md) | « Subtitles and audio »: opening it, the subtitles (tracks of the media and files of the daemon), the audio tracks, audio description, the subtitle delay of a video, accessibility |
 | [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
-| [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Display and themes » |
+| [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Subtitles » (size, colour, background, delay per profile), « Display and themes » |
 | [themes.md](themes.md) | The themes: `DvlTheme`, the `ThemeData` mapping, the loader, the theme of each profile, the contrast check |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
