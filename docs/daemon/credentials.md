@@ -9,6 +9,9 @@ Part of the [daemon documentation](README.md). The decision and the options comp
   Fernet (`cryptography`) and saved in the `credential_ref` column of its `source` row, as
   `fernet:<token>`. The token holds both the user name and the password: neither is stored in clear.
   A local folder, or a share added without a user name, keeps `credential_ref` `NULL`.
+- The [connection check](network-sources.md#connection-check) (`POST /sources/check`, and the same check
+  at the start of `POST /sources`) sends the login once to the share and keeps it nowhere. A share that
+  fails its check is not saved, so its login is never encrypted or stored.
 - The key is the file `secret.key` next to the database (`MEDIAD_DB`'s folder, `~/.mediad/` by
   default). The daemon creates it at the first start where it is missing, readable by its owner only
   on Linux (`0600`); on Windows it takes the access rules of its folder: the user's profile folder for
@@ -50,8 +53,9 @@ copy, the log (at every level, `httpx` included), any API answer (`GET /sources`
 `/openapi.json`) or the `/ws/events` messages. In the code the password is a `SecretStr`, so a `repr`
 shows `**********`, and the user name is left out of the `repr` of a login and of a source body. `tests/test_credential_leaks.py` checks all of this with easy-to-spot values, also in their
 `Authorization: Basic` form,
-through a whole path: index, stream, wrong password, unreachable share, restart, migration backup and
-removal.
+through a whole path: index, stream, wrong password and unreachable share (both refused by the
+connection check, `POST /sources/check` and `POST /sources`), restart, the share stopped (index and
+stream fail with the stored login), migration backup and removal.
 
 ## Known limits
 

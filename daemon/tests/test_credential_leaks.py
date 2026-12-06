@@ -1,7 +1,8 @@
 """No share login in clear in the database, the logs, the API answers or the events (#368, ADR 0008).
 
 One WebDAV source with easy-to-spot values goes through the whole path: index, stream, a wrong
-password, an unreachable share, a restart on the same database, a migration backup and the removal.
+password and an unreachable share (refused by the connection check), a restart on the same database,
+the share stopped, a migration backup and the removal.
 Then every byte the daemon wrote or answered is searched for both values.
 """
 
@@ -74,14 +75,11 @@ def test_a_share_login_never_appears_in_clear(tmp_path, webdav_server, caplog):
         sid = client.post("/sources", json=webdav(share, username=USER, password=PASSWORD)).json()["id"]
         assert client.get(f"/sources/{sid}/index").json()["state"] == "done"
         assert client.get(f"/sources/{sid}/stream", params=movie).status_code == 200
-        # Failures: a refused login, and a share nobody answers.
-        wrong = client.post("/sources", json=webdav(share, username=USER, password=PASSWORD + "-wrong")).json()["id"]
-        assert client.get(f"/sources/{wrong}/index").json()["state"] == "failed"
-        assert client.get(f"/sources/{wrong}/stream", params=movie).status_code == 502
+        # Failures: a refused login, and a share nobody answers. Both are refused by the connection check.
         down = f"http://127.0.0.1:{_closed_port()}/share"
-        gone = client.post("/sources", json=webdav(down, username=USER, password=PASSWORD)).json()["id"]
-        assert client.get(f"/sources/{gone}/index").json()["state"] == "failed"
-        assert client.get(f"/sources/{gone}/stream", params=movie).status_code == 502
+        for address, password in ((share, PASSWORD + "-wrong"), (down, PASSWORD)):
+            for route in ("/sources/check", "/sources"):
+                assert client.post(route, json=webdav(address, username=USER, password=password)).status_code == 502
         # Invalid bodies are answered without echoing what was sent.
         assert client.post("/sources", json=webdav(f"http://{USER}:{PASSWORD}@nas/m")).status_code == 422
         assert client.post("/sources", json={**webdav(share), "name": "", "password": PASSWORD}).status_code == 422
@@ -98,6 +96,11 @@ def test_a_share_login_never_appears_in_clear(tmp_path, webdav_server, caplog):
         client.get("/sources")
         client.events()
 
+    # The share stopped: the saved login is read again, and the index and the stream fail.
+    client.post(f"/sources/{sid}/index")
+    assert client.get(f"/sources/{sid}/index").json()["state"] == "failed"
+    assert client.get(f"/sources/{sid}/stream", params=movie).status_code == 502
+
     # The copy made before a migration (ADR 0005): one more, empty, migration triggers it.
     folder = tmp_path / "migrations"
     shutil.copytree(MIGRATIONS, folder)
@@ -107,8 +110,7 @@ def test_a_share_login_never_appears_in_clear(tmp_path, webdav_server, caplog):
     files |= _database_files(data)
     assert "mediad.db.bak" in files
 
-    for source in (sid, wrong, gone):
-        assert client.delete(f"/sources/{source}").status_code == 204
+    assert client.delete(f"/sources/{sid}").status_code == 204
     with sqlite3.connect(db) as after:
         assert after.execute("SELECT count(*) FROM source WHERE credential_ref IS NOT NULL").fetchone() == (0,)
     files |= {f"{k} (after removal)": v for k, v in _database_files(data).items()}

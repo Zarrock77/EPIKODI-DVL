@@ -1,5 +1,6 @@
 """Tiny fake WebDAV shares for cases a real server cannot easily produce."""
 
+import base64
 from urllib.parse import quote
 
 import httpx
@@ -58,5 +59,17 @@ def share_with_folder_loop() -> httpx.MockTransport:
     def handler(request):
         here = request.url.path
         return _multistatus((here, True), (here.rstrip("/") + "/loop/", True))
+
+    return httpx.MockTransport(handler)
+
+
+def share_with_login(username: str, password: str) -> httpx.MockTransport:
+    """http://nas/m holds a.2008.mkv and answers 401 to any other login, like a NAS."""
+    expected = "Basic " + base64.b64encode(f"{username}:{password}".encode()).decode()
+
+    def handler(request):
+        if request.headers.get("authorization") != expected:
+            return httpx.Response(401, headers={"WWW-Authenticate": 'Basic realm="nas"'})
+        return _multistatus(("/m/", True), ("/m/a.2008.mkv", False))
 
     return httpx.MockTransport(handler)
