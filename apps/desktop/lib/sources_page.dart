@@ -597,6 +597,10 @@ class _SharePageState extends State<SharePage> {
   /// A second Enter must not add the share twice.
   var _busy = false;
 
+  /// While the share is being added, Cancel and Back do not close the page: the daemon would still
+  /// save it, and the list behind would not know.
+  var _adding = false;
+
   /// The last outcome, written with its icon under the buttons.
   ({IconData icon, String text})? _outcome;
 
@@ -663,8 +667,16 @@ class _SharePageState extends State<SharePage> {
         'Type a name for the share, as the library will show it.',
       );
     }
+    if (_password.text.isNotEmpty && _user.text.isEmpty) {
+      return _refuse(
+        _ShareField.login,
+        Icons.error_outline,
+        'Type the user name that goes with this password, or clear the password.',
+      );
+    }
     setState(() {
       _busy = true;
+      _adding = add;
       _refusal = null;
       _outcome = (
         icon: Icons.sync,
@@ -693,7 +705,7 @@ class _SharePageState extends State<SharePage> {
     } on DaemonException catch (e) {
       if (mounted) _refuseFor(e);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = _adding = false);
     }
   }
 
@@ -745,132 +757,148 @@ class _SharePageState extends State<SharePage> {
     final theme = Theme.of(context);
     final outcome = _outcome;
     void add() => _run(add: true);
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 48),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 980),
-              child: FocusTraversalGroup(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Semantics(
-                      header: true,
-                      child: Text(_title, style: theme.textTheme.headlineLarge),
-                    ),
-                    const SizedBox(height: 32),
-                    _ShareTextField(
-                      label: 'Address',
-                      hint: 'http://192.168.1.20:5005/media',
-                      controller: _url,
-                      focusNode: _focus[_ShareField.address]!,
-                      autofocus: true,
-                      errorText: _errorFor(_ShareField.address),
-                      onSubmitted: add,
-                    ),
-                    const SizedBox(height: 24),
-                    _ShareTextField(
-                      label: 'User name (optional)',
-                      controller: _user,
-                      focusNode: _focus[_ShareField.login]!,
-                      errorText: _errorFor(_ShareField.login),
-                      onSubmitted: add,
-                    ),
-                    const SizedBox(height: 24),
-                    _ShareTextField(
-                      label: 'Password (optional)',
-                      controller: _password,
-                      focusNode: _passwordFocus,
-                      obscureText: !_showPassword,
-                      onSubmitted: add,
-                    ),
-                    const SizedBox(height: 24),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: DvlChip(
-                        label: 'Show the password',
-                        selected: _showPassword,
-                        onSelected: () =>
-                            setState(() => _showPassword = !_showPassword),
+    return PopScope(
+      canPop: !_adding,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _announce(
+            'The share is being added: wait for the answer.',
+            assertive: true,
+          );
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 48),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 980),
+                child: FocusTraversalGroup(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          _title,
+                          style: theme.textTheme.headlineLarge,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 24),
-                    _ShareTextField(
-                      label: 'Name',
-                      controller: _name,
-                      focusNode: _focus[_ShareField.name]!,
-                      maxLength: SharePage.nameMaxLength,
-                      errorText: _errorFor(_ShareField.name),
-                      onChanged: () => _nameTyped = true,
-                      onSubmitted: add,
-                    ),
-                    const SizedBox(height: 24),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'What does this share hold?',
-                        style: theme.textTheme.titleLarge,
+                      const SizedBox(height: 32),
+                      _ShareTextField(
+                        label: 'Address',
+                        hint: 'http://192.168.1.20:5005/media',
+                        controller: _url,
+                        focusNode: _focus[_ShareField.address]!,
+                        autofocus: true,
+                        errorText: _errorFor(_ShareField.address),
+                        onSubmitted: add,
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: ScreenMeasures.chipGap,
-                      runSpacing: ScreenMeasures.chipGap,
-                      children: [
-                        for (final (value, label) in const [
-                          ('movies', 'Movies'),
-                          ('series', 'Series'),
-                          ('mixed', 'Movies and series'),
-                        ])
-                          DvlChip(
-                            label: label,
-                            selected: _content == value,
-                            onSelected: () => setState(() => _content = value),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 32),
-                    Wrap(
-                      spacing: 24,
-                      runSpacing: 24,
-                      children: [
-                        DvlButton(
-                          label: 'Cancel',
-                          onPressed: () => Navigator.of(context).pop(false),
-                        ),
-                        DvlButton(
-                          label: 'Test the connection',
-                          icon: Icons.network_check,
-                          onPressed: () => _run(add: false),
-                        ),
-                        DvlButton(
-                          label: 'Add the share',
-                          icon: Icons.add,
-                          primary: true,
-                          onPressed: add,
-                        ),
-                      ],
-                    ),
-                    if (outcome != null) ...[
                       const SizedBox(height: 24),
-                      // Announced by _announce: not a live region, or it would be read twice.
-                      Row(
+                      _ShareTextField(
+                        label: 'User name (optional)',
+                        controller: _user,
+                        focusNode: _focus[_ShareField.login]!,
+                        errorText: _errorFor(_ShareField.login),
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      _ShareTextField(
+                        label: 'Password (optional)',
+                        controller: _password,
+                        focusNode: _passwordFocus,
+                        obscureText: !_showPassword,
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: DvlChip(
+                          label: 'Show the password',
+                          selected: _showPassword,
+                          onSelected: () =>
+                              setState(() => _showPassword = !_showPassword),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      _ShareTextField(
+                        label: 'Name',
+                        controller: _name,
+                        focusNode: _focus[_ShareField.name]!,
+                        maxLength: SharePage.nameMaxLength,
+                        errorText: _errorFor(_ShareField.name),
+                        onChanged: () => _nameTyped = true,
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'What does this share hold?',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: ScreenMeasures.chipGap,
+                        runSpacing: ScreenMeasures.chipGap,
                         children: [
-                          Icon(outcome.icon),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              outcome.text,
-                              style: theme.textTheme.titleMedium,
+                          for (final (value, label) in const [
+                            ('movies', 'Movies'),
+                            ('series', 'Series'),
+                            ('mixed', 'Movies and series'),
+                          ])
+                            DvlChip(
+                              label: label,
+                              selected: _content == value,
+                              onSelected: () =>
+                                  setState(() => _content = value),
                             ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 24,
+                        children: [
+                          DvlButton(
+                            label: 'Cancel',
+                            onPressed: () =>
+                                Navigator.of(context).maybePop(false),
+                          ),
+                          DvlButton(
+                            label: 'Test the connection',
+                            icon: Icons.network_check,
+                            onPressed: () => _run(add: false),
+                          ),
+                          DvlButton(
+                            label: 'Add the share',
+                            icon: Icons.add,
+                            primary: true,
+                            onPressed: add,
                           ),
                         ],
                       ),
+                      if (outcome != null) ...[
+                        const SizedBox(height: 24),
+                        // Announced by _announce: not a live region, or it would be read twice.
+                        Row(
+                          children: [
+                            Icon(outcome.icon),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                outcome.text,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

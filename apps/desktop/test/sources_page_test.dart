@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -461,6 +463,72 @@ void main() {
       expect(client.checked, isEmpty);
       expect(find.text('No source yet: the library is empty.'), findsOneWidget);
     }, variant: windows);
+
+    testWidgets(
+      'a password without a user name is refused under the user name, before any call',
+      (tester) async {
+        final client = FakeClient();
+        await openShareForm(tester, client);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await type(tester, 'Password (optional)', 'pw-123');
+
+        await tester.tap(find.text('Test the connection'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Type the user name that goes with this password, or clear the password.',
+          ),
+          findsNWidgets(2), // under the field, and in the outcome line
+        );
+        expect(focused(tester, field('User name (optional)')), isTrue);
+        expect(client.checked, isEmpty);
+        expect(client.added, isEmpty);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Cancel and Back wait while the share is being added, then the list shows it',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final client = FakeClient()..addHeld = Completer<void>();
+        await openShareForm(tester, client);
+        await tester.tap(find.text('Add the share'));
+        await tester.pumpAndSettle();
+        tester.takeAnnouncements();
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await press(tester, LogicalKeyboardKey.escape);
+
+        expect(find.text('Add a network share'), findsOneWidget); // still there
+        final waits = tester.takeAnnouncements();
+        expect(waits, hasLength(2));
+        for (final announcement in waits) {
+          expect(
+            announcement.message,
+            'The share is being added: wait for the answer.',
+          );
+          expect(announcement.assertiveness, Assertiveness.assertive);
+        }
+
+        client.addHeld!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Add a network share'), findsNothing);
+        expect(
+          find.text('The source was added and its scan has started.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Network share · http://127.0.0.1:8080/media'),
+          findsOneWidget,
+        );
+        semantics.dispose();
+      },
+      variant: windows,
+    );
 
     testWidgets('the password stays hidden until « Show the password »', (
       tester,

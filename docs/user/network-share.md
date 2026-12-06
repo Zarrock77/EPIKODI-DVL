@@ -28,7 +28,8 @@ the shared folder to a drive letter (File Explorer, « Map network drive »), th
 7. « Test the connection » checks the share without adding it. « Add the share » checks it again,
    adds it, and starts reading its files: the sources page shows the progress.
 
-Only the arrows, Enter and Back are needed. Back leaves without adding anything.
+Only the arrows, Enter and Back are needed. Back leaves without adding anything, except while the
+share is being added: the form then asks you to wait for the answer.
 
 ## When the test fails
 
@@ -36,7 +37,7 @@ The message under the field says what to do:
 
 | Message | What to check |
 |---|---|
-| Login refused | The user name and the password, and that this user may open the folder |
+| Login refused | The user name and the password, and that this user may open the folder. Some NAS also answer this for a folder that does not exist: check the path too |
 | Unreachable | The address, that the NAS is on and on the same network. An `https` address with a self-signed certificate is refused: use the `http` address of the NAS |
 | Not a share | The path of the shared folder, and that the WebDAV service of the NAS is on |
 

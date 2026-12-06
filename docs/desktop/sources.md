@@ -48,7 +48,8 @@ their story (see [known-limits.md](known-limits.md)).
      - the **address**, prefilled with the demo share (`defaultShareUrl`,
        [configuration.md](configuration.md));
      - an optional **user name** and **password**; the password is hidden until the « Show the
-       password » chip is chosen;
+       password » chip is chosen. A password without a user name is refused by the form itself,
+       under the user name, before any call (the daemon refuses it too);
      - the **name**, the host of the address until the user types one (64 characters at most);
      - **what the share holds**: « Movies », « Series » or « Movies and series » (the default);
      - then « Cancel », « Test the connection » (`POST /sources/check`, nothing saved) and « Add
@@ -75,7 +76,11 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 - In the picker the first folder has the focus when a folder opens; in a folder without sub folders
   the focus is on "Up", and "Use this folder" is just above it.
 - Back closes the dialog or the page on top, at any step: nothing is saved before "Use this
-  folder" or "Add the share".
+  folder" or "Add the share". While « Add the share » waits for the daemon (it checks the share
+  first, which can take up to its [listing limits](../daemon/network-sources.md#listing-limits)),
+  Back and « Cancel » do not close the form: the daemon would still save the share, and the list
+  behind would not show it. They announce « The share is being added: wait for the answer. »
+  (assertive) instead.
 - In the share form the address has the focus first. Up and Down leave a text field (Left and
   Right stay in it, for the cursor); Down from a field reaches the control nearest below it.
   Enter in any field adds the share; Enter on a chip chooses it.
@@ -112,7 +117,8 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 - a removal refused by the daemon is written out;
 - the share form: a full add with a login using the keys only (the name follows the host, a
   content chip, Enter), the connection test and its outcome, a refused login (under the user
-  name, focused, announced), an unreachable share (under the address), Back without saving, and
-  the password hidden until « Show the password ».
+  name, focused, announced), an unreachable share (under the address), Back without saving, a
+  password without a user name refused before any call, Cancel and Back waiting while the share is
+  added (then the list shows it), and the password hidden until « Show the password ».
 
 `test/daemon_client_test.dart` checks the new calls against a fake HTTP adapter and the 422 reason.

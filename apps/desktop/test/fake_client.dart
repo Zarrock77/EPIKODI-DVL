@@ -153,6 +153,9 @@ class FakeClient implements DaemonClient {
   /// null: it answers.
   DaemonException? shareRefusal;
 
+  /// When set, `addSource` answers only once it completes, as when the daemon checks a slow share.
+  Completer<void>? addHeld;
+
   /// The url, user name and password of each check, in order.
   final checked = <(String, String?, String?)>[];
   final removed = <String>[];
@@ -401,6 +404,7 @@ class FakeClient implements DaemonClient {
     String? username,
     String? password,
   }) async {
+    if (addHeld case final held?) await held.future;
     if (addError != null) throw DaemonException(addError!);
     if (kind == 'webdav' && shareRefusal != null) throw shareRefusal!;
     added.add(url);
