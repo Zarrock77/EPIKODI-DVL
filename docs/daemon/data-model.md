@@ -221,7 +221,7 @@ erDiagram
 | | `url` | Folder path or share URL, never with a login inside |
 | | `name` | Label shown to the user |
 | | `content` | What the user says the source holds: `movies`, `series` or `mixed` (both). Only video for now, like the recognition (`movie` or `episode`); music gets its own value with #98 |
-| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login (always `NULL` until #91: the login stays in memory) |
+| | `credential_ref` | The encrypted login, `fernet:<token>` ([credentials.md](credentials.md), ADR 0008); `NULL` without login |
 | | `last_scan_at` | End of the last complete scan (index without a skipped folder) |
 | `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
 | | `path` | Path inside the source, as a scan returns it (unique with `source_id`) |

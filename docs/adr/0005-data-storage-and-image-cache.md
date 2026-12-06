@@ -105,7 +105,8 @@ The full entity diagram and the field dictionary are in
 
 - **Secrets in clear**: source passwords are not stored in a plain column. The `source` row only
   holds a `credential_ref`; how the secret itself is protected (OS keyring or an encryption key kept
-  outside the database) is the decision of #91. Device tokens stay hashed (ADR 0004).
+  outside the database) is the decision of #91: encrypted with a key file of the data folder, see
+  [ADR 0008](0008-share-credential-storage.md). Device tokens stay hashed (ADR 0004).
 - **Media files**: never copied into the data folder (cast files of ADR 0003 are temporary and are
   not library items).
 - **Short-lived state**: pairing codes, the player connection, scan jobs and the queue live in
@@ -150,4 +151,4 @@ Negative:
 - ADR 0003: control API protocol (identifiers, `GET /images/{id}`, cast folder).
 - ADR 0004: pairing and authentication (`devices` table, hashed tokens).
 - ADR 0006: extension runtime and isolation (uses `extension` and `extension_permission`).
-- Decision to come: credential storage (#91).
+- ADR 0008: share credential storage (#91).
