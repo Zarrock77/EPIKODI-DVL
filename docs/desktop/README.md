@@ -55,6 +55,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/resume_dialog.dart` | `chooseStart` and `ResumeDialog`: « Resume » or « Start over » for an item with a resume point, started from a poster or a row |
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`) |
+| `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
@@ -89,6 +90,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
 | `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
 | `test/track_panel_test.dart` | The track panel with fake tracks and subtitle files: words, order, check, focus, choices, announcements, audio description, subtitle delay, Back |
+| `test/subtitle_loader_test.dart` | `SubtitleLoader` with a fake libmpv: a file loaded once, a failed one, a file chosen twice, a closed player |
 | `test/subtitle_style_test.dart` | `SubtitleStyle`: the daemon values read as the choices of the screen, the delays and their words, the contrast of each colour on both boxes |
 | `test/playback_error_view_test.dart` | Widget tests of the playback error view (message, focus, announcement, contrast) |
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |

@@ -36,13 +36,16 @@ The column lists, in this order:
    language (else their file name), « External file », then « Forced » and « Hearing impaired » when
    their name says so (« French · External file · Forced »).
 
-How a choice is applied (`PlayerPage`):
+How a choice is applied (`SubtitleLoader`, `lib/subtitle_loader.dart`), one after the other:
 
 - « Off »: `SubtitleTrack.no()`; a track of the media: `setSubtitleTrack` with it.
 - A file is loaded the first time it is chosen, with `SubtitleTrack.uri(url, title:, language:)`
-  (libmpv's `sub-add`, which selects it). The page then reads libmpv's `sid`, the id of the new track,
-  and keeps it by file id: a file chosen again is selected by that id, never added twice, and it is not
-  listed among the tracks of the media.
+  (libmpv's `sub-add`, which selects it). The track that comes from its URL (`external-filename` in
+  libmpv's `track-list`) gives its id, kept by file id: a file chosen again, even while it loads, is
+  selected by that id, never added twice, and it is not listed among the tracks of the media.
+- A file that cannot be loaded (deleted or renamed since the index, share unreachable) has no such
+  track. `media_kit` does not report the failure and libmpv keeps the subtitles it showed, so the check
+  stays on them; the row of the file says « Could not be loaded ». Choosing it again tries again.
 - The URL of a file is the daemon's stream route, made absolute against the daemon address by the
   client, like the URL of the video. libmpv sends a file the HTTP headers of the media it plays, so the
   token reaches the daemon only, as for the video (`headersFor` in `main.dart`).
@@ -97,18 +100,23 @@ delay shows the subtitles later. Down from either column reaches it, Up goes bac
 - Each row is one button node named with its words and its place in its column (« French,
   Commentary, 5.1, 2 of 3 », « Off, 1 of 4 »), with the `selected` state.
 - A choice is announced politely: « Subtitles: English, External file », « Subtitles off »,
-  « Audio: English, Stereo, Audio description ». The panel stays open.
+  « Audio: English, Stereo, Audio description ». The panel stays open. Subtitles are announced once
+  they are applied; a file that failed says « Subtitles could not be loaded: English, External file »,
+  and its row keeps « Could not be loaded » in its text and its name.
 - The title of the panel names the dialog and is read first; each column has a section title. The
   focus is the ring of ui-spec 6.1.
 
 ## Tests
 
+`test/subtitle_loader_test.dart` checks the choices against a fake libmpv: a file loaded once, one that
+cannot be loaded then is, one chosen twice while it loads, a player that closes meanwhile.
 `test/track_panel_test.dart` checks the words (languages, channels, titles that say audio
 description, embedded subtitles, files and their flags), which subtitles are shown, the order of the
 subtitles column, the checks and the `selected` state, the first focus, the choices and their
-announcements, Right from the subtitles to the audio, tracks that change while the panel is open, the
-subtitle delay (its semantics, Down to it, Left and Right announced, the end at +5 s), and Back. `test/auto_hide_overlay_test.dart` checks the Menu key from a hidden overlay, an overlay that
-stays under the panel, and the focus back on Play/Pause. `test/daemon_client_test.dart` checks the
-list of files with its absolute URLs.
+announcements, a file that cannot be loaded, Right from the subtitles to the audio, tracks that change
+while the panel is open, the subtitle delay (its semantics, Down to it, Left and Right announced, the
+end at +5 s), and Back. `test/auto_hide_overlay_test.dart` checks the Menu key from a hidden overlay,
+an overlay that stays under the panel, and the focus back on Play/Pause. `test/daemon_client_test.dart`
+checks the list of files with its absolute URLs.
 
 Limits are in [known-limits.md](known-limits.md).

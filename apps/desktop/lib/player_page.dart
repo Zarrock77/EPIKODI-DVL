@@ -14,6 +14,7 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'subtitle_loader.dart';
 import 'subtitle_style.dart';
 import 'track_panel.dart';
 
@@ -94,8 +95,14 @@ class _PlayerPageState extends State<PlayerPage> {
   // What the subtitles of the panel are made of, with libmpv's tracks.
   var _subtitleFiles = const <SubtitleFile>[];
   String? _subtitleId; // libmpv's `sid`; null: off
-  final _loadedFiles =
-      <int, String>{}; // libmpv's track id of each file loaded, by file id
+  late final _loader = SubtitleLoader(
+    select: _player.setSubtitleTrack,
+    read: (property) async => switch (_player.platform) {
+      final NativePlayer native => native.getProperty(property),
+      _ => '',
+    },
+    onChanged: _publishSubtitles,
+  );
   // The subtitle delay of this video: the profile's at the start, then changed in the track panel only.
   late final _delay = ValueNotifier(widget.subtitleStyle.value.delay);
   // Once the cause is known: shown instead of the overlay.
@@ -167,7 +174,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// not as a track of the media.
   void _publishSubtitles() {
     if (!mounted) return;
-    final files = Set.of(_loadedFiles.values);
+    final files = Set.of(_loader.loaded.values);
     _subtitles.value = SubtitleTracks(
       embedded: [
         for (final track in _player.state.tracks.subtitle)
@@ -175,7 +182,8 @@ class _PlayerPageState extends State<PlayerPage> {
       ],
       files: _subtitleFiles,
       selectedId: _subtitleId,
-      loaded: Map.unmodifiable(_loadedFiles),
+      loaded: Map.of(_loader.loaded),
+      failed: Set.of(_loader.failed),
     );
   }
 
@@ -190,39 +198,6 @@ class _PlayerPageState extends State<PlayerPage> {
       debugPrint('Subtitle files unavailable: ${e.message}');
       return;
     }
-    _publishSubtitles();
-  }
-
-  Future<void> _chooseSubtitles(SubtitleChoice choice) async {
-    switch (choice) {
-      case SubtitlesOff():
-        await _player.setSubtitleTrack(SubtitleTrack.no());
-      case EmbeddedSubtitles(:final track):
-        await _player.setSubtitleTrack(track);
-      case ExternalSubtitles(:final file):
-        await _chooseFile(file);
-    }
-  }
-
-  /// A file is loaded once (`sub-add`), the first time it is chosen; then it is a track of libmpv.
-  Future<void> _chooseFile(SubtitleFile file) async {
-    final id = _loadedFiles[file.id];
-    for (final track in _player.state.tracks.subtitle) {
-      if (track.id == id) return _player.setSubtitleTrack(track);
-    }
-    await _player.setSubtitleTrack(
-      SubtitleTrack.uri(
-        file.url,
-        title: file.fileName,
-        language: file.language,
-      ),
-    );
-    // libmpv selects the file it added: its `sid` is the id of the new track.
-    if (!mounted || _player.platform is! NativePlayer) return;
-    final added = await (_player.platform! as NativePlayer).getProperty('sid');
-    if (!mounted || !isMediaTrack(added)) return;
-    _loadedFiles[file.id] = added;
-    _subtitleId = added;
     _publishSubtitles();
   }
 
@@ -262,7 +237,7 @@ class _PlayerPageState extends State<PlayerPage> {
         subtitles: _subtitles,
         audio: _audio,
         delay: _delay,
-        onSubtitles: (choice) => unawaited(_chooseSubtitles(choice)),
+        onSubtitles: _loader.choose,
         onAudio: _player.setAudioTrack,
         onDelay: (delay) => _delay.value = delay,
       ),
@@ -325,6 +300,7 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    _loader.close();
     _audio.dispose();
     _subtitles.dispose();
     _delay.dispose();

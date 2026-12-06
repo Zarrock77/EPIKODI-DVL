@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:ui' show FlutterView;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -200,6 +203,7 @@ class SubtitleTracks {
     this.files = const [],
     this.selectedId,
     this.loaded = const {},
+    this.failed = const {},
   });
 
   /// The tracks inside the media, without libmpv's `auto` and `no` nor the files of [loaded].
@@ -213,6 +217,9 @@ class SubtitleTracks {
 
   /// libmpv's id of each file already loaded, by file id: a file is loaded once, when it is chosen.
   final Map<int, String> loaded;
+
+  /// The ids of the files that could not be loaded the last time they were chosen.
+  final Set<int> failed;
 
   /// What is shown now.
   SubtitleChoice get selected {
@@ -271,9 +278,10 @@ Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
 /// « Subtitles and audio » (T15), in two columns. Subtitles: « Off », the tracks inside the media, then
 /// the files next to the video. Audio: the audio tracks of the media. What plays is marked with a check.
 /// A choice calls [onSubtitles] or [onAudio] and is announced (« Subtitles: English, External file »,
-/// « Audio: English, Audio description »); the panel stays open. The focus starts on the subtitles
-/// shown, « Off » when there are none. Below the columns, the subtitle delay of this video, a value
-/// picker: Left and Right call [onDelay].
+/// « Audio: English, Audio description »); the panel stays open. A file that could not be loaded is
+/// announced so and marked on its row, and the check stays on what is shown. The focus starts on the
+/// subtitles shown, « Off » when there are none. Below the columns, the subtitle delay of this video, a
+/// value picker: Left and Right call [onDelay].
 class TrackPanel extends StatelessWidget {
   const TrackPanel({
     super.key,
@@ -291,11 +299,15 @@ class TrackPanel extends StatelessWidget {
 
   /// The subtitle delay of the video that plays.
   final ValueListenable<Duration> delay;
-  final ValueChanged<SubtitleChoice> onSubtitles;
+
+  /// Applies a choice. Answers false when its file could not be loaded, null when the player closed
+  /// before the answer (nothing is announced).
+  final Future<bool?> Function(SubtitleChoice) onSubtitles;
   final ValueChanged<AudioTrack> onAudio;
   final ValueChanged<Duration> onDelay;
 
   static const title = 'Subtitles and audio';
+  static const _notLoaded = 'Could not be loaded';
 
   @override
   Widget build(BuildContext context) {
@@ -366,7 +378,7 @@ class TrackPanel extends StatelessWidget {
                         onChanged: (delay) {
                           onDelay(delay);
                           _announce(
-                            context,
+                            View.of(context),
                             'Subtitle delay: ${delayName(delay).spoken}',
                           );
                         },
@@ -395,12 +407,24 @@ class TrackPanel extends StatelessWidget {
   );
 
   /// Polite: track changes do not interrupt (ui-spec 6.12).
-  void _announce(BuildContext context, String message) =>
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        message,
-        TextDirection.ltr,
-      );
+  void _announce(FlutterView view, String message) =>
+      SemanticsService.sendAnnouncement(view, message, TextDirection.ltr);
+
+  /// Applies [choice], named [words], then announces what came of it, also when the panel was closed
+  /// before a file was loaded.
+  Future<void> _choose(
+    FlutterView view,
+    SubtitleChoice choice,
+    String words,
+  ) async {
+    final applied = await onSubtitles(choice);
+    if (applied == null) return;
+    _announce(view, switch (choice) {
+      _ when !applied => 'Subtitles could not be loaded: $words',
+      SubtitlesOff() => 'Subtitles off',
+      _ => 'Subtitles: $words',
+    });
+  }
 
   List<Widget> _subtitleRows(BuildContext context, SubtitleTracks subtitles) {
     final shown = subtitles.selected;
@@ -411,24 +435,19 @@ class TrackPanel extends StatelessWidget {
       required ({String written, String spoken}) words,
       required bool selected,
       required SubtitleChoice choice,
+      bool failed = false,
     }) {
       position++;
       return _TrackRow(
         key: key,
-        text: words.written,
+        text: failed ? '${words.written} · $_notLoaded' : words.written,
         // The position in the list, as in every list (ui-spec 10, « Semantics »).
-        label: '${words.spoken}, $position of $count',
+        label:
+            '${words.spoken}${failed ? ', $_notLoaded' : ''}, $position of $count',
         selected: selected,
         autofocus: selected,
-        onPressed: () {
-          onSubtitles(choice);
-          _announce(
-            context,
-            choice is SubtitlesOff
-                ? 'Subtitles off'
-                : 'Subtitles: ${words.spoken}',
-          );
-        },
+        onPressed: () =>
+            unawaited(_choose(View.of(context), choice, words.spoken)),
       );
     }
 
@@ -452,6 +471,7 @@ class TrackPanel extends StatelessWidget {
           words: describeSubtitleFile(file),
           selected: shown is ExternalSubtitles && shown.file.id == file.id,
           choice: ExternalSubtitles(file),
+          failed: subtitles.failed.contains(file.id),
         ),
     ];
   }
@@ -491,7 +511,7 @@ class TrackPanel extends StatelessWidget {
       selected: track.id == audio.selectedId,
       onPressed: () {
         onAudio(track);
-        _announce(context, 'Audio: $spoken');
+        _announce(View.of(context), 'Audio: $spoken');
       },
     );
   }

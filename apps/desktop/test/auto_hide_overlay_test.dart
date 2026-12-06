@@ -70,7 +70,7 @@ class Player {
                           subtitles: ValueNotifier(const SubtitleTracks()),
                           audio: audio,
                           delay: ValueNotifier(Duration.zero),
-                          onSubtitles: (_) => calls.list.add('subtitles'),
+                          onSubtitles: (_) async => true,
                           onAudio: (track) =>
                               calls.list.add('audio ${track.id}'),
                           onDelay: (_) {},

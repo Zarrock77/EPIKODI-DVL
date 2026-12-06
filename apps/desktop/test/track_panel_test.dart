@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,13 +35,15 @@ const forcedFile = SubtitleFile(
 );
 
 /// The panel over a page, as the player opens it. The choices go to [chosen]; an audio choice and a
-/// delay are then reported back as the player does.
+/// delay are then reported back as the player does. [answer] is what came of a choice of subtitles;
+/// null: applied.
 Future<void> open(
   WidgetTester tester, {
   ValueNotifier<AudioTracks>? audio,
   ValueNotifier<SubtitleTracks>? subtitles,
   ValueNotifier<Duration>? delay,
   List<String>? chosen,
+  Future<bool?> Function()? answer,
 }) async {
   final audioTracks = audio ?? ValueNotifier(const AudioTracks());
   final subtitleDelay = delay ?? ValueNotifier(Duration.zero);
@@ -56,11 +60,14 @@ Future<void> open(
               subtitles: subtitles ?? ValueNotifier(const SubtitleTracks()),
               audio: audioTracks,
               delay: subtitleDelay,
-              onSubtitles: (choice) => chosen?.add(switch (choice) {
-                SubtitlesOff() => 'off',
-                EmbeddedSubtitles(:final track) => 'track ${track.id}',
-                ExternalSubtitles(:final file) => 'file ${file.id}',
-              }),
+              onSubtitles: (choice) async {
+                chosen?.add(switch (choice) {
+                  SubtitlesOff() => 'off',
+                  EmbeddedSubtitles(:final track) => 'track ${track.id}',
+                  ExternalSubtitles(:final file) => 'file ${file.id}',
+                });
+                return answer == null ? true : await answer();
+              },
               onAudio: (track) {
                 chosen?.add('audio ${track.id}');
                 audioTracks.value = AudioTracks(
@@ -328,6 +335,69 @@ void main() {
         'Subtitles off',
       ]);
       expect(find.byType(TrackPanel), findsOneWidget); // it stays open
+    });
+
+    testWidgets(
+      'a file that cannot be loaded is announced and marked so; what was shown keeps the check',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final announced = listenToAnnouncements(tester);
+        final chosen = <String>[];
+        const before = SubtitleTracks(
+          embedded: [frenchSubtitles],
+          files: [englishFile],
+          selectedId: '1',
+        );
+        final subtitles = ValueNotifier(before);
+        final loading = Completer<bool?>();
+        await open(
+          tester,
+          subtitles: subtitles,
+          chosen: chosen,
+          answer: () => loading.future,
+        );
+
+        await tester.tap(row('English · External file'));
+        await tester.pump();
+        expect(announced, isEmpty); // nothing is claimed before the answer
+
+        subtitles.value = SubtitleTracks(
+          embedded: before.embedded,
+          files: before.files,
+          selectedId: before.selectedId,
+          failed: {englishFile.id},
+        );
+        loading.complete(false);
+        await tester.pump();
+
+        expect(announced, [
+          'Subtitles could not be loaded: English, External file',
+        ]);
+        expect(checked('French'), isTrue);
+        const failed = 'English · External file · Could not be loaded';
+        expect(checked(failed), isFalse);
+        expect(
+          tester.getSemantics(row(failed)),
+          isSemantics(
+            label: 'English, External file, Could not be loaded, 3 of 3',
+            isButton: true,
+            isSelected: false,
+          ),
+        );
+        await tester.tap(row(failed)); // it can be tried again
+        expect(chosen, ['file 7', 'file 7']);
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('a player closed before the answer announces nothing', (
+      tester,
+    ) async {
+      final announced = listenToAnnouncements(tester);
+      await open(tester, answer: () async => null);
+
+      await press(tester, LogicalKeyboardKey.enter); // Off
+      expect(announced, isEmpty);
     });
 
     testWidgets('follows what libmpv shows while it is open', (tester) async {
