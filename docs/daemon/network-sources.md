@@ -19,12 +19,14 @@ Code: `mediad/library/webdav.py` (listing, walk, fingerprint), `mediad/library/c
 [sources.md](../desktop/sources.md), and what the user does in the
 [user guide](../user/network-share.md).
 
-The address rules come first and answer `422`:
+The body rules come first and answer `422`, before any request to the share:
 
 - `http://` or `https://` only, with a host;
 - no login inside the URL (`http://user:pass@nas/...`): the URL is listed and appears in errors, so it
   must never carry a secret;
-- spaces around it and trailing slashes are removed, so one share has one spelling.
+- spaces around it and trailing slashes are removed, so one share has one spelling;
+- a password needs a user name: without one it would be dropped, and the share would refuse an
+  empty login.
 
 ## Connection check
 
@@ -41,8 +43,10 @@ first, so a share that fails it is never saved. For a share, the daemon sends on
 | An answer, but not a WebDAV folder: another status (`404` for a wrong path), a body that is not XML, or more than 16 MB for one folder | `502` `not_a_share` |
 
 The three failures answer `502` because the share failed, not the daemon. Each code tells the client
-what to say ([error codes](control-api.md#error-codes)). The log line says the code only, never the
-address or the login.
+what to say ([error codes](control-api.md#error-codes)). The `detail` is one fixed sentence per code
+(`SHARE_CHECK_ERRORS` in `mediad/api/app.py`), never the error text, which holds the share address and
+an OS message in the system's language. The log line says the code only, never the address or the
+login.
 
 ## Scanning and indexing
 

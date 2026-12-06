@@ -64,6 +64,7 @@ def test_each_failure_has_its_code_and_the_share_is_not_saved(case, caplog):
         response = client.post(route, json=body)
         assert (response.status_code, response.json()["code"]) == (502, CODES.get(case, case))
         assert PASSWORD not in response.text
+        assert "nas/m" not in response.json()["detail"]  # a fixed sentence: no address, no OS message
     assert client.get("/sources").json() == []
     assert PASSWORD not in caplog.text
     ours = [r.getMessage() for r in caplog.records if r.name == "mediad"]
@@ -81,6 +82,13 @@ def test_an_invalid_address_is_refused_before_any_request(url):
     client = _client(_raises(AssertionError("the share must not be contacted")))
     response = client.post("/sources/check", json=webdav(url))
     assert (response.status_code, response.json()["code"]) == (422, "invalid_body")
+
+
+def test_a_password_without_a_user_name_is_refused_before_any_request():
+    client = _client(_raises(AssertionError("the share must not be contacted")))
+    for route in ("/sources/check", "/sources"):
+        response = client.post(route, json=webdav("http://nas/m", password=PASSWORD))
+        assert (response.status_code, response.json()["detail"]) == (422, "a password needs a user name")
 
 
 def test_a_local_folder_is_checked_too(tmp_path):

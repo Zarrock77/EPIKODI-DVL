@@ -54,11 +54,12 @@ TIMEOUT = httpx.Timeout(10.0)
 MB = 1024 * 1024
 log = logging.getLogger("mediad")  # events only: never a token, a code, a source login or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
-# The code of each way a share can fail its connection check (POST /sources/check and POST /sources).
-SHARE_CHECK_CODES = {
-    ShareUnreachable: "source_unreachable",
-    LoginRefused: "share_login_refused",
-    NotAShare: "not_a_share",
+# The code and the fixed detail of each way a share can fail its connection check (POST /sources/check and
+# POST /sources). Never the error text: it holds the share address and an OS message in the system's language.
+SHARE_CHECK_ERRORS = {
+    ShareUnreachable: ("source_unreachable", "the share cannot be reached"),
+    LoginRefused: ("share_login_refused", "the share refused the login"),
+    NotAShare: ("not_a_share", "the address answers, but not as a WebDAV share folder"),
 }
 # The key of the data folder cannot decrypt the login of a share (another machine, a new key): ADR 0008.
 LOGIN_LOST = "the login of this share cannot be read on this machine: remove the source and add it again with its login"
@@ -92,6 +93,8 @@ def checked_location(source: SourceIn) -> str:
         if parsed.username or parsed.password:
             # The URL is echoed in lists and error messages, so it must never carry a secret.
             raise HTTPException(422, "put the login in username and password, not in the url")
+        if source.password and not source.username:  # it would be dropped, and the share refuse an empty login
+            raise HTTPException(422, "a password needs a user name")
         return url
     if source.username or source.password:
         raise HTTPException(422, "a local folder takes no login")
@@ -404,9 +407,9 @@ def create_app(
                 try:
                     list_dir(dav, url)
                 except WebDavError as exc:
-                    code = SHARE_CHECK_CODES[type(exc)]
+                    code, detail = SHARE_CHECK_ERRORS[type(exc)]
                     log.info("share check failed: %s", code)  # never the url: it may name the user's NAS
-                    raise ApiError(502, str(exc), code) from None
+                    raise ApiError(502, detail, code) from None
         return url
 
     def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
