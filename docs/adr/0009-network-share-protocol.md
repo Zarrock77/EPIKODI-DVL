@@ -1,6 +1,6 @@
 # ADR 0009: Network share protocol
 
-- **Status**: proposed, to be accepted by the group in the pull request of user story #89
+- **Status**: accepted on 2026-12-06 by the group, in pull request #428
 - **Date**: 2026-12-02
 - **Decision makers**: the group: Jean-Jacques Delegue (`Zarrock77`), Stanislas (`stanislas-vaudois`),
   Côme le Masne de Chermont (`comelemasnedechermont`)
