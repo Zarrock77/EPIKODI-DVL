@@ -42,10 +42,13 @@ symlink or junction) or any other special file, or when two names differ only by
 Names that Windows would write somewhere else than they say are refused too, on every system, so a
 package behaves the same everywhere: a character among `< > : " | ? *` (`lib/x.ts:hidden` would be a
 hidden stream), a name ending with a dot or a space (`main.ts.` would overwrite `main.ts`), a device
-name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or without an extension),
-an images folder not written `assets/` in lower case (`Assets/` is the same folder on Windows), a
-file whose name is also the folder of other entries, and a name holding a direction mark or a line
-separator (`lib/\u202egnp.ts` shows as `lib/st.png`).
+name (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM1` to `COM9`, `LPT1` to `LPT9`, with or
+without an extension, even with spaces before it), a name holding a tilde followed by a digit (`MANIFE~1.JSO` is the short
+name Windows gives `manifest.json`, and writing it would overwrite that file), an images folder not
+written `assets/` in lower case (`Assets/` is the same folder on Windows), a file whose name is also
+the folder of other entries, and a name holding a direction mark, a line separator, a tag character
+or a character that shows nothing (`lib/\u202egnp.ts` shows as `lib/st.png`, and `lib/x.ts` followed
+by a zero-width space looks like `lib/x.ts`).
 
 ## The manifest
 
@@ -69,10 +72,12 @@ daemon's own messages are clearer than the schema's.
 | `icon` | Optional. Path of a PNG or JPEG file of `assets/` | `"assets/icon.png"` |
 
 The texts the user reads before accepting the install (`name`, `author`, `description`, the labels
-and values of the settings) must show something: a text made only of spaces or invisible marks is
-refused. They must not hold a direction mark (it reverses what follows: `Weather` then U+202E then
-`gnp.exe` shows as `Weatherexe.png`), a line or paragraph separator, or a lone surrogate. A joiner
-inside an emoji is kept.
+and values of the settings) must show something: a text made only of spaces, invisible marks or
+letters that show as a blank (the Hangul fillers, the empty braille pattern) is refused. They must
+not hold a control character, a direction mark (it reverses what follows: `Weather` then U+202E then
+`gnp.exe` shows as `Weatherexe.png`), a line or paragraph separator, a tag character (U+E0000 to
+U+E007F: they hide a text inside the one shown), or a lone surrogate. A joiner inside an emoji is
+kept.
 
 ### Permissions
 
@@ -126,6 +131,8 @@ come first: when one fails, nothing is decompressed and only those problems are 
 | `"data.bin": is compressed more than 100 times: refused as a possible zip bomb` | Do not ship large blank or repeated data |
 | `"data.bin": uses an unsupported compression: use deflate (or no compression)` | Build the package with the default zip method (deflate) |
 | `"main.ts.": ends a name with a dot or a space, which Windows removes` | Rename the file |
+| `"LONGNA~1.TS": looks like a Windows short name (NAME~1), which can stand for another file of the package` | Rename the file without `~` followed by a digit |
+| `settings[0].max: must be a finite number` | Write a number: `Infinity` and `1e999` are refused |
 | `"lib/data.ts": cannot be read: the file is damaged or encrypted` | Build the package again, without a password |
 | `manifest.json: is missing: it must be at the root of the package` | Zip the content of the folder, not the folder |
 | `manifest.json: is not valid JSON: Expecting ',' delimiter at line 4, column 3` | Fix the JSON at that place |
