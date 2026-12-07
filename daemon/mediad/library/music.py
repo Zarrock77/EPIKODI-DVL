@@ -195,23 +195,31 @@ class _LocalFile:
     """A local file for tinytag (`read`, `seek`, `tell`), whose `read` allocates no more than the bytes left.
 
     A size written in the file is not trusted: a 54-byte file declaring a 512 MB block reads 46 bytes.
+    Any OSError of the handle is ReadFailed: the file cannot be read now.
     """
 
     def __init__(self, handle) -> None:
-        self._handle, self._size = handle, os.fstat(handle.fileno()).st_size
+        self._handle, self._size = handle, _now(os.fstat, handle.fileno()).st_size
 
     def read(self, size: int = -1) -> bytes:
-        wanted = _clamped(size, max(0, self._size - self._handle.tell()), MAX_READ)
-        try:
-            return self._handle.read(wanted)
-        except OSError as exc:
-            raise ReadFailed(type(exc).__name__) from None
+        wanted = _clamped(size, max(0, self._size - self.tell()), MAX_READ)
+        return _now(self._handle.read, wanted)
 
     def seek(self, offset: int, whence: int = io.SEEK_SET) -> int:
-        return self._handle.seek(offset, whence)
+        # As in RangeFile, a position before the start is the start: a broken file, not a read error.
+        base = {io.SEEK_SET: 0, io.SEEK_CUR: self.tell(), io.SEEK_END: self._size}[whence]
+        return _now(self._handle.seek, max(0, base + offset))
 
     def tell(self) -> int:
-        return self._handle.tell()
+        return _now(self._handle.tell)
+
+
+def _now(call, *args):
+    """`call(*args)` on a local file; an OSError there means the file cannot be read now (ReadFailed)."""
+    try:
+        return call(*args)
+    except OSError as exc:
+        raise ReadFailed(type(exc).__name__) from None
 
 
 class RangeFile(io.RawIOBase):
@@ -220,7 +228,8 @@ class RangeFile(io.RawIOBase):
     The blocks are kept, so reading again costs nothing; fetching more than `budget` bytes in all
     raises BudgetSpent, and so does one read larger than the budget, before anything is allocated. A
     server that answers 200 (it ignores `Range`) raises NoRanges without reading the body; a network
-    error, or another answer than 206 with the exact block, raises ReadFailed.
+    error, or another answer than 206 with the exact block (by its `Content-Range` and its length), raises
+    ReadFailed.
     """
 
     def __init__(self, client: httpx.Client, url: str, size: int, budget: int) -> None:
@@ -262,6 +271,9 @@ class RangeFile(io.RawIOBase):
                     raise NoRanges("the share ignores Range")
                 if response.status_code != 206:
                     raise ReadFailed(f"the share answered {response.status_code} to a range")
+                # Another range of the same length would be wrong bytes, read without an error.
+                if not response.headers.get("content-range", "").strip().lower().startswith(f"bytes {start}-{end}/"):
+                    raise ReadFailed("the share answered another range")
                 for chunk in response.iter_bytes():
                     data += chunk
                     if len(data) > wanted:

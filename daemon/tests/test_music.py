@@ -3,6 +3,7 @@
 Every sample file is written by `audio_samples` in the test: no media file is committed.
 """
 
+import io
 import tracemalloc
 
 import httpx
@@ -145,13 +146,17 @@ class _Share:
         start, end = (int(x) for x in wanted.removeprefix("bytes=").split("-"))
         body = self.byte(start, min(end, self.size - 1))
         self.served += len(body)
-        return httpx.Response(206, content=body)
+        return httpx.Response(206, content=body, headers={"Content-Range": _content_range(start, len(body), self.size)})
 
     def _whole(self):
         for start in range(0, self.size, music.BLOCK):
             chunk = self.byte(start, min(start + music.BLOCK, self.size) - 1)
             self.served += len(chunk)
             yield chunk
+
+
+def _content_range(start: int, length: int, size: int) -> str:
+    return f"bytes {start}-{start + length - 1}/{size}"
 
 
 def _remote(share: _Share, name: str = "/Music/a.mp3"):
@@ -232,3 +237,66 @@ def test_a_file_that_cannot_be_read_now_is_a_read_failure_not_a_file_without_tag
     for handler in (down, lambda request: httpx.Response(503)):
         with httpx.Client(transport=httpx.MockTransport(handler)) as client, pytest.raises(music.ReadFailed):
             read_remote(client, "http://nas/m", "/a.mp3", 100_000)
+
+
+def _io_error(*_):
+    raise OSError(5, "Input/output error")
+
+
+class _Disk:
+    """A local file whose handle fails after it was opened, as a disk or a network drive can."""
+
+    def __init__(self, path, **failing) -> None:
+        self.name, self._path, self._failing = path.name, path, failing
+
+    def open(self, mode: str):
+        return _Handle(self._path.open(mode), self._failing)
+
+
+class _Handle:
+    def __init__(self, file, failing) -> None:
+        self._file, self._failing = file, failing
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_) -> None:
+        self._file.close()
+
+    def __getattr__(self, name):
+        return self._failing.get(name) or getattr(self._file, name)
+
+
+@pytest.mark.parametrize(
+    "failing",
+    [{"fileno": lambda: -1}, {"seek": _io_error}, {"tell": _io_error}],
+    ids=["size", "seek", "tell"],
+)
+def test_a_local_file_failing_after_its_opening_cannot_be_read_now(tmp_path, failing):
+    path = tmp_path / "a.flac"
+    path.write_bytes(flac({"TITLE": "Kept"}))
+    with pytest.raises(music.ReadFailed):
+        read_local(_Disk(path, **failing))
+
+
+def test_a_seek_before_the_start_of_a_local_file_is_the_start_not_a_read_failure(tmp_path):
+    path = tmp_path / "a.flac"
+    path.write_bytes(flac({"TITLE": "Kept"}))
+    with path.open("rb") as handle:
+        local = music._LocalFile(handle)
+        assert (local.seek(-10), local.seek(-10, io.SEEK_CUR), local.seek(-(10**6), io.SEEK_END)) == (0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "content_range",
+    [lambda start, length: _content_range(start + length, length, 100_000), lambda start, length: None],
+    ids=["another range", "no Content-Range"],
+)
+def test_a_206_that_is_not_the_block_asked_for_cannot_be_read_now(content_range):
+    def handler(request: httpx.Request) -> httpx.Response:
+        start, end = (int(x) for x in request.headers["range"].removeprefix("bytes=").split("-"))
+        value = content_range(start, end - start + 1)
+        return httpx.Response(206, content=bytes(end - start + 1), headers={"Content-Range": value} if value else {})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client, pytest.raises(music.ReadFailed):
+        read_remote(client, "http://nas/m", "/a.mp3", 100_000)

@@ -11,7 +11,7 @@ from audio_samples import JPEG, PNG, broken_mp3, flac, mp3
 from authed import LOCAL, authed
 
 from mediad.api.app import create_app
-from mediad.library import catalogue, images, music
+from mediad.library import catalogue, images, local, music
 
 
 def _folder(url):
@@ -188,6 +188,35 @@ def test_a_file_that_cannot_be_read_now_keeps_its_tags_and_is_read_again(library
     assert _index(client, source)["modified"] == 0  # unchanged since, and read again all the same
     titles = [t[0] for t in _tracks(db_path)]
     assert "Single (edit)" in titles and "New tagged" in titles
+
+
+def test_a_file_not_read_then_in_a_skipped_folder_keeps_its_tags(library, client, tmp_path, monkeypatch):
+    db_path = tmp_path / "data" / "mediad.db"
+    source = client.post("/sources", json=_folder(str(library))).json()["id"]
+    joga = library / "Björk" / "Homogenic" / "03 - Joga.mp3"
+    joga.write_bytes(mp3({"TIT2": "Jóga (edit)", "TPE1": "Björk", "TALB": "Homogenic", "TRCK": "3"}))
+    read_local, walk = music.read_local, local.walk
+
+    def locked(file):
+        if file.name == joga.name:
+            raise music.ReadFailed("PermissionError")
+        return read_local(file)
+
+    def skipping(root, errors=None):  # as a folder of a share that fails its PROPFIND
+        yield from (e for e in walk(root, errors) if not e.path.startswith("/Björk/"))
+        errors.append("/Björk cannot be read (Permission denied)")
+
+    monkeypatch.setattr(music, "read_local", locked)
+    _index(client, source)  # not read now: the tags of the last run are kept
+    monkeypatch.setattr(music, "read_local", read_local)
+    monkeypatch.setattr(local, "walk", skipping)
+    progress = _index(client, source)
+    assert (progress["state"], progress["error"]) == ("done", "1 folders skipped")
+    assert "Jóga" in [t[0] for t in _tracks(db_path)]  # still not read: never the folder fallback "Joga"
+
+    monkeypatch.setattr(local, "walk", walk)
+    _index(client, source)
+    assert "Jóga (edit)" in [t[0] for t in _tracks(db_path)]
 
 
 def test_one_file_that_cannot_be_catalogued_never_blocks_the_others(library, client, tmp_path, monkeypatch):

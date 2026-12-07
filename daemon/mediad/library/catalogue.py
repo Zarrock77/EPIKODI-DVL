@@ -96,7 +96,8 @@ def _recognize(
     if _is_locked(db, media_id):  # a user correction: the file is what the user said
         db.execute("UPDATE media SET to_review = 0 WHERE id = ?", (media_id,))
     elif is_audio(path):
-        read = audio.get(path, AudioRead(None))
+        # A pending file this run did not read is in a folder the walk skipped: it is not read now either.
+        read = audio.get(path, AudioRead(None, read=False))
         has_track = db.execute("SELECT 1 FROM track WHERE media_id = ?", (media_id,)).fetchone()
         if read.read or not has_track:  # a file not read now keeps its tags of the last run
             _write_track(db, media_id, path, read, changes)

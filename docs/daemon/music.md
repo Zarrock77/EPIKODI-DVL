@@ -101,10 +101,12 @@ A tag block that cannot be read (cut, broken, not audio) never stops the index: 
 indexed with its folder tree. The log says `tags not read (.mp3): <error class>` at INFO, never
 the path, which can hold a user's name.
 
-A file that cannot be read **now** is another case: another program holds it without sharing, or
-the share fails a `Range` request (network error, an answer other than `206` or `200`). Its track
-keeps the tags of the last run (a new file gets one from its folder tree meanwhile), and it is read
-again at the next run, even if it has not changed. The log says `index 3: an audio file cannot be
+A file that cannot be read **now** is another case: another program holds it without sharing or a
+local read, seek or size check fails, or the share fails a `Range` request (network error, an answer
+other than `206` or `200`, a `206` whose `Content-Range` or length is not the block asked for). A
+file in a folder that the walk skipped is not read now either. Its track keeps the tags of the last
+run (a new file gets one from its folder tree meanwhile), and it is read again at the next run, even
+if it has not changed. The log says `index 3: an audio file cannot be
 read now, kept for the next run` at INFO.
 
 One file whose catalogue rows cannot be written (a value SQLite refuses, for example) never blocks
@@ -120,7 +122,8 @@ tags, `3/12`, non-ASCII names, several artists, a broken tag block, PNG and JPEG
 cover, the misspelt artist, the folder rules, a 50 MB remote file read with a few ranges, an MP4 with
 its `moov` at the end, the budget, a share without ranges (whose body is never read), an Ogg file
 past the budget, values out of range, a block size larger than the file, a file or a share that
-cannot be read now and the rescan that follows, a file that cannot be catalogued, a cover that cannot
+cannot be read now and the rescan that follows, a file not read in one run whose folder is skipped
+in the next, a `206` of another range, a file that cannot be catalogued, a cover that cannot
 be saved, a cover no album takes, the same cover saved by several runs at once, renamed, changed and
 deleted files, a locked track and the WebDAV path end to end.
 
