@@ -33,7 +33,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), audio tags and folder rules (`music.py`, [music.md](music.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), subtitle files next to a video (`subtitles.py`, [subtitles.md](subtitles.md)), share logins (`credentials.py`, [credentials.md](credentials.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)), playback progress and resume (`progress.py`, [progress.md](progress.md)); parental control comes with #131 |
-| `extensions/` | Empty: extension system (#134, #135, #137) |
+| `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); no runtime yet (#137) |
 
 `api` is the only package that knows HTTP routes: it uses `library`, `playback`, `profiles`, `config` and `db`,
 and none of them imports `api`.

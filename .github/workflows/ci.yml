@@ -212,7 +212,7 @@ jobs:
       # downloads nothing (docs/ci/pipeline.md).
       - name: media_kit archives (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             apps/desktop/build/windows/x64/*.7z
