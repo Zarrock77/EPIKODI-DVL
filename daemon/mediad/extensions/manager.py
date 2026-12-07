@@ -6,6 +6,10 @@ folder is `extension-data/<id>/`; nothing is shared between extensions. Every ch
 published as `extension.changed` (ADR 0003, section 6). docs/daemon/extension-runtime.md explains it.
 """
 
+# The method `list` hides the built-in inside the class: Python 3.12 and 3.13 would evaluate `list[str]`
+# on that method when the class is defined (the Docker image runs 3.12).
+from __future__ import annotations
+
 import asyncio
 import json
 import logging

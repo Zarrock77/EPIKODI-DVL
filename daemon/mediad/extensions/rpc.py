@@ -129,6 +129,14 @@ class Channel:
         if self.process.returncode is None:
             with contextlib.suppress(ProcessLookupError):
                 self.process.kill()
+        # What the killed process wrote is dropped. Some Python versions (3.14.4 for one) make wait()
+        # also wait for the end of its output pipes, and a pipe paused because nobody reads its full
+        # buffer (an extension flooding while the daemon waits to answer it) would never end.
+        # asyncio gives no public access to these pipes: `_transport` is the process's own transport.
+        for fd in (1, 2):
+            pipe = self.process._transport.get_pipe_transport(fd)
+            if pipe is not None:
+                pipe.close()
         await self.process.wait()
 
     def _reject(self, error: Exception) -> None:
