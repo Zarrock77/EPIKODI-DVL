@@ -9,6 +9,7 @@ import 'package:salon_desktop/library_section.dart' show SourcesChanged;
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
@@ -662,6 +663,7 @@ void main() {
           profile: profile,
           onProfileChanged: (_) {},
           themes: ThemeSelection(ThemeCatalog.shipped),
+          subtitles: SubtitleStyleSelection(),
         ),
       );
       useTvScreen(tester);

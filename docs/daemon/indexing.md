@@ -5,7 +5,7 @@ Part of the [daemon documentation](README.md). Table: [data-model.md](data-model
 ## How it works
 
 `POST /sources/{id}/index` walks the source in the background (WebDAV `PROPFIND`, or the folder of a
-local source; video files only) and compares what it saw with the `media` rows of the source. The
+local source; video files only, and the subtitle files next to them, see [subtitles.md](subtitles.md)) and compares what it saw with the `media` rows of the source. The
 first scan and the later ones are the same comparison; only the starting point differs (no rows
 yet). Adding a source (`POST /sources`) starts its first index the same way.
 
@@ -58,7 +58,7 @@ new and renamed files are recognised into the catalogue ([catalogue.md](catalogu
 ## Tests
 
 `uv run pytest tests/test_index.py`: first scan, unchanged, modification, deletion and return,
-rename with and without fingerprint, incomplete walk, progress route; `tests/test_webdav.py` for the fingerprint itself;
+rename with and without fingerprint, incomplete walk, progress route; `tests/test_subtitles.py` for the subtitle files; `tests/test_webdav.py` for the fingerprint itself;
 `tests/test_sources.py` for sources kept across a restart and removed with their rows;
 `tests/test_local.py` for a temporary local folder with accents in its path (first scan, changed,
 renamed and deleted file, unreadable sub folder, links leaving the root, relative or missing

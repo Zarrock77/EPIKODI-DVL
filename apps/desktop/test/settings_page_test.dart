@@ -7,6 +7,7 @@ import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/settings_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 import 'package:salon_desktop/theme.dart';
 
 import 'daemon_gate_test.dart' show recordAnnouncements;
@@ -339,11 +340,215 @@ void main() {
     }
   });
 
+  group('Subtitles', () {
+    /// From the first row of the settings, opens « Subtitles », on its first row (Size).
+    Future<void> openSubtitles(WidgetTester tester) async {
+      await press(tester, LogicalKeyboardKey.arrowLeft); // the open tab
+      await press(tester, LogicalKeyboardKey.arrowDown); // Sources
+      await press(tester, LogicalKeyboardKey.arrowDown); // Subtitles
+      await press(tester, LogicalKeyboardKey.enter);
+    }
+
+    /// The text of the preview line.
+    Text preview(WidgetTester tester) =>
+        tester.widget<Text>(find.text('The subtitles will look like this.'));
+
+    testWidgets(
+      'four value pickers with the values of the profile, the focus on Size, and a preview',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openSettings(tester, FakeClient());
+        await openSubtitles(tester);
+
+        expect(find.text('SUBTITLES'), findsOneWidget);
+        expect(focused(tester, row('Size')), isTrue);
+        for (final value in ['100 %', 'White', 'Translucent box', '0 s']) {
+          expect(find.text(value), findsOneWidget);
+        }
+        expect(
+          tester.getSemantics(row('Size')),
+          isSemantics(
+            label: 'Size',
+            value: '100 %',
+            increasedValue: '125 %',
+            decreasedValue: '75 %',
+            isSlider: true,
+            isFocused: true,
+            hasIncreaseAction: true,
+            hasDecreaseAction: true,
+          ),
+        );
+        expect(
+          tester.getSemantics(row('Delay')),
+          isSemantics(
+            label: 'Delay',
+            value: 'No delay',
+            increasedValue: '0.1 seconds later',
+            decreasedValue: '0.1 seconds earlier',
+            isSlider: true,
+          ),
+        );
+        expect(preview(tester).style?.fontSize, 40);
+        expect(preview(tester).style?.color, SubtitleColor.white.color);
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Left and Right change a value at once, announced and saved for the profile, the focus kept',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient();
+        await openSettings(tester, client);
+        await openSubtitles(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowRight); // Size 125 %
+        expect(
+          focused(tester, row('Size')),
+          isTrue,
+        ); // Right did not leave the row
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowRight); // Yellow
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowRight); // Opaque box
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowLeft); // -0.1 s
+        expect(
+          focused(tester, row('Delay')),
+          isTrue,
+        ); // Left did not go to the tab
+
+        expect(
+          announced,
+          containsAllInOrder([
+            'Size: 125 %. Setting applied.',
+            'Text colour: Yellow. Setting applied.',
+            'Background: Opaque box. Setting applied.',
+            'Delay: 0.1 seconds earlier. Setting applied.',
+          ]),
+        );
+        expect(
+          client.subtitleStyles[1],
+          const SubtitleStyle(
+            size: 125,
+            color: SubtitleColor.yellow,
+            background: SubtitleBackground.opaque,
+            delay: Duration(milliseconds: -100),
+          ),
+        );
+        expect(find.text('-0.1 s'), findsOneWidget);
+        expect(preview(tester).style?.fontSize, 50);
+        expect(preview(tester).style?.color, SubtitleColor.yellow.color);
+        final box =
+            tester
+                    .widget<DecoratedBox>(
+                      find
+                          .ancestor(
+                            of: find.text('The subtitles will look like this.'),
+                            matching: find.byType(DecoratedBox),
+                          )
+                          .first,
+                    )
+                    .decoration
+                as BoxDecoration;
+        expect(box.color, SubtitleBackground.opaque.color);
+
+        // Back goes to the tab, as from any row.
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(focused(tester, row('Subtitles')), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a value stops at its end: Left at 75 % keeps it and the focus',
+      (tester) async {
+        final client = FakeClient()
+          ..subtitleStyles[1] = const SubtitleStyle(size: 75);
+        await openSettings(tester, client);
+        await openSubtitles(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+
+        expect(find.text('75 %'), findsOneWidget);
+        expect(focused(tester, row('Size')), isTrue);
+        expect(
+          find.descendant(
+            of: row('Size'),
+            matching: find.byIcon(Icons.chevron_left),
+          ),
+          findsNothing,
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets('no background: the text gets a black outline', (tester) async {
+      final client = FakeClient()
+        ..subtitleStyles[1] = const SubtitleStyle(
+          background: SubtitleBackground.none,
+        );
+      await openSettings(tester, client);
+      await openSubtitles(tester);
+
+      expect(find.text('None'), findsOneWidget);
+      expect(preview(tester).style?.shadows, isNotEmpty);
+    }, variant: windows);
+
+    testWidgets(
+      'a style the daemon cannot save stays applied, and the refusal is written and read out',
+      (tester) async {
+        final announced = recordAnnouncements(tester);
+        final client = FakeClient()..saveSettingsError = 'disk full';
+        await openSettings(tester, client);
+        await openSubtitles(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowRight);
+
+        const message = 'The subtitle style could not be saved: disk full';
+        expect(find.text(message), findsOneWidget);
+        expect(announced, contains(message));
+        expect(find.text('125 %'), findsOneWidget);
+        expect(focused(tester, row('Size')), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets('the style saved for the profile is shown from the start', (
+      tester,
+    ) async {
+      await openSettings(
+        tester,
+        FakeClient()
+          ..subtitleStyles[1] = const SubtitleStyle(
+            size: 150,
+            color: SubtitleColor.cream,
+            delay: Duration(milliseconds: 1500),
+          ),
+      );
+      await openSubtitles(tester);
+      expect(find.text('150 %'), findsOneWidget);
+      expect(find.text('Cream'), findsOneWidget);
+      expect(find.text('+1.5 s'), findsOneWidget);
+    }, variant: windows);
+
+    testWidgets('a daemon that cannot say gives the default style', (
+      tester,
+    ) async {
+      await openSettings(tester, FakeClient()..settingsError = 'offline');
+      await openSubtitles(tester);
+      expect(find.text('100 %'), findsOneWidget);
+      expect(find.text('White'), findsOneWidget);
+    }, variant: windows);
+  });
+
   group('Display and themes', () {
     /// From the first row of the settings, opens « Display and themes », on the row of the theme shown.
     Future<void> openThemes(WidgetTester tester) async {
       await press(tester, LogicalKeyboardKey.arrowLeft); // the open tab
       await press(tester, LogicalKeyboardKey.arrowDown); // Sources
+      await press(tester, LogicalKeyboardKey.arrowDown); // Subtitles
       await press(tester, LogicalKeyboardKey.arrowDown); // Display and themes
       await press(tester, LogicalKeyboardKey.enter);
     }

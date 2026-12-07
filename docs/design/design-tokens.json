@@ -109,6 +109,14 @@
     },
     "userTextScale": { "min": 1.0, "max": 1.5, "steps": [1.0, 1.25, 1.5] }
   },
+  "subtitle": {
+    "$note": "Subtitle settings (T21), chosen by the product owner on 2026-12-05 (#377). Colours taken from the themes above; sizes in percent of typography.tv.subtitle; delay in milliseconds.",
+    "colors": { "white": "#FFFFFF", "yellow": "#FFD60A", "amber": "#F2B544", "cream": "#F4F1EA" },
+    "backgrounds": { "none": "#00000000", "translucent": "#000000C7", "opaque": "#000000" },
+    "outlineWithoutBackground": { "color": "#000000", "width": 2 },
+    "sizes": [75, 100, 125, 150, 175, 200],
+    "delay": { "min": -5000, "max": 5000, "step": 100 }
+  },
   "space": [2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 56, 64, 72, 96],
   "radius": {
     "keyCap": 8,

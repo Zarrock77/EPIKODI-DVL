@@ -217,6 +217,8 @@ The codes of the whole API, the precise ones first:
 | 409 | `name_taken` | A profile created or renamed with the name of another one ([profiles.md](profiles.md)) |
 | 409 | `last_profile` | Deleting the last profile |
 | 409 | `no_active_profile` | A route that needs the active profile before the TV chose one |
+| 502 | `share_login_refused` | `POST /sources/check` or `POST /sources`: the share answered `401` or `403` to the login given (none, wrong, or without access to the folder) |
+| 502 | `not_a_share` | `POST /sources/check` or `POST /sources`: the server answered, but not as a WebDAV folder (another status, or a body that is not XML) |
 | 400 | `unknown_avatar` | A profile with an avatar not listed by `GET /avatars` |
 | 400 | `bad_request` | Any other `400`: a folder path that is not absolute, a stream path that is not one a scan returned |
 | 401 | `unauthorized` | No token, a wrong one, or the token of a revoked phone ([authentication.md](authentication.md)) |
@@ -228,7 +230,7 @@ The codes of the whole API, the precise ones first:
 | 416 | `range_not_satisfiable` | A `Range` outside the streamed file ([streaming.md](streaming.md)) |
 | 422 | `invalid_body` | A body or query that does not match the route: a missing field, a wrong type, a value out of range |
 | 429 | `too_many_attempts` | Pairing from an address blocked after wrong codes |
-| 502 | `source_unreachable` | A share that cannot be reached or answers something other than expected |
+| 502 | `source_unreachable` | A share that cannot be reached (unknown host, connection refused, timeout, TLS failure such as a self-signed certificate), or that answers something other than expected while streaming |
 | 500 | `internal` | A bug in the daemon: the detail is only in its log |
 | other | `error` | Any other status |
 
