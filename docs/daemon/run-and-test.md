@@ -25,9 +25,9 @@ Requirements: `uv`. The WebSocket route needs the `websockets` package (a depend
   Both builds (Windows 11 and Ubuntu 24.04 in WSL) and their checks are recorded in `daemon/README.md`.
 
 Tests live in `daemon/tests/`: `test_recognize.py` (name recognition, including the hard cases, see [recognition.md](recognition.md)), `test_catalogue.py` and `test_catalogue_api.py` (catalogue and its routes), `test_profiles.py` (profiles: first profile, name and avatar rules, deletion with its data, last profile, avatars, see [profiles.md](profiles.md)), `test_progress.py` (playback resume: when the position is saved, per profile, the watched and first-seconds rules, deletions, « continue watching », see [progress.md](progress.md)),
-`test_webdav.py` (listing and walking), `test_api.py` (health, no password returned), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing, devices kept across a restart, database created at `MEDIAD_DB`), `test_mdns.py` (lifespan, mDNS turned off, service type), `test_config.py` (settings read from the environment, wrong values refused, log level and format), `test_db.py` (migrations, backup, newer database refused, see [database.md](database.md)), `test_player.py` (player channel: forwarding of play, pause and resume, 409, position reports, ignored garbage, disconnection, replacement and close of the old socket), `test_control_api.py` (the control API with a fake player on `/ws/player`: each playback command and each remote key sends its message, a seek or volume delta computed from the last report and kept in range, `409` `player_not_connected` for every route without a player, `nothing_playing` and `volume_unknown`, `422` `invalid_body` for an unknown key, a seek with both fields or none, a volume out of range, a paired phone allowed, no token or a revoked phone refused with `401` and nothing sent, `/ws/player` refused to a phone, a key never delivered later, the `tracks` report kept and published as `playback.tracks`), `test_stream.py` (streaming: 200, Range 206, traversal and SSRF attempts, 502, closing of the upstream response).
+`test_webdav.py` (listing and walking, the time and size limits of a listing), `test_source_check.py` (the connection check of a share before it is saved: each outcome and its code with a fixed sentence, nothing saved, no password in the answers or the logs, one spelling per address, a password without a user name refused), `test_api.py` (health, no password returned), `test_credentials.py` (share login encrypted: key file, restart, a login that cannot be read, see [credentials.md](credentials.md)), `test_credential_leaks.py` (no share login in clear in the database, the log, the answers or the events), `test_auth.py` (permission table, pairing, lockout, expiry, revocation, hashing, devices kept across a restart, database created at `MEDIAD_DB`), `test_mdns.py` (lifespan, mDNS turned off, service type), `test_config.py` (settings read from the environment, wrong values refused, log level and format), `test_db.py` (migrations, backup, newer database refused, see [database.md](database.md)), `test_player.py` (player channel: forwarding of play, pause and resume, 409, position reports, ignored garbage, disconnection, replacement and close of the old socket), `test_control_api.py` (the control API with a fake player on `/ws/player`: each playback command and each remote key sends its message, a seek or volume delta computed from the last report and kept in range, `409` `player_not_connected` for every route without a player, `nothing_playing` and `volume_unknown`, `422` `invalid_body` for an unknown key, a seek with both fields or none, a volume out of range, a paired phone allowed, no token or a revoked phone refused with `401` and nothing sent, `/ws/player` refused to a phone, a key never delivered later, the `tracks` report kept and published as `playback.tracks`), `test_stream.py` (streaming: 200, Range 206, traversal and SSRF attempts, 502, closing of the upstream response).
 `test_music.py` and `test_music_index.py` (audio tags, covers, folder rules, tracks in the index, see [music.md](music.md)) build their files with `audio_samples.py`.
-The shared fixtures are in `conftest.py` and `dav_mock.py`.
+The shared fixtures are in `conftest.py` (a real WebDAV server, with a login when a test asks for one) and `dav_mock.py`.
 
 ## Integration tests against the demo share
 
@@ -41,8 +41,26 @@ Docker. `uv run pytest -m integration` without that variable stops with an error
 MEDIAD_TEST_SHARE_URL=http://127.0.0.1:8080/media MEDIAD_TEST_SHARE_USER=demo MEDIAD_TEST_SHARE_PASSWORD=change-me uv run pytest -m integration -rs
 ```
 
-They need at least one file of 4 bytes or more on the share. Today they check that the share is
-indexed with its login, that a wrong password is refused (the index fails with `401` today; once #428 is merged the
-source is refused at once with `502 share_login_refused`, and the test accepts both), and that a `Range` of a
-file is streamed by `GET /sources/{id}/stream`. The CI runs them in the job *Daemon against the demo
-share* ([pipeline](../ci/pipeline.md#jobs)). The full set of network source tests is #365.
+Without Docker, the same server runs outside a container: in another terminal, set `DEMO_SHARE_USER` and
+`DEMO_SHARE_PASSWORD`, then `uv run python scripts/demo_webdav.py --read-only` (add `--root <folder>` to
+serve another folder than `media-demo/`).
+
+`tests/integration/test_demo_share.py` reads what the share holds from the share itself (with the login,
+not through the daemon), so it works on the full or reduced demo library as on the few generated files of
+the CI. It checks, through the API:
+
+- the connection check (`POST /sources/check`): `204` with the login, `502 share_login_refused` with a
+  wrong password, `502 not_a_share` with a wrong path; a share refused at its check is not saved;
+- the index finds every video of the share, and `GET /media` lists each one;
+- each file of the [demo manifest](../demo-library/manifest.md) found on the share is recognised as its
+  `expect` says, compared as in `test_recognize.py` ([hard names](../demo-library/hard-names.md)); at
+  least one must be on the share;
+- a second index adds, changes, removes and renames nothing (incremental);
+- `GET /sources/{id}/stream` with `Range: bytes=0-1023` answers `206` with the bytes the share gives;
+  it needs one video of 1024 bytes or more;
+- a stopped share answers `502 source_unreachable` on the stream. The test reaches the share through a
+  local relay (fixture `unpluggable_share` in `tests/integration/conftest.py`) and stops the relay: its
+  port then refuses connections, as the share's port does when its container stops, while the share
+  keeps serving the other tests.
+
+The CI runs them in the job *Daemon against the demo share* ([pipeline](../ci/pipeline.md#jobs)).

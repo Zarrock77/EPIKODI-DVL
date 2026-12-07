@@ -54,7 +54,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev xvfb
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -111,7 +111,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true

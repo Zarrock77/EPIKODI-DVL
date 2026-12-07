@@ -11,6 +11,7 @@ dependencies = [
     "tinytag>=2",  # audio tags and covers, MIT, pure Python (docs/daemon/music.md)
     "zeroconf>=0.151.5",
     "websockets>=13",
+    "cryptography>=50",  # Fernet: share logins encrypted in the database (ADR 0008)
 ]
 
 [dependency-groups]

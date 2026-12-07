@@ -41,6 +41,7 @@ def test_every_migration_applies_on_an_empty_database():
         "progress",
         "image",
         "daemon",
+        "subtitle",
         "artist",
         "album",
         "track",

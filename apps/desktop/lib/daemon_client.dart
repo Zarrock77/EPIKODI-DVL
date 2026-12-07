@@ -1,6 +1,8 @@
 import 'package:api_client/export.dart' as api;
 import 'package:dio/dio.dart';
 
+import 'subtitle_style.dart';
+
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
   DaemonException(this.message, {this.code});
@@ -394,6 +396,34 @@ class Profile {
   final String? avatarUrl;
 }
 
+/// A subtitle file next to a video in the library (`GET /media/{id}/subtitles`).
+class SubtitleFile {
+  const SubtitleFile({
+    required this.id,
+    required this.fileName,
+    required this.url,
+    this.language,
+    this.forced = false,
+    this.hearingImpaired = false,
+  });
+
+  /// The daemon's id of the link between the file and its video, stable across index runs.
+  final int id;
+  final String fileName;
+
+  /// The daemon route that streams the file, made absolute: the stream token goes with it.
+  final String url;
+
+  /// The code written in the file name (`en`, `fre`); null when there is none.
+  final String? language;
+
+  /// Only the lines spoken in another language than the audio.
+  final bool forced;
+
+  /// For the deaf and hard of hearing (`sdh` or `cc` in the name).
+  final bool hearingImpaired;
+}
+
 /// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
 class AvatarChoice {
   const AvatarChoice(this.name, this.label, this.url);
@@ -454,6 +484,18 @@ abstract class DaemonClient {
     String? username,
     String? password,
   });
+
+  /// Checks a source as [addSource] would, without saving it. For a share, the daemon reads it with
+  /// the login: a [DaemonException] with the code `share_login_refused`, `source_unreachable` or
+  /// `not_a_share` when it fails (`POST /sources/check`).
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  });
   Future<void> removeSource(String id);
   Future<IndexProgress> indexProgress(String sourceId);
 
@@ -480,12 +522,21 @@ abstract class DaemonClient {
   Future<void> deleteProfile(int id);
   Future<List<AvatarChoice>> avatars();
 
+  /// The subtitle files next to the video of library media [mediaId].
+  Future<List<SubtitleFile>> subtitles(int mediaId);
+
   /// The theme id saved for profile [id] (`GET /profiles/{id}/settings`); it may be a theme this app
   /// does not have.
   Future<String> profileTheme(int id);
 
   /// Saves [theme] for profile [id]. The other settings of the profile stay as they are.
   Future<void> saveProfileTheme(int id, String theme);
+
+  /// The subtitle style saved for profile [id] (`GET /profiles/{id}/settings`).
+  Future<SubtitleStyle> subtitleStyle(int id);
+
+  /// Saves [style] for profile [id]: its four `subtitle_*` keys, the other settings stay as they are.
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style);
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -721,18 +772,41 @@ class HttpDaemonClient implements DaemonClient {
   }) async {
     final s = await _send(
       () => _api.sources.addSource(
-        body: api.SourceIn(
-          kind: api.SourceInKind.fromJson(kind),
-          url: url,
-          name: name,
-          content: api.SourceInContent.fromJson(content),
-          username: username != null && username.isNotEmpty ? username : null,
-          password: password != null && password.isNotEmpty ? password : null,
-        ),
+        body: _sourceIn(url, name, kind, content, username, password),
       ),
     );
     return Source.from(s);
   }
+
+  @override
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  }) => _send(
+    () => _api.sources.checkSource(
+      body: _sourceIn(url, name, kind, content, username, password),
+    ),
+  );
+
+  api.SourceIn _sourceIn(
+    String url,
+    String name,
+    String kind,
+    String content,
+    String? username,
+    String? password,
+  ) => api.SourceIn(
+    kind: api.SourceInKind.fromJson(kind),
+    url: url,
+    name: name,
+    content: api.SourceInContent.fromJson(content),
+    username: username != null && username.isNotEmpty ? username : null,
+    password: password != null && password.isNotEmpty ? password : null,
+  );
 
   @override
   Future<void> removeSource(String id) =>
@@ -828,6 +902,21 @@ class HttpDaemonClient implements DaemonClient {
   ];
 
   @override
+  Future<List<SubtitleFile>> subtitles(int mediaId) async => [
+    for (final f in await _send(
+      () => _api.catalogue.listSubtitles(mediaId: mediaId),
+    ))
+      SubtitleFile(
+        id: f.id,
+        fileName: f.fileName,
+        url: _absolute(f.url),
+        language: f.language,
+        forced: f.forced,
+        hearingImpaired: f.hearingImpaired,
+      ),
+  ];
+
+  @override
   Future<String> profileTheme(int id) async =>
       (await _send(() => _api.profiles.profileSettings(profileId: id))).theme;
 
@@ -838,6 +927,33 @@ class HttpDaemonClient implements DaemonClient {
         () =>
             _dio.patch<void>('/profiles/$id/settings', data: {'theme': theme}),
       );
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) async {
+    final settings = await _send(
+      () => _api.profiles.profileSettings(profileId: id),
+    );
+    return SubtitleStyle.fromSettings(
+      size: settings.subtitleSize,
+      color: settings.subtitleColor,
+      background: settings.subtitleBackground,
+      delayMs: settings.subtitleDelayMs,
+    );
+  }
+
+  @override
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style) => _send(
+    // A raw request, as for the theme: the generated client would send the theme key too.
+    () => _dio.patch<void>(
+      '/profiles/$id/settings',
+      data: {
+        'subtitle_size': style.size,
+        'subtitle_color': style.color.hex,
+        'subtitle_background': style.background.hex,
+        'subtitle_delay_ms': style.delay.inMilliseconds,
+      },
+    ),
+  );
 
   Future<T> _send<T>(Future<T> Function() call) async {
     try {

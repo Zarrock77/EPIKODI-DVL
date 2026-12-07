@@ -28,9 +28,10 @@ that is not text, a `subtitles` with no `id`) is dropped. They apply as follows:
 
 - **The volume** is the app's, not the media's: `SalonApp` sets `PlayerVolume` (`set(level, muted:)`),
   whether a media plays or not, which reports it back to the daemon like any change.
-- **The others** go to the `PlayerPage` on top (a page that a play command replaced is closing and
-  ignores them), through `PlayerCommands` (`lib/player_commands.dart`): `pause` and `resume` on the
-  player, `stop` leaves the page as its « Quit playback » button does, `seek` goes to the position, and a
+- **The others** go to the `PlayerPage` still on the navigator, also under the
+  [track panel](track-panel.md) (a page that a play command replaced is closing and ignores them),
+  through `PlayerCommands` (`lib/player_commands.dart`): `pause` and `resume` on the
+  player, `stop` leaves the page as its « Leave playback » button does (the track panel closed first), `seek` goes to the position, and a
   track command picks the track libmpv lists with that id (`SubtitleTrack.no()` for `null`). An id
   libmpv does not list, or its own `auto` and `no`, is ignored.
 - **Each one is announced** to the screen reader with the words of the same action made with the
