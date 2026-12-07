@@ -137,3 +137,4 @@ nav:
       - adr/0009-network-share-protocol.md
   - Extensions:
       - extensions/README.md
+      - extensions/package-format.md
