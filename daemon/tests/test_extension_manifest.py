@@ -54,6 +54,33 @@ def test_a_text_field_cannot_be_blank_or_hold_a_line_break():
     assert Manifest.model_validate(manifest(description="Line one.\nLine two.")).description.count("\n") == 1
 
 
+HIDDEN = "must not hold direction marks, line separators or hidden characters"
+BLANK = "must not be empty or only invisible characters"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("name", "Weather‮gnp.exe", HIDDEN),  # shows as "Weatherexe.png"
+        ("name", "Weather⁦x", HIDDEN),  # an isolate mark
+        ("description", "Line one. Line two.", HIDDEN),  # a line separator
+        ("description", "One. Two.", HIDDEN),  # a paragraph separator
+        ("author", "DVL\ud800", HIDDEN),  # a lone surrogate
+        ("name", "Weather\U000e0068\U000e0069", HIDDEN),  # tag characters: a hidden "hi"
+        ("name", "​​", BLANK),  # zero-width spaces only
+        ("name", "ㅤ", BLANK),  # a Hangul filler
+        ("author", "⠀⠀", BLANK),  # the empty braille pattern
+    ],
+)
+def test_a_text_shown_to_the_user_cannot_hide_or_reverse_what_it_says(field, value, message):
+    assert _errors(manifest(**{field: value})) == [((field,), message)]
+
+
+def test_a_joiner_inside_an_emoji_is_kept():
+    family = "Family \U0001f468‍\U0001f469‍\U0001f467"
+    assert Manifest.model_validate(manifest(name=family)).name == family
+
+
 @pytest.mark.parametrize(
     ("setting", "loc", "words"),
     [

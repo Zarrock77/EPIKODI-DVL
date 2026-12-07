@@ -46,34 +46,47 @@ def _fail(message: str) -> PydanticCustomError:
 
 # Marks that change the direction of the text around them: "Weather‮gnp.exe" shows as "Weatherexe.png".
 _BIDI = {chr(c) for c in [*range(0x202A, 0x202F), *range(0x2066, 0x206A), 0x200E, 0x200F, 0x061C]}
+# Tag characters show nothing and can hide a whole text inside an accepted one.
+_TAGS = range(0xE0000, 0xE0080)
+# Letters that show as a blank: the Hangul fillers and the empty braille pattern.
+_BLANK = {"ᅟ", "ᅠ", "ㅤ", "ﾠ", "⠀"}
 
 
 def unsafe_character(text: str) -> bool:
-    """Whether `text` holds a direction mark, a line or paragraph separator, or a lone surrogate.
+    """Whether `text` holds a direction mark, a line or paragraph separator, a tag character or a lone
+    surrogate.
 
     They change what a user reads before accepting an install (and what a screen reader speaks).
     """
-    return any(c in _BIDI or unicodedata.category(c) in ("Cs", "Zl", "Zp") for c in text)
+    return any(c in _BIDI or ord(c) in _TAGS or unicodedata.category(c) in ("Cs", "Zl", "Zp") for c in text)
+
+
+def shows_nothing(c: str) -> bool:
+    """Whether `c` is a format mark (a zero-width space, a joiner) or a letter that shows as a blank."""
+    return unicodedata.category(c) == "Cf" or c in _BLANK
 
 
 def _visible(c: str) -> bool:
-    return unicodedata.category(c)[0] not in "CZ"  # neither a control, a format mark nor a space
+    # Neither a control, a format mark, a space nor a blank letter.
+    return unicodedata.category(c)[0] not in "CZ" and c not in _BLANK
 
 
 def _text(limit: int, multiline: bool = False, empty: bool = False):
     """A text of at most `limit` characters with something visible in it (or empty, if `empty`), without
-    control characters (a line break only if `multiline`), direction marks or line separators."""
+    control characters (a line break only if `multiline`), direction marks, line separators or tag
+    characters."""
 
     def check(value: str) -> str:
+        allowed = "\n" if multiline else ""
+        # Before the visibility check: a text of control characters only is told why.
+        if any(unicodedata.category(c) == "Cc" and c not in allowed for c in value):
+            raise _fail("must not hold control characters" + ("" if multiline else " such as a line break"))
         if not (value or empty) or (value and not any(map(_visible, value))):
             raise _fail("must not be empty or only invisible characters")
         if len(value) > limit:
             raise _fail(f"must be at most {limit} characters")
-        allowed = "\n" if multiline else ""
-        if any(unicodedata.category(c) == "Cc" and c not in allowed for c in value):
-            raise _fail("must not hold control characters" + ("" if multiline else " such as a line break"))
         if unsafe_character(value):
-            raise _fail("must not hold direction marks or line separators")
+            raise _fail("must not hold direction marks, line separators or hidden characters")
         return value
 
     return AfterValidator(check)

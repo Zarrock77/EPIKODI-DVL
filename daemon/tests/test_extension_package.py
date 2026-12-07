@@ -312,6 +312,14 @@ def test_a_compression_other_than_deflate_is_refused_before_anything_is_decompre
         ("lib/COM1.js", "reserves for a device"),
         ("lib/" + "x" * 130 + ".ts", "is longer than 128 characters"),
         ("lib/‮gnp.ts", "invisible direction mark"),
+        ("lib/x\U000e0041.ts", "a hidden character"),  # a tag character
+        ("lib/x.ts​", "shows nothing"),  # looks like lib/x.ts
+        ("lib/ㅤ.ts", "shows nothing"),  # a Hangul filler: looks like lib/.ts
+        ("MANIFE~1.JSO", "Windows short name"),  # opens manifest.json where 8.3 names are kept
+        ("lib/LONGEN~1.TS", "Windows short name"),
+        ("nul .ts", "reserves for a device"),  # Windows drops the space before the extension
+        ("CONIN$", "reserves for a device"),
+        ("lib/CONOUT$.ts", "reserves for a device"),
     ],
 )
 def test_names_windows_would_rewrite_are_refused_on_every_system(tmp_path, name, reason):
@@ -338,7 +346,26 @@ def test_a_hostile_manifest_is_a_package_error(tmp_path, data, message):
 
 def test_a_manifest_nested_too_deep_is_a_package_error(tmp_path):
     # RecursionError where the stack is small (Windows); elsewhere it parses and the fields are wrong.
-    assert _problems(build(tmp_path, b'{"a": ' + b"[" * 30_000 + b"]" * 30_000 + b"}"))
+    problems = _problems(build(tmp_path, b'{"a": ' + b"[" * 30_000 + b"]" * 30_000 + b"}"))
+    assert {p.location for p in problems} <= {"manifest.json", "a", *REQUIRED}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("min", "-Infinity"), ("max", "Infinity"), ("default", "1e999")],  # 1e999 is read as Infinity
+)
+def test_a_number_setting_must_be_finite(tmp_path, field, value):
+    setting = {"type": "number", "id": "n", "label": "N", field: 0}
+    text = json.dumps(manifest(settings=[setting])).replace(f'"{field}": 0', f'"{field}": {value}')
+    assert _only(build(tmp_path, text.encode())) == Problem(f"settings[0].{field}", "must be a finite number")
+
+
+@pytest.mark.parametrize("default", ["\x00", "a\x00b", "\x00\n"])
+def test_a_text_setting_default_cannot_hold_control_characters(tmp_path, default):
+    fields = manifest(settings=[{"type": "text", "id": "city", "label": "City", "default": default}])
+    assert _only(build(tmp_path, fields)) == Problem(
+        "settings[0].default", "must not hold control characters such as a line break"
+    )
 
 
 def test_an_archive_needing_a_newer_zip_version_is_a_package_error(tmp_path):

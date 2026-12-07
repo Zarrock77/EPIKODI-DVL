@@ -17,7 +17,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .manifest import ASSETS, IMAGE_SUFFIXES, MANIFEST, Manifest, quoted, unsafe_character
+from .manifest import ASSETS, IMAGE_SUFFIXES, MANIFEST, Manifest, quoted, shows_nothing, unsafe_character
 
 KB = 1024
 MB = 1024 * KB
@@ -37,7 +37,12 @@ SIGNATURES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"
 _DRIVE = re.compile(r"[A-Za-z]:")
 _REPARSE_POINT = 0x400  # MS-DOS attribute of a Windows symlink or junction
 _WINDOWS_FORBIDDEN = set('<>:"|?*')  # also refused on Linux: a package behaves the same everywhere
-_DEVICES = {"con", "prn", "aux", "nul"} | {f"{d}{n}" for d in ("com", "lpt") for n in [*"123456789", *"¹²³"]}
+_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$"} | {
+    f"{d}{n}" for d in ("com", "lpt") for n in [*"123456789", *"¹²³"]
+}
+# An 8.3 short name (MANIFE~1.JSO): on a drive that keeps them, Windows opens the long file it stands for.
+# Refused like Git does for NTFS (core.protectNTFS): a tilde followed by a digit.
+_SHORT_NAME = re.compile(r"~[0-9]")
 # Anything zipfile raises on a damaged archive: a bad header, an unknown version, a name flagged UTF-8
 # that is not, truncated compressed data.
 _DAMAGED = (zipfile.BadZipFile, zlib.error, OSError, NotImplementedError, RuntimeError, ValueError, EOFError)
@@ -99,7 +104,9 @@ def _name_problem(name: str) -> str | None:
     if any(ord(c) < 32 or ord(c) == 127 for c in name):
         return "holds a control character"
     if unsafe_character(name):
-        return "holds an invisible direction mark or a line separator"
+        return "holds an invisible direction mark, a line separator or a hidden character"
+    if any(map(shows_nothing, name)):  # "lib/x.ts" then a zero-width space looks like "lib/x.ts"
+        return "holds a character that shows nothing (a zero-width space or a blank letter)"
     parts = name.removesuffix("/").split("/")
     if ".." in parts:
         return "goes outside the package (..)"
@@ -111,8 +118,11 @@ def _name_problem(name: str) -> str | None:
         return 'holds a character Windows does not allow in a name: < > : " | ? *'
     if any(part[-1] in ". " for part in parts):
         return "ends a name with a dot or a space, which Windows removes"
-    if any(part.split(".")[0].casefold() in _DEVICES for part in parts):
-        return "uses a name Windows reserves for a device (CON, PRN, AUX, NUL, COM1, LPT1...)"
+    if any(_SHORT_NAME.search(part) for part in parts):
+        return "looks like a Windows short name (NAME~1), which can stand for another file of the package"
+    # "nul .ts" is the device too: Windows drops the spaces before the extension.
+    if any(part.split(".")[0].rstrip(" ").casefold() in _DEVICES for part in parts):
+        return "uses a name Windows reserves for a device (CON, PRN, AUX, NUL, CONIN$, COM1, LPT1...)"
     if parts[0] != "assets" and parts[0].casefold() == "assets" and (len(parts) > 1 or name.endswith("/")):
         return "the images folder must be named assets/, in lower case"
     return None
@@ -227,6 +237,7 @@ _MESSAGES = {
     "string_type": "must be a text",
     "int_type": "must be a whole number",
     "float_type": "must be a number",
+    "finite_number": "must be a finite number",
     "list_type": "must be a list [ ... ]",
     "model_type": "must be an object { ... }",
     "model_attributes_type": "must be an object { ... }",
