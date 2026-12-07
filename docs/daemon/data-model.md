@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)) and `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)) exist. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)), `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)) and `subtitle` (`0011_subtitle.sql`, see [subtitles.md](subtitles.md)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -221,7 +221,7 @@ erDiagram
 | | `url` | Folder path or share URL, never with a login inside |
 | | `name` | Label shown to the user |
 | | `content` | What the user says the source holds: `movies`, `series` or `mixed` (both). Only video for now, like the recognition (`movie` or `episode`); music gets its own value with #98 |
-| | `credential_ref` | Reference to the protected secret (#91), `NULL` without login (always `NULL` until #91: the login stays in memory) |
+| | `credential_ref` | The encrypted login, `fernet:<token>` ([credentials.md](credentials.md), ADR 0008); `NULL` without login |
 | | `last_scan_at` | End of the last complete scan (index without a skipped folder) |
 | `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
 | | `path` | Path inside the source, as a scan returns it (unique with `source_id`) |
@@ -234,6 +234,7 @@ erDiagram
 | | `added_at` | First time the file was seen |
 | | `recognized_path` | Path the catalogue rows were recognised from; `NULL` until the first recognition |
 | | `to_review` | `1` when no recognition rule knew the file: it has no catalogue row and waits for a user correction (#104) |
+| `subtitle` | `media_id`, `path` | A subtitle file next to a video (unique pair); its language and flags are read from `path` ([subtitles.md](subtitles.md)) |
 | `movie` | `media_id` | The file (unique) |
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
@@ -284,7 +285,7 @@ erDiagram
 | | `path` | Install folder |
 | | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
-| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142); deleted with its extension. Created by `0011_extensions.sql` ([extension-runtime.md](extension-runtime.md)) |
+| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142); deleted with its extension. Created by `0012_extensions.sql` ([extension-runtime.md](extension-runtime.md)) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
 | `daemon` | `id` | The daemon id: 32 hexadecimal characters, created once by the migration, one row ([discovery.md](discovery.md)) |
 
@@ -292,7 +293,7 @@ erDiagram
 
 - Deleting a source deletes its `media`, then their `movie`, `episode` and `track` rows (cascade);
   `progress` rows of those files go too. Today the `source` to `media` cascade (`0005_source.sql`), the `media` to `movie` and `episode`
-  cascades (`0004_catalogue.sql`) and the `media` and `profile` to `progress` cascades (`0008_progress.sql`) exist.
+  cascades (`0004_catalogue.sql`), the `media` to `subtitle` cascade (`0011_subtitle.sql`) and the `media` and `profile` to `progress` cascades (`0008_progress.sql`) exist.
 - `favourite` and `playlist_item` cannot be foreign keys to several tables: the daemon deletes the
   rows that point to a deleted item in the same transaction.
 - A file not seen by a scan is marked `missing`, not deleted, until the user removes the source or a

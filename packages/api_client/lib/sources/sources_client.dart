@@ -24,6 +24,12 @@ abstract class SourcesClient {
   @POST('/sources')
   Future<SourceOut> addSource({@Body() required SourceIn body});
 
+  /// Check Source.
+  ///
+  /// Check a source before saving it: `204`, or the error `POST /sources` would answer.
+  @POST('/sources/check')
+  Future<void> checkSource({@Body() required SourceIn body});
+
   /// Delete Source
   @DELETE('/sources/{source_id}')
   Future<void> deleteSource({@Path('source_id') required String sourceId});

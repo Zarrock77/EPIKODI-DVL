@@ -67,6 +67,7 @@ DEVICE_OK = [
     ("GET", "/series/1", None),
     ("GET", "/seasons/1/episodes", None),
     ("GET", "/media", None),
+    ("GET", "/media/1/subtitles", None),
     ("GET", "/continue-watching", None),
     ("GET", "/profiles", None),
     ("GET", "/profiles/active", None),
@@ -76,9 +77,11 @@ DEVICE_OK = [
     ("GET", "/images/1?size=thumb", None),
     ("GET", "/extensions", None),
 ]
+FOLDER = {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}
 LOCAL_ONLY = [
     # A local folder: the index that adding starts stays offline (a share URL would be resolved).
-    ("POST", "/sources", {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}),
+    ("POST", "/sources", FOLDER),
+    ("POST", "/sources/check", FOLDER),
     ("GET", "/folders", None),
     ("DELETE", "/sources/x", None),
     ("POST", "/pairing", None),

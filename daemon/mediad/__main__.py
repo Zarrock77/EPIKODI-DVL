@@ -9,6 +9,7 @@ import uvicorn
 from mediad import config, logs
 from mediad.api.app import create_app_from_settings
 from mediad.db import DatabaseTooNew
+from mediad.library.credentials import KeyFileError
 
 
 def exit_when_closed(stream, server: uvicorn.Server) -> None:
@@ -26,7 +27,8 @@ def main() -> int:
     logs.setup(settings.log_level)
     try:
         app = create_app_from_settings(settings)
-    except (DatabaseTooNew, sqlite3.Error) as exc:  # a newer, damaged or unreadable database, or a failed migration
+    # A newer, damaged or unreadable database, a failed migration, or a damaged secret.key (ADR 0008).
+    except (DatabaseTooNew, sqlite3.Error, KeyFileError) as exc:
         logging.getLogger("mediad").error("cannot start: %s", exc)
         return 1
     # Loopback by default; MEDIAD_HOST opens it to the network (requests are authenticated, see api/auth.py).

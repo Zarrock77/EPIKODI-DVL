@@ -1,3 +1,4 @@
+import httpx
 from authed import LOCAL, authed, webdav
 from dav_mock import flat_share, share_with_forbidden_folder
 
@@ -148,9 +149,17 @@ def test_index_with_a_skipped_folder_says_so():
     assert body["state"] == "done" and body["error"] == "1 folders skipped"
 
 
-def test_index_of_an_unreachable_share_fails():
-    client = authed(create_app(LOCAL))
-    source = _source(client, "http://127.0.0.1:1/m")
+def test_index_of_a_share_gone_after_it_was_added_fails():
+    up = [True]
+
+    def share(request):
+        if not up[0]:
+            raise httpx.ConnectError("the NAS is off")
+        return flat_share("a.2008.mkv").handler(request)
+
+    client = authed(create_app(LOCAL, webdav_transport=httpx.MockTransport(share)))
+    source = _source(client, "http://nas/m")  # passes its check
+    up[0] = False
     client.post(f"/sources/{source}/index")
     assert client.get(f"/sources/{source}/index").json()["state"] == "failed"
 

@@ -3,6 +3,7 @@
 // ignore_for_file: type=lint, unused_import, invalid_annotation_target, unnecessary_import
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
@@ -30,7 +31,7 @@ abstract class ExtensionsClient {
   @MultiPart()
   @POST('/extensions')
   Future<ExtensionOut> installExtension({
-    @Part(name: 'package') required String package,
+    @Part(name: 'package') required File package,
     @Part(name: 'permissions') List<String>? permissions = const [],
   });
 

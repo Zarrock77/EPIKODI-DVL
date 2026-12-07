@@ -5,7 +5,7 @@
 The daemon (package `mediad`, proof of concept) is the single authority of the media center
 backend, as described in ADR 0002. In its current state it does nine things:
 
-1. connects to a WebDAV share and lists its tree,
+1. connects to a WebDAV share, checks it and lists its tree ([network-sources.md](network-sources.md)),
 2. recognizes movie and episode file names,
 3. indexes them into a catalogue of movies and series, enriched from TMDB (overview, rating, cast) and
    listed page by page by the API, and keeps their images in a local cache, so the library shows
@@ -30,7 +30,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`, `catalogue.py`, `profiles.py`), error codes (`errors.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
+| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), subtitle files next to a video (`subtitles.py`, [subtitles.md](subtitles.md)), share logins (`credentials.py`, [credentials.md](credentials.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)), playback progress and resume (`progress.py`, [progress.md](progress.md)); parental control comes with #131 |
 | `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); the Deno command (`runtime.py`), the JSON-RPC channel (`rpc.py`) and the lifecycle (`manager.py`), see [extension-runtime.md](extension-runtime.md) |
@@ -41,10 +41,11 @@ and none of them imports `api`.
 ## How it works
 
 - `mediad/api/app.py` holds the HTTP API. A source (a WebDAV URL or a local folder, a name and a
-  content type) is saved in the database (its WebDAV login only in memory), then indexed in the background ([indexing.md](indexing.md)). Paired devices are kept in the
+  content type) is saved in the database (its WebDAV login encrypted, [credentials.md](credentials.md)), then indexed in the background ([indexing.md](indexing.md)). Paired devices are kept in the
   [database](database.md) (`MEDIAD_DB`, see [authentication.md](authentication.md)).
 - An index walks the share (`library/webdav.py`, WebDAV `PROPFIND` with depth 1, recursively) or the
-  folder, keeps the video files (`library/recognize.py`, by extension), applies what changed to the
+  folder, keeps the video files (`library/recognize.py`, by extension) and the subtitle files next to
+  them ([subtitles.md](subtitles.md)), applies what changed to the
   database and recognizes each new file name ([catalogue.md](catalogue.md)). The TMDB enrichment
   follows, once per distinct title ([enrichment.md](enrichment.md)); if TMDB fails, the library
   stays usable without metadata.
@@ -79,7 +80,10 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
 | [discovery.md](discovery.md) | mDNS announcement: service, TXT record (`api`, `id`), address rules, goodbye on stop, how to check it |
 | [extension-runtime.md](extension-runtime.md) | Extensions: how Deno is launched, the JSON-RPC protocol and its bounds, the lifecycle, the tests |
+| [network-sources.md](network-sources.md) | WebDAV shares: adding one, the connection check and its outcomes, indexing, streaming, logins, the demo share and its tests |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
+| [subtitles.md](subtitles.md) | External subtitle files: which video they belong to, language and flags, `GET /media/{id}/subtitles` |
+| [credentials.md](credentials.md) | Share logins encrypted in the database: the key file, a login that cannot be read, the leak tests |
 | [player-channel.md](player-channel.md) | `/ws/player` protocol between the daemon, the player and the remotes |
 | [events.md](events.md) | `/ws/events`: the snapshot and the real-time events every client receives |
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |

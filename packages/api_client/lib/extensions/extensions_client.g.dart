@@ -49,7 +49,7 @@ class _ExtensionsClient implements ExtensionsClient {
 
   @override
   Future<ExtensionOut> installExtension({
-    required String package,
+    required File package,
     List<String>? permissions = const [],
   }) async {
     final _extra = <String, dynamic>{};
@@ -57,7 +57,15 @@ class _ExtensionsClient implements ExtensionsClient {
     queryParameters.removeWhere((k, v) => v == null);
     final _headers = <String, dynamic>{};
     final _data = FormData();
-    _data.fields.add(MapEntry('package', package));
+    _data.files.add(
+      MapEntry(
+        'package',
+        MultipartFile.fromFileSync(
+          package.path,
+          filename: package.path.split(Platform.pathSeparator).last,
+        ),
+      ),
+    );
     permissions?.forEach((i) {
       _data.fields.add(MapEntry('permissions', i));
     });

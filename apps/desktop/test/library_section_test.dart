@@ -333,9 +333,9 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       await tester.tap(find.text('A network share (WebDAV)'));
       await tester.pumpAndSettle();
-      expect(find.text('Add a WebDAV source'), findsOneWidget);
+      expect(find.text('Add a network share'), findsOneWidget);
       client.movieItems = [spring];
-      await tester.tap(find.text('Connect'));
+      await tester.tap(find.text('Add the share'));
       await tester.pumpAndSettle();
 
       expect(client.added, ['http://127.0.0.1:8080/media']);

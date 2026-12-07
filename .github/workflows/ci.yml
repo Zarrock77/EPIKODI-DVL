@@ -77,7 +77,7 @@ jobs:
             echo "::error::The title '$TITLE' is not '<type>(<scope>): <what it does>' (see CONTRIBUTING.md)."
             exit 1
           fi
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - uses: subosito/flutter-action@v2
@@ -107,7 +107,7 @@ jobs:
         working-directory: daemon
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -143,18 +143,20 @@ jobs:
           echo "::add-mask::$password"
           echo "DEMO_SHARE_PASSWORD=$password" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
           cache-dependency-glob: daemon/uv.lock
       - run: uv sync --locked
       - name: Generated library
-        # A few small files with names to recognise: no demo media is downloaded in CI.
+        # A few small files at names of the demo manifest, so the tests know what each must be recognised
+        # as (a movie, an episode with an accent in its name, one to review): no demo media is downloaded in CI.
         run: |
-          mkdir -p share-ci/Films "share-ci/Series/Demo Show"
-          for name in "Films/Big.Buck.Bunny.2008.1080p.mkv" "Films/Sintel (2010).mkv" \
-                      "Series/Demo Show/Demo.Show.S01E01.mkv"; do
+          mkdir -p share-ci/Films "share-ci/Series/Caminandes/Saison 1"
+          for name in "Films/Coffee Run.mp4" "Films/Wing It! (2023).mp4" "Films/test5.mkv" \
+                      "Series/Caminandes/Saison 1/Caminandes - Épisode 1 - Llama Drama.mp4" \
+                      "Series/Caminandes/Saison 1/Caminandes 1x02 Gran Dillama.mp4"; do
             head -c 65536 /dev/urandom > "share-ci/$name"
           done
       - name: Start the demo share
@@ -281,7 +283,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -312,7 +314,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - name: Strict build

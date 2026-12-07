@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 
 /// The steps that add a source: its kind, then for a local folder its content and the folder, for a
-/// network share the WebDAV form. True once the daemon saved one (its index then runs on the daemon).
+/// network share the [SharePage]. True once the daemon saved one (its index then runs on the daemon).
 Future<bool> showAddSource(
   BuildContext context,
   DaemonClient client, {
@@ -27,7 +29,7 @@ Future<bool> showAddSource(
   if (kind == 'webdav') {
     final added = await navigator.push<bool>(
       MaterialPageRoute(
-        builder: (_) => _SharePage(client: client, initialUrl: defaultShareUrl),
+        builder: (_) => SharePage(client: client, initialUrl: defaultShareUrl),
       ),
     );
     return added ?? false;
@@ -555,106 +557,412 @@ class _FolderRow extends StatelessWidget {
   }
 }
 
-/// The WebDAV form of the POC, the "network share" kind until #89 reworks it. Pops true once saved.
-class _SharePage extends StatefulWidget {
-  const _SharePage({required this.client, required this.initialUrl});
+/// Where a refusal is written: next to the field to fix, which then takes the focus.
+enum _ShareField { address, login, name }
+
+/// Adds a network share (ui-spec T31): its address, an optional login, a name and what it holds, a
+/// connection test, then Add. The daemon checks the share in both cases (`POST /sources/check`, then
+/// `POST /sources`). A refusal is written next to the field to fix and in the outcome line with its
+/// icon, and announced at once. Pops true once the daemon saved the share.
+class SharePage extends StatefulWidget {
+  const SharePage({super.key, required this.client, required this.initialUrl});
 
   final DaemonClient client;
+
+  /// Prefilled: the address of the demo share.
   final String initialUrl;
 
+  /// The longest name the daemon accepts (`SourceIn.name` in `mediad/api/app.py`).
+  static const nameMaxLength = 64;
+
   @override
-  State<_SharePage> createState() => _SharePageState();
+  State<SharePage> createState() => _SharePageState();
 }
 
-class _SharePageState extends State<_SharePage> {
+class _SharePageState extends State<SharePage> {
+  // shortcut: plain text fields, so typing needs a physical keyboard; the on-screen keyboard driven
+  // by the arrows comes with #117.
   late final _url = TextEditingController(text: widget.initialUrl);
   final _user = TextEditingController();
   final _password = TextEditingController();
-  String? _error;
+  late final _name = TextEditingController(text: _nameFrom(widget.initialUrl));
+  final _focus = {for (final field in _ShareField.values) field: FocusNode()};
+  final _passwordFocus = FocusNode();
+  var _content = 'mixed';
+  var _showPassword = false;
+
+  /// The name follows the host of the address until the user types one.
+  var _nameTyped = false;
+
+  /// A second Enter must not add the share twice.
+  var _busy = false;
+
+  /// While the share is being added, Cancel and Back do not close the page: the daemon would still
+  /// save it, and the list behind would not know.
+  var _adding = false;
+
+  /// The last outcome, written with its icon under the buttons.
+  ({IconData icon, String text})? _outcome;
+
+  /// The field the last refusal is about, and its explanation.
+  ({_ShareField field, String text})? _refusal;
+
+  static const _title = 'Add a network share';
+
+  @override
+  void initState() {
+    super.initState();
+    _url.addListener(() {
+      if (!_nameTyped) _name.text = _nameFrom(_url.text);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _announce(_title);
+    });
+  }
 
   @override
   void dispose() {
-    _url.dispose();
-    _user.dispose();
-    _password.dispose();
+    for (final controller in [_url, _user, _password, _name]) {
+      controller.dispose();
+    }
+    for (final node in [..._focus.values, _passwordFocus]) {
+      node.dispose();
+    }
     super.dispose();
   }
 
-  Future<void> _connect() async {
+  static String _nameFrom(String url) {
+    final host = Uri.tryParse(url.trim())?.host ?? '';
+    return host.length > SharePage.nameMaxLength
+        ? host.substring(0, SharePage.nameMaxLength)
+        : host;
+  }
+
+  void _announce(String text, {bool assertive = false}) =>
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        text,
+        TextDirection.ltr,
+        assertiveness: assertive
+            ? Assertiveness.assertive
+            : Assertiveness.polite,
+      );
+
+  /// Tests the connection, or adds the share when [add] (the daemon runs the same test first).
+  Future<void> _run({required bool add}) async {
+    if (_busy) return;
     final url = _url.text.trim();
-    final host = Uri.tryParse(url)?.host ?? '';
+    final name = _name.text.trim();
+    if (url.isEmpty) {
+      return _refuse(
+        _ShareField.address,
+        Icons.error_outline,
+        'Type the address of the share, for example http://192.168.1.20:5005/media.',
+      );
+    }
+    if (name.isEmpty) {
+      return _refuse(
+        _ShareField.name,
+        Icons.error_outline,
+        'Type a name for the share, as the library will show it.',
+      );
+    }
+    if (_password.text.isNotEmpty && _user.text.isEmpty) {
+      return _refuse(
+        _ShareField.login,
+        Icons.error_outline,
+        'Type the user name that goes with this password, or clear the password.',
+      );
+    }
+    setState(() {
+      _busy = true;
+      _adding = add;
+      _refusal = null;
+      _outcome = (
+        icon: Icons.sync,
+        text: add ? 'Adding the share…' : 'Testing the connection…',
+      );
+    });
     try {
-      await widget.client.addSource(
+      final call = add ? widget.client.addSource : widget.client.checkSource;
+      await call(
         url,
-        name: host.isEmpty ? 'WebDAV share' : host, // no name field yet (#89)
+        name: name,
+        content: _content,
         username: _user.text,
         password: _password.text,
       );
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (add) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      final text = _user.text.isEmpty
+          ? 'The connection works: the share answers. It can be added.'
+          : 'The connection works: the share accepts this login. It can be added.';
+      setState(() => _outcome = (icon: Icons.check_circle_outline, text: text));
+      _announce(text);
     } on DaemonException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) _refuseFor(e);
+    } finally {
+      if (mounted) setState(() => _busy = _adding = false);
     }
   }
 
+  /// Says what to do for each way the daemon refuses a share (`docs/daemon/control-api.md`).
+  void _refuseFor(DaemonException e) => switch (e.code) {
+    'share_login_refused' => _refuse(
+      _ShareField.login,
+      Icons.lock_outline,
+      'Login refused: the share refused this user name or password. Check them, and that this user '
+      'may open the folder.',
+    ),
+    'source_unreachable' => _refuse(
+      _ShareField.address,
+      Icons.cloud_off_outlined,
+      'Unreachable: the share does not answer. Check the address, and that the NAS is on and on the '
+      'same network. An https address with a self-signed certificate is refused: use the http '
+      'address of the NAS.',
+    ),
+    'not_a_share' => _refuse(
+      _ShareField.address,
+      Icons.folder_off_outlined,
+      'Not a share: this address answers, but not as a WebDAV folder. Check the path of the shared '
+      'folder, and that the WebDAV service of the NAS is on.',
+    ),
+    // A refused address (`invalid_body`): the daemon's sentence says what is wrong with it.
+    'invalid_body' => _refuse(
+      _ShareField.address,
+      Icons.error_outline,
+      'Address refused: ${e.message}.',
+    ),
+    // The daemon itself: its message already says what to do.
+    _ => _refuse(null, Icons.error_outline, e.message),
+  };
+
+  void _refuse(_ShareField? field, IconData icon, String text) {
+    setState(() {
+      _outcome = (icon: icon, text: text);
+      _refusal = field == null ? null : (field: field, text: text);
+    });
+    if (field != null) _focus[field]!.requestFocus();
+    _announce(text, assertive: true);
+  }
+
+  String? _errorFor(_ShareField field) =>
+      _refusal?.field == field ? _refusal!.text : null;
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: FocusTraversalGroup(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      'Add a WebDAV source',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
+    final theme = Theme.of(context);
+    final outcome = _outcome;
+    void add() => _run(add: true);
+    return PopScope(
+      canPop: !_adding,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _announce(
+            'The share is being added: wait for the answer.',
+            assertive: true,
+          );
+        }
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 48),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 980),
+                child: FocusTraversalGroup(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          _title,
+                          style: theme.textTheme.headlineLarge,
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      _ShareTextField(
+                        label: 'Address',
+                        hint: 'http://192.168.1.20:5005/media',
+                        controller: _url,
+                        focusNode: _focus[_ShareField.address]!,
+                        autofocus: true,
+                        errorText: _errorFor(_ShareField.address),
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      _ShareTextField(
+                        label: 'User name (optional)',
+                        controller: _user,
+                        focusNode: _focus[_ShareField.login]!,
+                        errorText: _errorFor(_ShareField.login),
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      _ShareTextField(
+                        label: 'Password (optional)',
+                        controller: _password,
+                        focusNode: _passwordFocus,
+                        obscureText: !_showPassword,
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: DvlChip(
+                          label: 'Show the password',
+                          selected: _showPassword,
+                          onSelected: () =>
+                              setState(() => _showPassword = !_showPassword),
+                        ),
+                      ),
+                      const SizedBox(height: 24),
+                      _ShareTextField(
+                        label: 'Name',
+                        controller: _name,
+                        focusNode: _focus[_ShareField.name]!,
+                        maxLength: SharePage.nameMaxLength,
+                        errorText: _errorFor(_ShareField.name),
+                        onChanged: () => _nameTyped = true,
+                        onSubmitted: add,
+                      ),
+                      const SizedBox(height: 24),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'What does this share hold?',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: ScreenMeasures.chipGap,
+                        runSpacing: ScreenMeasures.chipGap,
+                        children: [
+                          for (final (value, label) in const [
+                            ('movies', 'Movies'),
+                            ('series', 'Series'),
+                            ('mixed', 'Movies and series'),
+                          ])
+                            DvlChip(
+                              label: label,
+                              selected: _content == value,
+                              onSelected: () =>
+                                  setState(() => _content = value),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                      Wrap(
+                        spacing: 24,
+                        runSpacing: 24,
+                        children: [
+                          DvlButton(
+                            label: 'Cancel',
+                            onPressed: () =>
+                                Navigator.of(context).maybePop(false),
+                          ),
+                          DvlButton(
+                            label: 'Test the connection',
+                            icon: Icons.network_check,
+                            onPressed: () => _run(add: false),
+                          ),
+                          DvlButton(
+                            label: 'Add the share',
+                            icon: Icons.add,
+                            primary: true,
+                            onPressed: add,
+                          ),
+                        ],
+                      ),
+                      if (outcome != null) ...[
+                        const SizedBox(height: 24),
+                        // Announced by _announce: not a live region, or it would be read twice.
+                        Row(
+                          children: [
+                            Icon(outcome.icon),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                outcome.text,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 24),
-                  TextField(
-                    controller: _url,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Address',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _user,
-                    decoration: const InputDecoration(
-                      labelText: 'User name (optional)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _password,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password (optional)',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 16),
-                    _Notice(text: _error!, icon: Icons.error_outline),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    style: focusRing,
-                    onPressed: _connect,
-                    child: const Text('Connect'),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text field of the share form, with the focus ring of ui-spec 6.1 around it and its error
+/// written under it (in the error colour, and in words).
+class _ShareTextField extends StatelessWidget {
+  const _ShareTextField({
+    required this.label,
+    required this.controller,
+    required this.focusNode,
+    required this.onSubmitted,
+    this.hint,
+    this.autofocus = false,
+    this.obscureText = false,
+    this.maxLength,
+    this.errorText,
+    this.onChanged,
+  });
+
+  final String label;
+  final String? hint;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool autofocus;
+  final bool obscureText;
+  final int? maxLength;
+  final String? errorText;
+  final VoidCallback? onChanged;
+
+  /// Enter in the field: adds the share.
+  final VoidCallback onSubmitted;
+
+  static const _radius = 4.0; // the default of OutlineInputBorder
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: focusNode,
+      builder: (context, field) => FocusRing(
+        focused: focusNode.hasFocus,
+        radius: _radius,
+        child: field!,
+      ),
+      child: TextField(
+        controller: controller,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        obscureText: obscureText,
+        maxLength: maxLength,
+        onChanged: onChanged == null ? null : (_) => onChanged!(),
+        onSubmitted: (_) => onSubmitted(),
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          border: const OutlineInputBorder(),
+          errorText: errorText,
+          errorMaxLines: 4,
         ),
       ),
     );
