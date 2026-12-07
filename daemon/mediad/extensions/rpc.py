@@ -106,7 +106,10 @@ class Channel:
         """Kill the process if it still runs and stop reading it; `on_failure` is not called."""
         self._closing = True
         await self._kill()
-        self.process.stdin.transport.abort()  # what it never read is dropped, not kept until the pipe drains
+        stdin = self.process.stdin.transport
+        # Linux closes the pipe of an exited process by itself, and aborting it again raises.
+        if not stdin.is_closing():
+            stdin.abort()  # what it never read is dropped, not kept until the pipe drains
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
