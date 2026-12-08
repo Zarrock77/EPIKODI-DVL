@@ -91,6 +91,8 @@ jobs:
         - skip_unless_changed desktop
         - sudo apt-get update -qq
         - sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev
+        # clang links with the newest GCC of the image, whose libstdc++ is not installed there.
+        - sudo apt-get install -y -qq "libstdc++-$(ls /usr/lib/gcc/x86_64-linux-gnu | sort -V | tail -1)-dev"
         - install_flutter
       script:
         - cd apps/desktop
