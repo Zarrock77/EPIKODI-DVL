@@ -1,9 +1,8 @@
-# Checks every pull request: lint, tests and builds of each part, secret scan.
-# Documented in docs/ci/pipeline.md.
-name: CI
+# Windows builds of the daemon and of the desktop app, on pushes to dev and main and by hand. The
+# other checks of every pull request run on Travis CI (.travis.yml): see docs/ci/pipeline.md.
+name: CI (Windows)
 
 on:
-  pull_request:
   push:
     branches: [main, dev]
   workflow_dispatch:
@@ -13,94 +12,16 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   # Same versions as docs/getting-started.md.
   FLUTTER_VERSION: 3.47.7
   UV_VERSION: 0.9.28
-  # Same versions as docs/README.md.
-  MKDOCS_VERSION: 1.6.1
-  MKDOCS_MATERIAL_VERSION: 9.7.7
 
 jobs:
-  changes:
-    name: Changed parts
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      daemon: ${{ github.event_name != 'pull_request' || steps.filter.outputs.daemon == 'true' }}
-      desktop: ${{ github.event_name != 'pull_request' || steps.filter.outputs.desktop == 'true' }}
-      mobile: ${{ github.event_name != 'pull_request' || steps.filter.outputs.mobile == 'true' }}
-      docs: ${{ github.event_name != 'pull_request' || steps.filter.outputs.docs == 'true' }}
-    steps:
-      # Pushes and manual runs skip the filter: every job runs.
-      - uses: dorny/paths-filter@v4
-        id: filter
-        if: github.event_name == 'pull_request'
-        with:
-          # packages/api_client is shared by both apps; the workflow itself re-runs everything.
-          filters: |
-            daemon:
-              - 'daemon/**'
-              - 'packages/api_client/**'
-              - '.github/workflows/ci.yml'
-            desktop:
-              - 'apps/desktop/**'
-              - 'packages/api_client/**'
-              - '.github/workflows/ci.yml'
-            mobile:
-              - 'apps/mobile/**'
-              - 'packages/api_client/**'
-              - '.github/workflows/ci.yml'
-            docs:
-              - 'docs/**'
-              - 'mkdocs.yml'
-              - '.github/workflows/ci.yml'
-
-  lint:
-    name: Lint (pre-commit)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Pull request title is a Conventional Commit
-        # The title becomes the commit of the squash merge into dev.
-        if: github.event_name == 'pull_request'
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|docs|test|refactor|chore|ci|build|perf)(\([a-z-]+\))?!?: .+'; then
-            echo "::error::The title '$TITLE' is not '<type>(<scope>): <what it does>' (see CONTRIBUTING.md)."
-            exit 1
-          fi
-      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
-        with:
-          version: ${{ env.UV_VERSION }}
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - name: Hooks on the changed files
-        env:
-          FROM: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
-          # gitleaks has its own job, the Flutter jobs run the analyzer on the whole app.
-          SKIP: gitleaks,flutter-analyze-desktop,flutter-analyze-mobile
-        run: uvx pre-commit@4.7.0 run --show-diff-on-failure --from-ref "$FROM" --to-ref HEAD
-
   daemon:
-    name: Daemon (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.daemon == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Daemon (Windows)
+    runs-on: windows-latest
     timeout-minutes: 15  # about 2 min when it works: a hung test must not hold a runner for 6 h (#341)
     defaults:
       run:
@@ -121,107 +42,31 @@ jobs:
       - name: Single executable
         run: uv run python scripts/build_exe.py
 
-  daemon-share:
-    name: Daemon against the demo share
-    needs: changes
-    if: needs.changes.outputs.daemon == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: daemon
-    env:
-      # Login of daemon/compose.yaml; the password is drawn at random by the first step.
-      DEMO_SHARE_USER: ci
-      DEMO_SHARE_ROOT: ./share-ci
-    steps:
-      - name: Random share password
-        # No password in the repository (CLAUDE.md): a new one per run, masked in the logs.
-        working-directory: .
-        run: |
-          password=$(openssl rand -hex 16)
-          echo "::add-mask::$password"
-          echo "DEMO_SHARE_PASSWORD=$password" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: daemon/uv.lock
-      - run: uv sync --locked
-      - name: Generated library
-        # A few small files at names of the demo manifest, so the tests know what each must be recognised
-        # as (a movie, an episode with an accent in its name, one to review): no demo media is downloaded in CI.
-        run: |
-          mkdir -p share-ci/Films "share-ci/Series/Caminandes/Saison 1"
-          for name in "Films/Coffee Run.mp4" "Films/Wing It! (2023).mp4" "Films/test5.mkv" \
-                      "Series/Caminandes/Saison 1/Caminandes - Épisode 1 - Llama Drama.mp4" \
-                      "Series/Caminandes/Saison 1/Caminandes 1x02 Gran Dillama.mp4"; do
-            head -c 65536 /dev/urandom > "share-ci/$name"
-          done
-      - name: Start the demo share
-        run: docker compose up --detach --wait --build
-      - name: Integration tests
-        env:
-          MEDIAD_TEST_SHARE_URL: http://127.0.0.1:8080/media
-          MEDIAD_TEST_SHARE_USER: ${{ env.DEMO_SHARE_USER }}
-          MEDIAD_TEST_SHARE_PASSWORD: ${{ env.DEMO_SHARE_PASSWORD }}
-        run: uv run pytest -m integration -rs
-      - name: Share logs
-        if: failure()
-        run: docker compose logs
-      - name: Stop the demo share
-        if: always()
-        run: docker compose down
-
   desktop:
-    name: Desktop app (${{ matrix.os }})
-    needs: changes
-    if: needs.changes.outputs.desktop == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Desktop app (Windows)
+    runs-on: windows-latest
     defaults:
       run:
         working-directory: apps/desktop
     steps:
       - uses: actions/checkout@v7
-      - name: Linux build dependencies
-        if: runner.os == 'Linux'
-        working-directory: .
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Analyze
-        if: runner.os == 'Linux'
-        run: flutter analyze
-      - name: Tests
-        if: runner.os == 'Linux'
-        run: flutter test
-      - name: Build (Linux)
-        if: runner.os == 'Linux'
-        run: flutter build linux --release
       # media_kit downloads libmpv and ANGLE from GitHub releases while CMake runs, once, without a
       # retry: a download cut short fails the build (« Integrity check failed »). They are fetched
       # here with retries and kept in the cache; the plugin finds them with the right MD5 and
       # downloads nothing (docs/ci/pipeline.md).
-      - name: media_kit archives (Windows)
-        if: runner.os == 'Windows'
+      - name: media_kit archives
         uses: actions/cache@v6
         with:
           path: |
             apps/desktop/build/windows/x64/*.7z
           key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
-      - name: Download the media_kit archives (Windows)
-        if: runner.os == 'Windows'
+      - name: Download the media_kit archives
         shell: bash
         run: |
           set -euo pipefail
@@ -245,114 +90,5 @@ jobs:
               --output "$file" "$url"
             echo "$md5  $file" | md5sum --check
           done
-      - name: Build (Windows)
-        if: runner.os == 'Windows'
-        run: flutter build windows --release
-
-  mobile:
-    name: Mobile app
-    needs: changes
-    if: needs.changes.outputs.mobile == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/mobile
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - name: Analyze
-        run: flutter analyze
-      - name: Tests
-        run: flutter test
       - name: Build
-        run: flutter build apk --debug
-
-  api-client:
-    name: API client is up to date
-    needs: changes
-    if: needs.changes.outputs.daemon == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
-        with:
-          version: ${{ env.UV_VERSION }}
-          enable-cache: true
-          cache-dependency-glob: daemon/uv.lock
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          channel: stable
-          cache: true
-      - name: Regenerate packages/api_client
-        working-directory: daemon
-        run: |
-          uv sync --locked
-          uv run python scripts/generate_api_client.py
-      - name: Nothing changed
-        # Also catches new untracked files, which `git diff` ignores.
-        run: |
-          if [ -n "$(git status --porcelain packages/api_client)" ]; then
-            git status --short packages/api_client
-            echo "::error::packages/api_client is out of date with the API. Run 'uv run python scripts/generate_api_client.py' from daemon/ and commit the result."
-            exit 1
-          fi
-
-  docs:
-    name: Documentation site
-    needs: changes
-    if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
-        with:
-          version: ${{ env.UV_VERSION }}
-      - name: Strict build
-        # strict in mkdocs.yml: a broken link or a page missing from nav fails the build.
-        run: uvx --with "mkdocs-material==$MKDOCS_MATERIAL_VERSION" "mkdocs@$MKDOCS_VERSION" build
-
-  secrets:
-    name: Secrets (gitleaks)
-    runs-on: ubuntu-latest
-    env:
-      GITLEAKS_VERSION: 8.30.1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Install gitleaks
-        # The release binary, checked against its checksum (the gitleaks action needs a licence for
-        # some accounts).
-        run: |
-          base=https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION
-          archive=gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz
-          curl -sSfLO "$base/$archive"
-          curl -sSfL "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt" | grep " $archive\$" | sha256sum -c -
-          tar -xzf "$archive" gitleaks
-      - name: Scan the whole history
-        run: ./gitleaks git --redact --verbose .
-
-  result:
-    # One check for the whole run: it fails when any job above failed or was cancelled; a job skipped
-    # because its part did not change is fine.
-    name: CI result
-    if: always()
-    needs: [changes, lint, daemon, daemon-share, api-client, desktop, mobile, docs, secrets]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Every job passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || [ "$r" = skipped ] || exit 1; done
+        run: flutter build windows --release
