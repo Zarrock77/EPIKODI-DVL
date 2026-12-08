@@ -123,6 +123,24 @@ void main() {
       );
     });
 
+    testWidgets('the label above a filled text field is drawn at 24', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeCatalog.shipped.defaultTheme.data,
+          home: Scaffold(
+            body: TextFormField(
+              initialValue: 'NAS',
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+          ),
+        ),
+      );
+      // Its line height is 1, so the height on the screen is the size of the text.
+      expect(tester.getRect(find.text('Name')).height, closeTo(24, 0.01));
+    });
+
     test('gives the TV text styles of ui-spec 4, none under 24', () {
       final theme = DvlTheme.fromJson(veillee());
       final text = theme.text;

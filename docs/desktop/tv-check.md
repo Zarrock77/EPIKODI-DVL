@@ -62,7 +62,11 @@ Also look at:
   them ([default-theme.md](default-theme.md#known-limits));
 - the focus of the Material buttons (dialogs, forms, the player), a stroke on their edge, next to
   the ring 6 px away of the menu, the posters and the settings rows;
-- the pairing QR code, read by the phone app from the sofa.
+- the pairing QR code, read by the phone app from the sofa;
+- « Subtitles and audio » in the player, and the subtitles themselves, with the overlay shown (its
+  veil dims them) and hidden;
+- Settings, « Subtitles »: the preview at 200 %, cut at the bottom of the screen;
+- the network share form (Settings, « Sources », add a share): the labels of its fields.
 
 ## Results
 

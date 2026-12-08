@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 import 'package:salon_desktop/theme.dart';
 
-/// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `back`.
+/// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `tracks`, `back`.
 class Calls {
   final list = <String>[];
 
@@ -15,6 +16,7 @@ class Calls {
     int volume = 80,
     bool muted = false,
     FocusNode? playFocus,
+    VoidCallback? onTracks,
   }) => PlayerOverlay(
     playFocus: playFocus,
     title: 'Big Buck Bunny',
@@ -27,6 +29,7 @@ class Calls {
     onSeek: (to) => list.add('seek ${formatPlayerTime(to)}'),
     onVolume: (level) => list.add('volume $level'),
     onMute: () => list.add('mute'),
+    onTracks: onTracks ?? () => list.add('tracks'),
     onBack: () => list.add('back'),
   );
 }
@@ -129,6 +132,8 @@ void main() {
       await tester.tap(button);
       expect(calls.list.last, call, reason: name);
     }
+    await tester.tap(find.text('Subtitles and audio'));
+    expect(calls.list.last, 'tracks');
     await tester.tap(find.text('Leave playback'));
     expect(calls.list.last, 'back');
     semantics.dispose();
@@ -153,28 +158,30 @@ void main() {
     expect(side.color, theme.color(ColorRole.playerText));
   });
 
-  testWidgets('Tab follows the reading order: seek bar, then the controls', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await show(tester, Calls().overlay());
+  testWidgets(
+    'Tab follows the reading order: leave, seek bar, then the controls',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      await show(tester, Calls().overlay());
 
-    final order = [
-      find.byTooltip('Forward 10 seconds'),
-      find.text('Leave playback'),
-      seekBar(),
-      find.byTooltip('Mute'),
-      find.byTooltip('Volume down'),
-      find.byTooltip('Volume up'),
-      find.byTooltip('Back 10 seconds'),
-      find.byTooltip('Play'),
-    ];
-    for (final next in order) {
-      await press(tester, LogicalKeyboardKey.tab);
-      expect(hasFocus(tester, next), isTrue, reason: '$next');
-    }
-    semantics.dispose();
-  });
+      final order = [
+        find.byTooltip('Forward 10 seconds'),
+        find.byTooltip('Mute'),
+        find.byTooltip('Volume down'),
+        find.byTooltip('Volume up'),
+        find.text('Subtitles and audio'),
+        find.text('Leave playback'),
+        seekBar(),
+        find.byTooltip('Back 10 seconds'),
+        find.byTooltip('Play'),
+      ];
+      for (final next in order) {
+        await press(tester, LogicalKeyboardKey.tab);
+        expect(hasFocus(tester, next), isTrue, reason: '$next');
+      }
+      semantics.dispose();
+    },
+  );
 
   testWidgets(
     'Left and Right on the seek bar move by 10 seconds, within the video',
@@ -199,7 +206,7 @@ void main() {
     },
   );
 
-  testWidgets('the volume and media keys work from any control', (
+  testWidgets('the volume, media and Menu keys work from any control', (
     tester,
   ) async {
     final calls = Calls();
@@ -210,8 +217,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.minus, character: '-');
     await tester.sendKeyEvent(LogicalKeyboardKey.keyM, character: 'm');
     await press(tester, LogicalKeyboardKey.mediaPlayPause);
+    await press(tester, LogicalKeyboardKey.contextMenu);
 
-    expect(calls.list, ['volume 85', 'volume 75', 'mute', 'play']);
+    expect(calls.list, ['volume 85', 'volume 75', 'mute', 'play', 'tracks']);
   });
 
   testWidgets('the volume stays between 0 and 100', (tester) async {
@@ -304,4 +312,113 @@ void main() {
       expect(volume.level, 0);
     },
   );
+
+  group('subtitles', () {
+    /// The overlay with [lines] of subtitles under it, as the player lays them out.
+    Future<void> showSubtitles(
+      WidgetTester tester, {
+      required bool raised,
+      List<String> lines = const ['Hello,', 'world'],
+      SubtitleStyle style = const SubtitleStyle(),
+    }) async {
+      tester.view.physicalSize = const Size(1920, 1080);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                PlayerSubtitles(lines: lines, raised: raised, style: style),
+                Calls().overlay(),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder box() => find.ancestor(
+      of: find.text('Hello,\nworld'),
+      matching: find.byType(DecoratedBox),
+    );
+
+    testWidgets('while the overlay is shown, they sit above the seek bar', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await showSubtitles(tester, raised: true);
+
+      final subtitles = tester.getRect(box().first);
+      final bar = tester.getRect(seekBar());
+      expect(subtitles.bottom, lessThanOrEqualTo(bar.top));
+      expect(subtitles.center.dx, 960); // centred
+      expect(subtitles.width, lessThanOrEqualTo(800));
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'hidden overlay: at the bottom margin, in the box of ui-spec 6.12',
+      (tester) async {
+        await showSubtitles(tester, raised: false);
+
+        expect(tester.getRect(box().first).bottom, 1080 - 84);
+        final decoration =
+            tester.widget<DecoratedBox>(box().first).decoration
+                as BoxDecoration;
+        // `scrim` of the tokens, #000000C7: black at 78 %.
+        expect(decoration.color, SubtitleBackground.translucent.color);
+        expect(decoration.borderRadius, BorderRadius.circular(8));
+      },
+    );
+
+    testWidgets('no line, no box; never read by the screen reader', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await showSubtitles(tester, raised: false, lines: const ['  ', '']);
+      expect(
+        find.descendant(
+          of: find.byType(PlayerSubtitles),
+          matching: find.byType(DecoratedBox),
+        ),
+        findsNothing,
+      );
+
+      await showSubtitles(tester, raised: false);
+      expect(find.bySemanticsLabel(RegExp('Hello')), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'drawn in the style of the profile, still above the seek bar at 200 %',
+      (tester) async {
+        await showSubtitles(
+          tester,
+          raised: true,
+          style: const SubtitleStyle(
+            size: 200,
+            color: SubtitleColor.yellow,
+            background: SubtitleBackground.opaque,
+          ),
+        );
+
+        final text = tester.widget<Text>(find.text('Hello,\nworld'));
+        expect(text.style?.fontSize, 80);
+        expect(text.style?.color, SubtitleColor.yellow.color);
+        final decoration =
+            tester.widget<DecoratedBox>(box().first).decoration
+                as BoxDecoration;
+        expect(decoration.color, SubtitleBackground.opaque.color);
+        final subtitles = tester.getRect(box().first);
+        expect(subtitles.width, lessThanOrEqualTo(1600));
+        expect(
+          subtitles.bottom,
+          lessThanOrEqualTo(tester.getRect(seekBar()).top),
+        );
+      },
+    );
+  });
 }

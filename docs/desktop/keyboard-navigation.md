@@ -26,6 +26,7 @@ Up and Down leave the bar. These keys work wherever the focus is in the player:
 | `-` | Volume down by 5 |
 | `M` | Mute, or sound on again |
 | Play/Pause media key | Play or pause |
+| Menu (the context menu key) | Open « Subtitles and audio » ([track-panel.md](track-panel.md)) |
 
 They are matched by the character typed, so they also work on an AZERTY keyboard. The volume keys of a
 keyboard or of a PC remote are not used: Windows already changes the system volume with them, and the

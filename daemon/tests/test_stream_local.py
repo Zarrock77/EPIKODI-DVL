@@ -101,3 +101,23 @@ def test_a_device_token_may_stream_and_no_token_is_a_401(client):
     anon = TestClient(client.app)
     assert anon.get(f"/sources/{client.sid}/stream", params={"path": PATH}, headers=bearer(token)).status_code == 200
     assert anon.get(f"/sources/{client.sid}/stream", params={"path": PATH}).status_code == 401
+
+
+def test_the_key_and_the_database_are_never_served_from_a_source_that_holds_the_data_folder(tmp_path):
+    data = tmp_path / ".mediad"
+    data.mkdir()
+    client = authed(create_app(LOCAL, db_path=data / "mediad.db"))
+    (data / "mediad.db.bak").write_bytes(b"an older copy of the database")
+    (data / "notes.txt").write_bytes(b"any other file")
+    body = {"kind": "local", "url": str(tmp_path), "name": "Home", "content": "mixed"}
+    sid = client.post("/sources", json=body).json()["id"]
+    code = client.post("/pairing").json()["code"]
+    phone = bearer(client.post("/pair", json={"code": code, "device_name": "Phone"}).json()["token"])
+
+    def status(name: str) -> int:
+        return client.get(f"/sources/{sid}/stream", params={"path": f"/.mediad/{name}"}, headers=phone).status_code
+
+    assert (data / "secret.key").is_file()
+    for name in ("secret.key", "mediad.db", "mediad.db.bak"):
+        assert status(name) == 404, name
+    assert status("notes.txt") == 200  # only the key and the database files are kept back

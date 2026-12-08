@@ -4,7 +4,7 @@ import threading
 import httpx
 import pytest
 from authed import LOCAL, LOCAL_HEADERS, authed, webdav
-from dav_mock import flat_share
+from dav_mock import flat_share, share_with_login
 from fastapi.testclient import TestClient
 
 from mediad.api.app import create_app
@@ -17,7 +17,7 @@ def _media_count(db_path):
 
 def test_a_source_is_still_listed_after_a_restart(tmp_path):
     db = tmp_path / "mediad.db"
-    first = authed(create_app(LOCAL, db_path=db))
+    first = authed(create_app(LOCAL, db_path=db, webdav_transport=share_with_login("u", "p")))
     added = first.post("/sources", json=webdav("http://nas/m", username="u", password="p")).json()
     assert added == {
         "id": added["id"],
@@ -29,7 +29,7 @@ def test_a_source_is_still_listed_after_a_restart(tmp_path):
     }
 
     restarted = authed(create_app(LOCAL, db_path=db))
-    assert restarted.get("/sources").json() == [added]
+    assert restarted.get("/sources").json() == first.get("/sources").json()  # indexed since: last_scan_at is set
 
 
 def test_deleting_a_source_deletes_its_media(tmp_path):
@@ -54,9 +54,12 @@ def test_a_complete_index_sets_last_scan_at():
 
 
 def test_a_source_being_indexed_cannot_be_deleted():
-    walking, release = threading.Event(), threading.Event()
+    checked, walking, release = threading.Event(), threading.Event(), threading.Event()
 
     def slow_share(request):
+        if request.headers["depth"] == "1" and not checked.is_set():  # the check of POST /sources passes
+            checked.set()
+            return flat_share().handler(request)
         walking.set()
         release.wait(5)
         return httpx.Response(404)

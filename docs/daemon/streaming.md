@@ -13,13 +13,13 @@ from the disk, see [Local sources](#local-sources).
   raw bytes (`Accept-Encoding: identity`), chunk by chunk.
 - `404` for an unknown source, or a file the share does not have; `416` for a range the share
   refuses; `400` for a `path` that is not clean; `502` when the share is unreachable, redirects or
-  answers anything else.
+  answers anything else, or when the stored login cannot be decrypted ([credentials.md](credentials.md)).
 - A clean path starts with `/` and has no `..` or `.` segment (also once percent-decoded, so `%2e%2e`
   is refused), no backslash, no control character and no `://`. The URL sent to the share is always
   the registered source URL plus the percent-encoded path, so the host cannot change; redirects are
   not followed. Only `Range` is copied from the client request, nothing else.
 - The upstream response is closed when the body ends, fails, or the client leaves. The path, the
-  source password and the tokens are never logged (a `502` logs the source id and the error class).
+  source login and the tokens are never logged (a `502` logs the source id and the error class).
 
 ## Local sources
 
@@ -43,6 +43,9 @@ The cost is one local HTTP hop per read, negligible next to the bitrate of a vid
 - `400` for a `path` that is not clean (same checks as above). The path is then joined to the folder
   of the source and resolved (symlinks and junctions included): a target outside the folder, a
   missing file or a folder is `404`.
+- `secret.key`, the database and its side files (`-wal`, `.bak`) are `404` too, when the folder of
+  the source contains the data folder: a paired phone may stream, and must never get the key of the
+  share logins ([credentials.md](credentials.md)).
 - A file that exists but cannot be opened is `502` (`the file cannot be read`). The log line holds
   the source id and the error class only, never the path.
 
@@ -53,7 +56,7 @@ mock transport) and checks, byte for byte: the full `200` with `Accept-Ranges: b
 with its `Content-Range` and `Content-Length`, an open range (`bytes=a-`), the last bytes
 (`bytes=-n`) and a `416` past the end of the file. It runs offline in a few seconds. `tests/test_stream_local.py` does the same for a local folder
 (whole file, ranges, past the end, paths and links that leave the folder, unknown source, missing
-and unreadable file, device token allowed, no token refused).
+and unreadable file, device token allowed, no token refused, key and database never served).
 
 By hand on Windows: add a local folder holding a real video (`POST /sources` with `kind: local`),
 then play it from the desktop app and seek; the request above works the same with its source id.

@@ -19,6 +19,7 @@ import 'profiles_page.dart';
 import 'series_page.dart';
 import 'settings_page.dart';
 import 'speech.dart';
+import 'subtitle_style.dart';
 import 'theme.dart';
 
 /// The sections of the app, in the order of the menu.
@@ -101,6 +102,7 @@ class AppShell extends StatefulWidget {
     required this.profile,
     required this.onProfileChanged,
     required this.themes,
+    required this.subtitles,
     this.routes,
     this.link,
     this.playerBuilder,
@@ -120,6 +122,10 @@ class AppShell extends StatefulWidget {
 
   /// The theme of the app: the shell applies the one saved for [profile], and Settings switches it.
   final ThemeSelection themes;
+
+  /// The subtitle style of the app: the shell applies the one saved for [profile], Settings changes it
+  /// and the player draws with it.
+  final SubtitleStyleSelection subtitles;
 
   /// The route observer of the app: Home reads « Continue watching » again when the player closes.
   final RouteObserver<PageRoute<void>>? routes;
@@ -195,12 +201,16 @@ class _AppShellState extends State<AppShell> {
       if (mounted) _enter(_active);
     });
     _applyTheme();
+    _applySubtitles();
   }
 
   @override
   void didUpdateWidget(AppShell old) {
     super.didUpdateWidget(old);
-    if (old.profile.id != widget.profile.id) _applyTheme();
+    if (old.profile.id != widget.profile.id) {
+      _applyTheme();
+      _applySubtitles();
+    }
   }
 
   /// Shows the theme saved for the profile. When the daemon cannot say, the theme shown stays.
@@ -217,6 +227,24 @@ class _AppShellState extends State<AppShell> {
       }
     } on DaemonException catch (e) {
       debugPrint('The theme of profile $id could not be read: ${e.message}');
+    }
+  }
+
+  /// Uses the subtitle style saved for the profile, as [_applyTheme] does the theme.
+  Future<void> _applySubtitles() async {
+    final id = widget.profile.id;
+    final selections = widget.subtitles.selections;
+    try {
+      final style = await widget.client.subtitleStyle(id);
+      if (mounted &&
+          widget.profile.id == id &&
+          widget.subtitles.selections == selections) {
+        widget.subtitles.select(style);
+      }
+    } on DaemonException catch (e) {
+      debugPrint(
+        'The subtitle style of profile $id could not be read: ${e.message}',
+      );
     }
   }
 
@@ -248,6 +276,11 @@ class _AppShellState extends State<AppShell> {
               start: start,
               headers: widget.client.authHeaders,
               link: widget.link,
+              subtitleStyle: widget.subtitles,
+              subtitleFiles: switch (int.tryParse(media.mediaId ?? '')) {
+                final id? => () => widget.client.subtitles(id),
+                null => null,
+              },
             ),
       ),
     );
@@ -592,6 +625,7 @@ class _AppShellState extends State<AppShell> {
       client: widget.client,
       profile: widget.profile,
       themes: widget.themes,
+      subtitles: widget.subtitles,
       onSourcesChanged: _sourcesChanged.notify,
     ),
     _ => null,

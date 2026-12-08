@@ -6,6 +6,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
+import 'package:salon_desktop/subtitle_style.dart';
 
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(
@@ -145,6 +146,19 @@ class FakeClient implements DaemonClient {
 
   /// The kind, content and name of each source added, in order.
   final addedAs = <(String, String, String)>[];
+
+  /// The user name and password of each source added, in order.
+  final addedLogins = <(String?, String?)>[];
+
+  /// How a share fails its check, in `checkSource` and in `addSource` of a share as on the daemon;
+  /// null: it answers.
+  DaemonException? shareRefusal;
+
+  /// When set, `addSource` answers only once it completes, as when the daemon checks a slow share.
+  Completer<void>? addHeld;
+
+  /// The url, user name and password of each check, in order.
+  final checked = <(String, String?, String?)>[];
   final removed = <String>[];
   String? removeError;
 
@@ -253,6 +267,15 @@ class FakeClient implements DaemonClient {
     return avatarChoices;
   }
 
+  /// The answers of `subtitles` by media id; none for a media missing here.
+  Map<int, List<SubtitleFile>> subtitleFiles = {};
+
+  @override
+  Future<List<SubtitleFile>> subtitles(int mediaId) async {
+    _reach();
+    return subtitleFiles[mediaId] ?? const [];
+  }
+
   /// The theme saved for each profile; a profile not listed has the default one.
   final themes = <int, String>{};
 
@@ -270,6 +293,21 @@ class FakeClient implements DaemonClient {
   Future<void> saveProfileTheme(int id, String theme) async {
     if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
     themes[id] = theme;
+  }
+
+  /// The subtitle style saved for each profile; a profile not listed has the default one.
+  final subtitleStyles = <int, SubtitleStyle>{};
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) async {
+    if (settingsError != null) throw DaemonException(settingsError!);
+    return subtitleStyles[id] ?? const SubtitleStyle();
+  }
+
+  @override
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style) async {
+    if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
+    subtitleStyles[id] = style;
   }
 
   @override
@@ -391,9 +429,12 @@ class FakeClient implements DaemonClient {
     String? username,
     String? password,
   }) async {
+    if (addHeld case final held?) await held.future;
     if (addError != null) throw DaemonException(addError!);
+    if (kind == 'webdav' && shareRefusal != null) throw shareRefusal!;
     added.add(url);
     addedAs.add((kind, content, name));
+    addedLogins.add((username, password));
     final source = Source(
       's${known.length + 1}',
       url,
@@ -403,6 +444,19 @@ class FakeClient implements DaemonClient {
     );
     known = [...known, source];
     return source;
+  }
+
+  @override
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  }) async {
+    checked.add((url, username, password));
+    if (shareRefusal != null) throw shareRefusal!;
   }
 
   @override

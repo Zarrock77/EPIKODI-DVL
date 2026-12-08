@@ -54,13 +54,16 @@ canvas pixels (see [Scale](#scale)).
 | `label` | text font 700, 26, 1.2 | `text` | Button labels, setting names, the active menu entry |
 | `labelSmall` | text font 700, 24, 1.2 | `text` | Badges, key caps, dialog buttons, list items |
 | `clock` | text font 700, 30, 1.2 | `text` | The clock of the header |
-| `subtitle` | text font 700, 40, 1.3 | `playerText` | Subtitles (not drawn by the app yet) |
+| `subtitle` | text font 700, 40, 1.3 | `playerText` | Subtitles, at the size and in the colour of the profile ([player overlay](player-overlay.md#subtitles)) |
 
 - The title font and weight come from the theme file (Fraunces 600 in Veillée, Atkinson Hyperlegible
   Next 800 in Repère); poster titles are 700 in every theme.
 - A screen takes a style and may change its colour (`textSecondary`, `error`...), never its size:
-  nothing on the TV is smaller than 24. The only computed size is the initial of an avatar, half of
-  its circle (Label small in the circle of 48 of the header).
+  nothing on the TV is smaller than 24. Two sizes are computed: the initial of an avatar, half of its
+  circle (Label small in the circle of 48 of the header), and the subtitles, 75 to 200 % of their
+  style (30 at least).
+- Material draws the label above a filled text field at 75 % of its size: the theme gives it 32
+  (`inputDecorationTheme`), so it shows at 24.
 - The Material slots of `ThemeData.textTheme` point at the same styles (`display*` to the screen and
   player titles, `headline*` to `dialogTitle`, `title*` and `label*` to `label` and `labelSmall`,
   `body*` to `body` and `bodySmall`), so a Material widget (a button, a text field, a dialog) gets
@@ -101,13 +104,15 @@ overlay. The `ThemeData` mapping ([themes.md](themes.md#how-it-works)) gives the
 Material widgets, with a dialog theme (`surface` with a `border` edge of 2 over `background` at 70 %)
 and a SnackBar theme (`surface2`, `body`, `accent` action).
 
-Two exceptions are not roles, the same in every theme:
+Three exceptions are not roles, the same in every theme:
 
 - `PictureShades` (`gradient` in the design tokens): the black veils of the player overlay and of a
   poster under white text, the track of a poster's progress bar, and the gradient of a poster without
   image. A theme file has no gradient.
 - The player page background, `Colors.black`: the bars around a video that does not fill the screen.
   It is the only `Colors.` left in `lib/`.
+- The subtitle colours and backgrounds the user chooses from (`SubtitleColor`, `SubtitleBackground`,
+  `subtitle` in the design tokens): a choice of the profile, kept when the theme changes.
 
 The detail pages draw their veils with the `background` role, so they follow the theme.
 
@@ -124,6 +129,8 @@ card. Veillée: 5 px, 6 px away, 1.05; Repère: 6 px, 6 px away, 1.05.
   is focused. The `ThemeData` gives it to every filled, outlined, text, elevated and icon button, so a
   screen sets no focus style of its own. The player passes `playerText` instead of `focus`.
 - The seek bar of the player draws its ring with the same width and gap.
+- The fields of the share form have the ring too, with 6 px more at the top: their label sits across
+  the edge of the field.
 
 ## Motion
 
@@ -142,7 +149,8 @@ The top of the left menu shows the DVL symbol (48 high) and wordmark (36 high), 
 - `test/theme_test.dart`: each style (size, font, weight, line height, colour), the weight axis of
   Fraunces, the title font and weight of Repère, and the Material slots, none under 24; the focus
   ring of each theme given to every Material button, the dialog and SnackBar colours; a theme refused
-  without `focus`, with a width of 1 or a scale under 1.
+  without `focus`, with a width of 1 or a scale under 1; the label above a filled text field, drawn at
+  24.
 - `test/canvas_test.dart`: the canvas size seen inside and the size on the screen at 1080p, 720p, 4K
   and in a square window; a text of 24 drawn 48 high in 4K.
 - `test/app_shell_test.dart`: at 150 % text size the menu scrolls and keeps the focus ring in view.

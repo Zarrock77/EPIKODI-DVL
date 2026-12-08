@@ -405,6 +405,11 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
       textButtonTheme: TextButtonThemeData(style: buttons),
       elevatedButtonTheme: ElevatedButtonThemeData(style: buttons),
       iconButtonTheme: IconButtonThemeData(style: buttons),
+      // Material draws the label above a filled field at 75 % of its size: 32 gives the 24 of the
+      // smallest text (ui-spec 4).
+      inputDecorationTheme: const InputDecorationThemeData(
+        floatingLabelStyle: TextStyle(fontSize: 24 / 0.75),
+      ),
       // ui-spec 6.11: a `surface` box with a `border` edge, over the `background` at 70 %.
       dialogTheme: DialogThemeData(
         backgroundColor: color(ColorRole.surface),

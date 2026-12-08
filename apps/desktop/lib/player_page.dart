@@ -1,17 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'daemon_client.dart' show DaemonException, SubtitleFile;
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'subtitle_loader.dart';
+import 'subtitle_style.dart';
+import 'track_panel.dart';
 import 'theme.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
@@ -34,6 +39,8 @@ class PlayerPage extends StatefulWidget {
     this.start = Duration.zero,
     this.headers,
     this.link,
+    this.subtitleFiles,
+    required this.subtitleStyle,
   });
 
   final NowPlaying media;
@@ -46,6 +53,15 @@ class PlayerPage extends StatefulWidget {
   /// The player channel: it is told when the media starts, where it is, its tracks, and when it stops
   /// (page closed or end of the media); its commands for the media apply here. Null: no report.
   final PlayerLink? link;
+
+  /// Asks the daemon for the subtitle files next to the video, offered in the track panel. Null for a
+  /// media from outside the library. Their URLs are the daemon's, as [url] is: libmpv sends them the
+  /// same [headers].
+  final Future<List<SubtitleFile>> Function()? subtitleFiles;
+
+  /// The subtitle style of the active profile: the subtitles are drawn with it, and its delay is the
+  /// one playback starts with.
+  final ValueListenable<SubtitleStyle> subtitleStyle;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -74,21 +90,160 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
   final _subscriptions = <StreamSubscription<dynamic>>[];
+  // What the track panel shows; it follows libmpv while the panel is open.
+  final _audio = ValueNotifier(const AudioTracks());
+  final _subtitles = ValueNotifier(const SubtitleTracks());
+  // What the subtitles of the panel are made of, with libmpv's tracks.
+  var _subtitleFiles = const <SubtitleFile>[];
+  String? _subtitleId; // libmpv's `sid`; null: off
+  late final _loader = SubtitleLoader(
+    select: _player.setSubtitleTrack,
+    read: (property) async => switch (_player.platform) {
+      final NativePlayer native => native.getProperty(property),
+      _ => '',
+    },
+    onChanged: _publishSubtitles,
+  );
+  // The subtitle delay of this video: the profile's at the start, then changed in the track panel only.
+  late final _delay = ValueNotifier(widget.subtitleStyle.value.delay);
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
-  /// Back to the screen the media was started from, unless this page is already leaving (a play
-  /// command replaced it).
+  /// This page is still on the navigator: a play command did not replace it. The track panel may be
+  /// open above it.
+  bool get _onNavigator =>
+      mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  /// Back to the screen the media was started from, the track panel closed first, unless this page is
+  /// already leaving (a play command replaced it).
   void _leave() {
-    if (mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
-      Navigator.of(context).pop();
-    }
+    if (!_onNavigator) return;
+    final page = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((route) => route == page)
+      ..pop();
   }
 
   void _onCompleted(bool completed) {
     _monitor.onChange();
     if (completed) _leave();
   }
+
+  /// The tracks of the media changed: the panel lists its own audio tracks, then marks the audio
+  /// descriptions once libmpv tells which ones they are.
+  Future<void> _onTracks(Tracks tracks) async {
+    _monitor.onTracks();
+    _publishSubtitles();
+    _audio.value = AudioTracks(
+      tracks: [
+        for (final track in tracks.audio)
+          if (isMediaTrack(track.id)) track,
+      ],
+      selectedId: _audio.value.selectedId,
+      described: _audio.value.described,
+    );
+    final described = await _describedAudio();
+    if (!mounted) return;
+    _audio.value = AudioTracks(
+      tracks: _audio.value.tracks,
+      selectedId: _audio.value.selectedId,
+      described: described,
+    );
+  }
+
+  /// libmpv's audio track changed (its `aid`), also when it chose it itself: media_kit only knows the
+  /// ones set through it.
+  void _onAudioSelected(String id) {
+    if (!mounted) return;
+    _monitor.onAudioSelected(id);
+    _audio.value = AudioTracks(
+      tracks: _audio.value.tracks,
+      selectedId: isMediaTrack(id) ? id : null,
+      described: _audio.value.described,
+    );
+  }
+
+  /// libmpv's subtitles changed (its `sid`), as [_onAudioSelected].
+  void _onSubtitleSelected(String id) {
+    if (!mounted) return;
+    _monitor.onSubtitleSelected(id);
+    _subtitleId = isMediaTrack(id) ? id : null;
+    _publishSubtitles();
+  }
+
+  /// The subtitles of the panel, from libmpv's tracks now: a file already loaded is listed as a file,
+  /// not as a track of the media.
+  void _publishSubtitles() {
+    if (!mounted) return;
+    final files = Set.of(_loader.loaded.values);
+    _subtitles.value = SubtitleTracks(
+      embedded: [
+        for (final track in _player.state.tracks.subtitle)
+          if (isMediaTrack(track.id) && !files.contains(track.id)) track,
+      ],
+      files: _subtitleFiles,
+      selectedId: _subtitleId,
+      loaded: Map.of(_loader.loaded),
+      failed: Set.of(_loader.failed),
+    );
+  }
+
+  /// The subtitle files next to the video. When the daemon cannot list them, the panel offers the
+  /// media's own subtitles only.
+  Future<void> _loadSubtitleFiles(
+    Future<List<SubtitleFile>> Function() load,
+  ) async {
+    try {
+      _subtitleFiles = await load();
+    } on DaemonException catch (e) {
+      debugPrint('Subtitle files unavailable: ${e.message}');
+      return;
+    }
+    _publishSubtitles();
+  }
+
+  /// The ids of the audio tracks the file flags as audio description. libmpv reads the flag
+  /// (`visual-impaired` in its `track-list`), media_kit does not pass it on: it is read here, one
+  /// property at a time. A libmpv without the flag answers an empty text, so no track is flagged.
+  Future<Set<String>> _describedAudio() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return const {};
+    // The player is disposed with the page: nothing is asked after that.
+    Future<String?> read(String property) async =>
+        mounted ? platform.getProperty(property) : null;
+    final count = int.tryParse(await read('track-list/count') ?? '') ?? 0;
+    final ids = <String>{};
+    for (var i = 0; i < count; i++) {
+      if (await read('track-list/$i/type') != 'audio' ||
+          await read('track-list/$i/visual-impaired') != 'yes') {
+        continue;
+      }
+      if (await read('track-list/$i/id') case final id?) ids.add(id);
+    }
+    return ids;
+  }
+
+  /// Gives libmpv the subtitle delay of this video (`sub-delay`, in seconds; positive shows them later).
+  Future<void> _applyDelay() async {
+    if (_player.platform case final NativePlayer native) {
+      final seconds = _delay.value.inMilliseconds / 1000;
+      await native.setProperty('sub-delay', seconds.toStringAsFixed(3));
+    }
+  }
+
+  void _openTracks() => unawaited(
+    showTrackPanel(
+      context,
+      (_) => TrackPanel(
+        subtitles: _subtitles,
+        audio: _audio,
+        delay: _delay,
+        onSubtitles: _loader.choose,
+        onAudio: _player.setAudioTrack,
+        onDelay: (delay) => _delay.value = delay,
+      ),
+    ),
+  );
 
   @override
   void initState() {
@@ -106,30 +261,27 @@ class _PlayerPageState extends State<PlayerPage> {
       _player.stream.playing.listen((_) => _monitor.onChange()),
       _player.stream.completed.listen(_onCompleted),
       _player.stream.error.listen(_monitor.onError),
-      _player.stream.tracks.listen((_) => _monitor.onTracks()),
+      _player.stream.tracks.listen(_onTracks),
       if (widget.link case final link?)
-        // Only the page on top obeys: one that a play command replaced is closing.
+        // A page that a play command replaced is closing: it does not obey. The page under the track
+        // panel does.
         link.playback.listen((command) {
-          if (mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
-            _commands.apply(command);
-          }
+          if (_onNavigator) _commands.apply(command);
         }),
     ]);
+    if (widget.subtitleFiles case final load?) {
+      unawaited(_loadSubtitleFiles(load));
+    }
+    _delay.addListener(() => unawaited(_applyDelay()));
+    if (_delay.value != Duration.zero) unawaited(_applyDelay());
     // The tracks libmpv plays, also when it chose them itself (`auto`): media_kit only knows the ones
     // set through it.
-    if (widget.link != null && _player.platform is NativePlayer) {
-      final native = _player.platform! as NativePlayer;
+    if (_player.platform case final NativePlayer native) {
       unawaited(
-        native.observeProperty(
-          'aid',
-          (id) async => _monitor.onAudioSelected(id),
-        ),
+        native.observeProperty('aid', (id) async => _onAudioSelected(id)),
       );
       unawaited(
-        native.observeProperty(
-          'sid',
-          (id) async => _monitor.onSubtitleSelected(id),
-        ),
+        native.observeProperty('sid', (id) async => _onSubtitleSelected(id)),
       );
     }
   }
@@ -149,6 +301,10 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    _loader.close();
+    _audio.dispose();
+    _subtitles.dispose();
+    _delay.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -163,7 +319,14 @@ class _PlayerPageState extends State<PlayerPage> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: Video(controller: _controller, controls: NoVideoControls),
+            child: Video(
+              controller: _controller,
+              controls: NoVideoControls,
+              // Drawn by PlayerSubtitles, above the controls (ui-spec 6.12).
+              subtitleViewConfiguration: const SubtitleViewConfiguration(
+                visible: false,
+              ),
+            ),
           ),
           if (failure != null)
             Positioned.fill(
@@ -184,6 +347,19 @@ class _PlayerPageState extends State<PlayerPage> {
                     playing: playing.data!,
                     loading: buffering.data!,
                     onPlayPause: _player.playOrPause,
+                    underlay: (context, shown) => StreamBuilder<List<String>>(
+                      stream: _player.stream.subtitle,
+                      initialData: _player.state.subtitle,
+                      builder: (context, lines) =>
+                          ValueListenableBuilder<SubtitleStyle>(
+                            valueListenable: widget.subtitleStyle,
+                            builder: (context, style, _) => PlayerSubtitles(
+                              lines: lines.data!,
+                              raised: shown,
+                              style: style,
+                            ),
+                          ),
+                    ),
                     builder: (context, playFocus) => StreamBuilder<Duration>(
                       stream: _player.stream.position,
                       initialData: _player.state.position,
@@ -202,6 +378,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           onSeek: _player.seek,
                           onVolume: volume.setLevel,
                           onMute: volume.toggleMute,
+                          onTracks: _openTracks,
                           onBack: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -281,11 +458,16 @@ class AutoHideOverlay extends StatefulWidget {
     required this.loading,
     required this.onPlayPause,
     required this.builder,
+    this.underlay,
   });
 
   final bool playing;
   final bool loading;
   final VoidCallback onPlayPause;
+
+  /// Builds what stays under the overlay and never fades with it (the subtitles), told whether the
+  /// overlay is [shown].
+  final Widget Function(BuildContext context, bool shown)? underlay;
 
   /// Builds the overlay. Its Play/Pause control takes [playFocus].
   final Widget Function(BuildContext context, FocusNode playFocus) builder;
@@ -316,7 +498,12 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   bool _visible = true;
   Timer? _timer;
 
-  bool get _mayHide => widget.playing && !widget.loading && !_noTimeLimit;
+  bool get _mayHide =>
+      widget.playing && !widget.loading && !_noTimeLimit && _onTop;
+
+  /// Nothing is open above the player. While the track panel is, the overlay stays: hiding it would
+  /// take the focus out of the panel.
+  bool get _onTop => ModalRoute.isCurrentOf(context) ?? true;
 
   /// A screen reader is on, or animations are turned off. Only Android and iOS report a screen
   /// reader (`accessibleNavigation`); on Windows and Linux, Flutter turns its semantics on when an
@@ -339,7 +526,7 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _update(); // the screen reader or the animation setting changed
+    _update(); // the screen reader, the animation setting, or a panel above changed
   }
 
   @override
@@ -423,22 +610,28 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
         child: Focus(
           focusNode: _hiddenFocus,
           onKeyEvent: _onHiddenKey,
-          child: Semantics(
-            label: _visible ? null : AutoHideOverlay.hiddenLabel,
-            child: AnimatedOpacity(
-              opacity: _visible ? 1 : 0,
-              duration: instant
-                  ? Duration.zero
-                  : DvlTheme.of(context).motion.overlayFade,
-              // A hidden control can be neither clicked nor focused.
-              child: IgnorePointer(
-                ignoring: !_visible,
-                child: ExcludeFocus(
-                  excluding: !_visible,
-                  child: widget.builder(context, _playFocus),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ?widget.underlay?.call(context, _visible),
+              Semantics(
+                label: _visible ? null : AutoHideOverlay.hiddenLabel,
+                child: AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: instant
+                      ? Duration.zero
+                      : DvlTheme.of(context).motion.overlayFade,
+                  // A hidden control can be neither clicked nor focused.
+                  child: IgnorePointer(
+                    ignoring: !_visible,
+                    child: ExcludeFocus(
+                      excluding: !_visible,
+                      child: widget.builder(context, _playFocus),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -466,6 +659,17 @@ abstract final class _Osd {
   static const pillHeight = 64.0;
   static const pillIcon = 25.0;
   static const valueGap = 16.0;
+  static const timesHeight = 29.0; // the line of Label small
+
+  /// From the bottom of the canvas to the top of the seek bar and its [ring], at 100 % text.
+  static double controls(DvlFocus ring) =>
+      bottomMargin +
+      playButton +
+      timesToControls +
+      timesHeight +
+      barToTimes +
+      barHead +
+      2 * ring.extent;
 }
 
 /// Seek and volume steps of the keys and buttons.
@@ -486,13 +690,14 @@ String formatPlayerTime(Duration d) {
       : '${d.inMinutes}:$seconds';
 }
 
-/// The controls over the video (ui-spec 6.12): the title at the top; the seek bar with the elapsed and
-/// remaining times, then the volume, back 10 s, play/pause, forward 10 s and leave at the bottom.
-/// Stateless so it can be tested without libmpv.
+/// The controls over the video (ui-spec 6.12): « Leave playback » and the title at the top; the seek
+/// bar with the elapsed and remaining times, then back 10 s, play/pause, forward 10 s, the volume and
+/// « Subtitles and audio » at the bottom. Stateless so it can be tested without libmpv.
 ///
 /// Keys besides the arrows and Enter: Left and Right on the seek bar move by 10 seconds; anywhere in
-/// the overlay, `+` and `-` change the volume by 5, `M` mutes, and the Play/Pause media key toggles.
-/// Each seek and volume change is announced to the screen reader with its new value.
+/// the overlay, `+` and `-` change the volume by 5, `M` mutes, the Play/Pause media key toggles, and
+/// the Menu key opens the track panel. Each seek and volume change is announced to the screen reader
+/// with its new value.
 class PlayerOverlay extends StatelessWidget {
   const PlayerOverlay({
     super.key,
@@ -506,6 +711,7 @@ class PlayerOverlay extends StatelessWidget {
     required this.onSeek,
     required this.onVolume,
     required this.onMute,
+    required this.onTracks,
     required this.onBack,
     this.playFocus,
   });
@@ -522,6 +728,9 @@ class PlayerOverlay extends StatelessWidget {
   final ValueChanged<Duration> onSeek;
   final ValueChanged<int> onVolume;
   final VoidCallback onMute;
+
+  /// Opens the track panel (« Subtitles and audio », T15).
+  final VoidCallback onTracks;
   final VoidCallback onBack;
 
   /// The focus node of Play/Pause, so that [AutoHideOverlay] can give it the focus when it shows.
@@ -582,6 +791,9 @@ class PlayerOverlay extends StatelessWidget {
         const CharacterActivator('M'): () => _toggleMute(context),
         const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
             _playPause(context),
+        // The tracks in 2 key presses from the player (ui-spec 10, « Media »): the first key shows a
+        // hidden overlay, Menu opens the panel (Menu opens the options, ui-spec 8).
+        const SingleActivator(LogicalKeyboardKey.contextMenu): onTracks,
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -598,14 +810,26 @@ class PlayerOverlay extends StatelessWidget {
                   _Osd.sideMargin,
                   0,
                 ),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.playerTitle,
-                  ),
+                child: Row(
+                  children: [
+                    _Pill(
+                      label: 'Leave playback',
+                      icon: Icons.arrow_back,
+                      onPressed: onBack,
+                    ),
+                    const SizedBox(width: _Osd.valueGap),
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.playerTitle,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -644,6 +868,7 @@ class PlayerOverlay extends StatelessWidget {
     );
   }
 
+  /// As in most players: the playback controls, then the volume, at the left; the tracks at the right.
   Widget _controls(BuildContext context) {
     final theme = DvlTheme.of(context);
     final color = theme.color;
@@ -652,36 +877,6 @@ class PlayerOverlay extends StatelessWidget {
     final focus = buttonFocus(color(ColorRole.playerText), theme.focus.width);
     return Row(
       children: [
-        Expanded(
-          child: Row(
-            children: [
-              _RoundButton(
-                name: muted ? 'Sound on' : 'Mute',
-                // The icon shows the state, as in most players (the name says the action).
-                icon: muted ? Icons.volume_off : Icons.volume_up,
-                onPressed: () => _toggleMute(context),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              _RoundButton(
-                name: 'Volume down',
-                icon: Icons.remove,
-                onPressed: () => _changeVolume(context, -volumeStep),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              // The level is written, so muting does not rely on the icon alone.
-              Text(
-                muted ? 'Muted' : '$volume %',
-                style: text.label.copyWith(color: color(ColorRole.playerText)),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              _RoundButton(
-                name: 'Volume up',
-                icon: Icons.add,
-                onPressed: () => _changeVolume(context, volumeStep),
-              ),
-            ],
-          ),
-        ),
         _RoundButton(
           name: 'Back 10 seconds',
           icon: Icons.replay_10,
@@ -711,24 +906,114 @@ class PlayerOverlay extends StatelessWidget {
           icon: Icons.forward_10,
           onPressed: () => _seekBy(context, seekStep),
         ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
-                backgroundColor: color(ColorRole.surface2),
-                foregroundColor: color(ColorRole.text),
-                iconSize: _Osd.pillIcon,
-                textStyle: text.labelSmall,
-              ).merge(focus),
-              onPressed: onBack,
-              icon: const Icon(Icons.close),
-              label: const Text('Leave playback'),
-            ),
-          ),
+        const SizedBox(width: _Osd.controlGap),
+        _RoundButton(
+          name: muted ? 'Sound on' : 'Mute',
+          // The icon shows the state, as in most players (the name says the action).
+          icon: muted ? Icons.volume_off : Icons.volume_up,
+          onPressed: () => _toggleMute(context),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        _RoundButton(
+          name: 'Volume down',
+          icon: Icons.remove,
+          onPressed: () => _changeVolume(context, -volumeStep),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        // The level is written, so muting does not rely on the icon alone.
+        Text(
+          muted ? 'Muted' : '$volume %',
+          style: text.label.copyWith(color: color(ColorRole.playerText)),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        _RoundButton(
+          name: 'Volume up',
+          icon: Icons.add,
+          onPressed: () => _changeVolume(context, volumeStep),
+        ),
+        const Spacer(),
+        _Pill(
+          label: TrackPanel.title,
+          icon: Icons.subtitles_outlined,
+          onPressed: onTracks,
         ),
       ],
+    );
+  }
+}
+
+/// A pill of the overlay (ui-spec 6.12): `surface2`, an icon and a bold label.
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String label;
+
+  /// Decorative: the label names the button.
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    return FilledButton.icon(
+      style:
+          FilledButton.styleFrom(
+            fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
+            backgroundColor: theme.color(ColorRole.surface2),
+            foregroundColor: theme.color(ColorRole.text),
+            iconSize: _Osd.pillIcon,
+            textStyle: theme.text.labelSmall,
+          ).merge(
+            buttonFocus(theme.color(ColorRole.playerText), theme.focus.width),
+          ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+    );
+  }
+}
+
+/// The subtitles over the video (ui-spec 6.12), drawn as [style] says ([SubtitleBox]): by default a
+/// black 78 % box, radius 8, centred, at most 800 wide, in bold white 40. They sit above the controls
+/// while the overlay is [raised] (shown), never under them, and go down to the bottom margin when it
+/// hides. Hidden from the screen reader, which would read them over the audio.
+class PlayerSubtitles extends StatelessWidget {
+  const PlayerSubtitles({
+    super.key,
+    required this.lines,
+    required this.raised,
+    this.style = const SubtitleStyle(),
+  });
+
+  /// The lines libmpv shows now (`Player.stream.subtitle`).
+  final List<String> lines;
+  final bool raised;
+  final SubtitleStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    final text = [
+      for (final line in lines)
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join('\n');
+    return ExcludeSemantics(
+      child: AnimatedPadding(
+        duration: DvlMotion.of(context, theme.motion.overlayFade),
+        padding: EdgeInsets.only(
+          bottom: raised
+              ? _Osd.controls(theme.focus) + _Osd.valueGap
+              : _Osd.bottomMargin,
+        ),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: text.isEmpty ? null : SubtitleBox(text: text, style: style),
+        ),
+      ),
     );
   }
 }
