@@ -14,6 +14,7 @@ import 'playback_failure.dart';
 import 'playback_monitor.dart';
 import 'player_commands.dart';
 import 'player_link.dart';
+import 'speech.dart';
 import 'subtitle_loader.dart';
 import 'subtitle_style.dart';
 import 'track_panel.dart';
@@ -83,11 +84,7 @@ class _PlayerPageState extends State<PlayerPage> {
   late final _commands = PlayerCommands(
     player: _player,
     leave: _leave,
-    announce: (message) => SemanticsService.sendAnnouncement(
-      View.of(context),
-      message,
-      TextDirection.ltr,
-    ),
+    announce: (message) => announce(context, message),
   );
   final _subscriptions = <StreamSubscription<dynamic>>[];
   // What the track panel shows; it follows libmpv while the panel is open.
@@ -621,12 +618,15 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
                   duration: instant
                       ? Duration.zero
                       : DvlTheme.of(context).motion.overlayFade,
-                  // A hidden control can be neither clicked nor focused.
+                  // A hidden control can be neither clicked, focused nor read.
                   child: IgnorePointer(
                     ignoring: !_visible,
                     child: ExcludeFocus(
                       excluding: !_visible,
-                      child: widget.builder(context, _playFocus),
+                      child: ExcludeSemantics(
+                        excluding: !_visible,
+                        child: widget.builder(context, _playFocus),
+                      ),
                     ),
                   ),
                 ),
@@ -739,11 +739,7 @@ class PlayerOverlay extends StatelessWidget {
   bool get _canSeek => duration > Duration.zero;
 
   void _announce(BuildContext context, String message) =>
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        message,
-        TextDirection.ltr,
-      );
+      announce(context, message);
 
   void _playPause(BuildContext context) {
     onPlayPause();
@@ -820,7 +816,10 @@ class PlayerOverlay extends StatelessWidget {
                     const SizedBox(width: _Osd.valueGap),
                     Expanded(
                       child: Semantics(
+                        // On its own: not read with the times and the volume.
+                        container: true,
                         header: true,
+                        headingLevel: 1,
                         child: Text(
                           title,
                           maxLines: 2,
@@ -1059,13 +1058,10 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
     // the button only reads the button).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          '${widget.failure.title}. ${widget.failure.advice}',
-          TextDirection.ltr,
-          assertiveness: Assertiveness.assertive,
-        ),
+      announce(
+        context,
+        '${widget.failure.title}. ${widget.failure.advice}',
+        assertiveness: Assertiveness.assertive,
       );
     });
   }
@@ -1091,6 +1087,7 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
             // The title is written in the error colour and has the alert icon: not colour alone.
             Semantics(
               header: true,
+              headingLevel: 1,
               child: Row(
                 children: [
                   Icon(

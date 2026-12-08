@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
+import 'speech.dart';
 import 'theme.dart';
 
 /// Creates a profile, or changes the name and the avatar of [profile] and deletes it. Pops the saved
@@ -57,11 +57,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     super.dispose();
   }
 
-  void _announce(String text) => SemanticsService.sendAnnouncement(
-    View.of(context),
-    text,
-    TextDirection.ltr,
-  );
+  void _announce(String text) => announce(context, text);
 
   Future<void> _loadAvatars() async {
     try {
@@ -137,6 +133,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                   children: [
                     Semantics(
                       header: true,
+                      headingLevel: 1,
                       child: Text(_title, style: text.screenTitle),
                     ),
                     const SizedBox(height: 32),
@@ -157,6 +154,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     const SizedBox(height: 24),
                     Semantics(
                       header: true,
+                      headingLevel: 2,
                       child: Text('Avatar', style: text.sectionTitle),
                     ),
                     const SizedBox(height: 16),
@@ -297,7 +295,12 @@ class _ConfirmDelete extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text('Delete $name?')),
+      semanticLabel: 'Delete $name?',
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: Text('Delete $name?'),
+      ),
       content: const Text(
         'Its history, its playback progress and its settings will be deleted. This cannot be undone.',
       ),

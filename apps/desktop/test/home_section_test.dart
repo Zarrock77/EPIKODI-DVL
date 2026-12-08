@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/home_section.dart';
@@ -12,6 +13,7 @@ import 'package:salon_desktop/subtitle_style.dart';
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
 import 'theme_test.dart' show veillee;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -41,6 +43,7 @@ Future<void> openHome(
     client: client,
     playerBuilder: playerBuilder,
     speak: spoken == null ? null : (text) async => spoken.add(text),
+    settings: DeviceSettings(speech: spoken != null),
   ),
 );
 
@@ -227,6 +230,7 @@ void main() {
         tester.getSemantics(find.text('Continue watching')),
         isSemantics(label: 'Continue watching', isHeader: true),
       );
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -268,6 +272,7 @@ void main() {
   testWidgets(
     'an empty library says how to fill it, and the focus stays on the menu',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       await openHome(tester, FakeClient());
 
       expect(
@@ -286,6 +291,8 @@ void main() {
       // The entries to the sections do not take the initial focus: there is no poster.
       expect(find.text('Open Movies'), findsOneWidget);
       expect(focusedLabel(), 'Menu: Home');
+      expectReadableFocus(tester);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -386,10 +393,12 @@ void main() {
   testWidgets(
     'a row that cannot be read is an alert whose Retry is reached with Up and Down, and reads it again',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = homeClient()
         ..resumeError = 'The daemon refused the request (500).';
       final spoken = <String>[];
       await openHome(tester, client, spoken: spoken);
+      expectReadableFocus(tester);
 
       expect(find.text('Continue watching cannot be shown'), findsOneWidget);
       expect(
@@ -414,8 +423,9 @@ void main() {
       // Retry left with the alert: the focus is back in the row, without passing by another one.
       expect(focusedLabel(), 'Continue watching: poster 0');
       expect(spoken, [
-        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2',
+        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2, button',
       ]);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -510,7 +520,7 @@ void main() {
 
     spoken.clear();
     await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(spoken, ['Spring, movie, 1 of 3']);
+    expect(spoken, ['Spring, movie, 1 of 3, button']);
   }, variant: windows);
 
   testWidgets(

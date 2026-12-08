@@ -51,7 +51,7 @@ posters are not loaded in them.
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
-- `app_shell_test.dart` (16 tests): the app opens on Home with the focus on its entry, then on its
+- `app_shell_test.dart` (17 tests): the app opens on Home with the focus on its entry, then on its
   first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
   returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
@@ -61,7 +61,8 @@ posters are not loaded in them.
   stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
   open one selected; the ring is on the focused entry and the open one is bold; a click opens a
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
-  built-in speech reads the entries, the open one as selected; the clock shows 24 hours and follows
+  built-in speech reads the entries, the open one as selected; a screen reader can read every
+  focusable element of each section (`expectReadableFocus`); the clock shows 24 hours and follows
   the minutes.
 - `salon_app_test.dart` (4 tests): a play command opens the player page, a second one replaces it,
   and one back reaches the app shell; `SalonApp` reports the volume to the link at start and on each
@@ -94,7 +95,7 @@ posters are not loaded in them.
   prints a warning about `HttpClient`.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
-- `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
+- `sources_page_test.dart` (15 tests): see [sources.md](sources.md#tests).
 - `daemon_client_test.dart` also covers (2 more tests): sources, folders, index progress and
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
@@ -103,10 +104,13 @@ posters are not loaded in them.
   absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
-- `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
+  and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `theme_test.dart`: see [themes.md](themes.md#tests); its text styles and `canvas_test.dart`: see
   [default-theme.md](default-theme.md#tests).
-  and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
+- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (4 tests): see
+  [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
+  [settings.md](settings.md#built-in-speech-setting).
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
   a change that sends both fields, deletion and the avatars; and the subtitle files of a media (1 more
@@ -149,7 +153,7 @@ posters are not loaded in them.
   happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on; the
   subtitles sit above the seek bar while the overlay is shown, at the bottom margin in their box
   when it is hidden, and are not drawn without a line nor read by the screen reader.
-- `auto_hide_overlay_test.dart` (13 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+- `auto_hide_overlay_test.dart` (14 tests, the overlay in `AutoHideOverlay` on a page pushed over a
   « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
   5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
   shown, neither Up past « Leave playback » nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
@@ -160,7 +164,7 @@ posters are not loaded in them.
   the track panel in 2 presses from a hidden overlay, the overlay stays under the panel, and Back gives
   the focus back to Play/Pause. The tests that expect it to hide run with `semanticsEnabled: false`
   (on, it never hides).
-- `track_panel_test.dart` (16 tests, the panel over a page): language names from ISO 639 codes, the
+- `track_panel_test.dart` (21 tests, the panel over a page): language names from ISO 639 codes, the
   channels, the titles that say audio description, the words of the audio rows, of the embedded
   subtitles and of the files, and which subtitles are shown; the subtitles column in its order, with
   the check, the `selected` state and the focus on what is shown (« Off » when nothing is); a subtitle

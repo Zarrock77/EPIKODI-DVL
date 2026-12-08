@@ -10,10 +10,11 @@ announced by name as the focus moves, once two defects found by this check were 
 
 **Solution chosen for Windows: NVDA.** It is free and open source, so every member and the jury can
 run it, it is one of the two most used screen readers, and it reads the app through UI Automation,
-the Windows accessibility API used by Flutter. No speech synthesis is built into the app for Windows.
+the Windows accessibility API used by Flutter.
 **Solution chosen for Linux: Orca** (see [Linux check](#linux-check-orca)). It announces the focused
-movie. The built-in speech synthesis (issue #13) is kept as an option for a person with no screen
-reader, off by default (see [Linux fallback](#linux-fallback-built-in-speech-synthesis)).
+movie. The built-in speech synthesis (issue #13, made a setting by #398) is kept for a person with no
+screen reader, on both systems and off by default (see
+[Built-in speech synthesis](#built-in-speech-synthesis)).
 
 ## Setup
 
@@ -70,7 +71,7 @@ stable, debug build (`flutter run -d linux`), same demo library as above.
 Result (2026-10-26): Orca announces the title of the focused movie as the arrow keys move the focus
 in the list. The accessibility tree of the app, read over AT-SPI, shows the fields and buttons with
 their name and the `focusable` and `focused` states, so the fixes made for NVDA (#10) apply as they
-are. No speech synthesis is built into the app for Linux.
+are.
 
 Checked by ear: the movie titles in the list. Checked in the speech log of Orca (`orca --debug-file`):
 Tab in the player reads "Pause button". Not checked on Linux: the 20th movie, the paired phones
@@ -85,17 +86,119 @@ Not defects: Orca does not announce what the mouse pointer hovers (that is its f
 the focus), so the Pause button is announced with Tab, not by hovering. Orca says "grayed" after the
 movie title when a tile is selected; the cause was not investigated.
 
-## Linux fallback: built-in speech synthesis
+## Built-in speech synthesis
 
-`flutter run -d linux --dart-define=SPEECH=true` reads the title of each library item that gets the
-focus, through speech-dispatcher (`spd-say`, voice espeak-ng; `speech.dart`). It is a prototype of
-the fallback plan of ADR 0001: the app speaks by itself, with no screen reader.
+For a person with no screen reader, the app can speak by itself (the fallback of ADR 0001). It is
+the « Speech » switch of Settings, « Accessibility » ([settings.md](settings.md#built-in-speech-setting)),
+off by default, and saved for the device, not for a profile: it must speak on « Who is watching? »
+and on the startup error screen, before a profile is chosen and before the daemon answers.
 
-- Do not run it together with Orca, both would speak. Without the define, the app is silent.
-- Only the library list is spoken, not the buttons, the dialogs or the player.
-- Needs the `speech-dispatcher` and `espeak-ng` packages on the system; with no `spd-say`, the app
-  stays silent and logs it.
-- Covered by a widget test (a fake `speak` receives the title on each focus change).
+How it works (`lib/speech.dart`):
+
+- `BuiltInSpeech` listens to the focus of the whole app, once, in `SalonApp`: no screen has speech
+  code of its own. While the switch is on, it keeps the semantics tree built (as a screen reader
+  does) and, at each focus change, reads the node flagged as focused: its label, value, role, state
+  and hint (« Speech, switch, on, Reads aloud… », « Spring, 2 of 120, button », « Home, link,
+  selected »). The labels are the ones the screen reader gets ([accessibility.md](accessibility.md)).
+- When the focus enters a new page, dialog or section of the app shell, it first says its name: the
+  node that names the route, or its heading of level 1 (« Home. Big Buck Bunny, 2008, movie, 1 of
+  3, button »; « Camille, profile menu. Switch profile, button »), as ui-spec 10 asks.
+- The announcements (`announce` in `speech.dart`, used everywhere instead of
+  `SemanticsService.sendAnnouncement`) go to the screen reader and to the speech. What happens in two
+  frames in a row is read in one sentence, announcements first, so the button that gets the focus
+  after an error does not cut the error (« The daemon did not answer within 30 s. The daemon is not
+  available. Retry, button »). A title just announced by its screen is not read twice.
+- While a dialog or a page closes, what is under it is hidden from the semantics until the end of the
+  animation: the speech waits for the element that has the focus (500 ms at most), then reads it.
+- `announcerOf(context)` is `announce` for a result that may come once its panel is closed (a
+  subtitle file loaded after Back).
+- A hidden password is read « password field », without its bullets.
+- Each new sentence cuts the one being read, as the focus moved on.
+- The voice: `spd-say` (speech-dispatcher) on Linux; on Windows the system voice (SAPI,
+  `System.Speech`) through one PowerShell process started with the first sentence and kept for the
+  life of the app, one line per sentence. No package is added. The script reads its input through an
+  asynchronous stream, because Dart opens it as an overlapped pipe: read with `[Console]::In`, the
+  voice said one sentence, then nothing, and stayed alive after the app (found by ear on 2026-12-08,
+  #399).
+- The switch's description says not to use it with a screen reader: both would speak.
+
+Tests: `test/speech_test.dart` (on Windows, the real voice process, silent, over several sentences;
+what is said for each role and state, the startup error with its button, a volume from the phone, a
+result after its panel closed, nothing with the switch off), `test/settings_page_test.dart` (the
+switch) and, in the test of each screen, the sentences heard on that screen with a fake voice.
+
+## Full walkthrough (#399)
+
+The same flow, with the keyboard only, run three times: NVDA on Windows, the built-in speech with no
+screen reader, and Orca on Linux. Results on 2026-12-08, Windows 10 Home 22H2 (19045.6466), debug build:
+
+| Run | Result |
+|---|---|
+| NVDA 2026.3 (2026.3.0.58174) | Heard as expected, no defect reported |
+| Built-in speech, NVDA closed | One defect, fixed: it stopped after its first sentence (see [above](#built-in-speech-synthesis)). Run again after the fix: heard as expected |
+| Orca | **Not run yet**: it needs a Linux machine |
+
+Checked by ear: the NVDA log was at its normal level, so it holds no sentence to quote. Not confirmed: a
+real phone paired until the end of step 7 (no phone was paired in the database afterwards), so the
+« Revoke » row is only covered by the widget tests.
+
+Before starting:
+
+- a build of the app, and a demo library with **real** files
+  (`daemon/scripts/install_demo_library.py --reduced`, then `daemon/scripts/demo_webdav.py`): an empty
+  file cannot be played;
+- a film with an external subtitle file, for step 4;
+- a phone with the mobile app on the same Wi-Fi, for step 7;
+- NVDA or Orca started before the app, « Speech » off; for NVDA, the speech log
+  (`--log-level=12`), for Orca `--debug-file`;
+- for the built-in speech, the screen reader closed and « Speech » on.
+
+The expected sentences are the ones the built-in speech says, taken from the app in a test with fake
+data: the titles, the counts and the addresses change with the library. NVDA and Orca must give the
+same name, role, state and position, in their own words and order.
+
+| Step | Keys | Expected |
+|---|---|---|
+| 1. First launch | Open the app | « Who is watching? Camille, profile, 1 of 2, button » |
+| | Right | « Sam, profile, 2 of 2, button » |
+| 2. Home and Movies | Enter on a profile | « Home. Big Buck Bunny, 2008, movie, 1 of 3, button » |
+| | Right | « Spring, movie, 2 of 3, button » |
+| | Back | « Home, link, selected » |
+| | Down, then Enter | « Movies, link », then « Movies. Big Buck Bunny, 2008, 1 of 2, button » |
+| | Right | « Spring, 2 of 2, button » |
+| 3. A film, then play | Enter on the film | « Spring. Play, button » |
+| | Enter on Play | The title of the film, then « Pause, button » |
+| | Right | « Forward 10 seconds, button » |
+| | Up, then Right | « Position, 1:05 of 1:30:00, slider », then « Forward 10 seconds, 1:15 » |
+| 4. Subtitles and audio | Menu | « Subtitles and audio. Off, 1 of 3, button, selected » |
+| | Down, then Enter | « French, 2 of 3, button », then « Subtitles: French » |
+| | Right | « French, Commentary, 5.1, 2 of 2, button » (an audio track) |
+| | Down, then Right | « Subtitle delay, For this video, No delay, slider… », then « Subtitle delay: 0.1 seconds later » |
+| | Back | The title of the film, then the control that had the focus |
+| | Back | « Player controls hidden. Press any key to show them. » |
+| | Back | « Spring. Play, button » |
+| 5. Settings | Settings in the menu, Enter | « Settings. Speech, switch, off, Reads aloud the element that gets the focus… » (« on » with the built-in speech) |
+| | Enter, twice | With a screen reader, the new state each time and « Setting applied. » (the speech talks over it between the two). With the built-in speech, silence, then « Setting applied. Settings. Speech, switch, on… » |
+| | Left, Down, Enter | « Accessibility, button, selected », « Subtitles, button », « Size, 100 %, slider » |
+| | Right | « Size: 125 %. Setting applied. » |
+| | Back, Down, Enter | « Subtitles, button, selected », « Display and themes, button », « Theme Veillée, 1 of 2, button, selected » |
+| | Down, then Enter | « Theme Contraste élevé (Repère), 2 of 2, button », then « Setting applied. » |
+| 6. Add a share | Left, Down twice, Enter | « Manage the sources, button, Add or remove a folder or a network share. » |
+| | Enter | « Sources. Add a source, button » |
+| | Enter | « Add a source. A folder of this computer, button » |
+| | Down, then Enter | « A network share (WebDAV), button », then « Add a network share. Address, http://127.0.0.1:8080/media, text field » |
+| | Down, then Down | « User name (optional), text field », then « Password (optional), password field » |
+| | « Test the connection », Enter | « The connection works: the share answers. It can be added. » |
+| | A wrong address, Enter | The reason at once (« Unreachable: the share does not answer… »); the focus is in the address |
+| | Back | The page under the form, then its focused button |
+| 7. Pair a phone | Settings, « Devices and remote », Enter | « Pair a phone, button, Show a code and a QR code for the phone app. » |
+| | Enter | « Pairing code: 1 2 3 4 5 1. Pair a phone. Close, button » |
+| | Pair the phone, then Back | « Settings. Pair a phone, button… » |
+| | Down | « Revoke <phone>, 1 of 1, button, ID … » |
+
+Preparing it found three defects, fixed with widget tests: the dialogs were named « Alert » instead of
+their title; the title of the player was read with the times and the volume; the built-in speech said
+nothing when a dialog or a page closed.
 
 ## Limits
 

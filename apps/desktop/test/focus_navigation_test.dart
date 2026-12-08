@@ -10,7 +10,7 @@ import 'package:salon_desktop/player_page.dart';
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart'
-    show FakeLink, backToMenu, libraryClient, pumpApp, windows;
+    show FakeLink, backToMenu, libraryClient, openSettingsTab, pumpApp, windows;
 
 /// The poster, or the settings row, named [title].
 Finder tile(String title) =>
@@ -110,6 +110,7 @@ void main() {
     tester,
   ) async {
     await openLibrary(tester, ShellSection.settings);
+    await openSettingsTab(tester, 'Devices and remote');
     final pairRow = tile('Pair a phone');
     expect(focused(tester, pairRow), isTrue);
 

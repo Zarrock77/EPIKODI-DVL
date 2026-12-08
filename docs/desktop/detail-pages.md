@@ -81,8 +81,8 @@ movie row in the catalogue, so it has no page: it is listed by `GET /media?to_re
 - The title is a heading of level 1, « Cast » of level 2.
 - « Resume » is named with its position: « Resume at 12 minutes ». The other buttons are named with
   their label.
-- The built-in speech synthesis reads the title with the first button focused (« Big Buck Bunny.
-  Resume at 2 minutes »), then each button that gets the focus.
+- The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the title with the first button focused (« Big Buck Bunny. Resume at 2
+  minutes, button »), then each button that gets the focus.
 
 ## Tests
 

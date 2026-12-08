@@ -9,6 +9,8 @@ import 'package:salon_desktop/daemon_gate.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/theme.dart' show contrast;
 
+import 'semantics_check.dart';
+
 /// A launcher that fails with the next scripted message, then succeeds once they are used up.
 class FakeLauncher {
   FakeLauncher([this.failures = const []]);
@@ -107,6 +109,7 @@ void main() {
     testWidgets('$name: its message, announced, with Retry focused', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       final announced = recordAnnouncements(tester);
       await tester.pumpWidget(
         SalonApp(
@@ -122,6 +125,7 @@ void main() {
       final focused = FocusManager.instance.primaryFocus!.context!;
       expect(focused.findAncestorWidgetOfExactType<FilledButton>(), isNotNull);
       expect(find.text('Quit'), findsOneWidget);
+      expectReadableFocus(tester);
 
       // 4.5:1 for the texts against the screen background, in the app theme.
       final background = tester
@@ -142,6 +146,7 @@ void main() {
             .color!;
         expect(contrast(color, background), greaterThanOrEqualTo(4.5));
       }
+      semantics.dispose();
     });
   }
 

@@ -118,7 +118,7 @@ title.
 - The kind is spoken only in « Recently added », which mixes movies and series, whose type icon shows
   it on screen. The time left is rounded up to the minute; « in progress » comes alone when the player
   reported no duration.
-- The built-in speech synthesis reads the same label when a poster gets the focus.
+- The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the same label, with its role, when a poster gets the focus.
 
 ## The widget slot
 

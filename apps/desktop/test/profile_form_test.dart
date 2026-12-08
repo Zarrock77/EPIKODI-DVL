@@ -7,6 +7,7 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'focus_navigation_test.dart' show focused, press;
 import 'fake_client.dart' show FakeClient;
+import 'semantics_check.dart';
 import 'profiles_page_test.dart' show card, openProfiles;
 
 /// From « Who is watching? », with the keys only: the third card is « Add a profile ».
@@ -90,6 +91,7 @@ void main() {
         [false, false, true, false],
       );
       expect(find.text('Animal avatars: Twemoji, CC BY 4.0'), findsOneWidget);
+      expectReadableFocus(tester);
 
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
@@ -170,7 +172,11 @@ void main() {
       expect(find.text('Manage profiles'), findsOneWidget); // the title
       expect(find.text('Done'), findsOneWidget);
       expect(find.text('Edit'), findsNWidgets(2));
-      expect(find.bySemanticsLabel('Sam, edit the profile'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Sam, edit the profile, 2 of 2'),
+        findsOneWidget,
+      );
+      expectReadableFocus(tester);
 
       await tester.tap(card('Sam'));
       await tester.pumpAndSettle();
@@ -188,7 +194,10 @@ void main() {
       expect(find.text('Samuel'), findsOneWidget);
       expect(focused(tester, card('Samuel')), isTrue);
       expect(find.text('Manage profiles'), findsOneWidget);
-      expect(find.bySemanticsLabel('Samuel, edit the profile'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Samuel, edit the profile, 2 of 2'),
+        findsOneWidget,
+      );
 
       await press(tester, LogicalKeyboardKey.escape); // leaves the manage mode
       expect(find.text('Who is watching?'), findsOneWidget);

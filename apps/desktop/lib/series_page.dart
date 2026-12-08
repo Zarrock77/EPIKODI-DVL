@@ -6,7 +6,6 @@ import 'detail_page.dart';
 import 'focus_style.dart';
 import 'player_link.dart';
 import 'resume_dialog.dart';
-import 'speech.dart';
 import 'theme.dart';
 import 'watch_marks.dart';
 
@@ -42,7 +41,6 @@ class SeriesPage extends StatefulWidget {
     required this.series,
     required this.onPlay,
     this.routes,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -53,9 +51,6 @@ class SeriesPage extends StatefulWidget {
 
   /// Tells when a page pushed above this one closes. Null: the episodes are read once.
   final RouteObserver<PageRoute<void>>? routes;
-
-  /// Built-in speech synthesis: reads the season or the episode that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   State<SeriesPage> createState() => _SeriesPageState();
@@ -153,7 +148,6 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
       context,
       title: title,
       progress: episode.progress,
-      speak: widget.speak,
     );
     if (start == null || !mounted) return;
     widget.onPlay(
@@ -237,11 +231,6 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
                   focusNode: _chips[s.id] ??= FocusNode(
                     debugLabel: 'Season ${s.number}',
                   ),
-                  onFocused: () => widget.speak?.call(
-                    s == season
-                        ? '${_seasonName(s)}, selected'
-                        : _seasonName(s),
-                  ),
                 ),
             ],
           ),
@@ -267,7 +256,6 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
           onUpFromFirst: _seasons.length > 1
               ? () => _chips[season!.id]?.requestFocus()
               : null,
-          speak: widget.speak,
         ),
       },
     ];
@@ -284,7 +272,6 @@ class _EpisodeList extends StatefulWidget {
     required this.episodes,
     required this.onPlay,
     this.onUpFromFirst,
-    this.speak,
   });
 
   final List<EpisodeItem> episodes;
@@ -292,7 +279,6 @@ class _EpisodeList extends StatefulWidget {
 
   /// Up on the first episode. Null: the default move.
   final VoidCallback? onUpFromFirst;
-  final Speak? speak;
 
   @override
   State<_EpisodeList> createState() => _EpisodeListState();
@@ -346,7 +332,12 @@ class _EpisodeListState extends State<_EpisodeList> {
             children: [
               for (final (i, episode) in episodes.indexed) ...[
                 if (i > 0) const SizedBox(height: _RowMeasures.gap),
-                _episodeRow(episode, i, autofocus: i == initial),
+                _episodeRow(
+                  episode,
+                  i,
+                  count: episodes.length,
+                  autofocus: i == initial,
+                ),
               ],
             ],
           ),
@@ -355,19 +346,28 @@ class _EpisodeListState extends State<_EpisodeList> {
     );
   }
 
-  Widget _episodeRow(EpisodeItem episode, int i, {required bool autofocus}) {
+  Widget _episodeRow(
+    EpisodeItem episode,
+    int i, {
+    required int count,
+    required bool autofocus,
+  }) {
     final number = 'Episode ${episode.number}';
     final title = episode.title;
     return _EpisodeRow(
       key: ValueKey(episode.id),
       node: i == 0 ? _first : null,
       name: title == null ? number : '$number · $title',
-      label: [number, ?title, ?spokenState(episode.progress)].join(', '),
+      label: [
+        number,
+        ?title,
+        ?spokenState(episode.progress),
+        '${i + 1} of $count',
+      ].join(', '),
       text: episode.overview,
       progress: episode.progress,
       autofocus: autofocus,
       onPlay: () => widget.onPlay(episode),
-      speak: widget.speak,
     );
   }
 }
@@ -394,7 +394,6 @@ class _EpisodeRow extends StatefulWidget {
     required this.progress,
     required this.autofocus,
     required this.onPlay,
-    this.speak,
   });
 
   final FocusNode? node;
@@ -404,7 +403,6 @@ class _EpisodeRow extends StatefulWidget {
   final WatchProgress progress;
   final bool autofocus;
   final VoidCallback onPlay;
-  final Speak? speak;
 
   @override
   State<_EpisodeRow> createState() => _EpisodeRowState();
@@ -434,7 +432,6 @@ class _EpisodeRowState extends State<_EpisodeRow> {
       onFocusChange: (focused) {
         setState(() => _focused = focused);
         if (!focused) return;
-        widget.speak?.call(widget.label);
         // Just enough scroll to show the row with its ring.
         final box = context.findRenderObject()! as RenderBox;
         box.showOnScreen(

@@ -4,7 +4,6 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_grid.dart';
-import 'speech.dart';
 import 'theme.dart';
 import 'watch_marks.dart';
 
@@ -406,7 +405,6 @@ class MoviePage extends StatefulWidget {
     required this.movie,
     required this.onPlay,
     this.routes,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -419,9 +417,6 @@ class MoviePage extends StatefulWidget {
   /// Tells when a page pushed above this one closes. Null: the details are read once.
   final RouteObserver<PageRoute<void>>? routes;
 
-  /// Built-in speech synthesis: reads the button that gets the focus. Null: silent.
-  final Speak? speak;
-
   @override
   State<MoviePage> createState() => _MoviePageState();
 }
@@ -429,9 +424,6 @@ class MoviePage extends StatefulWidget {
 class _MoviePageState extends State<MoviePage> with RouteAware {
   MovieDetail? _detail;
   String? _error;
-
-  /// The title is read with the first button focused, as the screen is announced on arrival.
-  var _announced = false;
 
   @override
   void initState() {
@@ -485,12 +477,6 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
     );
   }
 
-  void _focused(String label) {
-    final title = _detail?.title ?? widget.movie.title;
-    widget.speak?.call(_announced ? label : '$title. $label');
-    _announced = true;
-  }
-
   List<Widget> _actions(WatchProgress progress) {
     final resumeAt = progress.resumeAt;
     if (resumeAt == null) {
@@ -501,7 +487,6 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
           primary: true,
           autofocus: true,
           onPressed: () => _play(Duration.zero),
-          onFocused: () => _focused('Play'),
         ),
       ];
     }
@@ -514,13 +499,11 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
         primary: true,
         autofocus: true,
         onPressed: () => _play(resumeAt),
-        onFocused: () => _focused(resume),
       ),
       DvlButton(
         label: 'Start over',
         icon: Icons.replay,
         onPressed: () => _play(Duration.zero),
-        onFocused: () => _focused('Start over'),
       ),
     ];
   }

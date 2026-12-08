@@ -4,6 +4,7 @@ import 'dart:ui' show SemanticsRole;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart' show Profile;
 import 'package:salon_desktop/focus_style.dart';
@@ -20,6 +21,7 @@ import 'fake_client.dart'
         pumpApp,
         useTvScreen,
         windows;
+import 'semantics_check.dart';
 
 /// The debug label of the focused node: `Menu: <section>` for a menu entry.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
@@ -47,6 +49,7 @@ Future<void> openShell(
     SalonApp(
       client: client ?? libraryClient(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -147,7 +150,7 @@ void main() {
           expect(focusedTile(tester, first), isTrue, reason: section.label);
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else if (section == ShellSection.settings) {
-          expect(focusedTile(tester, 'Pair a phone'), isTrue);
+          expect(focusedTile(tester, 'Speech'), isTrue);
           await press(tester, LogicalKeyboardKey.escape); // to the tab list
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
@@ -411,17 +414,36 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openShell(tester, spoken: spoken);
-      // The profile chosen, Home, its first poster once read, then back to the menu.
+      // The profile screen with its card, the first poster of Home once read (with the name of
+      // the section, on the way in), then back to the menu.
       expect(spoken, [
-        'Camille, profile',
-        'Home, selected',
-        'Big Buck Bunny, 2008, movie, 1 of 3',
-        'Home, selected',
+        'Who is watching? Camille, profile, 1 of 2, button',
+        'Home. Big Buck Bunny, 2008, movie, 1 of 3, button',
+        'Home, link, selected',
       ]);
 
       spoken.clear();
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(spoken, ['Movies']);
+      expect(spoken, ['Movies, link']);
+    },
+  );
+
+  testWidgets(
+    'a screen reader can read every focusable element of each section',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final section in ShellSection.values) {
+        await tester.pumpWidget(const SizedBox()); // a new app for each section
+        await openShell(tester);
+        await openSection(tester, section);
+        expect(
+          find.bySemanticsLabel(section.label),
+          findsWidgets,
+          reason: section.label,
+        );
+        expectReadableFocus(tester);
+      }
+      semantics.dispose();
     },
   );
 

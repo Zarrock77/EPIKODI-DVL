@@ -9,7 +9,9 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'fake_client.dart' show FakeClient, backToMenu, pumpApp, spring, windows;
+import 'fake_client.dart'
+    show FakeClient, backToMenu, openSettingsTab, pumpApp, spring, windows;
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -45,12 +47,10 @@ Future<void> open(
   await press(tester, LogicalKeyboardKey.enter);
 }
 
-/// From the « Sources » tab of Settings, the second one, with the keys only.
+/// From the « Sources » tab of Settings, the third one, with the keys only.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
   await open(tester, client, ShellSection.settings);
-  await press(tester, LogicalKeyboardKey.arrowLeft); // to the tab list
-  await press(tester, LogicalKeyboardKey.arrowDown);
-  await press(tester, LogicalKeyboardKey.enter); // its panel
+  await openSettingsTab(tester, 'Sources');
   expect(focused(tester, find.text('Manage the sources')), isTrue);
   await press(tester, LogicalKeyboardKey.enter);
 }
@@ -68,9 +68,11 @@ void main() {
         LogicalKeyboardKey.enter,
       ); // "Add a source" has the focus
       expect(focused(tester, find.text('A folder of this computer')), isTrue);
+      expectReadableFocus(tester);
       await press(tester, LogicalKeyboardKey.enter);
 
       expect(find.text('What does this folder hold?'), findsOneWidget);
+      expectReadableFocus(tester);
       await press(tester, LogicalKeyboardKey.arrowDown);
       final series = find.descendant(
         of: find.byType(
@@ -81,10 +83,10 @@ void main() {
       expect(focused(tester, series), isTrue);
       await press(tester, LogicalKeyboardKey.enter);
 
-      // The roots, then C:\ : each row is a button named after its folder.
+      // The roots, then C:\ : each row is a button named after its folder, with its position.
       expect(find.text('Current folder: none, pick a drive'), findsOneWidget);
       expect(
-        tester.getSemantics(find.bySemanticsLabel('C:\\')),
+        tester.getSemantics(find.bySemanticsLabel('C:\\, 1 of 2')),
         isSemantics(isButton: true, isFocused: true),
       );
       await press(tester, LogicalKeyboardKey.enter);
@@ -94,7 +96,7 @@ void main() {
         isSemantics(isLiveRegion: true),
       );
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Films')),
+        tester.getSemantics(find.bySemanticsLabel('Films, 1 of 2')),
         isSemantics(isButton: true, isFocused: true),
       );
       await press(tester, LogicalKeyboardKey.enter);
@@ -102,6 +104,7 @@ void main() {
       // An empty folder: the focus goes to "Up", and "Use this folder" is right above it.
       expect(find.text('Current folder: C:\\Films'), findsOneWidget);
       expect(find.text('This folder has no sub folder.'), findsOneWidget);
+      expectReadableFocus(tester);
       await press(tester, LogicalKeyboardKey.arrowUp);
       expect(focused(tester, find.text('Use this folder')), isTrue);
       client.movieItems = [spring]; // what the index of the new folder found
@@ -224,14 +227,21 @@ void main() {
   testWidgets(
     'removal confirmation: the focus is on Cancel, and Back returns to the settings',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = FakeClient(
         known: [const Source('s1', 'C:\\Films', name: 'Films', kind: 'local')],
       );
       await openSources(tester, client);
       expect(focused(tester, find.text('Add a source')), isTrue);
+      expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.arrowDown);
       expect(focused(tester, find.text('Remove')), isTrue);
+      // The source is named in the spoken label, not only in the tooltip NVDA does not read.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Remove Films, 1 of 1')),
+        isSemantics(isButton: true, isFocused: true),
+      );
       await press(tester, LogicalKeyboardKey.enter);
 
       expect(find.text('Remove Films?'), findsOneWidget);
@@ -253,6 +263,7 @@ void main() {
 
       await press(tester, LogicalKeyboardKey.escape);
       expect(focused(tester, find.text('Manage the sources')), isTrue);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -319,6 +330,7 @@ void main() {
         final client = FakeClient();
         await openShareForm(tester, client);
 
+        expectReadableFocus(tester);
         // The address has the focus first, prefilled with the demo share; the name follows it.
         expect(find.text('http://127.0.0.1:8080/media'), findsOneWidget);
         await type(tester, 'Address', 'http://nas.local:5005/media');
@@ -417,6 +429,7 @@ void main() {
         final announced = tester.takeAnnouncements().single;
         expect(announced.message, startsWith('Login refused:'));
         expect(announced.assertiveness, Assertiveness.assertive);
+        expectReadableFocus(tester);
         semantics.dispose();
       },
       variant: windows,
@@ -553,6 +566,7 @@ void main() {
         tester.getSemantics(find.text('Show the password')),
         isSemantics(isButton: true, isSelected: true, isFocused: true),
       );
+      expectReadableFocus(tester);
       semantics.dispose();
     }, variant: windows);
   });

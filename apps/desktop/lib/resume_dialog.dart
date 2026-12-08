@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
-import 'speech.dart';
 import 'theme.dart';
 import 'watch_marks.dart';
 
@@ -37,7 +36,6 @@ Future<Duration?> chooseStart(
   BuildContext context, {
   required String title,
   required WatchProgress progress,
-  Speak? speak,
 }) async {
   final resumeAt = progress.resumeAt;
   if (resumeAt == null) return Duration.zero;
@@ -51,7 +49,6 @@ Future<Duration?> chooseStart(
       title: title,
       resumeAt: resumeAt,
       timeLeft: progress.timeLeft,
-      speak: speak,
     ),
   );
 }
@@ -68,7 +65,6 @@ class ResumeDialog extends StatefulWidget {
     required this.title,
     required this.resumeAt,
     this.timeLeft,
-    this.speak,
   });
 
   final String title;
@@ -77,22 +73,11 @@ class ResumeDialog extends StatefulWidget {
   /// What is left after [resumeAt]; null when the player reported no duration.
   final Duration? timeLeft;
 
-  /// Built-in speech synthesis: reads the button that gets the focus. Null: silent.
-  final Speak? speak;
-
   @override
   State<ResumeDialog> createState() => _ResumeDialogState();
 }
 
 class _ResumeDialogState extends State<ResumeDialog> {
-  /// The title is read with the first button focused, as the dialog is announced on arrival.
-  var _announced = false;
-
-  void _focused(String label) {
-    widget.speak?.call(_announced ? label : '${widget.title}. $label');
-    _announced = true;
-  }
-
   @override
   Widget build(BuildContext context) {
     final color = DvlTheme.of(context).color;
@@ -126,6 +111,7 @@ class _ResumeDialogState extends State<ResumeDialog> {
                   // The title names the dialog, read once and first (ui-spec 6.11).
                   Semantics(
                     header: true,
+                    headingLevel: 1,
                     namesRoute: true,
                     child: Text(
                       widget.title,
@@ -157,16 +143,11 @@ class _ResumeDialogState extends State<ResumeDialog> {
                     spacing: _Measures.buttonGap,
                     runSpacing: _Measures.buttonGap,
                     children: [
-                      DvlButton(
-                        label: 'Cancel',
-                        onPressed: close,
-                        onFocused: () => _focused('Cancel'),
-                      ),
+                      DvlButton(label: 'Cancel', onPressed: close),
                       DvlButton(
                         label: 'Start over',
                         icon: Icons.replay,
                         onPressed: () => close(Duration.zero),
-                        onFocused: () => _focused('Start over'),
                       ),
                       DvlButton(
                         label: 'Resume',
@@ -175,7 +156,6 @@ class _ResumeDialogState extends State<ResumeDialog> {
                         primary: true,
                         autofocus: true,
                         onPressed: () => close(at),
-                        onFocused: () => _focused(resume),
                       ),
                     ],
                   ),

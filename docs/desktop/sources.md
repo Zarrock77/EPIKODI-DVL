@@ -87,8 +87,10 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 
 ## Accessibility
 
-- Every folder row is a button named after its folder (`FocusableCard`), flagged focused for the
-  screen reader.
+- Every folder row is a button named after its folder and its place in the list (« Films, 1 of 2 »,
+  `FocusableCard`), flagged focused for the screen reader.
+- The « Remove » button of a source is named « Remove <name>, 1 of 2 »: the name of the source is in
+  the spoken label, not only in the tooltip, which NVDA does not read.
 - The current folder ("Current folder: C:\Films") is a live region: it is read when it changes.
 - Errors are written out with an icon in a live region: an unreadable folder (403 from
   `GET /folders`; the folder shown stays), a folder or share the daemon refuses (the first reason of
@@ -105,7 +107,10 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 
 ## Tests
 
-`test/sources_page_test.dart`, with the fake client of `test/fake_client.dart`:
+`test/sources_page_test.dart`, with the fake client of `test/fake_client.dart`. The folder picker,
+its content type dialog, the list of sources and the share form (also after a refusal) pass
+`expectReadableFocus`
+([accessibility.md](accessibility.md#checked-by-the-tests)):
 
 - the folder picker and the content type: from the empty library, the keys only add a local folder,
   with the content chosen, and the movies are read again;
@@ -113,7 +118,8 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 - an unreadable folder is written out and the folder shown stays;
 - a refusal by the daemon keeps the picker and says why;
 - the list shows the kind, the last scan and the scan progress, asked again while it runs;
-- the removal confirmation has the focus on Cancel, and Back returns to the « Sources » row;
+- the removal confirmation has the focus on Cancel, and Back returns to the « Sources » row; the
+  « Remove » button is named after its source;
 - a removal refused by the daemon is written out;
 - the share form: a full add with a login using the keys only (the name follows the host, a
   content chip, Enter), the connection test and its outcome, a refused login (under the user

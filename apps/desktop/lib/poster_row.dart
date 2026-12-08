@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'components.dart';
 import 'daemon_client.dart';
 import 'poster_grid.dart';
-import 'speech.dart';
 import 'theme.dart';
 
 /// Measures of a row of posters, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
@@ -106,7 +105,6 @@ class PosterRow extends StatefulWidget {
     required this.title,
     required this.content,
     this.autofocus = false,
-    this.speak,
   });
 
   final String title;
@@ -114,9 +112,6 @@ class PosterRow extends StatefulWidget {
 
   /// The first poster, or « Retry », takes the focus: this row holds the initial focus of the screen.
   final bool autofocus;
-
-  /// Built-in speech synthesis: reads the poster that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   State<PosterRow> createState() => _PosterRowState();
@@ -146,7 +141,6 @@ class _PosterRowState extends State<PosterRow> {
   }
 
   void _focused(String label, BuildContext cell) {
-    widget.speak?.call(label);
     final motion = DvlTheme.of(context).motion;
     final duration = DvlMotion.of(cell, motion.scroll);
     // Sideways, just enough to show the poster with its ring...
