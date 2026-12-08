@@ -28,6 +28,32 @@ void main() {
     await voice.close().timeout(const Duration(seconds: 10));
   }, skip: Platform.isWindows ? false : 'the Windows voice only');
 
+  // The app is in English (#446). On a system whose default voice is English already, this cannot
+  // tell whether the voice was chosen; the French Windows of the team can.
+  test('the Windows voice is English when the system has one, else the default one, silently', () async {
+    final result = await Process.run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '${WindowsVoice.voiceSetup}\n'
+          r'$english = @($voice.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq "en" }).Count -gt 0'
+          '\n'
+          r'"$english $($voice.Voice.Culture.TwoLetterISOLanguageName)"',
+    ]);
+    expect(result.stderr, isEmpty);
+    final [hasEnglish, language] = (result.stdout as String).trim().split(' ');
+    if (hasEnglish == 'True') expect(language, 'en');
+  }, skip: Platform.isWindows ? false : 'the Windows voice only');
+
+  test('speech-dispatcher is asked for an English voice', () {
+    expect(speechDispatcherArguments('Home, link'), [
+      '--language',
+      'en',
+      '--',
+      'Home, link',
+    ]);
+  });
+
   testWidgets('says the label, the value, the role, the state and the hint', (
     tester,
   ) async {

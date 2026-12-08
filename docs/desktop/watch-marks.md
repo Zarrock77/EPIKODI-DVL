@@ -67,9 +67,8 @@ shell, so once it closes the grid and the rows show the marks of the new profile
 
 ## Limits
 
-- The badge says « Started » where ui-spec has « En cours »: the interface is in English for now,
-  and « In progress » does not fit a poster at the size of the spec. The spoken label says « in
-  progress ».
+- The badge says « Started » (ui-spec rule 5): « In progress » does not fit a poster at the size of
+  the spec. The spoken label says « in progress ».
 - The time is on the badge of no poster: it is in the spoken label, and written on the rows and
   pages.
 

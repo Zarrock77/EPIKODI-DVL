@@ -24,7 +24,12 @@ literally by a developer or by an AI agent. The short version for people is the
    the short forms « min », « s ». The Penpot mockup and the screen names, labels and announcements
    quoted in this specification are in French: the app shows their English equivalent (« Accueil »
    is Home, « Réglages » is Settings, « Qui regarde ? » is Who is watching?). Theme names (Veillée,
-   Repère) and titles of media stay as they are. Decided by the group on 2026-12-09 (#446).
+   Repère) and titles of media stay as they are. Decided by the group on 2026-12-09 (#446). Two
+   texts are not plain translations:
+   - the « En cours » badge is « Started »: « In progress » does not fit a poster at the size of
+     6.6; the spoken label says « in progress »;
+   - the TMDB credit is the notice the daemon gives, word for word: « This product uses the TMDB
+     API but is not endorsed or certified by TMDB. »
 6. Never write « Kodi » or « Epitech » anywhere in the interface. The product name is **DVL**.
 
 ## 1. Principles
@@ -228,7 +233,8 @@ listed. Sizes are canvas pixels.
   10 left / 14 right, icon 22 + Label small 24 white, gap 6. Variants: « ✓ Vu » (check), « ▷ En
   cours » (play outline).
 - In-progress item: progress bar 6 high, radius 3, `accent` on white 20 %, 14 from the sides and
-  12 from the bottom, and the badge « En cours ». The remaining time is in the accessible name.
+  12 from the bottom, and the badge « En cours » (« Started », rule 5). The remaining time is in the
+  accessible name.
 - Semantics: button; label = « title, year, duration, state, position » (« Charge, 2022, 4 min, 3
   sur 10 »). Watched: « vu »; in progress: « 9 minutes restantes ».
 
@@ -447,8 +453,9 @@ Target **WCAG 2.2 AA** on both apps. Every pull request that touches the interfa
 - Counts with their noun: « 10 films · 2 non vus · 1 en cours ».
 - Errors: what happened, since when, what to do (« Dernier contact à 20:31. Vérifiez que le NAS est
   allumé et sur le même réseau. »).
-- Credits: « Informations et images : TheMovieDB (sans approbation ni certification de TMDB) » at
-  the end of every page that shows TMDB data, and the film licence on its page.
+- Credits: « This product uses the TMDB API but is not endorsed or certified by TMDB. » (the notice
+  of the daemon, word for word, rule 5) at the end of every page that shows TMDB data, and the film
+  licence on its page.
 
 ## 13. Mockup fixes still to make
 
