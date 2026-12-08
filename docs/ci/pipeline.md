@@ -121,6 +121,10 @@ from Travis CI.
   (each month); build on Windows locally before asking for a review ([CONTRIBUTING.md](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md)).
 - Travis CI runs one job at a time and installs the toolchains in every job: a pull request that
   changes every part takes longer than it did on GitHub Actions.
+- The education plan of the owner account is valid until 2026-12-25: renew it on Travis CI, or
+  go back to GitHub Actions only once its minutes are back (see above).
+- The `GITHUB_TOKEN` of the Travis settings expires on 2027-01-07; a new one is made the same way
+  (step 2 of the settings).
 - No Travis CI badge in the README: the repository is private, so the badge URL would need a token.
 - The title check runs when the build starts: a title edited afterwards is only checked by the next
   push.
