@@ -1,5 +1,5 @@
-# Windows builds of the daemon and of the desktop app, on pushes to dev and main and by hand. The
-# other checks of every pull request run on Travis CI (.travis.yml): see docs/ci/pipeline.md.
+# Windows builds of the daemon and of the desktop app, on pushes to dev and main and by hand: a copy
+# of the Windows jobs of Travis CI (.travis.yml) while they prove themselves, see docs/ci/pipeline.md.
 name: CI (Windows)
 
 on:
@@ -53,10 +53,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      # media_kit downloads libmpv and ANGLE from GitHub releases while CMake runs, once, without a
-      # retry: a download cut short fails the build (« Integrity check failed »). They are fetched
-      # here with retries and kept in the cache; the plugin finds them with the right MD5 and
-      # downloads nothing (docs/ci/pipeline.md).
+      # The media_kit archives with retries, kept in the cache (docs/ci/pipeline.md).
       - name: media_kit archives
         uses: actions/cache@v6
         with:
@@ -65,27 +62,6 @@ jobs:
           key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
       - name: Download the media_kit archives
         shell: bash
-        run: |
-          set -euo pipefail
-          # The names, URLs and MD5 sums are read from the plugin, so they follow its version.
-          cmake=windows/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video/windows/CMakeLists.txt
-          dir=build/windows/x64
-          mkdir -p "$dir"
-          value() { sed -n "s/^set($1 \"\(.*\)\")\r\?$/\1/p" "$cmake"; }
-          for archive in LIBMPV ANGLE; do
-            name=$(value "$archive")
-            url=$(value "${archive}_URL")
-            url=${url//"\${$archive}"/$name}
-            md5=$(value "${archive}_MD5")
-            test -n "$name" -a -n "$url" -a -n "$md5"
-            file="$dir/$name"
-            if [ -f "$file" ] && [ "$(md5sum "$file" | cut -d' ' -f1)" = "$md5" ]; then
-              echo "$name: from the cache"
-              continue
-            fi
-            curl --fail --location --retry 5 --retry-all-errors --retry-delay 10 \
-              --output "$file" "$url"
-            echo "$md5  $file" | md5sum --check
-          done
+        run: ../../.travis/media_kit_archives.sh
       - name: Build
         run: flutter build windows --release

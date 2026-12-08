@@ -1,7 +1,11 @@
 # Sourced by .travis.yml: installs the pinned toolchains of docs/ci/pipeline.md and puts them on the PATH.
 
 install_uv() {
-  curl --fail --silent --show-error --location "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
+  if [ "$TRAVIS_OS_NAME" = windows ]; then
+    powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/$UV_VERSION/install.ps1 | iex"
+  else
+    curl --fail --silent --show-error --location "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
+  fi
   export PATH="$HOME/.local/bin:$PATH"
 }
 
@@ -9,6 +13,16 @@ install_flutter() {
   git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
   export PATH="$HOME/flutter/bin:$PATH"
   flutter --version
+}
+
+# Flutter needs Visual Studio 2019 or later; the Windows image has the 2017 build tools only. The
+# installer prints nothing for minutes: travis_wait keeps the job from being stopped as idle.
+install_vs_build_tools() {
+  travis_wait 40 choco install --yes --no-progress visualstudio2022-workload-vctools \
+    --package-parameters "--includeRecommended"
+  # Flutter links the plugins with symbolic links, which Windows allows in developer mode.
+  MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' \
+    /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
 }
 
 # Java 17 and the command-line tools; Gradle downloads the platform, build tools and NDK the app
@@ -29,14 +43,15 @@ install_android_sdk() {
   flutter config --android-sdk "$ANDROID_HOME"
 }
 
-# Stops the job as passed when the pull request does not change `part` (see .travis/changed.sh).
+# Stops the job as passed when the pull request or the push does not change `part` (see
+# .travis/changed.sh).
 skip_unless_changed() {
   local status=0
   .travis/changed.sh "$1" || status=$?
   case $status in
     0) ;;
     1)
-      echo "This pull request does not change the $1: nothing to check."
+      echo "This change does not touch the $1: nothing to check."
       travis_terminate 0
       ;;
     *)
