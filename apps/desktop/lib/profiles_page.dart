@@ -6,6 +6,7 @@ import 'focus_style.dart';
 import 'profile_avatar.dart';
 import 'profile_form.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// The app once the daemon answers: « Who is watching? » first, then [home] for the profile chosen.
 /// It keeps the active profile of the TV: [home] gives it another one after a switch.
@@ -217,7 +218,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
   }
 
   Widget _content(BuildContext context, List<Profile> profiles) {
-    final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 48),
       child: Column(
@@ -228,7 +228,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
             headingLevel: 1,
             child: Text(
               _title,
-              style: theme.textTheme.displaySmall,
+              style: DvlTheme.of(context).text.screenTitle,
               textAlign: TextAlign.center,
             ),
           ),
@@ -269,7 +269,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
           const SizedBox(height: 48),
           // One button whose text changes, so it keeps the focus when the mode changes.
           OutlinedButton.icon(
-            style: focusRing,
             onPressed: () => _setManaging(!_managing),
             icon: Icon(_managing ? Icons.check : Icons.edit_outlined),
             label: Text(_managing ? 'Done' : 'Manage profiles'),
@@ -326,7 +325,7 @@ class _ProfileCard extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               name,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: DvlTheme.of(context).text.label,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -358,7 +357,7 @@ class _AddCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableCard(
       label: _label,
       onPressed: onPressed,
@@ -371,14 +370,14 @@ class _AddCard extends StatelessWidget {
               height: _avatarSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: colors.outline, width: 2),
+                border: Border.all(color: color(ColorRole.border), width: 2),
               ),
               child: const Icon(Icons.add, size: 48),
             ),
             const SizedBox(height: 16),
             Text(
               _label,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: DvlTheme.of(context).text.label,
               textAlign: TextAlign.center,
             ),
           ],
@@ -405,13 +404,12 @@ class _LoadError extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'The profiles could not be read. $text',
-            style: Theme.of(context).textTheme.titleLarge,
+            style: DvlTheme.of(context).text.body,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
           FilledButton(
             autofocus: true,
-            style: focusRing,
             onPressed: onRetry,
             child: const Text('Retry'),
           ),
@@ -438,12 +436,10 @@ class _ConfirmQuit extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Quit'),
         ),

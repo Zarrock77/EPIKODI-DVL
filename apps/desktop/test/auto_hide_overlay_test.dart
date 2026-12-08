@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack;
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 import 'package:salon_desktop/track_panel.dart';
 
 import 'player_overlay_test.dart' show Calls;
@@ -98,7 +99,7 @@ class Player {
 /// Lets the fade and the focus change happen, without moving the clock much.
 Future<void> settle(WidgetTester tester) async {
   await tester.pump();
-  await tester.pump(overlayFade);
+  await tester.pump(const DvlMotion().overlayFade);
 }
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
@@ -313,7 +314,7 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pump();
-      await tester.pump(overlayFade ~/ 2);
+      await tester.pump(const DvlMotion().overlayFade ~/ 2);
 
       expect(
         tester.getSemantics(find.byType(AnimatedOpacity).first),

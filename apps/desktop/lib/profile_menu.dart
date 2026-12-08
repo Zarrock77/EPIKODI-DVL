@@ -4,12 +4,12 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
+import 'theme.dart';
 
 /// What the profile menu was closed with.
 enum ProfileMenuChoice { switchProfile, manage }
 
 /// Measures of the profile menu (D1 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
-// shortcut: not scaled to the screen yet, like the app shell; comes with the default theme (#174).
 abstract final class _Measures {
   static const width = 560.0;
   static const padding = 32.0;
@@ -31,7 +31,8 @@ Future<ProfileMenuChoice?> showProfileMenu(
 }) => showDialog<ProfileMenuChoice>(
   context: context,
   // The `background` role at 70 % (ui-spec 6.11).
-  barrierColor: Theme.of(context).scaffoldBackgroundColor
+  barrierColor: DvlTheme.of(context)
+      .color(ColorRole.background)
       .withValues(alpha: 0.7),
   builder: (_) => ProfileMenu(client: client, profile: profile),
 );
@@ -48,15 +49,14 @@ class ProfileMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     void close([ProfileMenuChoice? choice]) =>
         Navigator.of(context).pop(choice);
     return Dialog(
-      backgroundColor: colors.surfaceContainer,
+      backgroundColor: color(ColorRole.surface),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_Measures.radius),
-        side: BorderSide(color: colors.outline, width: _Measures.edge),
+        side: BorderSide(color: color(ColorRole.border), width: _Measures.edge),
       ),
       child: Semantics(
         scopesRoute: true,
@@ -86,10 +86,8 @@ class ProfileMenu extends StatelessWidget {
                         headingLevel: 1,
                         child: Text(
                           profile.name,
-                          style: theme.textTheme.headlineSmall?.copyWith(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          // Label 30 in ui-spec 6.11, a size the type scale lacks: Label.
+                          style: DvlTheme.of(context).text.label,
                         ),
                       ),
                     ),
@@ -146,8 +144,7 @@ class _OptionState extends State<_Option> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -179,7 +176,7 @@ class _OptionState extends State<_Option> {
                 horizontal: ScreenMeasures.buttonPadding,
               ),
               decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
+                color: color(ColorRole.surface2),
                 borderRadius: BorderRadius.circular(_Measures.optionRadius),
               ),
               child: Row(
@@ -187,16 +184,13 @@ class _OptionState extends State<_Option> {
                   Icon(
                     widget.icon,
                     size: _Measures.optionIcon,
-                    color: colors.onSurface,
+                    color: color(ColorRole.text),
                   ),
                   const SizedBox(width: ScreenMeasures.buttonIconGap),
                   Expanded(
                     child: Text(
                       widget.label,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: DvlTheme.of(context).text.labelSmall,
                     ),
                   ),
                 ],

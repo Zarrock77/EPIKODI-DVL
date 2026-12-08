@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
-import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/home_section.dart';
 import 'package:salon_desktop/library_section.dart' show SourcesChanged;
 import 'package:salon_desktop/main.dart';
@@ -365,7 +364,7 @@ void main() {
               .first,
         );
         final ring = FocusManager.instance.primaryFocus!.rect.inflate(
-          FocusRing.extent,
+          ThemeCatalog.shipped.defaultTheme.focus.extent,
         );
         expect(
           tester.getRect(find.text(row)).top,
@@ -500,7 +499,7 @@ void main() {
       for (var i = 1; i < homeRowLimit; i++) {
         await press(tester, LogicalKeyboardKey.arrowRight);
         final ring = FocusManager.instance.primaryFocus!.rect.inflate(
-          FocusRing.extent,
+          ThemeCatalog.shipped.defaultTheme.focus.extent,
         );
         expect(
           ring.left >= strip.left && ring.right <= strip.right,

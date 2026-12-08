@@ -51,14 +51,14 @@ posters are not loaded in them.
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
-- `app_shell_test.dart` (17 tests): the app opens on Home with the focus on its entry, then on its
+- `app_shell_test.dart` (20 tests): the app opens on Home with the focus on its entry, then on its
   first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
   returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
   the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
-  entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
-  stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
+  entry, and Right still goes into it; at 150 % text size the menu scrolls so that the whole ring
+  stays in view; the logo is read as « DVL »; Back does nothing on Home; the menu is a named `navigation` region of links with the
   open one selected; the ring is on the focused entry and the open one is bold; a click opens a
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
   built-in speech reads the entries, the open one as selected; a screen reader can read every
@@ -105,6 +105,8 @@ posters are not loaded in them.
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `theme_test.dart`: see [themes.md](themes.md#tests); its text styles and `canvas_test.dart`: see
+  [default-theme.md](default-theme.md#tests).
 - `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
 - `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (4 tests): see
   [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
@@ -134,7 +136,7 @@ posters are not loaded in them.
   give the focus back to its row; Back leaves a player opened by a play command for the poster that
   had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
-  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
+  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the outline of the ring's width and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
 - `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key

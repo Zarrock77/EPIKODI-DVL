@@ -6,6 +6,7 @@ import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/main.dart' show SalonApp;
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/profiles_page.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'focus_navigation_test.dart' show focused, press;
@@ -29,6 +30,7 @@ Future<void> openProfiles(
   useTvScreen(tester);
   await tester.pumpWidget(
     MaterialApp(
+      theme: ThemeCatalog.shipped.defaultTheme.data,
       builder: (context, child) => FocusNavigation(child: child!),
       home: ProfileGate(
         client: client,
@@ -109,24 +111,26 @@ void main() {
     'the arrows move between the cards with a visible focus, and Enter opens the home screen of that profile',
     (tester) async {
       final client = FakeClient();
+      final ring = ThemeCatalog.shipped.defaultTheme.focus.width;
       await openProfiles(tester, client);
       expect(focused(tester, card('Camille')), isTrue);
-      expect(outline(tester, 'Camille'), 4);
+      expect(outline(tester, 'Camille'), ring);
 
       await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(tester, card('Sam')), isTrue);
-      expect([outline(tester, 'Camille'), outline(tester, 'Sam')], [1, 4]);
+      expect([outline(tester, 'Camille'), outline(tester, 'Sam')], [1, ring]);
       await press(tester, LogicalKeyboardKey.arrowRight);
       expect(focused(tester, card('Add a profile')), isTrue);
-      expect(outline(tester, 'Add a profile'), 4);
+      expect(outline(tester, 'Add a profile'), ring);
       await press(tester, LogicalKeyboardKey.arrowDown);
       final manage = find.widgetWithText(OutlinedButton, 'Manage profiles');
       expect(focused(tester, manage), isTrue);
+      // The theme gives every Material button the width of the ring.
       expect(
-        tester.widget<OutlinedButton>(manage).style!.side!.resolve({
-          WidgetState.focused,
-        })!.width,
-        4,
+        Theme.of(tester.element(manage)).outlinedButtonTheme.style!.side!
+            .resolve({WidgetState.focused})!
+            .width,
+        ring,
       );
 
       await press(tester, LogicalKeyboardKey.arrowUp);

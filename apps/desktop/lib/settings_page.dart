@@ -14,8 +14,6 @@ import 'subtitle_style.dart';
 import 'theme.dart';
 
 /// Measures of the settings screen, in pixels of the design canvas (`docs/design/ui-spec.md`, 6.8).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell; both
-// come with the default theme (#174).
 abstract final class _Measures {
   static const titleTop =
       46.0; // the screen title starts at y 150, below the header
@@ -354,7 +352,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -362,12 +359,7 @@ class _SettingsPageState extends State<SettingsPage> {
         Semantics(
           header: true,
           headingLevel: 1,
-          child: Text(
-            'Settings',
-            style: theme.textTheme.displayLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
+          child: Text('Settings', style: DvlTheme.of(context).text.screenTitle),
         ),
         const SizedBox(height: _Measures.titleGap),
         Expanded(
@@ -393,12 +385,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 // The tab already leaves room for its ring on the right.
-                const SizedBox(
-                  width: _Measures.separatorLeft - FocusRing.extent,
+                SizedBox(
+                  width:
+                      _Measures.separatorLeft -
+                      DvlTheme.of(context).focus.extent,
                 ),
                 Container(
                   width: _Measures.separatorWidth,
-                  color: theme.colorScheme.surfaceContainerHighest,
+                  color: DvlTheme.of(context).color(ColorRole.surface2),
                 ),
                 const SizedBox(width: _Measures.panelLeft),
                 Expanded(
@@ -422,11 +416,11 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                       },
                       child: switch (_open) {
-                        _Section.accessibility => _accessibilityPanel(theme),
-                        _Section.devices => _devicesPanel(theme),
-                        _Section.subtitles => _subtitlesPanel(theme),
-                        _Section.display => _displayPanel(theme),
-                        _Section.sources => _sourcesPanel(theme),
+                        _Section.accessibility => _accessibilityPanel(),
+                        _Section.devices => _devicesPanel(),
+                        _Section.subtitles => _subtitlesPanel(),
+                        _Section.display => _displayPanel(),
+                        _Section.sources => _sourcesPanel(),
                       },
                     ),
                   ),
@@ -441,12 +435,12 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// The panel of « Accessibility » (T20): the built-in speech synthesis, for a person with no screen
   /// reader. Off by default: with a screen reader on, both would speak.
-  Widget _accessibilityPanel(ThemeData theme) {
+  Widget _accessibilityPanel() {
     final on = DeviceSettingsScope.of(context).speech;
     final error = _speechError;
     return ListView(
       // Room for the focus ring around the rows.
-      padding: const EdgeInsets.all(FocusRing.extent),
+      padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Reading and vision'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
@@ -461,13 +455,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(
-            icon: Icons.error_outline,
-            text: error,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
+          _Status(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -475,14 +463,14 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// The panel of « Display and themes » (T22): one row per theme, by name. Enter switches the whole
   /// app at once; the theme shown is marked « Active » with a check, not by colour alone.
-  Widget _displayPanel(ThemeData theme) {
-    final colors = theme.colorScheme;
+  Widget _displayPanel() {
+    final color = DvlTheme.of(context).color;
     final shown = widget.themes.value;
     final themes = widget.themes.catalog.themes.values;
     final error = _themeError;
     return ListView(
       // Room for the focus ring around the rows.
-      padding: const EdgeInsets.all(FocusRing.extent),
+      padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Themes'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
@@ -501,15 +489,13 @@ class _SettingsPageState extends State<SettingsPage> {
                       Icon(
                         Icons.check,
                         size: _Measures.chevronSize,
-                        color: colors.primary,
+                        color: color(ColorRole.accent),
                       ),
                       const SizedBox(width: _Measures.rowGap),
                       Text(
                         'Active',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: DvlTheme.of(context).text.label
+                            .copyWith(color: color(ColorRole.accent)),
                       ),
                     ],
                   )
@@ -519,13 +505,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(
-            icon: Icons.error_outline,
-            text: error,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurface,
-            ),
-          ),
+          _Status(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -533,8 +513,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// The panel of « Subtitles » (T21): one value picker per part of the style, then a preview line
   /// drawn as the player draws the subtitles. It follows the style of the profile once it is read.
-  Widget _subtitlesPanel(ThemeData theme) {
-    final colors = theme.colorScheme;
+  Widget _subtitlesPanel() {
     return ValueListenableBuilder<SubtitleStyle>(
       valueListenable: widget.subtitles,
       builder: (context, style, _) {
@@ -575,7 +554,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
         return ListView(
           // Room for the focus ring around the rows.
-          padding: const EdgeInsets.all(FocusRing.extent),
+          padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           children: [
             const Eyebrow('Subtitles'),
             const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
@@ -620,13 +599,7 @@ class _SettingsPageState extends State<SettingsPage> {
             // Under the rows, next to the focus: the preview may be out of sight.
             if (error != null) ...[
               const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
-              _Status(
-                icon: Icons.error_outline,
-                text: error,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.onSurface,
-                ),
-              ),
+              _Status(icon: Icons.error_outline, text: error),
             ],
             const SizedBox(height: _Measures.sectionGap),
             const Eyebrow('Preview'),
@@ -634,7 +607,7 @@ class _SettingsPageState extends State<SettingsPage> {
             Container(
               padding: const EdgeInsets.all(_Measures.rowPadding),
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
+                color: DvlTheme.of(context).color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_Measures.rowRadius),
               ),
               alignment: Alignment.center,
@@ -650,10 +623,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// The panel of « Sources »: one link row to the sources page (ui-spec 6.8).
-  Widget _sourcesPanel(ThemeData theme) {
+  Widget _sourcesPanel() {
     return ListView(
       // Room for the focus ring around the rows.
-      padding: const EdgeInsets.all(FocusRing.extent),
+      padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Sources'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
@@ -666,7 +639,7 @@ class _SettingsPageState extends State<SettingsPage> {
           trailing: Icon(
             Icons.chevron_right,
             size: _Measures.chevronSize,
-            color: theme.colorScheme.onSurface,
+            color: DvlTheme.of(context).color(ColorRole.text),
           ),
           onPressed: _openSources,
         ),
@@ -675,13 +648,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// The panel of « Devices and remote »: pair a phone, and the paired ones.
-  Widget _devicesPanel(ThemeData theme) {
+  Widget _devicesPanel() {
     final devices = _devices;
-    final colors = theme.colorScheme;
-    final body = theme.textTheme.titleLarge?.copyWith(color: colors.onSurface);
+    final color = DvlTheme.of(context).color;
     return ListView(
       // Room for the focus ring around the rows.
-      padding: const EdgeInsets.all(FocusRing.extent),
+      padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Devices and remote'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
@@ -694,7 +666,7 @@ class _SettingsPageState extends State<SettingsPage> {
           trailing: Icon(
             Icons.chevron_right,
             size: _Measures.chevronSize,
-            color: colors.onSurface,
+            color: color(ColorRole.text),
           ),
           onPressed: _pairPhone,
         ),
@@ -702,7 +674,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const Eyebrow('Paired phones'),
         const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
         if (_loadError != null) ...[
-          _Status(icon: Icons.error_outline, text: _loadError!, style: body),
+          _Status(icon: Icons.error_outline, text: _loadError!),
           const SizedBox(height: _Measures.rowGap),
           _SettingRow(
             node: _retryNode,
@@ -720,11 +692,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           )
         else if (devices.isEmpty)
-          _Status(
-            icon: Icons.phonelink_off,
-            text: 'No phone is paired.',
-            style: body,
-          )
+          const _Status(icon: Icons.phonelink_off, text: 'No phone is paired.')
         else
           for (final (i, device) in devices.indexed) ...[
             if (device != devices.first)
@@ -745,13 +713,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   Icon(
                     Icons.phonelink_erase,
                     size: _Measures.chevronSize,
-                    color: colors.onSurface,
+                    color: color(ColorRole.text),
                   ),
                   const SizedBox(width: _Measures.rowGap),
-                  Text(
-                    'Revoke',
-                    style: body?.copyWith(fontWeight: FontWeight.w700),
-                  ),
+                  Text('Revoke', style: DvlTheme.of(context).text.label),
                 ],
               ),
               onPressed: () => _revoke(device),
@@ -762,7 +727,6 @@ class _SettingsPageState extends State<SettingsPage> {
           _Status(
             icon: _refused ? Icons.error_outline : Icons.check_circle_outline,
             text: _notice!,
-            style: body,
           ),
         ],
       ],
@@ -792,17 +756,17 @@ class _Saves {
 
 /// A line of text with its icon, so a state is never shown by colour alone.
 class _Status extends StatelessWidget {
-  const _Status({required this.icon, required this.text, this.style});
+  const _Status({required this.icon, required this.text});
 
   final IconData icon;
   final String text;
-  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
+    final style = DvlTheme.of(context).text.body;
     return Row(
       children: [
-        Icon(icon, size: _Measures.chevronSize, color: style?.color),
+        Icon(icon, size: _Measures.chevronSize, color: style.color),
         const SizedBox(width: _Measures.rowGap),
         Expanded(child: Text(text, style: style)),
       ],
@@ -854,8 +818,8 @@ class _SettingRowState extends State<_SettingRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     final description = widget.description;
     final picker = widget.picker;
     final onPressed = widget.onPressed;
@@ -895,7 +859,9 @@ class _SettingRowState extends State<_SettingRow> {
         if (focused) {
           final box = context.findRenderObject()! as RenderBox;
           box.showOnScreen(
-            rect: (Offset.zero & box.size).inflate(FocusRing.extent),
+            rect: (Offset.zero & box.size).inflate(
+              DvlTheme.of(context).focus.extent,
+            ),
           );
         }
       },
@@ -911,7 +877,7 @@ class _SettingRowState extends State<_SettingRow> {
               ),
               padding: const EdgeInsets.all(_Measures.rowPadding),
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
+                color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_Measures.rowRadius),
               ),
               child: Row(
@@ -920,7 +886,7 @@ class _SettingRowState extends State<_SettingRow> {
                     Icon(
                       icon,
                       size: _Measures.rowIconSize,
-                      color: colors.onSurface,
+                      color: color(ColorRole.text),
                     ),
                     const SizedBox(width: _Measures.rowIconGap),
                   ],
@@ -928,19 +894,13 @@ class _SettingRowState extends State<_SettingRow> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.name,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                        Text(widget.name, style: text.label),
                         if (description != null) ...[
                           const SizedBox(height: _Measures.descriptionGap),
                           Text(
                             description,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
+                            style: text.bodySmall.copyWith(
+                              color: color(ColorRole.textSecondary),
                             ),
                           ),
                         ],
@@ -970,15 +930,15 @@ class _Switch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = DvlTheme.of(context);
+    final color = theme.color;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           on ? 'On' : 'Off',
-          style: theme.textTheme.titleMedium?.copyWith(
-            color: colors.onSurfaceVariant,
+          style: theme.text.bodySmall.copyWith(
+            color: color(ColorRole.textSecondary),
           ),
         ),
         const SizedBox(width: _Measures.switchStateGap),
@@ -988,12 +948,12 @@ class _Switch extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: _Measures.knobInset),
           alignment: on ? Alignment.centerRight : Alignment.centerLeft,
           decoration: BoxDecoration(
-            color: on ? colors.primary : colors.surfaceContainerHighest,
+            color: color(on ? ColorRole.accent : ColorRole.surface2),
             borderRadius: BorderRadius.circular(_Measures.switchHeight / 2),
             border: on
                 ? null
                 : Border.all(
-                    color: colors.outline,
+                    color: color(ColorRole.border),
                     width: _Measures.switchEdge,
                   ),
           ),
@@ -1001,14 +961,14 @@ class _Switch extends StatelessWidget {
             width: _Measures.knobWidth,
             height: _Measures.knobHeight,
             decoration: BoxDecoration(
-              color: on ? colors.onPrimary : colors.onSurfaceVariant,
+              color: color(on ? ColorRole.onAccent : ColorRole.textSecondary),
               borderRadius: BorderRadius.circular(_Measures.knobHeight / 2),
             ),
             child: on
                 ? Icon(
                     Icons.check,
                     size: _Measures.knobCheckSize,
-                    color: colors.primary,
+                    color: color(ColorRole.accent),
                   )
                 : null,
           ),
@@ -1046,11 +1006,10 @@ class _TabState extends State<_Tab> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return Padding(
       // Room for the focus ring.
-      padding: const EdgeInsets.all(FocusRing.extent),
+      padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       child: FocusableActionDetector(
         focusNode: widget.node,
         mouseCursor: SystemMouseCursors.click,
@@ -1080,7 +1039,7 @@ class _TabState extends State<_Tab> {
                   minHeight: _Measures.tabMinHeight,
                 ),
                 decoration: BoxDecoration(
-                  color: widget.open ? colors.surfaceContainerHighest : null,
+                  color: widget.open ? color(ColorRole.surface2) : null,
                   borderRadius: BorderRadius.circular(_Measures.tabRadius),
                 ),
                 child: Row(
@@ -1090,7 +1049,7 @@ class _TabState extends State<_Tab> {
                       width: _Measures.markerWidth,
                       height: _Measures.markerHeight,
                       decoration: BoxDecoration(
-                        color: widget.open ? colors.primary : null,
+                        color: widget.open ? color(ColorRole.accent) : null,
                         borderRadius: BorderRadius.circular(
                           _Measures.markerRadius,
                         ),
@@ -1102,7 +1061,7 @@ class _TabState extends State<_Tab> {
                     Icon(
                       widget.icon,
                       size: _Measures.tabIconSize,
-                      color: colors.onSurface,
+                      color: color(ColorRole.text),
                     ),
                     const SizedBox(width: _Measures.tabIconGap),
                     Expanded(
@@ -1112,10 +1071,10 @@ class _TabState extends State<_Tab> {
                         ),
                         child: Text(
                           widget.label,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: colors.onSurface,
-                            fontWeight: widget.open ? FontWeight.w700 : null,
-                          ),
+                          // Body 24, bold on the open tab: not shown by the fill alone.
+                          style: widget.open
+                              ? DvlTheme.of(context).text.labelSmall
+                              : DvlTheme.of(context).text.bodySmall,
                         ),
                       ),
                     ),
@@ -1152,12 +1111,10 @@ class _ConfirmRevoke extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Revoke'),
         ),

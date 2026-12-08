@@ -7,6 +7,7 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// The steps that add a source: its kind, then for a local folder its content and the folder, for a
 /// network share the [SharePage]. True once the daemon saved one (its index then runs on the daemon).
@@ -165,13 +166,12 @@ class _SourcesPageState extends State<SourcesPage> {
                 headingLevel: 1,
                 child: Text(
                   'Sources',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  style: DvlTheme.of(context).text.screenTitle,
                 ),
               ),
               const SizedBox(height: 16),
               FilledButton.icon(
                 autofocus: true,
-                style: focusRing,
                 onPressed: _add,
                 icon: const Icon(Icons.add),
                 label: const Text('Add a source'),
@@ -194,7 +194,6 @@ class _SourcesPageState extends State<SourcesPage> {
                           _Notice(text: _loadError!, icon: Icons.error_outline),
                           const SizedBox(height: 16),
                           OutlinedButton(
-                            style: focusRing,
                             onPressed: _load,
                             child: const Text('Retry'),
                           ),
@@ -260,7 +259,7 @@ class _SourceRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final (icon, scan) = _scanState;
     final last = source.lastScanAt;
     final kind = source.kind == 'local' ? 'Local folder' : 'Network share';
@@ -277,7 +276,7 @@ class _SourceRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(source.name, style: theme.textTheme.titleMedium),
+                Text(source.name, style: text.label),
                 Text('$kind · ${source.url}'),
                 Row(
                   children: [
@@ -286,7 +285,7 @@ class _SourceRow extends StatelessWidget {
                     Expanded(child: Text(scan)),
                   ],
                 ),
-                Text(lastScan, style: theme.textTheme.bodySmall),
+                Text(lastScan, style: text.bodySmall),
               ],
             ),
           ),
@@ -297,7 +296,6 @@ class _SourceRow extends StatelessWidget {
             message: 'Remove ${source.name}',
             excludeFromSemantics: true,
             child: OutlinedButton.icon(
-              style: focusRing,
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
               label: Text(
@@ -334,12 +332,10 @@ class _ConfirmRemove extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Remove'),
         ),
@@ -371,7 +367,6 @@ class _ChoiceDialog extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: OutlinedButton(
                 autofocus: i == 0,
-                style: focusRing,
                 onPressed: () => Navigator.of(context).pop(choice.key),
                 child: Text(choice.value),
               ),
@@ -380,7 +375,6 @@ class _ChoiceDialog extends StatelessWidget {
       ),
       actions: [
         TextButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
@@ -467,7 +461,7 @@ class _FolderPickerState extends State<FolderPicker> {
                 headingLevel: 1,
                 child: Text(
                   'Choose a folder',
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  style: DvlTheme.of(context).text.screenTitle,
                 ),
               ),
               const SizedBox(height: 12),
@@ -477,7 +471,7 @@ class _FolderPickerState extends State<FolderPicker> {
                   path == null
                       ? 'Current folder: none, pick a drive'
                       : 'Current folder: $path',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: DvlTheme.of(context).text.body,
                 ),
               ),
               if (_error != null) ...[
@@ -486,7 +480,6 @@ class _FolderPickerState extends State<FolderPicker> {
               ],
               const SizedBox(height: 16),
               FilledButton.icon(
-                style: focusRing,
                 onPressed: path == null || _saving ? null : () => _choose(path),
                 icon: const Icon(Icons.check),
                 label: const Text('Use this folder'),
@@ -570,10 +563,7 @@ class _FolderRow extends StatelessWidget {
             Icon(icon),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+              child: Text(label, style: DvlTheme.of(context).text.labelSmall),
             ),
           ],
         ),
@@ -775,7 +765,7 @@ class _SharePageState extends State<SharePage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final outcome = _outcome;
     void add() => _run(add: true);
     return PopScope(
@@ -803,10 +793,7 @@ class _SharePageState extends State<SharePage> {
                       Semantics(
                         header: true,
                         headingLevel: 1,
-                        child: Text(
-                          _title,
-                          style: theme.textTheme.headlineLarge,
-                        ),
+                        child: Text(_title, style: text.screenTitle),
                       ),
                       const SizedBox(height: 32),
                       _ShareTextField(
@@ -860,7 +847,7 @@ class _SharePageState extends State<SharePage> {
                         headingLevel: 2,
                         child: Text(
                           'What does this share hold?',
-                          style: theme.textTheme.titleLarge,
+                          style: text.label,
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -912,10 +899,7 @@ class _SharePageState extends State<SharePage> {
                             Icon(outcome.icon),
                             const SizedBox(width: 12),
                             Expanded(
-                              child: Text(
-                                outcome.text,
-                                style: theme.textTheme.titleMedium,
-                              ),
+                              child: Text(outcome.text, style: text.body),
                             ),
                           ],
                         ),
@@ -963,6 +947,9 @@ class _ShareTextField extends StatelessWidget {
 
   static const _radius = 4.0; // the default of OutlineInputBorder
 
+  /// The label sits across the top edge of a filled field: the ring leaves it this room.
+  static const _labelRoom = 6.0;
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -970,7 +957,10 @@ class _ShareTextField extends StatelessWidget {
       builder: (context, field) => FocusRing(
         focused: focusNode.hasFocus,
         radius: _radius,
-        child: field!,
+        child: Padding(
+          padding: const EdgeInsets.only(top: _labelRoom),
+          child: field,
+        ),
       ),
       child: TextField(
         controller: controller,

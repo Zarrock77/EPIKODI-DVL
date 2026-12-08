@@ -262,24 +262,27 @@ void main() {
   );
 
   testWidgets(
-    'in a short window the menu scrolls so that the focus ring stays in view',
+    'at 150 % text size the menu scrolls so that the focus ring stays in view',
     (tester) async {
-      tester.view.physicalSize = const Size(1920, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(SalonApp(client: libraryClient()));
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter); // the active profile
-      await tester.pumpAndSettle();
+      // The canvas keeps the menu 1080 high in any window: only wrapped labels make it scroll.
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, SalonApp(client: libraryClient()));
       await backToMenu(tester); // from the first poster of Home
 
-      final menu = tester.getRect(
-        find.ancestor(of: entry('Home'), matching: find.byType(Scrollable)),
+      final scrollable = find.ancestor(
+        of: entry('Home'),
+        matching: find.byType(Scrollable),
+      );
+      final menu = tester.getRect(scrollable);
+      expect(
+        tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+        greaterThan(0),
       );
       void expectRingInView(ShellSection section) {
         final ring = tester
             .getRect(entry(section.label))
-            .inflate(FocusRing.extent);
+            .inflate(ThemeCatalog.shipped.defaultTheme.focus.extent);
         expect(
           ring.top >= menu.top && ring.bottom <= menu.bottom,
           isTrue,
@@ -297,6 +300,11 @@ void main() {
       }
     },
   );
+
+  testWidgets('the logo of the menu is read once, as « DVL »', (tester) async {
+    await openShell(tester);
+    expect(find.bySemanticsLabel('DVL'), findsOneWidget);
+  });
 
   testWidgets('Back on the Home menu entry does nothing', (tester) async {
     await openShell(tester);

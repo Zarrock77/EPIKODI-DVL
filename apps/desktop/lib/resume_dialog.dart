@@ -3,10 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Measures of the resume dialog (`docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
-// shortcut: not scaled to the screen yet, like the profile menu; comes with the default theme (#174).
 // The buttons keep their standard height 68, not the 64 of a dialog, as in the profile menu.
 abstract final class _Measures {
   static const width = 980.0;
@@ -42,7 +42,8 @@ Future<Duration?> chooseStart(
   return showDialog<Duration>(
     context: context,
     // The `background` role at 70 % (ui-spec 6.11).
-    barrierColor: Theme.of(context).scaffoldBackgroundColor
+    barrierColor: DvlTheme.of(context)
+        .color(ColorRole.background)
         .withValues(alpha: 0.7),
     builder: (_) => ResumeDialog(
       title: title,
@@ -79,16 +80,15 @@ class ResumeDialog extends StatefulWidget {
 class _ResumeDialogState extends State<ResumeDialog> {
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     final (at, left) = (widget.resumeAt, widget.timeLeft);
     final resume = spokenResume(at);
     void close([Duration? start]) => Navigator.of(context).pop(start);
     return Dialog(
-      backgroundColor: colors.surfaceContainer,
+      backgroundColor: color(ColorRole.surface),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_Measures.radius),
-        side: BorderSide(color: colors.outline, width: _Measures.edge),
+        side: BorderSide(color: color(ColorRole.border), width: _Measures.edge),
       ),
       child: Focus(
         canRequestFocus: false,
@@ -115,9 +115,7 @@ class _ResumeDialogState extends State<ResumeDialog> {
                     namesRoute: true,
                     child: Text(
                       widget.title,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: colors.onSurface,
-                      ),
+                      style: DvlTheme.of(context).text.dialogTitle,
                     ),
                   ),
                   const SizedBox(height: _Measures.lineGap),
@@ -133,12 +131,8 @@ class _ResumeDialogState extends State<ResumeDialog> {
                           'Stopped at ${shortDuration(at)}',
                           if (left != null) '${shortDuration(left)} left',
                         ].join(' · '),
-                        // shortcut: Body small of ui-spec 6.11 is 24 px; Flutter's bodySmall is 12 until the
-                        // type scale comes with the default theme (#174), so bodyLarge stands for it, as
-                        // on the detail page and the episode rows.
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                        style: DvlTheme.of(context).text.bodySmall
+                            .copyWith(color: color(ColorRole.textSecondary)),
                       ),
                     ),
                   ),

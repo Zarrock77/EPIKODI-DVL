@@ -86,6 +86,166 @@ void main() {
       expect(theme.hero, isTrue);
     });
 
+    test('reads the focus ring, and gives it to every Material button', () {
+      final veillee = ThemeCatalog.shipped.defaultTheme;
+      expect(
+        (veillee.focus.width, veillee.focus.gap, veillee.focus.scale),
+        (5, 6, 1.05),
+      );
+      expect(veillee.focus.extent, 11);
+      // Repère has a thicker ring (design-tokens.json).
+      expect(ThemeCatalog.shipped['repere'].focus.width, 6);
+
+      final data = veillee.data;
+      for (final style in [
+        data.filledButtonTheme.style,
+        data.outlinedButtonTheme.style,
+        data.textButtonTheme.style,
+        data.elevatedButtonTheme.style,
+        data.iconButtonTheme.style,
+      ]) {
+        final side = style!.side!.resolve({WidgetState.focused})!;
+        expect(side.width, 5);
+        expect(side.color, veillee.color(ColorRole.focus));
+        expect(
+          style.side!.resolve({}),
+          isNull,
+        ); // the button's own edge otherwise
+      }
+      // Dialogs and notices on the roles too (ui-spec 6.11).
+      expect(
+        data.dialogTheme.backgroundColor,
+        veillee.color(ColorRole.surface),
+      );
+      expect(
+        data.snackBarTheme.backgroundColor,
+        veillee.color(ColorRole.surface2),
+      );
+    });
+
+    testWidgets('the label above a filled text field is drawn at 24', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeCatalog.shipped.defaultTheme.data,
+          home: Scaffold(
+            body: TextFormField(
+              initialValue: 'NAS',
+              decoration: const InputDecoration(labelText: 'Name'),
+            ),
+          ),
+        ),
+      );
+      // Its line height is 1, so the height on the screen is the size of the text.
+      expect(tester.getRect(find.text('Name')).height, closeTo(24, 0.01));
+    });
+
+    test('gives the TV text styles of ui-spec 4, none under 24', () {
+      final theme = DvlTheme.fromJson(veillee());
+      final text = theme.text;
+      final styles = {
+        'display': (text.display, 96, 'Fraunces', FontWeight.w600),
+        'screenTitle': (text.screenTitle, 64, 'Fraunces', FontWeight.w600),
+        'playerTitle': (text.playerTitle, 44, 'Fraunces', FontWeight.w600),
+        'dialogTitle': (text.dialogTitle, 36, 'Fraunces', FontWeight.w600),
+        'sectionTitle': (text.sectionTitle, 36, 'Fraunces', FontWeight.w600),
+        'posterTitle': (text.posterTitle, 24, 'Fraunces', FontWeight.w700),
+        'eyebrow': (
+          text.eyebrow,
+          24,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'lead': (text.lead, 28, 'Atkinson Hyperlegible Next', FontWeight.w400),
+        'body': (text.body, 26, 'Atkinson Hyperlegible Next', FontWeight.w400),
+        'bodySmall': (
+          text.bodySmall,
+          24,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w400,
+        ),
+        'label': (
+          text.label,
+          26,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'labelSmall': (
+          text.labelSmall,
+          24,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'clock': (
+          text.clock,
+          30,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+        'subtitle': (
+          text.subtitle,
+          40,
+          'Atkinson Hyperlegible Next',
+          FontWeight.w700,
+        ),
+      };
+      for (final MapEntry(key: name, value: (style, size, font, weight))
+          in styles.entries) {
+        expect(style.fontSize, size, reason: name);
+        expect(style.fontFamily, font, reason: name);
+        expect(style.fontWeight, weight, reason: name);
+      }
+      // Titles and one-line labels at 1.2, body text at 1.35 (ui-spec 4).
+      expect(text.screenTitle.height, 1.2);
+      expect(text.label.height, 1.2);
+      expect(text.body.height, 1.35);
+      expect(text.lead.height, 1.35);
+      // Fraunces is variable: the weight is also set on its axis.
+      expect(text.screenTitle.fontVariations, [
+        const FontVariation.weight(600),
+      ]);
+      expect(text.body.color, theme.color(ColorRole.text));
+      expect(text.eyebrow.color, theme.color(ColorRole.accent));
+      expect(text.eyebrow.letterSpacing, 3);
+      expect(text.posterTitle.color, theme.color(ColorRole.playerText));
+
+      // Material widgets get the same styles: a button label, a text field, a dialog title.
+      final material = theme.data.textTheme;
+      (double?, String?, FontWeight?) look(TextStyle? style) =>
+          (style?.fontSize, style?.fontFamily, style?.fontWeight);
+      expect(look(material.labelLarge), look(text.label));
+      expect(look(material.bodyLarge), look(text.body));
+      expect(look(material.headlineSmall), look(text.dialogTitle));
+      for (final style in [
+        material.displayLarge,
+        material.displayMedium,
+        material.displaySmall,
+        material.headlineLarge,
+        material.headlineMedium,
+        material.headlineSmall,
+        material.titleLarge,
+        material.titleMedium,
+        material.titleSmall,
+        material.bodyLarge,
+        material.bodyMedium,
+        material.bodySmall,
+        material.labelLarge,
+        material.labelMedium,
+        material.labelSmall,
+      ]) {
+        expect(style!.fontSize, greaterThanOrEqualTo(24));
+      }
+    });
+
+    test('the titles of a theme take its title font and weight', () {
+      final theme = ThemeCatalog.shipped['repere'];
+      expect(theme.text.screenTitle.fontFamily, 'Atkinson Hyperlegible Next');
+      expect(theme.text.screenTitle.fontWeight, FontWeight.w800);
+      // Poster titles are 700 in every theme (design-tokens.json).
+      expect(theme.text.posterTitle.fontWeight, FontWeight.w700);
+    });
+
     test('reads the order of the home rows, and hides the rows not listed', () {
       final theme = DvlTheme.fromJson(
         veillee((json) => json['home']['rows'] = ['movies', 'resume']),
@@ -122,6 +282,52 @@ void main() {
       'a translucent text, which the luminance would not see': (
         (json) => json['color']['text'] = '#F4F1EA33',
         'colour text must be opaque',
+      ),
+      'a missing focus ring': (
+        (json) => json.remove('focus'),
+        '"focus" is missing',
+      ),
+      'a focus ring thinner than 2': (
+        (json) => json['focus']['width'] = 1,
+        'focus: width of 2 at least',
+      ),
+      'a focus scale that shrinks': (
+        (json) => json['focus']['scale'] = 0.9,
+        'scale of 1 at least',
+      ),
+      'a focus scale that takes the ring past the room around a poster': (
+        (json) => json['focus']['scale'] = 1.1,
+        'focus: the ring reaches 25.3 outside a focused poster',
+      ),
+      'a focus ring too thick and too far for that room': (
+        (json) => json['focus'] = {'width': 10, 'offset': 10, 'scale': 1.05},
+        'focus: the ring reaches 27.6 outside a focused poster',
+      ),
+      'a QR code too faint for a phone': (
+        (json) => json['color']['qrModule'] = '#777777',
+        'qrModule on qrBackground has a contrast of',
+      ),
+      'a QR code with light modules on a dark square': (
+        (json) => (json['color'] as Map<String, dynamic>).addAll({
+          'qrModule': '#FFFFFF',
+          'qrBackground': '#000000',
+        }),
+        'qrModule must be darker than qrBackground',
+      ),
+      'a scrim too thin for its text over a light poster': (
+        (json) => json['color']['scrim'] = '#00000033',
+        'playerText on scrim has a contrast of',
+      ),
+      'a dark player text, unreadable on the black veils': (
+        (json) => (json['color'] as Map<String, dynamic>).addAll({
+          'playerText': '#000000',
+          'scrim': '#FFFFFFE6',
+        }),
+        'playerText on the poster veil has a contrast of',
+      ),
+      'a translucent player text': (
+        (json) => json['color']['playerText'] = '#FFFFFF80',
+        'colour playerText must be opaque',
       ),
       'a title weight out of range': (
         (json) => json['font']['title']['weight'] = 650,

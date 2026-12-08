@@ -15,7 +15,7 @@ import 'watch_marks.dart';
 /// How many posters a row of the home screen shows at most.
 const homeRowLimit = 20;
 
-/// Between two rows, in pixels of the 1920 × 1080 design canvas (#174 scales it).
+/// Between two rows, in pixels of the 1920 × 1080 design canvas.
 const _rowGap = 24.0;
 
 /// How often the progress of a running index is read.

@@ -32,6 +32,11 @@
       "family": "Atkinson Hyperlegible Next"
     }
   },
+  "focus": {
+    "width": 5,
+    "offset": 6,
+    "scale": 1.05
+  },
   "home": {
     "hero": true,
     "rows": [

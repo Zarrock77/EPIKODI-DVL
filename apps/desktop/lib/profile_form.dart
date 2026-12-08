@@ -4,6 +4,7 @@ import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// Creates a profile, or changes the name and the avatar of [profile] and deletes it. Pops the saved
 /// profile; pops nothing after a deletion or when the user goes back. The daemon checks the name (one
@@ -116,7 +117,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final avatars = _avatars;
     return Scaffold(
       body: SafeArea(
@@ -133,7 +134,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     Semantics(
                       header: true,
                       headingLevel: 1,
-                      child: Text(_title, style: theme.textTheme.headlineLarge),
+                      child: Text(_title, style: text.screenTitle),
                     ),
                     const SizedBox(height: 32),
                     TextField(
@@ -154,7 +155,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     Semantics(
                       header: true,
                       headingLevel: 2,
-                      child: Text('Avatar', style: theme.textTheme.titleLarge),
+                      child: Text('Avatar', style: text.sectionTitle),
                     ),
                     const SizedBox(height: 16),
                     Wrap(
@@ -188,7 +189,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                       // Asked by the licence of the animal images (docs/daemon/profiles.md).
                       Text(
                         'Animal avatars: Twemoji, CC BY 4.0',
-                        style: theme.textTheme.bodySmall,
+                        style: text.bodySmall,
                       ),
                     ],
                     if (_deleteError != null) ...[
@@ -200,20 +201,17 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                       children: [
                         if (widget.profile != null)
                           OutlinedButton.icon(
-                            style: focusRing,
                             onPressed: _delete,
                             icon: const Icon(Icons.delete_outline),
                             label: const Text('Delete the profile'),
                           ),
                         const Spacer(),
                         OutlinedButton(
-                          style: focusRing,
                           onPressed: () => Navigator.of(context).pop(),
                           child: const Text('Cancel'),
                         ),
                         const SizedBox(width: 24),
                         FilledButton(
-                          style: focusRing,
                           onPressed: _save,
                           child: const Text('Save'),
                         ),
@@ -309,12 +307,10 @@ class _ConfirmDelete extends StatelessWidget {
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Delete'),
         ),

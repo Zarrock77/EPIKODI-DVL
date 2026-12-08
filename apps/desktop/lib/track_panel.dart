@@ -9,10 +9,10 @@ import 'daemon_client.dart' show SubtitleFile;
 import 'focus_style.dart';
 import 'speech.dart';
 import 'subtitle_style.dart';
+import 'theme.dart';
 
 /// Measures of the track panel (T15 in `docs/design/ui-spec.md`), in pixels of the design canvas: a
 /// dialog of 6.11, its rows as the option rows of the profile menu (D1), the check icon of a list item.
-// shortcut: not scaled to the screen yet, like the other dialogs; comes with the default theme (#174).
 abstract final class _Measures {
   static const width = 980.0;
   static const padding = 48.0;
@@ -23,6 +23,7 @@ abstract final class _Measures {
       12.0; // as between the title of a dialog and its line
   static const rowHeight = 68.0;
   static const rowRadius = 14.0;
+  static const rowPadding = 12.0; // above and below a name on several lines
   static const rowGap = 12.0;
   static const icon = 24.0;
 }
@@ -269,7 +270,8 @@ Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
     showDialog<void>(
       context: context,
       // The `background` role at 70 % (ui-spec 6.11).
-      barrierColor: Theme.of(context).scaffoldBackgroundColor
+      barrierColor: DvlTheme.of(context)
+          .color(ColorRole.background)
           .withValues(alpha: 0.7),
       builder: builder,
     );
@@ -310,13 +312,12 @@ class TrackPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return Dialog(
-      backgroundColor: colors.surfaceContainer,
+      backgroundColor: color(ColorRole.surface),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_Measures.radius),
-        side: BorderSide(color: colors.outline, width: _Measures.edge),
+        side: BorderSide(color: color(ColorRole.border), width: _Measures.edge),
       ),
       child: Semantics(
         scopesRoute: true,
@@ -336,9 +337,7 @@ class TrackPanel extends StatelessWidget {
                   namesRoute: true,
                   child: Text(
                     title,
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: colors.onSurface,
-                    ),
+                    style: DvlTheme.of(context).text.dialogTitle,
                   ),
                 ),
                 const SizedBox(height: _Measures.sectionGap),
@@ -478,8 +477,9 @@ class TrackPanel extends StatelessWidget {
       return [
         Text(
           'This media has no audio track.',
-          style: Theme.of(context).textTheme.bodyLarge
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: DvlTheme.of(context).text.body.copyWith(
+            color: DvlTheme.of(context).color(ColorRole.textSecondary),
+          ),
         ),
       ];
     }
@@ -542,8 +542,7 @@ class _TrackRowState extends State<_TrackRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -572,9 +571,10 @@ class _TrackRowState extends State<_TrackRow> {
               constraints: const BoxConstraints(minHeight: _Measures.rowHeight),
               padding: const EdgeInsets.symmetric(
                 horizontal: ScreenMeasures.buttonPadding,
+                vertical: _Measures.rowPadding,
               ),
               decoration: BoxDecoration(
-                color: colors.surfaceContainerHighest,
+                color: color(ColorRole.surface2),
                 borderRadius: BorderRadius.circular(_Measures.rowRadius),
               ),
               child: Row(
@@ -586,7 +586,7 @@ class _TrackRowState extends State<_TrackRow> {
                         ? Icon(
                             Icons.check,
                             size: _Measures.icon,
-                            color: colors.primary,
+                            color: color(ColorRole.accent),
                           )
                         : null,
                   ),
@@ -594,10 +594,7 @@ class _TrackRowState extends State<_TrackRow> {
                   Expanded(
                     child: Text(
                       widget.text,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: DvlTheme.of(context).text.label,
                     ),
                   ),
                 ],
@@ -628,8 +625,7 @@ class _DelayRowState extends State<_DelayRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableActionDetector(
       shortcuts: adjustShortcuts,
       actions: widget.choices.actions,
@@ -646,19 +642,13 @@ class _DelayRowState extends State<_DelayRow> {
               horizontal: ScreenMeasures.buttonPadding,
             ),
             decoration: BoxDecoration(
-              color: colors.surfaceContainerHighest,
+              color: color(ColorRole.surface2),
               borderRadius: BorderRadius.circular(_Measures.rowRadius),
             ),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  child: Text(name, style: DvlTheme.of(context).text.label),
                 ),
                 ValuePicker(choices: widget.choices),
               ],

@@ -104,7 +104,8 @@ delay shows the subtitles later. Down from either column reaches it, Up goes bac
   they are applied; a file that failed says « Subtitles could not be loaded: English, External file »,
   and its row keeps « Could not be loaded » in its text and its name.
 - The title of the panel names the dialog and is read first; each column has a section title. The
-  focus is the ring of ui-spec 6.1.
+  focus is the ring of ui-spec 6.1, and the colours and text styles are those of the current theme
+  ([default theme](default-theme.md)).
 
 ## Tests
 

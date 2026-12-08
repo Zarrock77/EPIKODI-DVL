@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Loads [limit] items of a catalogue list from [offset].
@@ -16,8 +17,6 @@ typedef PageLoader = Future<CataloguePage> Function({
 
 /// Measures of the posters and of the grid, in pixels of the 1920 × 1080 design canvas
 /// (`docs/design/ui-spec.md`, 6.1, 6.6 and 11).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
-// app shell; both come with the default theme (#174).
 abstract final class PosterMeasures {
   /// A poster in a grid.
   static const width = 176.0;
@@ -32,16 +31,12 @@ abstract final class PosterMeasures {
   static const titleInset = 14.0;
   static const iconSize = 35.0;
   static const veilHeight = 0.55; // of the poster, from its bottom
-  static const veilOpacity = 0.82;
   static const barHeight = 6.0;
   static const barSide = 14.0;
   static const barBottom = 12.0;
-  static const barTrackOpacity = 0.2; // white
-  static const focusedScale = 1.05;
-  static const focusDuration = Duration(milliseconds: 150);
-  static const scrollDuration = Duration(milliseconds: 200);
 
-  /// Room left around the grid so the ring of a focused, grown poster is never clipped.
+  /// Room left around the grid so the ring of a focused, grown poster is never clipped. A theme whose
+  /// ring reaches further is refused (`DvlTheme.fromJson`).
   static const margin = 24.0;
 }
 
@@ -212,9 +207,7 @@ class _PosterGridState extends State<PosterGrid> {
   }
 
   /// The ring of a focused poster, grown or not, reaches this far outside the poster.
-  static const _reach =
-      FocusRing.extent +
-      PosterMeasures.height * (PosterMeasures.focusedScale - 1) / 2;
+  double get _reach => DvlTheme.of(context).focus.reach(PosterMeasures.height);
 
   void _jumpToRow(int row) {
     final position = _scroll.position;
@@ -242,12 +235,11 @@ class _PosterGridState extends State<PosterGrid> {
     }
     // Just enough scroll to show the poster with its ring, grown or not.
     final box = cell.findRenderObject()! as RenderBox;
+    final motion = DvlTheme.of(context).motion;
     box.showOnScreen(
       rect: (Offset.zero & box.size).inflate(_reach),
-      duration: MediaQuery.disableAnimationsOf(cell)
-          ? Duration.zero
-          : PosterMeasures.scrollDuration,
-      curve: Curves.easeOutCubic,
+      duration: DvlMotion.of(cell, motion.scroll),
+      curve: motion.curve,
     );
   }
 
@@ -377,6 +369,7 @@ class _PosterCellState extends State<PosterCell> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
     final onOpen = widget.onOpen;
     return FocusableActionDetector(
       focusNode: widget.node,
@@ -407,11 +400,9 @@ class _PosterCellState extends State<PosterCell> {
         child: GestureDetector(
           onTap: onOpen,
           child: AnimatedScale(
-            scale: _focused ? PosterMeasures.focusedScale : 1,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : PosterMeasures.focusDuration,
-            curve: Curves.easeOutCubic,
+            scale: _focused ? theme.focus.scale : 1,
+            duration: DvlMotion.of(context, theme.motion.focusScale),
+            curve: theme.motion.curve,
             child: FocusRing(
               focused: _focused,
               radius: PosterMeasures.radius,
@@ -427,8 +418,8 @@ class _PosterCellState extends State<PosterCell> {
 /// A poster without its image: the title on a gradient, with the type icon, and the state of the item
 /// (ui-spec 6.6): a « Started » badge and a bar of the part watched, or a « Watched » badge.
 // shortcut: the grids and rows do not show the poster images the daemon serves yet (#279; the detail
-// pages do), and the gradient is drawn with the colour roles of the current theme: the item colour and
-// the « motif » circle of ui-spec 6.6 come with the default theme (#174).
+// pages do). Every item has the same gradient, `placeholderBackdrop` of the design tokens: the daemon
+// gives no colour per item, and the « motif » circle of ui-spec 6.6 is not drawn.
 class Poster extends StatelessWidget {
   const Poster({
     super.key,
@@ -450,8 +441,7 @@ class Poster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     final state = WatchState.of(progress);
     final part = progress.part;
     final veil = Size(size.width, size.height * PosterMeasures.veilHeight);
@@ -459,7 +449,7 @@ class Poster extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         _Gradient(
-          colors: [colors.primaryContainer, colors.surfaceContainerLowest],
+          colors: PictureShades.placeholder,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           size: size,
@@ -471,7 +461,11 @@ class Poster extends StatelessWidget {
           top: state == null
               ? PosterMeasures.titleInset
               : 2 * WatchMeasures.badgeInset + WatchMeasures.badgeHeight,
-          child: Icon(icon, size: PosterMeasures.iconSize, color: Colors.white),
+          child: Icon(
+            icon,
+            size: PosterMeasures.iconSize,
+            color: color(ColorRole.playerText),
+          ),
         ),
         if (state != null)
           Positioned(
@@ -490,9 +484,9 @@ class Poster extends StatelessWidget {
           bottom: 0,
           height: veil.height,
           child: _Gradient(
-            colors: const [
-              Colors.transparent,
-              Color.fromRGBO(0, 0, 0, PosterMeasures.veilOpacity),
+            colors: [
+              PictureShades.posterVeil.withValues(alpha: 0),
+              PictureShades.posterVeil,
             ],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
@@ -513,10 +507,7 @@ class Poster extends StatelessWidget {
             title,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-            ),
+            style: DvlTheme.of(context).text.posterTitle,
           ),
         ),
         if (part != null)
@@ -528,13 +519,11 @@ class Poster extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(PosterMeasures.barHeight / 2),
               child: ColoredBox(
-                color: Colors.white.withValues(
-                  alpha: PosterMeasures.barTrackOpacity,
-                ),
+                color: PictureShades.posterTrack,
                 child: FractionallySizedBox(
                   alignment: Alignment.centerLeft,
                   widthFactor: part,
-                  child: ColoredBox(color: colors.primary),
+                  child: ColoredBox(color: color(ColorRole.accent)),
                 ),
               ),
             ),
@@ -630,7 +619,7 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
+        color: DvlTheme.of(context).color(ColorRole.surface2),
         borderRadius: BorderRadius.circular(PosterMeasures.radius),
       ),
     );
@@ -644,11 +633,10 @@ class _NotLoaded extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh,
+        color: color(ColorRole.surface2),
         borderRadius: BorderRadius.circular(PosterMeasures.radius),
       ),
       child: Padding(
@@ -660,7 +648,7 @@ class _NotLoaded extends StatelessWidget {
             Icon(
               Icons.error_outline,
               size: PosterMeasures.iconSize,
-              color: colors.error,
+              color: color(ColorRole.error),
             ),
             const SizedBox(height: PosterMeasures.titleInset),
             // Each text gives way to the other in a narrow poster, as the title of [Poster] does.
@@ -669,10 +657,7 @@ class _NotLoaded extends StatelessWidget {
                 'Not loaded',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.onSurface,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: DvlTheme.of(context).text.labelSmall,
               ),
             ),
             Flexible(
@@ -680,9 +665,8 @@ class _NotLoaded extends StatelessWidget {
                 'Focus it to try again',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                style: DvlTheme.of(context).text.bodySmall
+                    .copyWith(color: color(ColorRole.textSecondary)),
               ),
             ),
           ],

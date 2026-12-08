@@ -114,14 +114,19 @@ network carries it; ADR 0003 aims at under 200 ms from the phone.
 
 The focus can be seen from 3 m away and never relies on color alone (`lib/focus_style.dart`):
 
-- `FocusableCard` (the sources of the sources page): a 4 px white outline (1 px translucent white otherwise) and a
-  card 5 % bigger (`FocusableCard.focusedScale`). The growth lasts 150 ms, and is instant when the
-  system turns animations off (`MediaQuery.disableAnimations`). The card is a button for a screen
-  reader, with its spoken label and its focused and selected states (see [accessibility.md](accessibility.md)).
-- `focusRing` (every button): a 4 px white side on the focused button.
+Every value comes from the theme ([default theme](default-theme.md#focus)): Veillée has a 5 px ring
+6 px away and a focus scale of 1.05, Repère a 6 px ring.
+
 - `FocusRing` (the menu entries, the posters, the settings rows and the `DvlButton` buttons): the ring of the
-  [interface specification](../design/ui-spec.md) (6.1), a 5 px stroke 6 px outside the element, in
-  the `onSurface` colour of the theme. The cards and buttons above move to it with the default theme.
+  [interface specification](../design/ui-spec.md) (6.1), drawn outside the element in the `focus`
+  colour.
+- `FocusableCard` (the profiles of « Who is watching? », the sources of the sources page): an
+  outline of the ring's width in `focus` (1 px in `border` otherwise) and a card grown to the focus
+  scale. The growth lasts 150 ms, and is instant when the system turns animations off
+  (`MediaQuery.disableAnimations`). The card is a button for a screen reader, with its spoken label
+  and its focused and selected states (see [accessibility.md](accessibility.md)).
+- Material buttons (dialogs, forms): `buttonFocus`, a side of the ring's width in `focus` on the
+  focused button, given by the app theme.
 
 ## Full screen
 

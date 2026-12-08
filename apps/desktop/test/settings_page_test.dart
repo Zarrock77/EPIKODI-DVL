@@ -527,16 +527,23 @@ void main() {
     tester,
   ) async {
     await openSettings(tester, FakeClient());
-    final colors = Theme.of(tester.element(row('Pair a phone'))).colorScheme;
+    final color = DvlTheme.of(tester.element(row('Pair a phone'))).color;
 
     for (final (text, fill) in [
-      (colors.onSurface, colors.surfaceContainer), // row names
-      (colors.onSurfaceVariant, colors.surfaceContainer), // descriptions
-      (colors.onSurface, colors.surfaceContainerHighest), // the open section
-      (colors.primary, colors.surface), // section titles
-      (colors.onSurface, colors.surface), // status lines, the other sections
+      (ColorRole.text, ColorRole.surface), // row names
+      (ColorRole.textSecondary, ColorRole.surface), // descriptions
+      (ColorRole.text, ColorRole.surface2), // the open section
+      (ColorRole.accent, ColorRole.background), // section titles
+      (
+        ColorRole.text,
+        ColorRole.background,
+      ), // status lines, the other sections
     ]) {
-      expect(contrast(text, fill), greaterThanOrEqualTo(4.5));
+      expect(
+        contrast(color(text), color(fill)),
+        greaterThanOrEqualTo(4.5),
+        reason: '${text.name} on ${fill.name}',
+      );
     }
   });
 
@@ -783,7 +790,7 @@ void main() {
 
         expect(background(tester), repere.color(ColorRole.background));
         expect(
-          Theme.of(tester.element(row(repere.name))).colorScheme.primary,
+          DvlTheme.of(tester.element(row(repere.name))).color(ColorRole.accent),
           repere.color(ColorRole.accent),
         );
         expect(announced, contains('Setting applied.'));

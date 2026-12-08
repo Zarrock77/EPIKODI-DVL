@@ -31,7 +31,7 @@ Accessibility: the title is a header; the code is spoken digit by digit ("Pairin
 the countdown is not read every second (it would be noise): a fixed sentence says how long the code is
 valid, and an announcement (`liveRegion`) says when it expired. The QR code is an image named "QR code
 for the phone app. The pairing code that follows does the same job."; it takes no focus, so Tab,
-Enter and Escape work as before. Buttons use `focusRing`, a 4 px white side when focused.
+Enter and Escape work as before. Buttons show the focus of the theme's ring on their edge ([default theme](default-theme.md#focus)).
 
 The QR code is drawn with `QrPainter` in a fixed box, not with `QrImageView`, whose `LayoutBuilder`
 breaks the intrinsic measuring of `AlertDialog`. Known limit: the reading by a phone camera on a real
