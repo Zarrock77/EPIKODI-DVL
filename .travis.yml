@@ -1,0 +1,121 @@
+# Checks every pull request on Travis CI (Linux): lint, tests and builds of each part, secret scan.
+# The Windows jobs stay in .github/workflows/ci.yml. Documented in docs/ci/pipeline.md.
+os: linux
+dist: noble
+language: generic
+
+# Every pull request; a push only to dev and main (a pull request already checks its own branch).
+if: type = pull_request OR branch IN (dev, main)
+
+git:
+  depth: false # the secret scan reads the whole history; the jobs diff against the base branch
+
+env:
+  global:
+    # Same versions as docs/getting-started.md and docs/README.md.
+    - FLUTTER_VERSION=3.47.7
+    - UV_VERSION=0.9.28
+    - MKDOCS_VERSION=1.6.1
+    - MKDOCS_MATERIAL_VERSION=9.7.7
+    - GITLEAKS_VERSION=8.30.1
+    - ANDROID_CMDLINE_TOOLS=11076708
+
+cache:
+  directories:
+    - $HOME/.cache/uv
+    - $HOME/.pub-cache
+    - $HOME/.gradle/caches
+
+before_install:
+  - source .travis/tools.sh
+
+jobs:
+  include:
+    - name: Checks (title, pre-commit, secrets)
+      install:
+        - install_uv
+        - install_flutter
+      script:
+        - .travis/pr_title.sh
+        # The hooks on the files changed since the base branch (a pull request) or the previous push.
+        # gitleaks has its own step, the Flutter jobs run the analyzer on the whole app.
+        - |
+          if [ "$TRAVIS_PULL_REQUEST" != false ]; then
+            git fetch --quiet origin "+refs/heads/$TRAVIS_BRANCH:refs/remotes/origin/$TRAVIS_BRANCH"
+            from=$(git merge-base "origin/$TRAVIS_BRANCH" HEAD)
+          else
+            from=${TRAVIS_COMMIT_RANGE%%..*}
+          fi
+          SKIP=gitleaks,flutter-analyze-desktop,flutter-analyze-mobile \
+            uvx pre-commit@4.7.0 run --show-diff-on-failure --from-ref "${from:-HEAD~1}" --to-ref HEAD
+        - .travis/gitleaks.sh
+
+    - name: Daemon
+      services:
+        - docker
+      env:
+        # Login of daemon/compose.yaml; the password is drawn at random below.
+        - DEMO_SHARE_USER=ci
+        - DEMO_SHARE_ROOT=./share-ci
+      install:
+        - skip_unless_changed daemon
+        - install_uv
+        - install_flutter # dart, for the generated API client
+      script:
+        - cd daemon
+        - uv sync --locked
+        - timeout 15m uv run pytest # about 2 min when it works: a hung test must not hold the only job
+        - uv run python scripts/build_exe.py
+        # packages/api_client must match the API.
+        - uv run python scripts/generate_api_client.py
+        - git status --short ../packages/api_client
+        - test -z "$(git status --porcelain ../packages/api_client)"
+        # Integration tests against the demo share, on a few small generated files at names of the
+        # demo manifest: no demo media is downloaded. No password in the repository: a new one per job.
+        - export DEMO_SHARE_PASSWORD=$(openssl rand -hex 16)
+        - |
+          mkdir -p share-ci/Films "share-ci/Series/Caminandes/Saison 1"
+          for name in "Films/Coffee Run.mp4" "Films/Wing It! (2023).mp4" "Films/test5.mkv" \
+                      "Series/Caminandes/Saison 1/Caminandes - Épisode 1 - Llama Drama.mp4" \
+                      "Series/Caminandes/Saison 1/Caminandes 1x02 Gran Dillama.mp4"; do
+            head -c 65536 /dev/urandom > "share-ci/$name"
+          done
+        - docker compose up --detach --wait --build
+        - MEDIAD_TEST_SHARE_URL=http://127.0.0.1:8080/media MEDIAD_TEST_SHARE_USER=$DEMO_SHARE_USER
+          MEDIAD_TEST_SHARE_PASSWORD=$DEMO_SHARE_PASSWORD timeout 10m uv run pytest -m integration -rs
+      after_failure:
+        - docker compose --file "$TRAVIS_BUILD_DIR/daemon/compose.yaml" logs
+
+    - name: Desktop app (Linux)
+      install:
+        - skip_unless_changed desktop
+        - sudo apt-get update -qq
+        - sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev
+        - install_flutter
+      script:
+        - cd apps/desktop
+        - flutter pub get
+        - flutter analyze
+        - flutter test
+        - flutter build linux --release
+
+    - name: Mobile app
+      install:
+        - skip_unless_changed mobile
+        - install_flutter
+        - sudo apt-get update -qq
+        - install_android_sdk
+      script:
+        - cd apps/mobile
+        - flutter pub get
+        - flutter analyze
+        - flutter test
+        - flutter build apk --debug
+
+    - name: Documentation site
+      install:
+        - skip_unless_changed docs
+        - install_uv
+      script:
+        # strict in mkdocs.yml: a broken link or a page missing from nav fails the build.
+        - uvx --with "mkdocs-material==$MKDOCS_MATERIAL_VERSION" "mkdocs@$MKDOCS_VERSION" build
