@@ -14,7 +14,7 @@ whoever writes a new theme. How the app reads it is in [desktop themes](../deskt
 | File | Name | What it is |
 |---|---|---|
 | `veillee.json` | Veillée | The default theme: ink blue, cream and amber ([art direction](art-direction.md)) |
-| `repere.json` | Contraste élevé (Repère) | The high-contrast colour theme: black, white and yellow |
+| `repere.json` | High contrast (Repère) | The high-contrast colour theme: black, white and yellow |
 
 Both are taken from `themes` in [design-tokens.json](design-tokens.json), value for value. The full
 high-contrast theme (its own layout and sizes) is #156.
@@ -27,7 +27,7 @@ Every field is required. A file with a missing or wrong field is refused (see [C
 |---|---|---|
 | `format` | integer | The version of this format: `1`. A file of another version is refused. |
 | `id` | string | The file name without `.json`. It is what the daemon saves in the profile settings (`theme`), so never rename the file of a shipped theme. |
-| `name` | string | The name shown in the list of themes and read by the screen reader. French, sentence case. |
+| `name` | string | The name shown in the list of themes and read by the screen reader. English, sentence case; the name of a theme (Veillée, Repère) stays as it is. |
 | `color` | object | The 19 colour roles below, all of them. |
 | `font.title.family` | string | Font of the titles (screen, section, dialog titles). |
 | `font.title.weight` | integer | Weight of the titles: 100 to 900, a multiple of 100. |
@@ -163,7 +163,7 @@ The ratios of the shipped themes are in the [style guide](style-guide.md#checked
 {
   "format": 1,
   "id": "repere",
-  "name": "Contraste élevé (Repère)",
+  "name": "High contrast (Repère)",
   "color": {
     "background": "#000000",
     "menuBackground": "#0E0E0E",

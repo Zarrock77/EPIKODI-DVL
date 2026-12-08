@@ -52,7 +52,7 @@
       "focus": { "width": 5, "offset": 6, "color": "#F4F1EA", "scale": 1.05 }
     },
     "repere": {
-      "name": "Contraste élevé (Repère)",
+      "name": "High contrast (Repère)",
       "color": {
         "background": "#000000",
         "menuBackground": "#0E0E0E",
