@@ -109,7 +109,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 | `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles, the focus ring given to the buttons |
-| `test/canvas_test.dart` | `TvCanvas` at 1080p, 720p, 4K and in a square window |
+| `test/canvas_test.dart` | `TvCanvas` at 1080p, 720p, 4K, in a square window and in a minimised one |
 | `test/daemon_gate_test.dart` | The startup and error screens with a fake launcher: one message per case, Retry, Quit, contrast, the restart notice |
 
 Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are not described here.

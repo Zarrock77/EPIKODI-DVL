@@ -60,11 +60,11 @@ its own. A theme is a data file: its format, field by field, and how to write on
 ## Contrast check
 
 `contrastPairs` lists each pair of roles the interface draws one on the other and its minimum ratio
-(4.5:1 for text, 3:1 for the focus ring and borders); the pairs are listed in
+(4.5:1 for text, 3:1 for the focus ring and borders, 7:1 for the QR code); the pairs are listed in
 [theme format](../design/theme-format.md#contrast). `contrast(a, b)` is the WCAG formula.
 
 - The loader refuses a theme that misses a pair, so a theme added later cannot lower the contrast
-  of the interface.
+  of the interface. It also checks `playerText` on the veils over a picture (`scrim`, the poster veil).
 - `test/theme_test.dart` reads every file of `assets/themes/`, checks that none is refused, and
   checks each pair of each file with a message that names the pair. It runs offline in
   `flutter test` and in the CI.
@@ -79,7 +79,8 @@ its own. A theme is a data file: its format, field by field, and how to write on
 - `test/theme_test.dart`: the shipped files, their contrast, the mapping, the focus ring given to the
   buttons, the row order, and a refusal with its reason for a missing role, a colour that is not hex,
   an unknown font, an unknown or repeated row, another format version, a text below 4.5:1, a
-  translucent text, a wrong title weight and a missing or too thin focus ring; a refused file
+  translucent text, a wrong title weight, a missing or too thin focus ring, a ring that reaches past
+  the room around a poster, a QR code too faint or inverted and a player text unreadable on its veils; a refused file
   left out, an unknown id giving the default theme.
 - `test/settings_page_test.dart`, group « Display and themes »: the list and its semantics, a switch
   applied at once and saved through the fake client with the focus kept, a refused save, the saved

@@ -35,7 +35,8 @@ abstract final class PosterMeasures {
   static const barSide = 14.0;
   static const barBottom = 12.0;
 
-  /// Room left around the grid so the ring of a focused, grown poster is never clipped.
+  /// Room left around the grid so the ring of a focused, grown poster is never clipped. A theme whose
+  /// ring reaches further is refused (`DvlTheme.fromJson`).
   static const margin = 24.0;
 }
 
@@ -206,10 +207,7 @@ class _PosterGridState extends State<PosterGrid> {
   }
 
   /// The ring of a focused poster, grown or not, reaches this far outside the poster.
-  double get _reach {
-    final focus = DvlTheme.of(context).focus;
-    return focus.extent + PosterMeasures.height * (focus.scale - 1) / 2;
-  }
+  double get _reach => DvlTheme.of(context).focus.reach(PosterMeasures.height);
 
   void _jumpToRow(int row) {
     final position = _scroll.position;

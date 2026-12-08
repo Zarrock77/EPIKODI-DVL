@@ -45,6 +45,43 @@ void main() {
     );
   }
 
+  for (final window in const [Size.zero, Size(1920, 0), Size(0, 1080)]) {
+    testWidgets(
+      'a window of ${window.width} × ${window.height} (minimised) lays out, and keeps what is open',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        Future<void> resize(Size size) async {
+          tester.view.physicalSize = size;
+          await tester.pump();
+        }
+
+        await resize(const Size(1280, 720));
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => TvCanvas(child: child!),
+            home: const Scaffold(body: Text('Home')),
+          ),
+        );
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('A film')),
+              ),
+            );
+        await tester.pumpAndSettle();
+
+        await resize(window);
+        expect(tester.takeException(), isNull);
+
+        await resize(const Size(1280, 720));
+        expect(tester.takeException(), isNull);
+        expect(find.text('A film'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('text grows with the screen: 24 on the canvas is 48 in 4K', (
     tester,
   ) async {

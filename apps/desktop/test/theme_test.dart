@@ -295,6 +295,40 @@ void main() {
         (json) => json['focus']['scale'] = 0.9,
         'scale of 1 at least',
       ),
+      'a focus scale that takes the ring past the room around a poster': (
+        (json) => json['focus']['scale'] = 1.1,
+        'focus: the ring reaches 25.3 outside a focused poster',
+      ),
+      'a focus ring too thick and too far for that room': (
+        (json) => json['focus'] = {'width': 10, 'offset': 10, 'scale': 1.05},
+        'focus: the ring reaches 27.6 outside a focused poster',
+      ),
+      'a QR code too faint for a phone': (
+        (json) => json['color']['qrModule'] = '#777777',
+        'qrModule on qrBackground has a contrast of',
+      ),
+      'a QR code with light modules on a dark square': (
+        (json) => (json['color'] as Map<String, dynamic>).addAll({
+          'qrModule': '#FFFFFF',
+          'qrBackground': '#000000',
+        }),
+        'qrModule must be darker than qrBackground',
+      ),
+      'a scrim too thin for its text over a light poster': (
+        (json) => json['color']['scrim'] = '#00000033',
+        'playerText on scrim has a contrast of',
+      ),
+      'a dark player text, unreadable on the black veils': (
+        (json) => (json['color'] as Map<String, dynamic>).addAll({
+          'playerText': '#000000',
+          'scrim': '#FFFFFFE6',
+        }),
+        'playerText on the poster veil has a contrast of',
+      ),
+      'a translucent player text': (
+        (json) => json['color']['playerText'] = '#FFFFFF80',
+        'colour playerText must be opaque',
+      ),
       'a title weight out of range': (
         (json) => json['font']['title']['weight'] = 650,
         'weight 650',

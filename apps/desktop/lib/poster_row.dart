@@ -135,10 +135,8 @@ class _PosterRowState extends State<PosterRow> {
       _nodes[index] ??= FocusNode(debugLabel: '${widget.title}: poster $index');
 
   /// The ring of a focused, grown poster reaches this far outside it.
-  double get _reach {
-    final focus = DvlTheme.of(context).focus;
-    return focus.extent + PosterMeasures.rowHeight * (focus.scale - 1) / 2;
-  }
+  double get _reach =>
+      DvlTheme.of(context).focus.reach(PosterMeasures.rowHeight);
 
   void _focused(String label, BuildContext cell) {
     final motion = DvlTheme.of(context).motion;

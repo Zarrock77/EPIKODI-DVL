@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'focus_style.dart';
+import 'poster_grid.dart' show PosterMeasures;
 
 /// The colour roles of a theme (`docs/design/ui-spec.md`, 2.1). Widgets use a role, never a hex code.
 enum ColorRole {
@@ -140,7 +141,7 @@ class DvlTextStyles {
 
 /// The colour pairs the interface draws one on the other, and the WCAG contrast each must reach
 /// (ui-spec 10, `docs/design/style-guide.md#2-colours`): 4.5:1 for text, 3:1 for the focus ring and the
-/// edges of controls. A theme that misses one is refused.
+/// edges of controls, 7:1 for the QR code a phone reads. A theme that misses one is refused.
 final contrastPairs = <(ColorRole, ColorRole, double)>[
   for (final fill in [
     ColorRole.background,
@@ -167,6 +168,7 @@ final contrastPairs = <(ColorRole, ColorRole, double)>[
     ColorRole.menuBackground,
   ])
     (ColorRole.border, fill, 3),
+  (ColorRole.qrModule, ColorRole.qrBackground, 7),
 ];
 
 /// The WCAG 2.2 contrast ratio of two opaque colours, from 1 to 21.
@@ -212,6 +214,10 @@ class DvlFocus {
   /// How far the ring reaches outside the element: the room a list leaves around its items, so the
   /// ring is never clipped.
   double get extent => width + gap;
+
+  /// How far the ring reaches outside an element [height] high that grows to [scale]: the ring grows
+  /// with it.
+  double reach(double height) => (height / 2 + extent) * scale - height / 2;
 }
 
 /// The durations of ui-spec 11 (`motion` in `design-tokens.json`), the same in every theme. With
@@ -312,6 +318,14 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
         'focus: width of 2 at least, offset of 0 at least, scale of 1 at least',
       );
     }
+    // The grids and the rows leave a fixed room around the posters: a ring past it would be clipped.
+    final reach = focus.reach(PosterMeasures.height);
+    if (reach > PosterMeasures.margin) {
+      throw FormatException(
+        'focus: the ring reaches ${reach.toStringAsFixed(1)} outside a focused poster, '
+        'above ${PosterMeasures.margin}: lower width, offset or scale',
+      );
+    }
     final home = _get<Map<String, Object?>>(root, 'home');
     final rows = [
       for (final row in _get<List<Object?>>(home, 'rows'))
@@ -342,15 +356,45 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
           throw FormatException('colour ${role.name} must be opaque (#RRGGBB)');
         }
       }
-      final ratio = contrast(theme.color(fore), theme.color(back));
-      if (ratio < minimum) {
-        throw FormatException(
-          '${fore.name} on ${back.name} has a contrast of '
-          '${ratio.toStringAsFixed(2)}:1, below $minimum:1',
+      _checkContrast(
+        '${fore.name} on ${back.name}',
+        contrast(theme.color(fore), theme.color(back)),
+        minimum,
+      );
+    }
+    // Many phones do not read light modules on a dark square, whatever the contrast.
+    if (theme.color(ColorRole.qrModule).computeLuminance() >
+        theme.color(ColorRole.qrBackground).computeLuminance()) {
+      throw const FormatException('qrModule must be darker than qrBackground');
+    }
+    // playerText is drawn on translucent veils over any picture: the lightest and the darkest ones
+    // are the worst cases.
+    final ink = theme.color(ColorRole.playerText);
+    if (ink.a < 1) {
+      throw const FormatException('colour playerText must be opaque (#RRGGBB)');
+    }
+    final veils = {
+      'scrim': theme.color(ColorRole.scrim),
+      'the poster veil': PictureShades.posterVeil,
+    };
+    for (final MapEntry(key: name, value: veil) in veils.entries) {
+      for (final picture in const [Color(0xFFFFFFFF), Color(0xFF000000)]) {
+        _checkContrast(
+          'playerText on $name',
+          contrast(ink, Color.alphaBlend(veil, picture)),
+          4.5,
         );
       }
     }
     return theme;
+  }
+
+  static void _checkContrast(String pair, double ratio, double minimum) {
+    if (ratio < minimum) {
+      throw FormatException(
+        '$pair has a contrast of ${ratio.toStringAsFixed(2)}:1, below $minimum:1',
+      );
+    }
   }
 
   /// The Material theme: the roles mapped as ui-spec 2.3 says, and this extension.

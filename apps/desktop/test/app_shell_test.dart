@@ -301,6 +301,11 @@ void main() {
     },
   );
 
+  testWidgets('the logo of the menu is read once, as « DVL »', (tester) async {
+    await openShell(tester);
+    expect(find.bySemanticsLabel('DVL'), findsOneWidget);
+  });
+
   testWidgets('Back on the Home menu entry does nothing', (tester) async {
     await openShell(tester);
 

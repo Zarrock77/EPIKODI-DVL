@@ -51,14 +51,14 @@ posters are not loaded in them.
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
-- `app_shell_test.dart` (17 tests): the app opens on Home with the focus on its entry, then on its
+- `app_shell_test.dart` (20 tests): the app opens on Home with the focus on its entry, then on its
   first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
   returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
   the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
   entry, and Right still goes into it; at 150 % text size the menu scrolls so that the whole ring
-  stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
+  stays in view; the logo is read as « DVL »; Back does nothing on Home; the menu is a named `navigation` region of links with the
   open one selected; the ring is on the focused entry and the open one is bold; a click opens a
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
   built-in speech reads the entries, the open one as selected; a screen reader can read every

@@ -77,7 +77,9 @@ The specification draws the interface on a 1920 × 1080 canvas and scales it to 
 - it lays its child out 1080 high, as wide as the window allows at that height (1920 on a 16:9
   screen), then scales it to the window: 720p shrinks it by a third, 4K doubles it;
 - `MaterialApp.builder` puts it around the navigator, so every page, dialog and the player get it;
-- inside, `MediaQuery` gives the canvas size, so no widget mixes canvas and screen pixels.
+- inside, `MediaQuery` gives the canvas size, so no widget mixes canvas and screen pixels;
+- a window 0 high or wide (minimised) has no scale: the child is laid out on the 1920 × 1080 canvas and
+  not drawn. It stays mounted, so the open page and the player are kept.
 
 Every measure in `lib/` (`ScreenMeasures`, `PosterMeasures`, the `_Frame` of the shell, the measures
 of the player...) is a canvas pixel. The player overlay had a scale of its own before this one; it
@@ -125,6 +127,8 @@ card. Veillée: 5 px, 6 px away, 1.05; Repère: 6 px, 6 px away, 1.05.
 - `FocusRing` draws it outside the element in the `focus` role; a list leaves `focus.extent`
   (width + gap) around its items so it is never clipped.
 - `FocusableCard` and the posters grow to `focus.scale`, with an edge of the ring's width.
+  `focus.reach(height)` is how far the ring of a grown element goes; a theme where it passes the 24
+  left around the posters (`PosterMeasures.margin`) is refused.
 - `buttonFocus(colour, width)` is the focus of a Material button: a side of the ring's width when it
   is focused. The `ThemeData` gives it to every filled, outlined, text, elevated and icon button, so a
   screen sets no focus style of its own. The player passes `playerText` instead of `focus`.
@@ -152,8 +156,10 @@ The top of the left menu shows the DVL symbol (48 high) and wordmark (36 high), 
   without `focus`, with a width of 1 or a scale under 1; the label above a filled text field, drawn at
   24.
 - `test/canvas_test.dart`: the canvas size seen inside and the size on the screen at 1080p, 720p, 4K
-  and in a square window; a text of 24 drawn 48 high in 4K.
-- `test/app_shell_test.dart`: at 150 % text size the menu scrolls and keeps the focus ring in view.
+  and in a square window; a window 0 high or wide, which throws nothing and keeps the open page; a text
+  of 24 drawn 48 high in 4K.
+- `test/app_shell_test.dart`: at 150 % text size the menu scrolls and keeps the focus ring in view; the
+  logo is read as « DVL ».
 - The contrast tests of the screens (`settings_page_test.dart`, `poster_grid_test.dart`,
   `resume_dialog_test.dart`...) read the roles of the default theme, and the focus tests its ring.
 
