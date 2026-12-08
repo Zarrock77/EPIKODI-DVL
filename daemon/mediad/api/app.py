@@ -11,6 +11,8 @@ import os
 import posixpath
 import re
 import secrets
+import shutil
+import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
@@ -30,6 +32,8 @@ from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
+from ..extensions.manager import ExtensionManager
+from ..extensions.runtime import find_deno
 from ..library import images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
@@ -47,6 +51,7 @@ from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
 from .errors import ApiError, install_error_codes
+from .extensions import add_extension_routes
 from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
@@ -271,6 +276,7 @@ def create_app(
     host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
     port: int = 8000,
     image_cache_bytes: int = Settings.image_cache_mb * MB,
+    deno: Path | None = None,  # MEDIAD_DENO; None: next to mediad, else daemon/bin (extensions/runtime.py)
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None).
 
@@ -299,12 +305,19 @@ def create_app(
     async def lifespan(_: FastAPI):
         if registrar:
             await registrar.register({"api": str(API_VERSION), "id": daemon_id})
+        # The extensions that were running before the stop, in the background: /health never waits for them.
+        starting = asyncio.create_task(extensions.startup())
         try:
             yield
         finally:
-            if registrar:
+            if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
+            starting.cancel()
+            await asyncio.gather(starting, return_exceptions=True)
+            await extensions.shutdown()
             db.close()
+            if not db_path:  # in memory: the extension folders were temporary too
+                shutil.rmtree(data_folder, ignore_errors=True)
 
     # operationId = function name, so the generated Dart methods are called health(), scan()...
     # No built-in docs pages: they would be open. The schema is served below, behind a token.
@@ -326,6 +339,10 @@ def create_app(
     add_catalogue_routes(app, db, any_token, image_folder)
     events = EventHub(lambda: player.snapshot())
     add_profile_routes(app, db, any_token, local_only, events.publish)
+    # Extensions live in the data folder next to the database; in memory, in a temporary folder.
+    data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
+    extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)
+    add_extension_routes(app, extensions, any_token, local_only)
     progress = ProgressRecorder(db, clock)
 
     def publish(type_: str, **fields) -> None:
@@ -792,4 +809,5 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         host=settings.host if settings.mdns else None,
         port=settings.port,
         image_cache_bytes=settings.image_cache_mb * MB,
+        deno=settings.deno,
     )

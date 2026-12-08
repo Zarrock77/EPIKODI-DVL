@@ -69,8 +69,8 @@ jobs:
         run: |
           uv sync --locked
           uv run python scripts/build_exe.py
-      # shortcut: no Deno runtime yet; once #381 pins a version, download it here from its release,
-      # check its checksum and put it next to mediad (ADR 0007).
+      # shortcut: Deno is not shipped yet (#353): `uv run python scripts/install_deno.py --target <folder
+      # of mediad>` downloads the pinned version and checks its checksum (#381, ADR 0007).
       - name: Desktop app
         working-directory: apps/desktop
         run: |
@@ -126,8 +126,8 @@ jobs:
         run: |
           uv sync --locked
           uv run python scripts/build_exe.py
-      # shortcut: no Deno runtime yet; once #381 pins a version, download deno.exe here from its
-      # release, check its checksum and put it next to mediad.exe (ADR 0007).
+      # shortcut: Deno is not shipped yet (#354): `uv run python scripts/install_deno.py --target <folder
+      # of mediad.exe>` downloads the pinned version and checks its checksum (#381, ADR 0007).
       - run: flutter pub get
         working-directory: apps/desktop
       # Same as the Windows desktop job of ci.yml (docs/ci/pipeline.md): the media_kit archives are

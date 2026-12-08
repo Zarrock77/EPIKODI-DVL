@@ -44,8 +44,9 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   `source_unreachable`; use the http address of the NAS ([ADR 0009](../adr/0009-network-share-protocol.md)).
 - **Not everything is in the database yet.** Paired devices, sources, indexed files, the catalogue,
   the profiles, the playback progress and the share logins (encrypted) are; the index progress and the player state are still in memory.
-  Each story adds its tables as a migration ([database.md](database.md)). The `extensions` package
-  only validates packages: installing and running an extension come with #137 (`shortcut:` in its `__init__.py`).
+  Each story adds its tables as a migration ([database.md](database.md)). Extensions run, with
+  the limits of [extension-runtime.md](extension-runtime.md#known-limits): no CPU or memory cap but
+  the heap, and no restart after a failure (#144).
 - **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the
   `snapshot` has no `profile_id`, until `/ws/events` exists (#261; `shortcut:` in
   `mediad/api/profiles.py`). A phone reads `GET /profiles/active` instead ([profiles.md](profiles.md)).

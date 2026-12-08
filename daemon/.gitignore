@@ -1,1 +1,3 @@
 dist/
+# The Deno runtime installed by scripts/install_deno.py
+bin/
