@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,17 @@ String spokenFor(WidgetTester tester, Finder finder) =>
     describeNode(tester.getSemantics(finder).getSemanticsData());
 
 void main() {
+  // The real process, silent. A voice that no longer reads its input does not see it close either.
+  test('the Windows voice still reads its input after the first sentence, and stops with the app', () async {
+    final voice = WindowsVoice(volume: 0);
+    for (final text in ['Home, link', 'Veillée, button', 'Settings, link']) {
+      await voice.speak(text);
+      // Long enough for the voice to wait for the next line.
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    await voice.close().timeout(const Duration(seconds: 10));
+  }, skip: Platform.isWindows ? false : 'the Windows voice only');
+
   testWidgets('says the label, the value, the role, the state and the hint', (
     tester,
   ) async {

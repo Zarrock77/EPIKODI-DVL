@@ -16,7 +16,7 @@ typedef Speak = Future<void> Function(String text);
 Speak? systemSpeak() => Platform.isLinux
     ? _speakWithSpeechDispatcher
     : Platform.isWindows
-    ? _WindowsVoice().speak
+    ? WindowsVoice().speak
     : null;
 
 // shortcut: needs the speech-dispatcher package on the system and starts one process per sentence;
@@ -33,12 +33,27 @@ Future<void> _speakWithSpeechDispatcher(String text) async {
 /// The Windows voice, through `System.Speech` in one PowerShell process that lives as long as the
 /// app: it reads one sentence per line of its input, and each line cuts the one before. It stops by
 /// itself when the app closes its input (when the app quits).
-class _WindowsVoice {
+///
+/// Dart opens that input as an overlapped (asynchronous) pipe. `[Console]::In` reads it synchronously
+/// and never gets a line written while it waits: the voice stopped after one sentence. The script
+/// therefore reads the same handle through an asynchronous pipe stream. .NET Framework has no public
+/// way to get the handle, hence the reflection.
+@visibleForTesting
+class WindowsVoice {
+  WindowsVoice({this.volume = 100});
+
+  /// From 0 (silent, for the tests) to 100.
+  final int volume;
+
   static const _script = r'''
-[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+$handle = [Console].GetProperty('ConsoleInputHandle', [System.Reflection.BindingFlags]'NonPublic,Static').GetValue($null, $null)
+$safe = New-Object Microsoft.Win32.SafeHandles.SafePipeHandle($handle, $false)
+$pipe = New-Object System.IO.Pipes.NamedPipeClientStream([System.IO.Pipes.PipeDirection]::In, $true, $true, $safe)
+$reader = New-Object System.IO.StreamReader($pipe, [System.Text.Encoding]::UTF8)
 Add-Type -AssemblyName System.Speech
 $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
-while ($null -ne ($line = [Console]::In.ReadLine())) {
+$voice.Volume = [int]$env:DVL_VOICE_VOLUME
+while ($null -ne ($line = $reader.ReadLine())) {
   $voice.SpeakAsyncCancelAll()
   if ($line) { [void]$voice.SpeakAsync($line) }
 }
@@ -57,14 +72,25 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
     }
   }
 
+  /// Closes the input of the voice, as when the app quits, and waits for its end.
+  Future<void> close() async {
+    final process = await _process;
+    if (process == null) return;
+    await process.stdin.close();
+    await process.exitCode;
+  }
+
   Future<Process> _start() async {
-    final process = await Process.start('powershell', [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      _script,
-    ]);
+    final process = await Process.start(
+      'powershell',
+      ['-NoProfile', '-NonInteractive', '-Command', _script],
+      environment: {'DVL_VOICE_VOLUME': '$volume'},
+    );
     process.stdin.encoding = utf8;
+    unawaited(process.stdout.drain<void>());
+    process.stderr
+        .transform(const SystemEncoding().decoder)
+        .listen((error) => debugPrint('Speech synthesis: $error'));
     // A voice that stopped is started again for the next sentence.
     unawaited(process.exitCode.then((_) => _process = null));
     unawaited(process.stdin.done.catchError((Object _) {}));

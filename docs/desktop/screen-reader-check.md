@@ -116,20 +116,31 @@ How it works (`lib/speech.dart`):
 - Each new sentence cuts the one being read, as the focus moved on.
 - The voice: `spd-say` (speech-dispatcher) on Linux; on Windows the system voice (SAPI,
   `System.Speech`) through one PowerShell process started with the first sentence and kept for the
-  life of the app, one line per sentence. No package is added. Checked on Windows 10 that the script
-  runs and that the voices are installed (Hortense, Zira, David); not yet heard through the whole
-  app, which is the check of #399.
+  life of the app, one line per sentence. No package is added. The script reads its input through an
+  asynchronous stream, because Dart opens it as an overlapped pipe: read with `[Console]::In`, the
+  voice said one sentence, then nothing, and stayed alive after the app (found by ear on 2026-12-08,
+  #399).
 - The switch's description says not to use it with a screen reader: both would speak.
 
-Tests: `test/speech_test.dart` (what is said for each role and state, the startup error with its
-button, a volume from the phone, a result after its panel closed, nothing with the switch off), `test/settings_page_test.dart` (the
+Tests: `test/speech_test.dart` (on Windows, the real voice process, silent, over several sentences;
+what is said for each role and state, the startup error with its button, a volume from the phone, a
+result after its panel closed, nothing with the switch off), `test/settings_page_test.dart` (the
 switch) and, in the test of each screen, the sentences heard on that screen with a fake voice.
 
 ## Full walkthrough (#399)
 
-**Not run yet.** The protocol below is ready; the results, the date and the versions (NVDA, Orca, the
-system) go here once it is done. Run it three times, with the keyboard only: NVDA on Windows, Orca on
-Linux, then the built-in speech with no screen reader.
+The same flow, with the keyboard only, run three times: NVDA on Windows, the built-in speech with no
+screen reader, and Orca on Linux. Results on 2026-12-08, Windows 10 Home 22H2 (19045.6466), debug build:
+
+| Run | Result |
+|---|---|
+| NVDA 2026.3 (2026.3.0.58174) | Heard as expected, no defect reported |
+| Built-in speech, NVDA closed | One defect, fixed: it stopped after its first sentence (see [above](#built-in-speech-synthesis)). Run again after the fix: heard as expected |
+| Orca | **Not run yet**: it needs a Linux machine |
+
+Checked by ear: the NVDA log was at its normal level, so it holds no sentence to quote. Not confirmed: a
+real phone paired until the end of step 7 (no phone was paired in the database afterwards), so the
+« Revoke » row is only covered by the widget tests.
 
 Before starting:
 

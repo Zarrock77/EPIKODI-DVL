@@ -148,8 +148,8 @@ Limits found by reading the code (not marked in the code yet):
   its language, while the app is in English. It reads the screen title only when the focus enters a
   page, a dialog or a section, not a region inside them. It reads an element when the focus reaches
   it, not when its state changes under the focus: Enter on a chip (« Show the password », what a
-  share holds) is silent, where a screen reader may say the new state. Not heard yet through the
-  whole app (#399).
+  share holds) is silent, where a screen reader may say the new state. Heard through the app on
+  Windows only, not on Linux (#399).
 - At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
   test of the detail page, which checks its page alone).
 - Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since

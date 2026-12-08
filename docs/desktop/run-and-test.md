@@ -106,7 +106,7 @@ posters are not loaded in them.
   them; the stream URL of the tools and the auth headers; `GET /devices`
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
-- `speech_test.dart` (5 tests) and `device_settings_test.dart` (4 tests): see
+- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (4 tests): see
   [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
   [settings.md](settings.md#built-in-speech-setting).
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
