@@ -1,8 +1,11 @@
-"""Extension packages built inside the tests: no binary package is committed (#380)."""
+"""Extension packages built inside the tests: no binary package is committed (#380, #385)."""
 
 import json
 import zipfile
 from pathlib import Path
+
+EXTENSIONS = Path(__file__).parent / "extensions"  # the test extensions, as sources
+SDK = Path(__file__).resolve().parents[2] / "extensions" / "sdk" / "dvl.ts"
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -41,3 +44,12 @@ def build(
         for info, data in entries:
             archive.writestr(info, data)
     return path
+
+
+def pack(folder: Path, name: str, **changes) -> Path:
+    """`folder`/<name>.dvlx from tests/extensions/<name>/ and the SDK helper, with manifest fields changed."""
+    source = EXTENSIONS / name
+    fields = json.loads((source / "manifest.json").read_text(encoding="utf-8")) | changes
+    files = {p.name: p.read_bytes() for p in source.iterdir() if p.name != "manifest.json"}
+    path = build(folder, fields, files | {"dvl.ts": SDK.read_bytes()})
+    return path.replace(folder / f"{name}.dvlx")

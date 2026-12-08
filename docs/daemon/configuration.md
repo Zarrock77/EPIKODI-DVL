@@ -23,6 +23,7 @@ before anything starts, with a message naming the variable and exit code 2.
 | `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). The folder also holds `secret.key`, the key of the share logins ([credentials.md](credentials.md)). |
 | `MEDIAD_IMAGE_CACHE_MB` | `500` | Cap of the image cache (`cache/images/` in the data folder), in MB of 1,048,576 bytes; a whole number, 1 or more. Above it the least recently used images are evicted ([image-cache.md](image-cache.md)). |
 | `MEDIAD_LOG_LEVEL` | `INFO` | Lowest level written to the log: `DEBUG`, `INFO`, `WARNING` or `ERROR` (any case). |
+| `MEDIAD_DENO` | next to `mediad`, else `daemon/bin` | Path of the Deno binary that runs the extensions. When set, no other place is tried; without a binary, extensions cannot start (`503`). See [extension-runtime.md](extension-runtime.md#launching-deno). |
 | `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app; it also closes the pipe to stop the daemon cleanly. Leave it unset when running from a terminal or a container. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.

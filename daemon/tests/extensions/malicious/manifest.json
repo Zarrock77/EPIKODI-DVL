@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.malicious",
+  "name": "Test malicious",
+  "version": "1.0.0",
+  "author": "DVL tests",
+  "description": "Tries what an extension must not do (prototypes/extension-isolation/deno).",
+  "type": "widget",
+  "permissions": [],
+  "api_version": 1,
+  "entry": "main.ts"
+}

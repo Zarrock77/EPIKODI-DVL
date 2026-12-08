@@ -75,6 +75,7 @@ DEVICE_OK = [
     ("GET", "/avatars", None),
     ("GET", "/avatars/x", None),
     ("GET", "/images/1?size=thumb", None),
+    ("GET", "/extensions", None),
 ]
 FOLDER = {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}
 LOCAL_ONLY = [
@@ -91,6 +92,10 @@ LOCAL_ONLY = [
     ("DELETE", "/profiles/1", None),
     ("POST", "/profiles/1/activate", None),
     ("PATCH", "/profiles/1/settings", {"theme": "repere"}),
+    ("POST", "/extensions", None),  # no package: a 422 for the local token
+    ("POST", "/extensions/x/start", None),
+    ("POST", "/extensions/x/stop", None),
+    ("DELETE", "/extensions/x", None),
 ]
 
 

@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)), `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)), `subtitle` (`0011_subtitle.sql`, see [subtitles.md](subtitles.md)) and `artist`, `album`, `track` and `album_genre` (`0012_music.sql`, see [music.md](music.md)) exist. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)), `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)), `subtitle` (`0011_subtitle.sql`, see [subtitles.md](subtitles.md)) `artist`, `album`, `track` and `album_genre` (`0012_music.sql`, see [music.md](music.md)), and `extension` and `extension_permission` (`0013_extensions.sql`, see [extension-runtime.md](extension-runtime.md)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -285,7 +285,7 @@ erDiagram
 | | `path` | Install folder |
 | | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
-| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142) |
+| `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142); deleted with its extension. Created by `0013_extensions.sql` ([extension-runtime.md](extension-runtime.md)) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |
 | `daemon` | `id` | The daemon id: 32 hexadecimal characters, created once by the migration, one row ([discovery.md](discovery.md)) |
 

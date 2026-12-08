@@ -61,6 +61,7 @@ nav:
           - daemon/events.md
           - daemon/network-sources.md
           - daemon/streaming.md
+          - daemon/extension-runtime.md
           - daemon/subtitles.md
           - daemon/credentials.md
           - daemon/run-and-test.md

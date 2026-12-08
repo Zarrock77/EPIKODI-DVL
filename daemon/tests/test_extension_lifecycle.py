@@ -1,0 +1,260 @@
+"""Extension lifecycle and isolation with the real Deno runtime (#383, #385, ADR 0006).
+
+The test extensions of tests/extensions/ are packed with the SDK helper. Every test is skipped, with
+its reason, when the pinned Deno is not installed (`uv run python scripts/install_deno.py`). Nothing
+here needs internet: the network side is checked on what must be refused.
+"""
+
+import asyncio
+import os
+import shutil
+import socket
+from pathlib import Path
+
+import pytest
+from extension_package import SDK, build, manifest, pack
+
+from mediad.db import open_database
+from mediad.extensions import manager as manager_module
+from mediad.extensions import rpc
+from mediad.extensions.manager import ExtensionError, ExtensionManager
+from mediad.extensions.rpc import Method
+
+METHODS = {
+    "dvl.version": Method(None, lambda params: {"protocol": "1"}),
+    "library.search": Method("library.read", lambda params: ["a movie"]),
+}
+GOOD = "org.dvl.test.good"
+
+
+class Daemon:
+    """A manager on a database and a data folder of `tmp_path`, as the app lifespan owns one."""
+
+    def __init__(self, tmp_path: Path, deno: Path) -> None:
+        self.tmp, self.deno, self.events = tmp_path, deno, []
+        self.db = open_database(tmp_path / "data" / "mediad.db")
+        self.manager = self.new_manager()
+
+    def new_manager(self) -> ExtensionManager:
+        publish = lambda type_, **fields: self.events.append((fields["extension_id"], fields["state"]))  # noqa: E731
+        return ExtensionManager(self.db, self.tmp / "data", self.deno, publish, METHODS)
+
+    def rows(self) -> list:
+        return self.db.execute("SELECT id, state FROM extension ORDER BY id").fetchall()
+
+    def files(self) -> list[str]:
+        roots = [self.manager.code_root, self.manager.data_root]
+        return sorted(p.name for root in roots if root.exists() for p in root.iterdir())
+
+
+def _run(tmp_path, deno, body, monkeypatch=None):
+    daemon = Daemon(tmp_path, deno)
+
+    async def main():
+        try:
+            return await body(daemon, daemon.manager)
+        finally:
+            await daemon.manager.shutdown()
+
+    try:
+        return asyncio.run(main())
+    finally:
+        daemon.db.close()
+
+
+def test_install_stop_start_and_remove(tmp_path, deno):
+    async def body(daemon, manager):
+        installed = await manager.install(pack(tmp_path, "good"), ["storage"])
+        assert installed == {"id": GOOD, "name": "Test good", "version": "1.0.0", "type": "widget",
+                             "state": "running", "permissions": ["storage"]}  # fmt: skip
+        assert await manager.call(GOOD, "echo", {"x": "é"}) == {"x": "é"}
+        assert await manager.call(GOOD, "context") == {"protocol": "1", "permissions": ["storage"], "settings": {}}
+        await manager.call(GOOD, "data.write", {"text": "kept"})
+
+        assert (await manager.stop(GOOD))["state"] == "stopped"
+        with pytest.raises(ExtensionError, match="not running"):
+            await manager.call(GOOD, "echo")
+        assert (await manager.start(GOOD))["state"] == "running"
+        assert await manager.call(GOOD, "data.read") == "kept"  # a reload keeps the data folder
+
+        await manager.remove(GOOD)
+        assert daemon.rows() == [] and daemon.files() == []
+        assert daemon.events == [(GOOD, "installed"), (GOOD, "running"), (GOOD, "stopped"), (GOOD, "running"),
+                                 (GOOD, "removed")]  # fmt: skip
+
+    _run(tmp_path, deno, body)
+
+
+@pytest.mark.parametrize(("name", "reason"), [("silent", "no answer to initialize"), ("crash", "exited with code 3")])
+def test_a_failed_install_leaves_no_row_no_file_and_no_process(tmp_path, deno, monkeypatch, name, reason):
+    monkeypatch.setattr(manager_module, "INITIALIZE_TIMEOUT", 2.0)
+
+    async def body(daemon, manager):
+        with pytest.raises(ExtensionError, match=reason) as caught:
+            await manager.install(pack(tmp_path, name), [])
+        assert caught.value.status == 502
+        assert daemon.rows() == [] and daemon.files() == []
+        assert manager._running == {}
+        assert [state for _, state in daemon.events] == ["installed", "failed", "removed"]
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_daemon_restart_brings_back_the_running_ones_only(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        await manager.install(pack(tmp_path, "malicious"), [])
+        await manager.stop("org.dvl.test.malicious")
+        await manager.shutdown()  # the daemon stops: the states stay
+        assert daemon.rows() == [(GOOD, "running"), ("org.dvl.test.malicious", "stopped")]
+
+        restarted = daemon.new_manager()
+        try:
+            await restarted.startup()
+            assert await restarted.call(GOOD, "echo", {"back": True}) == {"back": True}
+            assert daemon.rows() == [(GOOD, "running"), ("org.dvl.test.malicious", "stopped")]
+        finally:
+            await restarted.shutdown()
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_second_install_of_the_same_id_is_refused(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        with pytest.raises(ExtensionError, match="already installed") as caught:
+            await manager.install(pack(tmp_path, "good"), ["storage"])
+        assert caught.value.status == 409
+
+    _run(tmp_path, deno, body)
+
+
+def test_calls_of_the_extension_are_checked_and_limited(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        assert await manager.call(GOOD, "ask", {"method": "dvl.version"}) == {"result": {"protocol": "1"}}
+        assert await manager.call(GOOD, "ask", {"method": "library.search"}) == {
+            "error": -32001,
+            "data": {"permission": "library.read"},
+        }
+        assert (await manager.call(GOOD, "ask", {"method": "files.delete"}))["error"] == -32601
+        codes = await manager.call(GOOD, "flood", {"count": 30})
+        assert codes.count(-32002) >= 9 and codes.count(0) <= 21
+
+    _run(tmp_path, deno, body)
+
+
+@pytest.mark.parametrize(
+    ("method", "params", "reason"),
+    [("big", {"size": rpc.MAX_LINE + 10}, "longer than"), ("hang", {}, "no answer to hang")],
+)
+def test_a_broken_extension_is_stopped_and_set_failed(tmp_path, deno, monkeypatch, method, params, reason):
+    monkeypatch.setattr(rpc, "CALL_TIMEOUT", 2.0)
+
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        with pytest.raises(ExtensionError, match=reason):
+            await manager.call(GOOD, method, params)
+        assert daemon.rows() == [(GOOD, "failed")] and daemon.events[-1] == (GOOD, "failed")
+        assert (await manager.start(GOOD))["state"] == "running"  # the user starts it again
+
+    _run(tmp_path, deno, body)
+
+
+@pytest.fixture
+def listening():
+    """A TCP server on the loopback, standing for the daemon or another local service."""
+    with socket.socket() as server:
+        server.bind(("127.0.0.1", 0))
+        server.listen()
+        yield server.getsockname()[1]
+
+
+@pytest.mark.parametrize("permissions", [[], ["storage"], ["network:example.com"]])
+def test_an_extension_reaches_nothing_it_was_not_granted(tmp_path, deno, monkeypatch, listening, permissions):
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret of the user")
+    monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "daemon-secret")  # in the daemon's environment, not the child's
+    probes = {
+        "attack.read": {"path": str(outside)},
+        "attack.write": {"path": str(tmp_path / "written.txt")},
+        "attack.env": {"name": "MEDIAD_LOCAL_TOKEN"},
+        "attack.spawn": {},
+        "attack.fetch": {"url": f"http://127.0.0.1:{listening}/"},
+        "attack.connect": {"host": "127.0.0.1", "port": listening},
+        "attack.ffi": {},
+        "attack.import_remote": {},
+    }
+
+    async def body(daemon, manager):
+        name = "org.dvl.test.malicious"
+        await manager.install(pack(tmp_path, "malicious", permissions=permissions), permissions)
+        verdicts = {method: await manager.call(name, method, params) for method, params in probes.items()}
+        assert {m: v["status"] for m, v in verdicts.items()} == dict.fromkeys(probes, "blocked"), verdicts
+        assert not (tmp_path / "written.txt").exists()
+        assert "daemon-secret" not in repr(verdicts)
+
+    _run(tmp_path, deno, body)
+
+
+def test_storage_reaches_its_own_data_folder_only(tmp_path, deno):
+    async def body(daemon, manager):
+        name = "org.dvl.test.malicious"
+        await manager.install(pack(tmp_path, "malicious", permissions=["storage"]), ["storage"])
+        own = manager.data_root / name / "mine.txt"
+        assert (await manager.call(name, "attack.write", {"path": str(own)}))["status"] == "ALLOWED"
+        assert own.read_text() == "pwned"
+        other = manager.code_root / name / "main.ts"  # its own code is not its data
+        assert (await manager.call(name, "attack.write", {"path": str(other)}))["status"] == "blocked"
+
+    _run(tmp_path, deno, body)
+
+
+def test_no_process_outlives_a_stop(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        process = manager._running[GOOD].process
+        await manager.stop(GOOD)
+        assert process.returncode is not None
+        with pytest.raises(ProcessLookupError):
+            os.kill(process.pid, 0) if os.name != "nt" else process.kill()
+
+    _run(tmp_path, deno, body)
+
+
+def test_an_import_of_a_file_outside_the_package_is_refused(tmp_path, deno):
+    secret = tmp_path / "secret.json"
+    secret.write_text('{"token": "of another tool"}')
+    main = f'import s from "{secret.as_uri()}" with {{ type: "json" }};\nimport {{ serve }} from "./dvl.ts";\n'
+    main += "console.error(s.token);\nawait serve();\n"
+    package = build(tmp_path, manifest(id="org.dvl.test.importer", permissions=[]), {
+        "main.ts": main.encode(), "dvl.ts": SDK.read_bytes()})  # fmt: skip
+
+    async def body(daemon, manager):
+        with pytest.raises(ExtensionError, match="imports files that are not in its package") as refused:
+            await manager.install(package, [])
+        assert refused.value.code == "invalid_package"
+        assert daemon.rows() == [] and daemon.files() == []
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_running_extension_whose_files_are_gone_never_stops_the_daemon(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        await manager.shutdown()
+        shutil.rmtree(manager.code_root / GOOD)  # an antivirus quarantine, a partial copy
+        restarted = daemon.new_manager()
+        try:
+            await restarted.startup()
+            assert daemon.rows() == [(GOOD, "failed")]
+        finally:
+            await restarted.shutdown()
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_relative_data_folder_is_made_absolute(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manager = ExtensionManager(open_database(None), Path("data"), None, lambda *a, **k: None)
+    assert manager.code_root == tmp_path.resolve() / "data" / "extensions"

@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.silent",
+  "name": "Test silent",
+  "version": "1.0.0",
+  "author": "DVL tests",
+  "description": "Never answers initialize.",
+  "type": "widget",
+  "permissions": [],
+  "api_version": 1,
+  "entry": "main.ts"
+}
