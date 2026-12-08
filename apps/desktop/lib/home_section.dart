@@ -10,7 +10,6 @@ import 'player_link.dart';
 import 'poster_row.dart';
 import 'theme.dart';
 import 'resume_dialog.dart';
-import 'speech.dart';
 import 'watch_marks.dart';
 
 /// How many posters a row of the home screen shows at most.
@@ -45,7 +44,6 @@ class HomeSection extends StatefulWidget {
     required this.onOpenSection,
     required this.onLeftEdge,
     this.routes,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -72,7 +70,6 @@ class HomeSection extends StatefulWidget {
 
   /// Left from the first element of a row.
   final VoidCallback onLeftEdge;
-  final Speak? speak;
 
   @override
   State<HomeSection> createState() => _HomeSectionState();
@@ -381,7 +378,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       context,
       title: title,
       progress: entry.watch,
-      speak: widget.speak,
     );
     _asking = false;
     if (!mounted) return;
@@ -524,7 +520,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                           },
                           content: _contentOf(row),
                           autofocus: row == first,
-                          speak: widget.speak,
                         ),
                       ),
                     ],

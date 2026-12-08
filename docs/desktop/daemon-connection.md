@@ -116,7 +116,7 @@ when the daemon dies and reconnects by itself, with the new token, within `retry
   the library again (it reloads its sources and scans), and shows a notice: an icon (`restart_alt`)
   and the sentence « The daemon stopped and was started again. The screen was reloaded. » in a
   `SnackBar` (10 s, `inverseSurface` colours, the icon in `onInverseSurface`), also announced with
-  `SemanticsService.sendAnnouncement`;
+  `announce` (`lib/speech.dart`);
 - an error: back to the first route too, then the error screen with Retry and Quit.
 
 ## Startup and error screens (`lib/daemon_gate.dart`)
@@ -132,7 +132,7 @@ once). `runApp` happens before the daemon answers, so the window is never empty:
   **Retry** (focused, runs `start` again in the same app) and **Quit** (through
   `ServicesBinding.exitApplication`, so the exit hook still stops the daemon). Left and Right move
   between them, Enter activates, and both have the `focusRing` outline. The message is announced
-  with `SemanticsService.sendAnnouncement`, because the focus goes to Retry and Orca does not read
+  with `announce` (`lib/speech.dart`), because the focus goes to Retry and Orca does not read
   live regions;
 - once `start` returns: `builder` (the library).
 

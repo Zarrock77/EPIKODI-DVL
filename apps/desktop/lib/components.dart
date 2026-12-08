@@ -91,7 +91,6 @@ class DvlButton extends StatefulWidget {
     this.primary = false,
     this.autofocus = false,
     this.semanticsLabel,
-    this.onFocused,
   });
 
   final String label;
@@ -104,9 +103,6 @@ class DvlButton extends StatefulWidget {
 
   /// The spoken name when it says more than [label] (« Resume at 12 minutes »). Null: [label].
   final String? semanticsLabel;
-
-  /// Called when the button gets the focus.
-  final VoidCallback? onFocused;
 
   @override
   State<DvlButton> createState() => _DvlButtonState();
@@ -132,10 +128,7 @@ class _DvlButtonState extends State<DvlButton> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.onFocused?.call();
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,
@@ -275,7 +268,6 @@ class DvlChip extends StatefulWidget {
     required this.selected,
     required this.onSelected,
     this.focusNode,
-    this.onFocused,
   });
 
   final String label;
@@ -284,9 +276,6 @@ class DvlChip extends StatefulWidget {
 
   /// Lets the screen focus the chosen chip itself.
   final FocusNode? focusNode;
-
-  /// Called when the chip gets the focus.
-  final VoidCallback? onFocused;
 
   @override
   State<DvlChip> createState() => _DvlChipState();
@@ -312,10 +301,7 @@ class _DvlChipState extends State<DvlChip> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.onFocused?.call();
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,

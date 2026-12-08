@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'dart:ui' show FlutterView;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:media_kit/media_kit.dart' show AudioTrack, SubtitleTrack;
 
 import 'components.dart';
 import 'daemon_client.dart' show SubtitleFile;
 import 'focus_style.dart';
+import 'speech.dart';
 import 'subtitle_style.dart';
 
 /// Measures of the track panel (T15 in `docs/design/ui-spec.md`), in pixels of the design canvas: a
@@ -333,6 +332,7 @@ class TrackPanel extends StatelessWidget {
                 // The title names the panel, read first (ui-spec 6.11).
                 Semantics(
                   header: true,
+                  headingLevel: 1,
                   namesRoute: true,
                   child: Text(
                     title,
@@ -377,8 +377,8 @@ class TrackPanel extends StatelessWidget {
                         speak: (delay) => delayName(delay).spoken,
                         onChanged: (delay) {
                           onDelay(delay);
-                          _announce(
-                            View.of(context),
+                          announce(
+                            context,
                             'Subtitle delay: ${delayName(delay).spoken}',
                           );
                         },
@@ -406,20 +406,17 @@ class TrackPanel extends StatelessWidget {
     ],
   );
 
-  /// Polite: track changes do not interrupt (ui-spec 6.12).
-  void _announce(FlutterView view, String message) =>
-      SemanticsService.sendAnnouncement(view, message, TextDirection.ltr);
-
   /// Applies [choice], named [words], then announces what came of it, also when the panel was closed
-  /// before a file was loaded.
+  /// before a file was loaded. Polite: track changes do not interrupt (ui-spec 6.12).
   Future<void> _choose(
-    FlutterView view,
+    BuildContext context,
     SubtitleChoice choice,
     String words,
   ) async {
+    final announceLater = announcerOf(context);
     final applied = await onSubtitles(choice);
     if (applied == null) return;
-    _announce(view, switch (choice) {
+    announceLater(switch (choice) {
       _ when !applied => 'Subtitles could not be loaded: $words',
       SubtitlesOff() => 'Subtitles off',
       _ => 'Subtitles: $words',
@@ -446,8 +443,7 @@ class TrackPanel extends StatelessWidget {
             '${words.spoken}${failed ? ', $_notLoaded' : ''}, $position of $count',
         selected: selected,
         autofocus: selected,
-        onPressed: () =>
-            unawaited(_choose(View.of(context), choice, words.spoken)),
+        onPressed: () => unawaited(_choose(context, choice, words.spoken)),
       );
     }
 
@@ -511,7 +507,7 @@ class TrackPanel extends StatelessWidget {
       selected: track.id == audio.selectedId,
       onPressed: () {
         onAudio(track);
-        _announce(View.of(context), 'Audio: $spoken');
+        announce(context, 'Audio: $spoken');
       },
     );
   }

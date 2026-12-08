@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
@@ -545,6 +546,36 @@ Future<void> pumpApp(WidgetTester tester, SalonApp app) async {
 Future<void> backToMenu(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.escape);
   await tester.pumpAndSettle();
+}
+
+/// From a row of Settings that is not a value picker, opens the tab [name] with the arrows and Enter: the
+/// focus is then in its panel.
+Future<void> openSettingsTab(WidgetTester tester, String name) async {
+  Future<void> press(LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  await press(LogicalKeyboardKey.arrowLeft); // to the open tab
+  final tab = tester
+      .widget<FocusableActionDetector>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is FocusableActionDetector &&
+              widget.focusNode?.debugLabel == 'Settings tab: $name',
+        ),
+      )
+      .focusNode!;
+  final rows =
+      (tab.rect.top - FocusManager.instance.primaryFocus!.rect.top) /
+      tab.rect.height;
+  for (var i = 0; !tab.hasFocus && i < rows.abs(); i++) {
+    await press(
+      rows > 0 ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowUp,
+    );
+  }
+  expect(tab.hasFocus, isTrue, reason: 'the tab « $name » is not reached');
+  await press(LogicalKeyboardKey.enter);
 }
 
 /// The daemon side of the player channel, replaced by a controller the test pushes commands into.

@@ -306,6 +306,22 @@ void main() {
     },
   );
 
+  testWidgets(
+    'while it fades out, the screen reader already reads only how to show it',
+    (tester) async {
+      await Player().open(tester, screenReader: true);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(overlayFade ~/ 2);
+
+      expect(
+        tester.getSemantics(find.byType(AnimatedOpacity).first),
+        isSemantics(label: AutoHideOverlay.hiddenLabel, isFocused: true),
+      );
+    },
+  );
+
   testWidgets('hidden, a mouse move or a click only shows it', (tester) async {
     final player = Player();
     await player.open(tester);

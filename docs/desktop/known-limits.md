@@ -55,8 +55,7 @@ Limits found by reading the code (not marked in the code yet):
   administration (T30).
 - The sources page and the folder picker are in English, like the rest of the app, while
   `docs/design/ui-spec.md` asks for a French interface; their focus ring is the current 4 px one of
-  `focus_style.dart`, not the 5 px ring 6 px away of the spec. The built-in speech synthesis
-  (`SPEECH=true`) reads only the menu entries and the posters, not the folder rows.
+  `focus_style.dart`, not the 5 px ring 6 px away of the spec.
 - A local source is named after its folder; there is no field to rename it, nor to name a share
   (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
@@ -142,6 +141,15 @@ Limits found by reading the code (not marked in the code yet):
   watching? », the first screen ([profiles.md](profiles.md)).
 - Screen reader: checked with NVDA on Windows and Orca on Linux (list titles only), and NVDA must be
   started before the app ([screen-reader-check.md](screen-reader-check.md)).
+- Built-in speech ([screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)):
+  `shortcut:` on Linux it starts one `spd-say` process per sentence and needs speech-dispatcher
+  installed (without it, the app stays silent and logs it); on Windows the first sentence waits for
+  PowerShell to start (about a second). It speaks with the default voice of the system, whatever
+  its language, while the app is in English. It reads the screen title only when the focus enters a
+  page, a dialog or a section, not a region inside them. It reads an element when the focus reaches
+  it, not when its state changes under the focus: Enter on a chip (« Show the password », what a
+  share holds) is silent, where a screen reader may say the new state. Heard through the app on
+  Windows only, not on Linux (#399).
 - At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
   test of the detail page, which checks its page alone).
 - Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since

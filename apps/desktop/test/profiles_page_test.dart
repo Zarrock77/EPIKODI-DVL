@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
+import 'package:salon_desktop/main.dart' show SalonApp;
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/profiles_page.dart';
 
 import 'daemon_gate_test.dart' show recordAnnouncements;
 import 'focus_navigation_test.dart' show focused, press;
 import 'fake_client.dart' show FakeClient;
+import 'semantics_check.dart';
 
 /// The 1920 × 1080 canvas of the spec, so that the cards fit on one row as on a TV.
 void useTvScreen(WidgetTester tester) {
@@ -64,14 +67,15 @@ void main() {
       expect(find.text('Camille'), findsOneWidget);
       expect(find.text('Add a profile'), findsOneWidget);
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Sam, profile')),
+        tester.getSemantics(find.bySemanticsLabel('Sam, profile, 2 of 2')),
         isSemantics(isButton: true, isFocusable: true, isFocused: true),
       );
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Camille, profile')),
+        tester.getSemantics(find.bySemanticsLabel('Camille, profile, 1 of 2')),
         isSemantics(isButton: true, isFocusable: true, isFocused: false),
       );
       expect(find.bySemanticsLabel('Add a profile'), findsOneWidget);
+      expectReadableFocus(tester);
       semantics.dispose();
     },
   );
@@ -140,12 +144,14 @@ void main() {
   testWidgets('Back asks before quitting, with the focus on Cancel', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     var quits = 0;
     await openProfiles(tester, FakeClient(), onQuit: () => quits++);
 
     await press(tester, LogicalKeyboardKey.escape);
     expect(find.text('Quit DVL?'), findsOneWidget);
     expect(focused(tester, find.widgetWithText(TextButton, 'Cancel')), isTrue);
+    expectReadableFocus(tester);
     await press(tester, LogicalKeyboardKey.enter);
     expect(find.text('Quit DVL?'), findsNothing);
     expect(quits, 0);
@@ -155,6 +161,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.arrowRight);
     await press(tester, LogicalKeyboardKey.enter);
     expect(quits, 1);
+    semantics.dispose();
   });
 
   testWidgets(
@@ -202,19 +209,22 @@ void main() {
       final spoken = <String>[];
       useTvScreen(tester);
       await tester.pumpWidget(
-        MaterialApp(
-          home: ProfilesPage(
-            client: FakeClient(),
-            onChosen: (_) {},
-            speak: (text) async => spoken.add(text),
-          ),
+        SalonApp(
+          client: FakeClient(),
+          speak: (text) async => spoken.add(text),
+          settings: DeviceSettings(speech: true),
         ),
       );
       await tester.pumpAndSettle();
       await press(tester, LogicalKeyboardKey.arrowRight);
       await press(tester, LogicalKeyboardKey.arrowRight);
 
-      expect(spoken, ['Camille, profile', 'Sam, profile', 'Add a profile']);
+      // The title the screen announces, read once, with the first card.
+      expect(spoken, [
+        'Who is watching? Camille, profile, 1 of 2, button',
+        'Sam, profile, 2 of 2, button',
+        'Add a profile, button',
+      ]);
     },
   );
 }

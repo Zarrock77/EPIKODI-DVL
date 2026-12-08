@@ -7,7 +7,8 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 
 import 'auto_hide_overlay_test.dart' show Player, settle, shown;
-import 'fake_client.dart' show FakeLink, libraryClient, pumpApp, windows;
+import 'fake_client.dart'
+    show FakeLink, libraryClient, openSettingsTab, pumpApp, windows;
 import 'focus_navigation_test.dart' show focused, openLibrary, openPushed, tile;
 
 /// Presses [key] on the phone's remote: the daemon relays it on the player channel.
@@ -77,6 +78,7 @@ void main() {
     tester,
   ) async {
     final link = await openLibrary(tester, ShellSection.settings);
+    await openSettingsTab(tester, 'Devices and remote');
     final pairRow = tile('Pair a phone');
     final close = find.widgetWithText(TextButton, 'Close');
     const dialogText = 'Enter this code in the phone app:';

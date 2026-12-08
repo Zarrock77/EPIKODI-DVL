@@ -6,6 +6,7 @@ import 'package:flutter/semantics.dart';
 import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
+import 'speech.dart';
 
 /// The steps that add a source: its kind, then for a local folder its content and the folder, for a
 /// network share the [SharePage]. True once the daemon saved one (its index then runs on the daemon).
@@ -161,6 +162,7 @@ class _SourcesPageState extends State<SourcesPage> {
             children: [
               Semantics(
                 header: true,
+                headingLevel: 1,
                 child: Text(
                   'Sources',
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -207,9 +209,10 @@ class _SourcesPageState extends State<SourcesPage> {
                     ? const Text('No source yet: the library is empty.')
                     : ListView(
                         children: [
-                          for (final s in sources)
+                          for (final (i, s) in sources.indexed)
                             _SourceRow(
                               source: s,
+                              position: '${i + 1} of ${sources.length}',
                               progress: _progress[s.id],
                               onRemove: () => _remove(s),
                             ),
@@ -227,11 +230,15 @@ class _SourcesPageState extends State<SourcesPage> {
 class _SourceRow extends StatelessWidget {
   const _SourceRow({
     required this.source,
+    required this.position,
     required this.progress,
     required this.onRemove,
   });
 
   final Source source;
+
+  /// Its place in the list, spoken with the button: « 1 of 2 ».
+  final String position;
   final IndexProgress? progress;
   final VoidCallback onRemove;
 
@@ -284,13 +291,19 @@ class _SourceRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
+          // The name of the source is in the spoken label, not only in the tooltip: NVDA on Windows
+          // does not read a tooltip.
           Tooltip(
             message: 'Remove ${source.name}',
+            excludeFromSemantics: true,
             child: OutlinedButton.icon(
               style: focusRing,
               onPressed: onRemove,
               icon: const Icon(Icons.delete_outline),
-              label: const Text('Remove'),
+              label: Text(
+                'Remove',
+                semanticsLabel: 'Remove ${source.name}, $position',
+              ),
             ),
           ),
         ],
@@ -309,7 +322,12 @@ class _ConfirmRemove extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text('Remove $name?')),
+      semanticLabel: 'Remove $name?',
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: Text('Remove $name?'),
+      ),
       content: const Text(
         'The media of this source will leave the library. Its files stay where they are.',
       ),
@@ -342,7 +360,8 @@ class _ChoiceDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: Text(title)),
+      semanticLabel: title,
+      title: Semantics(header: true, headingLevel: 1, child: Text(title)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -445,6 +464,7 @@ class _FolderPickerState extends State<FolderPicker> {
             children: [
               Semantics(
                 header: true,
+                headingLevel: 1,
                 child: Text(
                   'Choose a folder',
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -499,6 +519,7 @@ class _FolderPickerState extends State<FolderPicker> {
                           for (final (i, folder) in list.folders.indexed)
                             _FolderRow(
                               label: folder.name,
+                              position: '${i + 1} of ${list.folders.length}',
                               icon: Icons.folder_outlined,
                               autofocus: i == 0,
                               onPressed: () => _open(folder.path),
@@ -522,12 +543,16 @@ class _FolderPickerState extends State<FolderPicker> {
 class _FolderRow extends StatelessWidget {
   const _FolderRow({
     required this.label,
+    this.position,
     required this.icon,
     required this.autofocus,
     required this.onPressed,
   });
 
   final String label;
+
+  /// Its place among the folders, spoken after the name: « 2 of 5 ». Null for « Up ».
+  final String? position;
   final IconData icon;
   final bool autofocus;
   final VoidCallback onPressed;
@@ -537,7 +562,7 @@ class _FolderRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: FocusableCard(
-        label: label,
+        label: [label, ?position].join(', '),
         autofocus: autofocus,
         onPressed: onPressed,
         child: Row(
@@ -638,15 +663,11 @@ class _SharePageState extends State<SharePage> {
         : host;
   }
 
-  void _announce(String text, {bool assertive = false}) =>
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        text,
-        TextDirection.ltr,
-        assertiveness: assertive
-            ? Assertiveness.assertive
-            : Assertiveness.polite,
-      );
+  void _announce(String text, {bool assertive = false}) => announce(
+    context,
+    text,
+    assertiveness: assertive ? Assertiveness.assertive : Assertiveness.polite,
+  );
 
   /// Tests the connection, or adds the share when [add] (the daemon runs the same test first).
   Future<void> _run({required bool add}) async {
@@ -781,6 +802,7 @@ class _SharePageState extends State<SharePage> {
                     children: [
                       Semantics(
                         header: true,
+                        headingLevel: 1,
                         child: Text(
                           _title,
                           style: theme.textTheme.headlineLarge,
@@ -835,6 +857,7 @@ class _SharePageState extends State<SharePage> {
                       const SizedBox(height: 24),
                       Semantics(
                         header: true,
+                        headingLevel: 2,
                         child: Text(
                           'What does this share hold?',
                           style: theme.textTheme.titleLarge,

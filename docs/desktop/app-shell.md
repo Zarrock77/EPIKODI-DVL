@@ -94,9 +94,9 @@ the player) restores that element. Dialogs and the player keep the default Back 
 - The product name at the top of the menu is read « DVL »: it is not a link, so it does not say
   where it would go. The key hint bar is not read: the specification keeps it out of the reading
   order.
-- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the entry that gets the
-  focus is read out, followed by « selected » for the open section (« Movies, selected »): its name
-  then its state, as in ui-spec 6.7 and 10.
+- With the [built-in speech](screen-reader-check.md#built-in-speech-synthesis) on, the entry that gets the focus is read with its role and state
+  (« Movies, link, selected » for the open section), and the name of a section when the focus
+  enters it (« Home. Big Buck Bunny, 2008, movie, 1 of 3, button »).
 
 ## Tests
 

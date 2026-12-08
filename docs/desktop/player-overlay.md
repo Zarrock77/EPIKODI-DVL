@@ -63,7 +63,10 @@ turned off.
 - A screen reader: only Android and iOS report one (`accessibleNavigation`), and only Linux reports
   the animation setting (`disableAnimations`, from GNOME). On Windows and Linux, Flutter turns its
   semantics on when an assistive technology first asks for them, so `semanticsEnabled` counts as a
-  screen reader too (measured off on Windows with no screen reader running).
+  screen reader too (measured off on Windows with no screen reader running). The built-in speech
+  turns them on as well: while it is on, only Back hides the overlay.
+- Hidden, from the start of the fade, its controls are not read either: only « Player controls
+  hidden. Press any key to show them. ».
 
 ## Subtitles
 

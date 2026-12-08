@@ -4,7 +4,6 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
-import 'speech.dart';
 
 /// What the profile menu was closed with.
 enum ProfileMenuChoice { switchProfile, manage }
@@ -29,13 +28,12 @@ Future<ProfileMenuChoice?> showProfileMenu(
   BuildContext context, {
   required DaemonClient client,
   required Profile profile,
-  Speak? speak,
 }) => showDialog<ProfileMenuChoice>(
   context: context,
   // The `background` role at 70 % (ui-spec 6.11).
   barrierColor: Theme.of(context).scaffoldBackgroundColor
       .withValues(alpha: 0.7),
-  builder: (_) => ProfileMenu(client: client, profile: profile, speak: speak),
+  builder: (_) => ProfileMenu(client: client, profile: profile),
 );
 
 /// The menu of the header chip (ui-spec 6.11, D1): the active profile, then « Switch profile » and
@@ -43,18 +41,10 @@ Future<ProfileMenuChoice?> showProfileMenu(
 /// the focus goes back to the chip.
 // shortcut: no role line under the name (adult or child): it comes with parental control (#131).
 class ProfileMenu extends StatelessWidget {
-  const ProfileMenu({
-    super.key,
-    required this.client,
-    required this.profile,
-    this.speak,
-  });
+  const ProfileMenu({super.key, required this.client, required this.profile});
 
   final DaemonClient client;
   final Profile profile;
-
-  /// Built-in speech synthesis: reads the option that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +83,7 @@ class ProfileMenu extends StatelessWidget {
                     Expanded(
                       child: Semantics(
                         header: true,
+                        headingLevel: 1,
                         child: Text(
                           profile.name,
                           style: theme.textTheme.headlineSmall?.copyWith(
@@ -109,14 +100,12 @@ class ProfileMenu extends StatelessWidget {
                   icon: Icons.switch_account_outlined,
                   label: 'Switch profile',
                   autofocus: true,
-                  speak: speak,
                   onPressed: () => close(ProfileMenuChoice.switchProfile),
                 ),
                 const SizedBox(height: _Measures.optionGap),
                 _Option(
                   icon: Icons.manage_accounts_outlined,
                   label: 'Manage profiles',
-                  speak: speak,
                   onPressed: () => close(ProfileMenuChoice.manage),
                 ),
                 const SizedBox(height: _Measures.padding),
@@ -140,7 +129,6 @@ class _Option extends StatefulWidget {
     required this.label,
     required this.onPressed,
     this.autofocus = false,
-    this.speak,
   });
 
   /// Decorative: the label names the option.
@@ -148,7 +136,6 @@ class _Option extends StatefulWidget {
   final String label;
   final VoidCallback onPressed;
   final bool autofocus;
-  final Speak? speak;
 
   @override
   State<_Option> createState() => _OptionState();
@@ -172,10 +159,7 @@ class _OptionState extends State<_Option> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.speak?.call(widget.label);
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,

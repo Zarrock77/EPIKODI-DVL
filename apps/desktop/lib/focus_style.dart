@@ -73,7 +73,6 @@ class FocusableCard extends StatefulWidget {
     this.selected = false,
     this.autofocus = false,
     this.focusNode,
-    this.onFocused,
   });
 
   /// The spoken name: the card's content is not read out on its own.
@@ -87,7 +86,6 @@ class FocusableCard extends StatefulWidget {
 
   /// To move the focus to this card from the outside (after a list is reloaded).
   final FocusNode? focusNode;
-  final VoidCallback? onFocused;
 
   static const focusedScale = 1.05;
 
@@ -122,10 +120,7 @@ class _FocusableCardState extends State<FocusableCard> {
           borderRadius: BorderRadius.circular(12),
           onFocusChange: (focused) {
             setState(() => _focused = focused);
-            if (focused) {
-              widget.onFocused?.call();
-              Scrollable.ensureVisible(context, alignment: 0.5);
-            }
+            if (focused) Scrollable.ensureVisible(context, alignment: 0.5);
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),

@@ -8,6 +8,7 @@ import 'package:salon_desktop/daemon_client.dart' show SubtitleFile;
 import 'package:salon_desktop/track_panel.dart';
 
 import 'player_overlay_test.dart' show hasFocus, listenToAnnouncements, press;
+import 'semantics_check.dart';
 
 const english = AudioTrack('1', null, 'eng', channelscount: 2);
 const commentary = AudioTrack('2', 'Commentary', 'fre', channelscount: 6);
@@ -283,6 +284,7 @@ void main() {
             isSelected: false,
           ),
         );
+        expectReadableFocus(tester); // and « This media has no audio track. »
         semantics.dispose();
       },
     );
@@ -384,6 +386,7 @@ void main() {
             isSelected: false,
           ),
         );
+        expectReadableFocus(tester);
         await tester.tap(row(failed)); // it can be tried again
         expect(chosen, ['file 7', 'file 7']);
         semantics.dispose();

@@ -39,7 +39,7 @@ The black backing keeps the white word above 4.5:1 on any poster, light or dark.
 |---|---|---|
 | Movies grid | Badge, bar | « Spring, in progress, 9 minutes left, 2 of 120 », « Big Buck Bunny, 2008, watched, 1 of 120 » |
 | Home rows | Badge, bar | « Spring, movie, in progress, 9 minutes left, 1 of 3 » in « Recently added » ([home-screen.md](home-screen.md#screen-reader)) |
-| Episode rows | Badge, bar and time left | « Episode 2, The title, in progress, 9 minutes left », « Episode 1, Pilot, watched » ([series-page.md](series-page.md)) |
+| Episode rows | Badge, bar and time left | « Episode 2, The title, in progress, 9 minutes left, 2 of 8 », « Episode 1, Pilot, watched, 1 of 8 » ([series-page.md](series-page.md)) |
 | Movie page | Badge, bar and time left | « In progress, 9 minutes left », « Watched » ([detail-pages.md](detail-pages.md)) |
 
 The badge and the bar are not read out themselves: the label of the poster, the row or the page
