@@ -3,6 +3,8 @@
 install_uv() {
   if [ "$TRAVIS_OS_NAME" = windows ]; then
     powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/$UV_VERSION/install.ps1 | iex"
+    # Into the cache folder of .travis.yml, not %LOCALAPPDATA%, so that Travis CI keeps it.
+    export UV_CACHE_DIR=$(cygpath --windows "$HOME/.cache/uv")
   else
     curl --fail --silent --show-error --location "https://astral.sh/uv/$UV_VERSION/install.sh" | sh
   fi
@@ -10,6 +12,8 @@ install_uv() {
 }
 
 install_flutter() {
+  # Into the cache folder of .travis.yml, not %LOCALAPPDATA%, so that Travis CI keeps it.
+  [ "$TRAVIS_OS_NAME" != windows ] || export PUB_CACHE=$(cygpath --windows "$HOME/.pub-cache")
   git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$HOME/flutter"
   export PATH="$HOME/flutter/bin:$PATH"
   flutter --version
@@ -18,8 +22,15 @@ install_flutter() {
 # Flutter needs Visual Studio 2019 or later; the Windows image has the 2017 build tools only. The
 # installer prints nothing for minutes: travis_wait keeps the job from being stopped as idle.
 install_vs_build_tools() {
+  local status=0
   travis_wait 40 choco install --yes --no-progress visualstudio2022-workload-vctools \
-    --package-parameters "--includeRecommended"
+    --package-parameters "--includeRecommended" || status=$?
+  # 3010: installed, Windows asks for a restart that the build tools do not need. Bash only sees the
+  # low 8 bits of an exit code, so 3010 arrives as 194.
+  if [ "$status" != 0 ] && [ "$status" != $((3010 % 256)) ]; then
+    echo "The Visual Studio build tools did not install (choco exit code $status)."
+    return "$status"
+  fi
   # Flutter links the plugins with symbolic links, which Windows allows in developer mode.
   MSYS_NO_PATHCONV=1 reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock' \
     /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1

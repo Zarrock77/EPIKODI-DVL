@@ -64,6 +64,8 @@ jobs:
       script:
         - cd daemon
         - uv sync --locked
+        # The pinned Deno of the extensions (checksum checked), so the lifecycle and isolation tests run.
+        - uv run python scripts/install_deno.py
         - timeout 15m uv run pytest # about 2 min when it works: a hung test must not hold the only job
         - uv run python scripts/build_exe.py
         # packages/api_client must match the API.
@@ -110,6 +112,7 @@ jobs:
       script:
         - cd daemon
         - uv sync --locked
+        - uv run python scripts/install_deno.py
         - timeout 15m uv run pytest
         - uv run python scripts/build_exe.py
 

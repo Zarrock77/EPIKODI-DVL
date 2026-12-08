@@ -130,8 +130,7 @@ jobs:
       # of mediad.exe>` downloads the pinned version and checks its checksum (#381, ADR 0007).
       - run: flutter pub get
         working-directory: apps/desktop
-      # Same as the Windows desktop job of ci.yml (docs/ci/pipeline.md): the media_kit archives are
-      # fetched with retries and cached, so that CMake downloads nothing.
+      # The media_kit archives with retries, kept in the cache (docs/ci/pipeline.md).
       - name: media_kit archives
         uses: actions/cache@v6
         with:
@@ -140,27 +139,7 @@ jobs:
           key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
       - name: Download the media_kit archives
         working-directory: apps/desktop
-        run: |
-          set -euo pipefail
-          cmake=windows/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video/windows/CMakeLists.txt
-          dir=build/windows/x64
-          mkdir -p "$dir"
-          value() { sed -n "s/^set($1 \"\(.*\)\")\r\?$/\1/p" "$cmake"; }
-          for archive in LIBMPV ANGLE; do
-            name=$(value "$archive")
-            url=$(value "${archive}_URL")
-            url=${url//"\${$archive}"/$name}
-            md5=$(value "${archive}_MD5")
-            test -n "$name" -a -n "$url" -a -n "$md5"
-            file="$dir/$name"
-            if [ -f "$file" ] && [ "$(md5sum "$file" | cut -d' ' -f1)" = "$md5" ]; then
-              echo "$name: from the cache"
-              continue
-            fi
-            curl --fail --location --retry 5 --retry-all-errors --retry-delay 10 \
-              --output "$file" "$url"
-            echo "$md5  $file" | md5sum --check
-          done
+        run: ../../.travis/media_kit_archives.sh
       - name: Desktop app
         working-directory: apps/desktop
         run: flutter build windows --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"
