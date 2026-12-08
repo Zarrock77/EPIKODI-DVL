@@ -24,7 +24,8 @@ Speak? systemSpeak() => Platform.isLinux
 Future<void> _speakWithSpeechDispatcher(String text) async {
   try {
     await Process.run('spd-say', ['--cancel']); // the previous sentence is cut
-    await Process.run('spd-say', ['--', text]);
+    // The app is in English: an English voice when one is installed, else the default one.
+    await Process.run('spd-say', ['--language', 'en', '--', text]);
   } on ProcessException catch (e) {
     debugPrint('Speech synthesis unavailable: ${e.message}');
   }
@@ -53,6 +54,8 @@ $reader = New-Object System.IO.StreamReader($pipe, [System.Text.Encoding]::UTF8)
 Add-Type -AssemblyName System.Speech
 $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $voice.Volume = [int]$env:DVL_VOICE_VOLUME
+# The app is in English: an English voice when one is installed, else the default one stays.
+$voice.SelectVoiceByHints('NotSet', 'NotSet', 0, [Globalization.CultureInfo]'en-US')
 while ($null -ne ($line = $reader.ReadLine())) {
   $voice.SpeakAsyncCancelAll()
   if ($line) { [void]$voice.SpeakAsync($line) }
