@@ -1,9 +1,9 @@
 # Theme format: writing a theme
 
-Part of the [design documentation](README.md). User story #154, tasks #387 and #155.
+Part of the [design documentation](README.md). User story #154, tasks #387 and #155; focus field: #395.
 
-A DVL theme is a **data file**, not code: one JSON file that gives the colours, the fonts and the
-layout of the home screen. The desktop app reads every theme file when it starts, and the user
+A DVL theme is a **data file**, not code: one JSON file that gives the colours, the fonts, the focus
+ring and the layout of the home screen. The desktop app reads every theme file when it starts, and the user
 switches between them in Settings, « Display and themes », without a restart. This page is for
 whoever writes a new theme. How the app reads it is in [desktop themes](../desktop/themes.md).
 
@@ -32,6 +32,9 @@ Every field is required. A file with a missing or wrong field is refused (see [C
 | `font.title.family` | string | Font of the titles (screen, section, dialog titles). |
 | `font.title.weight` | integer | Weight of the titles: 100 to 900, a multiple of 100. |
 | `font.text.family` | string | Font of everything else. |
+| `focus.width` | number | Stroke of the focus ring, 2 at least (ui-spec 6.1). |
+| `focus.offset` | number | Gap between the element and the ring, 0 at least. |
+| `focus.scale` | number | Size of a focused poster or card, 1 at least (1.05: 5 % bigger). The three values together have a maximum: see [Focus](#focus). |
 | `home.hero` | boolean | Whether the home screen shows the hero (ui-spec 6.10). |
 | `home.rows` | array of strings | The rows of the home screen, from top to bottom. A row not listed is hidden. Each row at most once. |
 
@@ -57,7 +60,7 @@ The roles are those of [ui-spec 2.1](ui-spec.md#21-colour-roles-veillee-default)
 | `playerText`, `playerControl`, `playerTrack` | Player overlay, always over the player veils |
 | `qrModule`, `qrBackground` | Pairing QR code: keep dark modules on a light square |
 
-The roles of the contrast pairs (below) must be opaque, `#RRGGBB`: the luminance ignores alpha, so a
+The roles of the contrast pairs (below) and `playerText` must be opaque, `#RRGGBB`: the luminance ignores alpha, so a
 translucent text would pass the check and be drawn fainter. A theme where one of them has an alpha is
 refused.
 
@@ -65,8 +68,21 @@ refused.
 
 Only the fonts the app bundles: `Fraunces` and `Atkinson Hyperlegible Next` ([style guide,
 fonts](style-guide.md#3-fonts)). Another family is refused: a font downloaded at run time would not
-work offline. The font files themselves are not bundled yet (#174); until then the app draws the
-platform font with the weights of the theme.
+work offline. The app bundles their files ([desktop default theme](../desktop/default-theme.md#fonts)):
+Fraunces at every weight (variable font), Atkinson Hyperlegible Next at 400 and 700 only, so a title
+weight of 800 is drawn with the 700 file.
+
+### Focus
+
+The ring of [ui-spec 6.1](ui-spec.md#61-focus-ring), drawn in the `focus` colour (the player draws it in
+`playerText`). Take the values from `themes.<id>.focus` in `design-tokens.json`: Veillée has a 5 px
+ring 6 px away, Repère a 6 px one. A width under 2 (WCAG 2.4.13) and a scale under 1 (the focused
+element would shrink) are refused.
+
+The grids and the rows leave 24 px around their posters, so the ring of a focused poster may not reach
+further: `(132 + width + offset) × scale − 132` must be 24 at most (132 is half the height of a grid
+poster). Veillée reaches 18.2 and Repère 19.2; a scale of 1.1 with the ring of Veillée reaches 25.3 and
+is refused. How the app draws it is in [desktop default theme](../desktop/default-theme.md#focus).
 
 ### Home rows
 
@@ -95,10 +111,13 @@ The app refuses a theme file, writes the reason in its log (« Theme assets/them
 
 - it is not valid JSON, or `format` is not `1`;
 - a field is missing or has the wrong type, or `id` is not the file name;
-- a colour is not `#RRGGBB` or `#RRGGBBAA`, or a role of the contrast pairs is not opaque;
+- a colour is not `#RRGGBB` or `#RRGGBBAA`, or a role of the contrast pairs or
+  `playerText` is not opaque;
 - a font is not one of the bundled fonts, or the title weight is out of range;
+- the focus ring is thinner than 2, has a negative offset or a scale under 1, or reaches more than 24
+  outside a focused poster;
 - a home row is unknown or listed twice;
-- a pair of colours misses its contrast (below).
+- a pair of colours misses its contrast (below), or `qrModule` is lighter than `qrBackground`.
 
 A profile whose theme is refused or removed gets the default theme, Veillée. Veillée itself must
 always load: the app does not start without it.
@@ -116,6 +135,11 @@ Every pair the interface draws one on the other must reach the WCAG 2.2 AA ratio
 | `error`, `success`, `warning` | `background`, `surface`, `surface2` | 4.5:1 |
 | `focus` | `background`, `surface`, `surface2`, `menuBackground` | 3:1 |
 | `border` | `background`, `surface`, `menuBackground` | 3:1 |
+| `qrModule` | `qrBackground` | 7:1 |
+
+`playerText` is drawn over pictures, on a translucent veil, so it is not in that list: the loader
+checks it at 4.5:1 on `scrim` and on the black veil of the posters, each laid over a white then a black
+picture. `playerControl` and `playerTrack` are not checked.
 
 The ratios of the shipped themes are in the [style guide](style-guide.md#checked-contrast-veillee).
 
@@ -165,6 +189,7 @@ The ratios of the shipped themes are in the [style guide](style-guide.md#checked
     "title": { "family": "Atkinson Hyperlegible Next", "weight": 800 },
     "text": { "family": "Atkinson Hyperlegible Next" }
   },
+  "focus": { "width": 6, "offset": 6, "scale": 1.05 },
   "home": {
     "hero": true,
     "rows": ["resume", "recent", "movies", "series", "music", "podcasts", "extensions"]
@@ -178,4 +203,4 @@ The ratios of the shipped themes are in the [style guide](style-guide.md#checked
   (epic #149) will need a way to register its id.
 - `shortcut:` the hero is not built yet: `home.hero` is read and kept, and the hero will follow it.
 - Sizes, radii and motion are the same in every theme (ui-spec 3, 11); a theme only changes colours,
-  fonts and the home rows.
+  fonts, the focus ring and the home rows.

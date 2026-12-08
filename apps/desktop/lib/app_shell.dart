@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
@@ -17,7 +18,6 @@ import 'profile_menu.dart';
 import 'profiles_page.dart';
 import 'series_page.dart';
 import 'settings_page.dart';
-import 'speech.dart';
 import 'subtitle_style.dart';
 import 'theme.dart';
 
@@ -43,17 +43,16 @@ enum ShellSection {
 }
 
 /// Measures of the frame, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`, 3.2
-/// and 6.3 to 6.5).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet; both come
-// with the default theme (#174).
+/// and 6.3 to 6.5), scaled to the screen by `TvCanvas`.
 abstract final class _Frame {
   static const menuWidth = 300.0;
   static const logoLeft = 48.0;
   static const logoTop = 52.0;
   static const logoHeight = 48.0;
+  static const wordmarkHeight = 36.0;
+  static const logoGap = 14.0;
   static const entriesTop = 150.0;
-  static const entryLeft = 24.0;
-  static const entryWidth = 252.0;
+  static const entrySide = 24.0; // so the entry is 252 wide
   static const entryHeight = 64.0;
   static const entryGap = 12.0;
   static const entryRadius = 14.0;
@@ -106,7 +105,6 @@ class AppShell extends StatefulWidget {
     this.routes,
     this.link,
     this.playerBuilder,
-    this.speak,
     this.now = DateTime.now,
   });
 
@@ -136,9 +134,6 @@ class AppShell extends StatefulWidget {
 
   /// Builds the page that plays a movie. Null: the [PlayerPage]. Tests replace it (no libmpv there).
   final PlayerBuilder? playerBuilder;
-
-  /// Built-in speech synthesis: reads the menu entry that gets the focus, and is passed to the library.
-  final Speak? speak;
 
   /// The time shown in the header. Tests replace it.
   final DateTime Function() now;
@@ -295,7 +290,6 @@ class _AppShellState extends State<AppShell> {
           movie: movie,
           onPlay: _play,
           routes: widget.routes,
-          speak: widget.speak,
         ),
       ),
     );
@@ -310,7 +304,6 @@ class _AppShellState extends State<AppShell> {
           series: series,
           onPlay: _play,
           routes: widget.routes,
-          speak: widget.speak,
         ),
       ),
     );
@@ -324,7 +317,6 @@ class _AppShellState extends State<AppShell> {
       context,
       client: widget.client,
       profile: widget.profile,
-      speak: widget.speak,
     );
     if (choice == null || !mounted) return;
     await Navigator.of(context).push(
@@ -334,7 +326,6 @@ class _AppShellState extends State<AppShell> {
           managing: choice == ProfileMenuChoice.manage,
           onChosen: (_) => Navigator.of(page).pop(),
           onClose: () => Navigator.of(page).pop(),
-          speak: widget.speak,
         ),
       ),
     );
@@ -456,14 +447,15 @@ class _AppShellState extends State<AppShell> {
     List<Widget> entries(Iterable<ShellSection> sections) => [
       for (final section in sections) ...[
         if (section != sections.first) const SizedBox(height: _Frame.entryGap),
+        // The entry takes the width the padding leaves, not a width of its own: the menu measures the
+        // height of its entries at that width (a label wraps at 150 % text size).
         Padding(
-          padding: const EdgeInsets.only(left: _Frame.entryLeft),
+          padding: const EdgeInsets.symmetric(horizontal: _Frame.entrySide),
           child: _MenuEntry(
             section: section,
             node: _entries[section]!,
             active: section == _active,
             onOpen: () => _open(section),
-            speak: widget.speak,
           ),
         ),
       ],
@@ -488,7 +480,7 @@ class _AppShellState extends State<AppShell> {
         },
         child: Container(
           width: _Frame.menuWidth,
-          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          color: DvlTheme.of(context).color(ColorRole.menuBackground),
           // Scrolls only when the window is too short for the menu.
           child: CustomScrollView(
             slivers: [
@@ -500,7 +492,7 @@ class _AppShellState extends State<AppShell> {
                     const SizedBox(height: _Frame.logoTop),
                     const Padding(
                       padding: EdgeInsets.only(left: _Frame.logoLeft),
-                      child: _Wordmark(),
+                      child: _Logo(),
                     ),
                     const SizedBox(
                       height:
@@ -560,7 +552,6 @@ class _AppShellState extends State<AppShell> {
                 profile: widget.profile,
                 chip: _profileChip,
                 onOpenProfileMenu: _openProfileMenu,
-                speak: widget.speak,
               ),
             ),
           ),
@@ -600,7 +591,6 @@ class _AppShellState extends State<AppShell> {
       onOpenSeries: _openSeries,
       onOpenSection: _open,
       onLeftEdge: _focusMenu,
-      speak: widget.speak,
     ),
     ShellSection.movies => LibrarySection(
       client: widget.client,
@@ -609,7 +599,6 @@ class _AppShellState extends State<AppShell> {
       onSourcesChanged: _sourcesChanged.notify,
       onOpen: _openMovie,
       routes: widget.routes,
-      speak: widget.speak,
     ),
     ShellSection.series => LibrarySection(
       client: widget.client,
@@ -617,7 +606,6 @@ class _AppShellState extends State<AppShell> {
       sourcesChanged: _sourcesChanged,
       onSourcesChanged: _sourcesChanged.notify,
       onOpen: _openSeries,
-      speak: widget.speak,
     ),
     ShellSection.settings => SettingsPage(
       client: widget.client,
@@ -673,29 +661,30 @@ class _ContentDirectionalAction extends Action<DirectionalFocusIntent> {
   }
 }
 
-/// The name of the product at the top of the menu (ui-spec 6.3).
-// shortcut: written in the theme font; the DVL symbol and wordmark (SVG in docs/design/logo/) come with
-// the default theme (#174).
-class _Wordmark extends StatelessWidget {
-  const _Wordmark();
+/// The DVL logo at the top of the menu (ui-spec 6.3): the symbol, then the wordmark, in their brand
+/// colours for dark backgrounds (`docs/design/logo.md`), the same in every theme.
+class _Logo extends StatelessWidget {
+  const _Logo();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       label: 'DVL',
       excludeSemantics: true,
       child: SizedBox(
         height: _Frame.logoHeight,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'DVL',
-            style: theme.textTheme.headlineLarge?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
+        child: Row(
+          children: [
+            SvgPicture.asset(
+              'assets/logo/dvl-symbole-dark.svg',
+              height: _Frame.logoHeight,
             ),
-          ),
+            const SizedBox(width: _Frame.logoGap),
+            SvgPicture.asset(
+              'assets/logo/dvl-texte-dark.svg',
+              height: _Frame.wordmarkHeight,
+            ),
+          ],
         ),
       ),
     );
@@ -710,14 +699,12 @@ class _MenuEntry extends StatefulWidget {
     required this.node,
     required this.active,
     required this.onOpen,
-    this.speak,
   });
 
   final ShellSection section;
   final FocusNode node;
   final bool active;
   final VoidCallback onOpen;
-  final Speak? speak;
 
   @override
   State<_MenuEntry> createState() => _MenuEntryState();
@@ -728,10 +715,10 @@ class _MenuEntryState extends State<_MenuEntry> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     final active = widget.active;
-    final color = active ? colors.onSurface : colors.onSurfaceVariant;
+    final ink = active ? color(ColorRole.text) : color(ColorRole.textSecondary);
     return FocusableActionDetector(
       focusNode: widget.node,
       mouseCursor: SystemMouseCursors.click,
@@ -746,12 +733,12 @@ class _MenuEntryState extends State<_MenuEntry> {
       onFocusChange: (focused) {
         setState(() => _focused = focused);
         if (focused) {
-          final label = widget.section.label;
-          widget.speak?.call(active ? '$label, selected' : label);
           // When the menu scrolls: just enough to show the entry with its ring around it.
           final box = context.findRenderObject()! as RenderBox;
           box.showOnScreen(
-            rect: (Offset.zero & box.size).inflate(FocusRing.extent),
+            rect: (Offset.zero & box.size).inflate(
+              DvlTheme.of(context).focus.extent,
+            ),
           );
         }
       },
@@ -768,10 +755,9 @@ class _MenuEntryState extends State<_MenuEntry> {
             focused: _focused,
             radius: _Frame.entryRadius,
             child: Container(
-              width: _Frame.entryWidth,
               constraints: const BoxConstraints(minHeight: _Frame.entryHeight),
               decoration: BoxDecoration(
-                color: active ? colors.surfaceContainerHighest : null,
+                color: active ? color(ColorRole.surface2) : null,
                 borderRadius: BorderRadius.circular(_Frame.entryRadius),
               ),
               child: Row(
@@ -781,7 +767,7 @@ class _MenuEntryState extends State<_MenuEntry> {
                     height: _Frame.markerHeight,
                     decoration: active
                         ? BoxDecoration(
-                            color: colors.primary,
+                            color: color(ColorRole.accent),
                             borderRadius: BorderRadius.circular(
                               _Frame.markerRadius,
                             ),
@@ -794,7 +780,7 @@ class _MenuEntryState extends State<_MenuEntry> {
                   Icon(
                     widget.section.icon,
                     size: _Frame.entryIconSize,
-                    color: color,
+                    color: ink,
                   ),
                   const SizedBox(
                     width:
@@ -805,9 +791,8 @@ class _MenuEntryState extends State<_MenuEntry> {
                   Expanded(
                     child: Text(
                       widget.section.label,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: color,
-                        fontWeight: active ? FontWeight.w700 : FontWeight.w400,
+                      style: (active ? text.label : text.body).copyWith(
+                        color: ink,
                       ),
                     ),
                   ),
@@ -829,7 +814,6 @@ class _Header extends StatelessWidget {
     required this.profile,
     required this.chip,
     required this.onOpenProfileMenu,
-    this.speak,
   });
 
   final DateTime Function() now;
@@ -837,7 +821,6 @@ class _Header extends StatelessWidget {
   final Profile profile;
   final FocusNode chip;
   final VoidCallback onOpenProfileMenu;
-  final Speak? speak;
 
   @override
   Widget build(BuildContext context) {
@@ -851,7 +834,6 @@ class _Header extends StatelessWidget {
           profile: profile,
           node: chip,
           onOpen: onOpenProfileMenu,
-          speak: speak,
         ),
       ],
     );
@@ -866,14 +848,12 @@ class _ProfileChip extends StatefulWidget {
     required this.profile,
     required this.node,
     required this.onOpen,
-    this.speak,
   });
 
   final DaemonClient client;
   final Profile profile;
   final FocusNode node;
   final VoidCallback onOpen;
-  final Speak? speak;
 
   @override
   State<_ProfileChip> createState() => _ProfileChipState();
@@ -886,8 +866,7 @@ class _ProfileChipState extends State<_ProfileChip> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     final profile = widget.profile;
     return FocusableActionDetector(
       focusNode: widget.node,
@@ -900,10 +879,7 @@ class _ProfileChipState extends State<_ProfileChip> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.speak?.call(_label);
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,
@@ -925,7 +901,7 @@ class _ProfileChipState extends State<_ProfileChip> {
                 right: _Frame.profileRight,
               ),
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
+                color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_Frame.headerHeight / 2),
               ),
               child: Row(
@@ -940,15 +916,13 @@ class _ProfileChipState extends State<_ProfileChip> {
                   const SizedBox(width: _Frame.profileNameGap),
                   Text(
                     profile.name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                    ),
+                    style: DvlTheme.of(context).text.bodySmall,
                   ),
                   const SizedBox(width: _Frame.profileNameGap),
                   Icon(
                     Icons.keyboard_arrow_down,
                     size: _Frame.profileChevron,
-                    color: colors.onSurface,
+                    color: color(ColorRole.text),
                   ),
                 ],
               ),
@@ -1000,13 +974,9 @@ class _ClockState extends State<_Clock> {
   @override
   Widget build(BuildContext context) {
     String two(int value) => value.toString().padLeft(2, '0');
-    final theme = Theme.of(context);
     return Text(
       '${two(_time.hour)}:${two(_time.minute)}',
-      style: theme.textTheme.headlineMedium?.copyWith(
-        color: theme.colorScheme.onSurface,
-        fontWeight: FontWeight.w700,
-      ),
+      style: DvlTheme.of(context).text.clock,
     );
   }
 }
@@ -1067,8 +1037,8 @@ class _KeyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1077,25 +1047,17 @@ class _KeyHint extends StatelessWidget {
           padding: _Frame.keyCapPadding,
           decoration: BoxDecoration(
             border: Border.all(
-              color: colors.onSurfaceVariant,
+              color: color(ColorRole.textSecondary),
               width: _Frame.keyCapBorder,
             ),
             borderRadius: BorderRadius.circular(_Frame.keyCapRadius),
           ),
-          child: Text(
-            keyName,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: Text(keyName, style: text.labelSmall),
         ),
         const SizedBox(width: _Frame.hintKeyGap),
         Text(
           action,
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
+          style: text.bodySmall.copyWith(color: color(ColorRole.textSecondary)),
         ),
       ],
     );
@@ -1110,8 +1072,8 @@ class _NotBuilt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1124,22 +1086,18 @@ class _NotBuilt extends StatelessWidget {
                 Icon(
                   section.icon,
                   size: _Frame.emptyIconSize,
-                  color: colors.onSurfaceVariant,
+                  color: color(ColorRole.textSecondary),
                 ),
                 const SizedBox(height: 24),
                 Text(
                   'Not available yet',
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
+                  style: text.sectionTitle,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 16),
                 Text(
                   'This section comes in a later version. Use the menu to open another one.',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
+                  style: text.body,
                   textAlign: TextAlign.center,
                 ),
               ],

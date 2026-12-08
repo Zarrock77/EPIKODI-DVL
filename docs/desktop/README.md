@@ -54,6 +54,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/series_page.dart` | `SeriesPage`: a series, its seasons and the episodes of the chosen one |
 | `lib/resume_dialog.dart` | `chooseStart` and `ResumeDialog`: « Resume » or « Start over » for an item with a resume point, started from a poster or a row |
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
+| `lib/canvas.dart` | `TvCanvas`: lays the app out on the 1920 × 1080 canvas and scales it to the screen (see [default-theme.md](default-theme.md#scale)) |
+| `lib/theme.dart` | `DvlTheme` with its colour roles, text styles, focus ring and motion; the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
 | `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`) |
 | `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
@@ -62,13 +64,15 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
-| `lib/focus_style.dart` | The focus look: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and the `focusRing` button style |
+| `lib/focus_style.dart` | The focus look, drawn with the theme's ring: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and `buttonFocus` (the Material buttons) |
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, `PlayerSubtitles` (the subtitles above the controls), the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/track_panel.dart` | `TrackPanel` and `showTrackPanel`: « Subtitles and audio » over the player; `SubtitleTracks`, `SubtitleChoice`, `AudioTracks`, and the words of a track (language names, channels, audio description, subtitle files) |
 | `lib/playback_monitor.dart` | `PlaybackMonitor`: what `PlayerPage` does with libmpv's reports (the playback reports to the link, a media that cannot be opened), apart from the page and libmpv so it is tested |
 | `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown, its QR code and the daemon address |
-| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); its « Devices and remote » section pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; its « Sources » section opens the sources page; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme |
+| `lib/speech.dart` | `BuiltInSpeech`: the built-in speech synthesis that reads the focus and the announcements on every screen; `announce`; the voices of Linux and Windows (see [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)) |
+| `lib/device_settings.dart` | `DeviceSettings`: the settings of this device (the speech), in a file of the user's configuration folder, and `DeviceSettingsScope` |
+| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); « Accessibility » turns the built-in speech on or off; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme; « Devices and remote » pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; « Sources » opens the sources page |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
@@ -76,6 +80,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
+| `test/semantics_check.dart` | `expectReadableFocus`: the check of the semantics tree that the test of every screen runs (see [accessibility.md](accessibility.md#checked-by-the-tests)) |
 | `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones), the TV canvas, `pumpApp`, a fake player link |
 | `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
@@ -98,9 +103,13 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
-| `test/settings_page_test.dart` | The settings screen with a fake client: list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
+| `test/settings_page_test.dart` | The settings screen with a fake client: the Speech switch, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
+| `test/speech_test.dart` | The built-in speech: what it says for each role and state, an error with its button, a volume from the phone, silence when it is off |
+| `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, an unreadable file, the path of the file |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
+| `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles, the focus ring given to the buttons |
+| `test/canvas_test.dart` | `TvCanvas` at 1080p, 720p, 4K, in a square window and in a minimised one |
 | `test/daemon_gate_test.dart` | The startup and error screens with a fake launcher: one message per case, Retry, Quit, contrast, the restart notice |
 
 Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are not described here.
@@ -159,6 +168,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
 | [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Subtitles » (size, colour, background, delay per profile), « Display and themes » |
 | [themes.md](themes.md) | The themes: `DvlTheme`, the `ThemeData` mapping, the loader, the theme of each profile, the contrast check |
+| [default-theme.md](default-theme.md) | The look of the TV: the bundled fonts, the text styles, the scale of the interface, the text size, the colour roles, the focus ring, the motion and the logo |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |
 | [accessibility.md](accessibility.md) | What is implemented, rules for new widgets |
 | [configuration.md](configuration.md) | Defines and environment variables |
@@ -168,4 +178,5 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [playback-measurements.md](playback-measurements.md) | 4K full-screen playback with the overlay: hardware decoding, CPU and RAM, the Linux rendering fix |
 | [format-checks.md](format-checks.md) | MP4, MKV and WebM through the stream route: start, seeks, pause, end, per file and OS; the defect it found |
 | [screen-reader-check.md](screen-reader-check.md) | NVDA check on Windows and Orca check on Linux (S0 prototype): protocol, results, defects fixed, solution chosen |
+| [tv-check.md](tv-check.md) | The default theme seen on a TV from 3 m: protocol and results (to do) |
 | [known-limits.md](known-limits.md) | Shortcuts and what is not verified |

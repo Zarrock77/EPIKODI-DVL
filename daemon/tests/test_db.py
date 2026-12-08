@@ -42,6 +42,10 @@ def test_every_migration_applies_on_an_empty_database():
         "image",
         "daemon",
         "subtitle",
+        "artist",
+        "album",
+        "track",
+        "album_genre",
         "extension",
         "extension_permission",
     }

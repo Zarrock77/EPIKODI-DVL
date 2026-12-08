@@ -22,10 +22,10 @@ A series has no state of its own: its episodes do.
 
 ## The marks
 
-- **Badge** (`WatchBadge`, ui-spec 6.6): an icon and a word, white on black at 78 %, height 37,
+- **Badge** (`WatchBadge`, ui-spec 6.6): an icon and a word in `playerText` on the `scrim` role (white on black at 78 % in Veillée), height 37,
   fully rounded, 10 px from the top left corner of a poster. « Started » with a play icon, «
   Watched » with a check. The type icon of a poster moves under the badge.
-- **Bar on a poster**: 6 px high, `accent` on white 20 %, 14 px from the sides and 12 from the
+- **Bar on a poster**: 6 px high, `accent` on white 20 % (`PictureShades.posterTrack`), 14 px from the sides and 12 from the
   bottom; the title moves above it.
 - **Bar on a row or a page** (`WatchBar`, ui-spec 6.9): 10 px high, 560 wide, `accent` on
   `surface2`, then the time left written: « 9 min left », « 1 h 32 left ».
@@ -39,7 +39,7 @@ The black backing keeps the white word above 4.5:1 on any poster, light or dark.
 |---|---|---|
 | Movies grid | Badge, bar | « Spring, in progress, 9 minutes left, 2 of 120 », « Big Buck Bunny, 2008, watched, 1 of 120 » |
 | Home rows | Badge, bar | « Spring, movie, in progress, 9 minutes left, 1 of 3 » in « Recently added » ([home-screen.md](home-screen.md#screen-reader)) |
-| Episode rows | Badge, bar and time left | « Episode 2, The title, in progress, 9 minutes left », « Episode 1, Pilot, watched » ([series-page.md](series-page.md)) |
+| Episode rows | Badge, bar and time left | « Episode 2, The title, in progress, 9 minutes left, 2 of 8 », « Episode 1, Pilot, watched, 1 of 8 » ([series-page.md](series-page.md)) |
 | Movie page | Badge, bar and time left | « In progress, 9 minutes left », « Watched » ([detail-pages.md](detail-pages.md)) |
 
 The badge and the bar are not read out themselves: the label of the poster, the row or the page

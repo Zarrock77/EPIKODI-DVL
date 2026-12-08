@@ -51,6 +51,7 @@ nav:
           - daemon/database.md
           - daemon/indexing.md
           - daemon/recognition.md
+          - daemon/music.md
           - daemon/catalogue.md
           - daemon/enrichment.md
           - daemon/profiles.md
@@ -87,11 +88,13 @@ nav:
           - desktop/pairing.md
           - desktop/settings.md
           - desktop/themes.md
+          - desktop/default-theme.md
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md
           - desktop/grid-measurements.md
           - desktop/screen-reader-check.md
+          - desktop/tv-check.md
           - desktop/run-and-test.md
           - desktop/known-limits.md
       - Mobile app:

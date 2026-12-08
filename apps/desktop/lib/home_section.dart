@@ -10,13 +10,12 @@ import 'player_link.dart';
 import 'poster_row.dart';
 import 'theme.dart';
 import 'resume_dialog.dart';
-import 'speech.dart';
 import 'watch_marks.dart';
 
 /// How many posters a row of the home screen shows at most.
 const homeRowLimit = 20;
 
-/// Between two rows, in pixels of the 1920 × 1080 design canvas (#174 scales it).
+/// Between two rows, in pixels of the 1920 × 1080 design canvas.
 const _rowGap = 24.0;
 
 /// How often the progress of a running index is read.
@@ -45,7 +44,6 @@ class HomeSection extends StatefulWidget {
     required this.onOpenSection,
     required this.onLeftEdge,
     this.routes,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -72,7 +70,6 @@ class HomeSection extends StatefulWidget {
 
   /// Left from the first element of a row.
   final VoidCallback onLeftEdge;
-  final Speak? speak;
 
   @override
   State<HomeSection> createState() => _HomeSectionState();
@@ -381,7 +378,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       context,
       title: title,
       progress: entry.watch,
-      speak: widget.speak,
     );
     _asking = false;
     if (!mounted) return;
@@ -524,7 +520,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                           },
                           content: _contentOf(row),
                           autofocus: row == first,
-                          speak: widget.speak,
                         ),
                       ),
                     ],

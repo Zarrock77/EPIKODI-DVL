@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'focus_style.dart';
+import 'theme.dart';
 
 /// Measures of the shared parts of a screen, in pixels of the 1920 × 1080 design canvas
-/// (`docs/design/ui-spec.md`, 3.2 and 6.2).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
-// app shell; both come with the default theme (#174).
+/// (`docs/design/ui-spec.md`, 3.2 and 6.2), scaled to the screen by `TvCanvas`.
 abstract final class ScreenMeasures {
   /// From the bottom of the header (y 104) to the top of the screen title (y 150).
   static const titleGap = 46.0;
@@ -36,18 +35,12 @@ class ScreenTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: ScreenMeasures.titleGap),
       child: Semantics(
         header: true,
         headingLevel: 1,
-        child: Text(
-          text,
-          style: theme.textTheme.displayLarge?.copyWith(
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
+        child: Text(text, style: DvlTheme.of(context).text.screenTitle),
       ),
     );
   }
@@ -61,20 +54,12 @@ class Eyebrow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       header: true,
       headingLevel: 2,
       label: text,
       excludeSemantics: true,
-      child: Text(
-        text.toUpperCase(),
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: theme.colorScheme.primary,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 3,
-        ),
-      ),
+      child: Text(text.toUpperCase(), style: DvlTheme.of(context).text.eyebrow),
     );
   }
 }
@@ -91,7 +76,6 @@ class DvlButton extends StatefulWidget {
     this.primary = false,
     this.autofocus = false,
     this.semanticsLabel,
-    this.onFocused,
   });
 
   final String label;
@@ -105,9 +89,6 @@ class DvlButton extends StatefulWidget {
   /// The spoken name when it says more than [label] (« Resume at 12 minutes »). Null: [label].
   final String? semanticsLabel;
 
-  /// Called when the button gets the focus.
-  final VoidCallback? onFocused;
-
   @override
   State<DvlButton> createState() => _DvlButtonState();
 }
@@ -117,9 +98,10 @@ class _DvlButtonState extends State<DvlButton> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final ink = widget.primary ? colors.onPrimary : colors.onSurface;
+    final color = DvlTheme.of(context).color;
+    final ink = widget.primary
+        ? color(ColorRole.onAccent)
+        : color(ColorRole.text);
     const radius = ScreenMeasures.buttonHeight / 2;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
@@ -132,10 +114,7 @@ class _DvlButtonState extends State<DvlButton> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.onFocused?.call();
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,
@@ -158,8 +137,8 @@ class _DvlButtonState extends State<DvlButton> {
               ),
               decoration: BoxDecoration(
                 color: widget.primary
-                    ? colors.primary
-                    : colors.surfaceContainerHighest,
+                    ? color(ColorRole.accent)
+                    : color(ColorRole.surface2),
                 borderRadius: BorderRadius.circular(radius),
               ),
               child: Row(
@@ -172,10 +151,7 @@ class _DvlButtonState extends State<DvlButton> {
                   ],
                   Text(
                     widget.label,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: ink,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: DvlTheme.of(context).text.label.copyWith(color: ink),
                   ),
                 ],
               ),
@@ -204,15 +180,15 @@ class ErrorAlert extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     return Container(
       padding: const EdgeInsets.all(ScreenMeasures.alertPadding),
       decoration: BoxDecoration(
-        color: colors.surfaceContainer,
+        color: color(ColorRole.surface),
         borderRadius: BorderRadius.circular(ScreenMeasures.alertRadius),
         border: Border.all(
-          color: colors.error,
+          color: color(ColorRole.error),
           width: ScreenMeasures.alertEdge,
         ),
       ),
@@ -232,25 +208,17 @@ class ErrorAlert extends StatelessWidget {
                     Icon(
                       Icons.error_outline,
                       size: ScreenMeasures.alertIconSize,
-                      color: colors.error,
+                      color: color(ColorRole.error),
                     ),
                     const SizedBox(width: ScreenMeasures.buttonIconGap),
                     Text(
                       title,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.error,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: text.label.copyWith(color: color(ColorRole.error)),
                     ),
                   ],
                 ),
                 const SizedBox(height: ScreenMeasures.alertGap),
-                Text(
-                  message,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
+                Text(message, style: text.bodySmall),
               ],
             ),
           ),
@@ -275,7 +243,6 @@ class DvlChip extends StatefulWidget {
     required this.selected,
     required this.onSelected,
     this.focusNode,
-    this.onFocused,
   });
 
   final String label;
@@ -284,9 +251,6 @@ class DvlChip extends StatefulWidget {
 
   /// Lets the screen focus the chosen chip itself.
   final FocusNode? focusNode;
-
-  /// Called when the chip gets the focus.
-  final VoidCallback? onFocused;
 
   @override
   State<DvlChip> createState() => _DvlChipState();
@@ -297,8 +261,8 @@ class _DvlChipState extends State<DvlChip> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     final selected = widget.selected;
     const radius = ScreenMeasures.chipHeight / 2;
     return FocusableActionDetector(
@@ -312,10 +276,7 @@ class _DvlChipState extends State<DvlChip> {
           },
         ),
       },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) widget.onFocused?.call();
-      },
+      onFocusChange: (focused) => setState(() => _focused = focused),
       // The Focus of the detector adds the focusable and focused states to this node.
       child: Semantics(
         button: true,
@@ -334,11 +295,11 @@ class _DvlChipState extends State<DvlChip> {
                 horizontal: ScreenMeasures.chipPadding,
               ),
               decoration: BoxDecoration(
-                color: selected ? colors.surfaceContainerHighest : null,
+                color: selected ? color(ColorRole.surface2) : null,
                 border: selected
                     ? null
                     : Border.all(
-                        color: colors.outline,
+                        color: color(ColorRole.border),
                         width: ScreenMeasures.chipEdge,
                       ),
                 borderRadius: BorderRadius.circular(radius),
@@ -350,16 +311,14 @@ class _DvlChipState extends State<DvlChip> {
                     Icon(
                       Icons.check,
                       size: ScreenMeasures.chipIconSize,
-                      color: colors.primary,
+                      color: color(ColorRole.accent),
                     ),
                     const SizedBox(width: ScreenMeasures.chipIconGap),
                   ],
+                  // Bold when chosen: the state is not shown by the fill alone.
                   Text(
                     widget.label,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                    ),
+                    style: selected ? text.labelSmall : text.bodySmall,
                   ),
                 ],
               ),
@@ -480,14 +439,17 @@ class ValuePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final theme = DvlTheme.of(context);
     Widget chevron(IconData icon, {required bool forward}) => SizedBox.square(
       dimension: chevronSize,
       child: (forward ? choices.hasNext : choices.hasPrevious)
           ? GestureDetector(
               onTap: () => choices.step(forward: forward),
-              child: Icon(icon, size: chevronSize, color: colors.onSurface),
+              child: Icon(
+                icon,
+                size: chevronSize,
+                color: theme.color(ColorRole.text),
+              ),
             )
           : null,
     );
@@ -498,9 +460,8 @@ class ValuePicker extends StatelessWidget {
         const SizedBox(width: gap),
         Text(
           choices.written,
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: colors.primary,
-            fontWeight: FontWeight.w700,
+          style: theme.text.label.copyWith(
+            color: theme.color(ColorRole.accent),
           ),
         ),
         const SizedBox(width: gap),

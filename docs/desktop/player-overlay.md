@@ -19,10 +19,15 @@ The controls over the video (`lib/player_page.dart`), following the player scree
 - The product owner chose this layout on 2026-12-02: ui-spec 6.12 had « Subtitles and audio » at the
   left and « Leave playback » at the right of the bottom row, with no place for the volume, and the
   three did not fit in one row.
-- It is laid out on the 1920 × 1080 canvas and scaled to the screen height, so it is the same on a
-  720p window and on a 4K screen (`shortcut:` until the whole app gets that scale, #174). The error
-  view of [playback.md](playback.md#when-a-media-cannot-be-played) shares the same scale helper
-  (`_OnCanvas`).
+- It is laid out on the 1920 × 1080 canvas, which the app scales to the screen height
+  ([default-theme.md](default-theme.md#scale)), so it is the same on a 720p window and on a 4K
+  screen, like the error view of [playback.md](playback.md#when-a-media-cannot-be-played).
+- Colours are the player roles of the theme: text and icons `playerText`, round buttons
+  `playerControl`, the track of the seek bar `playerTrack` with an `accent` fill; Play/Pause is
+  `accent` with `onAccent`, « Leave playback » and « Subtitles and audio » `surface2` with `text`. The veils are the black
+  `PictureShades` of the design tokens ([default theme](default-theme.md#colour-roles)).
+- The focus is drawn in `playerText`, at the width of the theme's ring: a stroke on the edge of a
+  button, and around the seek bar a ring at the theme's gap.
 
 ## Seek bar
 
@@ -63,14 +68,18 @@ turned off.
 - A screen reader: only Android and iOS report one (`accessibleNavigation`), and only Linux reports
   the animation setting (`disableAnimations`, from GNOME). On Windows and Linux, Flutter turns its
   semantics on when an assistive technology first asks for them, so `semanticsEnabled` counts as a
-  screen reader too (measured off on Windows with no screen reader running).
+  screen reader too (measured off on Windows with no screen reader running). The built-in speech
+  turns them on as well: while it is on, only Back hides the overlay.
+- Hidden, from the start of the fade, its controls are not read either: only « Player controls
+  hidden. Press any key to show them. ».
 
 ## Subtitles
 
 `media_kit_video` draws its own subtitle line; it is turned off (`SubtitleViewConfiguration(visible:
 false)`) and `PlayerSubtitles` draws the lines of `Player.stream.subtitle` as ui-spec 6.12 says,
 through `SubtitleBox` (`lib/subtitle_style.dart`): by default a black 78 % box (`scrim`), radius 8,
-centred, at most 800 wide, padding 24 × 14, bold white 40.
+centred, at most 800 wide, padding 24 × 14, in the `subtitle` text style of the theme (bold white 40,
+[default theme](default-theme.md#text-styles)).
 
 - The size, the text colour and the background follow the subtitle style of the active profile
   ([settings](settings.md#subtitles)), at once when it changes. `PlayerPage` gets it as a
@@ -82,7 +91,7 @@ centred, at most 800 wide, padding 24 × 14, bold white 40.
 
 - `AutoHideOverlay` builds them under the controls (its `underlay`), so they never fade with them.
   While the overlay is shown they sit 16 above the seek bar (`_Osd.controls`, the height of the seek
-  bar, the times and the controls); when it hides they go down to the bottom margin of the controls
+  bar with the ring of the theme, the times and the controls); when it hides they go down to the bottom margin of the controls
   (84), in the 150 ms of the fade, at once when animations are turned off.
 - They are hidden from the screen reader, which would read them over the audio.
 - The subtitles are chosen in the [track panel](track-panel.md#subtitles).

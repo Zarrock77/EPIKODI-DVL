@@ -86,24 +86,25 @@ The data the switch changes is kept per profile by the daemon, never by the app
 
 `ProfileAvatar` (`lib/profile_avatar.dart`) draws the SVG image of the daemon with `flutter_svg`,
 from the URL the daemon returned (`avatar_url`, `url`) and with the local token. Without an image,
-or when it cannot be loaded, it draws the initial of the name in the `onPrimary` role on a
-`primary` circle, half the size of the circle (as the header chip of the specification). The image
+or when it cannot be loaded, it draws the initial of the name in the `onAccent` role on an
+`accent` circle, half the size of the circle (as the header chip of the specification). The image
 is not read out: the card around it carries the name.
 
 ## Screen reader and keys
 
 - The title of the page is a heading and is announced when the page opens, and again when the mode
   changes; the form announces its title too.
-- A card is a button announced « <name>, profile » (« <name>, edit the profile » in the manage
-  mode), with its focused state; « Add a profile » is announced as written. An avatar choice is
+- A card is a button announced « <name>, profile, 1 of 2 » (« <name>, edit the profile, 1 of 2 » in
+  the manage mode), with its focused state; « Add a profile » is announced as written. An avatar choice is
   announced « <name>, avatar » with its selected state.
-- Refusals are announced with `SemanticsService.sendAnnouncement`, because Orca does not read live
+- Refusals are announced with `announce` (`lib/speech.dart`), because Orca does not read live
   regions ([accessibility.md](accessibility.md)).
 - The profile chip is a button announced « <name>, profile, opens a menu ». The profile menu is a
   route named « <name>, profile menu », the name is a heading, and each option is a button named by
   its label.
-- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the card, the chip and
-  the option of the menu that get the focus are read out.
+- With the [built-in speech](screen-reader-check.md#built-in-speech-synthesis) on, the card, the chip and the option of the menu that get the focus are
+  read out, after the title of the screen or the name of the menu on the way in (« Who is watching?
+  Camille, profile, 1 of 2, button »).
 - Everything works with the arrows, Enter and Back; the cards and buttons have the focus look of
   [keyboard-navigation.md](keyboard-navigation.md).
 

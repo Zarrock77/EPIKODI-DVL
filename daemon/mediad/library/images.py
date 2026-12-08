@@ -17,6 +17,7 @@ import os
 import re
 import sqlite3
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import urlparse
@@ -28,10 +29,20 @@ from .tmdb import image_sizes
 log = logging.getLogger("mediad.images")
 
 Size = Literal["thumb", "large"]
+EMBEDDED = "embedded:"  # the url of a cover read from an audio file: `embedded:<sha256 of the bytes><suffix>`
 NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"  # ISO 8601 in UTC, sorted as text
 _SUFFIX = re.compile(r"\.[a-z0-9]{1,5}")
 _FILE = re.compile(r"[0-9a-f]{64}(\.[a-z0-9]{1,5})?")  # the only names `file_for` serves
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # a TMDB w780 image is a few hundred KB: a bigger body is not one of them
+
+
+@dataclass(frozen=True)
+class Saved:
+    """A cover written to the cache folder by `save_embedded`, waiting for its row (`link_saved`)."""
+
+    url: str
+    file: str
+    size: int
 
 
 class ImageHostDown(Exception):
@@ -54,6 +65,51 @@ def link(db: sqlite3.Connection, url: str | None) -> int | None:
 def file_name(url: str) -> str:
     suffix = PurePosixPath(urlparse(url).path).suffix.lower()
     return hashlib.sha256(url.encode()).hexdigest() + (suffix if _SUFFIX.fullmatch(suffix) else "")
+
+
+def save_embedded(folder: Path, data: bytes, suffix: str) -> Saved:
+    """Write a cover found in an audio file, once per content; off the event loop (the walk thread).
+
+    It is stored as found, for both sizes (ADR 0005, section 4): no resizing.
+    """
+    url = f"{EMBEDDED}{hashlib.sha256(data).hexdigest()}{suffix}"
+    path = folder / file_name(url)
+    if not path.is_file():
+        # A `.part` of its own: two sources indexed at the same time may save the same cover.
+        part: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=folder, prefix=path.name + ".", suffix=".part", delete=False) as out:
+                part = Path(out.name)
+                out.write(data)
+            try:
+                os.replace(part, path)
+            except OSError:  # Windows refuses a replace while another run replaces the same file
+                if not path.is_file():
+                    raise
+        finally:  # a full disk, for example: the `.part` never stays behind
+            if part is not None:
+                part.unlink(missing_ok=True)
+    return Saved(url, path.name, len(data))
+
+
+def drop_unlinked(db: sqlite3.Connection, folder: Path, saved: list[Saved]) -> None:
+    """Delete the saved covers that no image row took, so no file escapes the cap of `evict`."""
+    # shortcut: a cover saved by two runs at the same time can be dropped by one just before the other
+    # links it; its file then stays missing until its audio file is read again (docs/daemon/music.md).
+    for cover in saved:
+        if db.execute("SELECT 1 FROM image WHERE url = ?", (cover.url,)).fetchone() is None:
+            (folder / cover.file).unlink(missing_ok=True)
+
+
+def link_saved(db: sqlite3.Connection, saved: Saved) -> int:
+    """The id of the image row of a saved cover; its file columns are set again if it was evicted."""
+    db.execute(
+        f"INSERT INTO image (url, thumb_file, large_file, bytes, last_used_at) VALUES (?, ?, ?, ?, {NOW}) "
+        "ON CONFLICT (url) DO UPDATE SET thumb_file = excluded.thumb_file, large_file = excluded.large_file, "
+        "bytes = excluded.bytes",
+        (saved.url, saved.file, saved.file, saved.size),
+    )
+    return db.execute("SELECT id FROM image WHERE url = ?", (saved.url,)).fetchone()[0]
 
 
 def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None:
@@ -118,9 +174,11 @@ async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path, cap
     """
     # shortcut: a size the host refused (404, not an image, above MAX_IMAGE_BYTES) keeps its column
     # empty, so it is asked again at every run; mark refused images in the table if it costs too much.
+    # shortcut: an embedded cover has no host to fetch it from again: once evicted it stays missing until
+    # its audio file changes or is renamed and is read again (docs/daemon/music.md).
     rows = db.execute(
-        "SELECT id, url, last_used_at FROM image WHERE thumb_file IS NULL OR large_file IS NULL "
-        "ORDER BY last_used_at DESC, id"
+        "SELECT id, url, last_used_at FROM image WHERE (thumb_file IS NULL OR large_file IS NULL) "
+        f"AND url NOT LIKE '{EMBEDDED}%' ORDER BY last_used_at DESC, id"
     ).fetchall()
     for image_id, url, used in rows:
         if _full_for(db, used, cap):  # the next rows are older still

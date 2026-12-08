@@ -16,7 +16,7 @@ import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
@@ -34,8 +34,8 @@ from ..config import Settings
 from ..db import open_database
 from ..extensions.manager import ExtensionManager
 from ..extensions.runtime import find_deno
-from ..library import images, local, tmdb
-from ..library.catalogue import update_catalogue
+from ..library import images, local, music, tmdb
+from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
@@ -209,7 +209,7 @@ class EnrichmentProgress(BaseModel):
 
 class IndexProgress(BaseModel):
     state: Literal["idle", "running", "done", "failed"] = "idle"
-    found: int = 0  # video files seen so far by the walk
+    found: int = 0  # video and audio files seen so far by the walk
     added: int = 0
     modified: int = 0
     deleted: int = 0
@@ -217,6 +217,15 @@ class IndexProgress(BaseModel):
     to_review: int = 0  # files of the source that no rule recognised (flag media.to_review)
     error: str | None = None
     enrichment: EnrichmentProgress = Field(default_factory=EnrichmentProgress)
+
+
+@dataclass(frozen=True)
+class SourceReader:
+    """How an index run reads one source: its files, and for one file its fingerprint and its tags."""
+
+    files: Iterable[Entry]
+    fingerprint: Callable[[Entry], str | None]
+    tags: Callable[[Entry], tuple[music.TrackInfo | None, music.Cover | None]]
 
 
 class Folder(BaseModel):
@@ -403,15 +412,25 @@ def create_app(
         return None if ref is None else credentials.decrypt(ref).httpx_auth()
 
     @contextmanager
-    def read_source(
-        source: SourceOut, login: tuple[str, str] | None, errors: list[str]
-    ) -> Iterator[tuple[Iterable[Entry], Callable[[Entry], str | None]]]:
-        """The files of `source` (skipped folders go to `errors`) and the function that fingerprints one."""
+    def read_source(source: SourceOut, login: tuple[str, str] | None, errors: list[str]) -> Iterator[SourceReader]:
+        """The files of `source` (skipped folders go to `errors`), and how to fingerprint one and read its tags."""
         if source.kind == "local":
-            yield local.walk(source.url, errors), partial(local.fingerprint, source.url)
+
+            def local_tags(e: Entry) -> tuple[music.TrackInfo | None, music.Cover | None]:
+                try:
+                    file = local.resolve(source.url, e.path)
+                except OSError as exc:
+                    raise music.ReadFailed(type(exc).__name__) from None
+                return music.read_local(file) if file else (None, None)
+
+            yield SourceReader(local.walk(source.url, errors), partial(local.fingerprint, source.url), local_tags)
             return
         with httpx.Client(auth=login, timeout=TIMEOUT, transport=webdav_transport) as dav:
-            yield walk(dav, source.url, errors=errors), partial(fingerprint, dav, source.url)
+            yield SourceReader(
+                walk(dav, source.url, errors=errors),
+                partial(fingerprint, dav, source.url),
+                lambda e: music.read_remote(dav, source.url, e.path, e.size),
+            )
 
     def checked_source(source: SourceIn) -> str:
         """checked_location, then, for a share, one PROPFIND with its login: the url to save, or an ApiError.
@@ -443,64 +462,91 @@ def create_app(
         source_id = source.id
         progress = indexing[source_id]
         entries, errors = [], []
+        audio: dict[str, AudioRead] = {}  # tags read by this run, by path
         subtitles: list[str] = []
         folders: set[str] = set()  # the folders the walk read, for the subtitles of an incomplete walk
         known = {
-            path: (size, mtime, status, print_)
-            for path, size, mtime, status, print_ in db.execute(
-                "SELECT path, size, mtime, status, fingerprint FROM media WHERE source_id = ?", (source_id,)
+            path: (size, mtime, status, print_, recognized)
+            for path, size, mtime, status, print_, recognized in db.execute(
+                "SELECT path, size, mtime, status, fingerprint, recognized_path FROM media WHERE source_id = ?",
+                (source_id,),
             )
         }
 
+        def read_audio(reader: SourceReader, e: Entry) -> AudioRead:
+            """The tags of an audio file and its saved cover; a file that cannot be read now is marked so."""
+            try:
+                tags, cover = reader.tags(e)
+            except music.ReadFailed as exc:  # never the path: only the source id and the error class
+                log.info("index %s: an audio file cannot be read now, kept for the next run (%s)", source_id, exc)
+                return AudioRead(None, read=False)
+            saved = None
+            if cover and image_folder:
+                try:
+                    saved = images.save_embedded(image_folder, cover.data, cover.suffix)
+                except OSError as exc:  # a full disk, for example: the track goes on without its cover
+                    log.warning("index %s: a cover cannot be saved (%s)", source_id, type(exc).__name__)
+            return AudioRead(tags, saved)
+
         def walk_source(login: tuple[str, str] | None) -> None:
-            with read_source(source, login, errors) as (files, fingerprint_of):
-                for e in files:
+            with read_source(source, login, errors) as reader:
+                for e in reader.files:
                     folders.add(posixpath.dirname(e.path))
                     if is_subtitle(e.path):
                         if e.size <= MAX_SUBTITLE_BYTES:
                             subtitles.append(e.path)
-                    elif is_video(e.path):
-                        row = known.get(e.path)
-                        # Only new, changed or not yet fingerprinted files cost two reads of the file.
-                        if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
-                            e = replace(e, fingerprint=fingerprint_of(e))
-                        entries.append(e)
-                        progress.found += 1
+                        continue
+                    if not (is_video(e.path) or music.is_audio(e.path)):
+                        continue
+                    row = known.get(e.path)
+                    changed = row is None or row[:3] != (e.size, e.mtime, "ok")
+                    # Only new, changed or not yet fingerprinted files cost two reads of the file.
+                    if changed or row[3] is None:
+                        e = replace(e, fingerprint=reader.fingerprint(e))
+                    # Tags too: a new, changed or not yet catalogued audio file (a few blocks on a share).
+                    if music.is_audio(e.path) and (changed or row[4] != e.path):
+                        audio[e.path] = read_audio(reader, e)
+                    entries.append(e)
+                    progress.found += 1
 
         try:
-            # The login is read here: the database stays on the event loop thread.
-            await asyncio.to_thread(walk_source, login_of(source))
-            changes = apply_scan(db, source_id, entries, complete=not errors)
-            linked = apply_subtitles(db, source_id, subtitles, folders if errors else None)
-            if not errors:
-                now = datetime.now(UTC).isoformat()
-                db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
-        except (WebDavError, LocalError) as exc:
-            progress.state, progress.error = "failed", str(exc)
-            return
-        except LoginUnreadable:
-            log.warning("index %s: the stored login cannot be decrypted", source_id)
-            progress.state, progress.error = "failed", LOGIN_LOST
-            return
-        except Exception:
-            log.exception("index %s failed", source_id)
-            progress.state, progress.error = "failed", "internal error"
-            return
-        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
-        progress.renamed = changes.renamed
-        try:  # the files are indexed even when their recognition fails; the next run retries it
-            update_catalogue(db, source_id)
-        except Exception:
-            log.exception("catalogue %s failed", source_id)
-            progress.state, progress.error = "failed", "recognition failed"
-            return
+            try:
+                # The login is read here: the database stays on the event loop thread.
+                await asyncio.to_thread(walk_source, login_of(source))
+                changes = apply_scan(db, source_id, entries, complete=not errors)
+                linked = apply_subtitles(db, source_id, subtitles, folders if errors else None)
+                if not errors:
+                    now = datetime.now(UTC).isoformat()
+                    db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
+            except (WebDavError, LocalError) as exc:
+                progress.state, progress.error = "failed", str(exc)
+                return
+            except LoginUnreadable:
+                log.warning("index %s: the stored login cannot be decrypted", source_id)
+                progress.state, progress.error = "failed", LOGIN_LOST
+                return
+            except Exception:
+                log.exception("index %s failed", source_id)
+                progress.state, progress.error = "failed", "internal error"
+                return
+            progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+            progress.renamed = changes.renamed
+            try:  # the files are indexed even when their recognition fails; the next run retries it
+                update_catalogue(db, source_id, audio)
+            except Exception:
+                log.exception("catalogue %s failed", source_id)
+                progress.state, progress.error = "failed", "recognition failed"
+                return
+        finally:  # a cover saved by this run that no image row took: no album, or a failed run
+            if image_folder:
+                images.drop_unlinked(db, image_folder, [read.cover for read in audio.values() if read.cover])
         progress.to_review = db.execute(
             "SELECT count(*) FROM media WHERE source_id = ? AND status = 'ok' AND to_review = 1", (source_id,)
         ).fetchone()[0]
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
         log.info(
-            "index %s: %d videos, %d subtitle files, %s, %d skipped folders",
+            "index %s: %d files, %d subtitle files, %s, %d skipped folders",
             source_id, len(entries), linked, changes, len(errors),
         )  # fmt: skip
         await run_enrichment(source_id)  # after the index is done: a client never waits for TMDB

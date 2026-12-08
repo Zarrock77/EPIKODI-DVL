@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 
 import 'daemon_client.dart';
 import 'daemon_gate.dart' show quitApp;
@@ -7,6 +6,7 @@ import 'focus_style.dart';
 import 'profile_avatar.dart';
 import 'profile_form.dart';
 import 'speech.dart';
+import 'theme.dart';
 
 /// The app once the daemon answers: « Who is watching? » first, then [home] for the profile chosen.
 /// It keeps the active profile of the TV: [home] gives it another one after a switch.
@@ -15,7 +15,6 @@ class ProfileGate extends StatefulWidget {
     super.key,
     required this.client,
     required this.home,
-    this.speak,
     this.onQuit = quitApp,
   });
 
@@ -24,7 +23,6 @@ class ProfileGate extends StatefulWidget {
   /// The home screen, for the profile now active on the daemon; it calls `onChanged` once the daemon
   /// has another active profile, or the same one renamed.
   final Widget Function(Profile profile, ValueChanged<Profile> onChanged) home;
-  final Speak? speak;
   final VoidCallback onQuit;
 
   @override
@@ -40,7 +38,6 @@ class _ProfileGateState extends State<ProfileGate> {
     return chosen == null
         ? ProfilesPage(
             client: widget.client,
-            speak: widget.speak,
             onQuit: widget.onQuit,
             onChosen: (profile) => setState(() => _chosen = profile),
           )
@@ -59,7 +56,6 @@ class ProfilesPage extends StatefulWidget {
     required this.onChosen,
     this.managing = false,
     this.onClose,
-    this.speak,
     this.onQuit = quitApp,
   });
 
@@ -73,8 +69,6 @@ class ProfilesPage extends StatefulWidget {
   /// screen, Back asks « Quit DVL? ».
   final VoidCallback? onClose;
 
-  /// Built-in speech synthesis: reads the card that gets the focus. Null: silent.
-  final Speak? speak;
   final VoidCallback onQuit;
 
   @override
@@ -106,11 +100,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
     super.dispose();
   }
 
-  void _announce(String text) => SemanticsService.sendAnnouncement(
-    View.of(context),
-    text,
-    TextDirection.ltr,
-  );
+  void _announce(String text) => announce(context, text);
 
   FocusNode _card(int id) => _cards.putIfAbsent(id, FocusNode.new);
 
@@ -228,7 +218,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
   }
 
   Widget _content(BuildContext context, List<Profile> profiles) {
-    final theme = Theme.of(context);
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 96, vertical: 48),
       child: Column(
@@ -236,9 +225,10 @@ class _ProfilesPageState extends State<ProfilesPage> {
         children: [
           Semantics(
             header: true,
+            headingLevel: 1,
             child: Text(
               _title,
-              style: theme.textTheme.displaySmall,
+              style: DvlTheme.of(context).text.screenTitle,
               textAlign: TextAlign.center,
             ),
           ),
@@ -248,7 +238,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
             spacing: 24,
             runSpacing: 24,
             children: [
-              for (final profile in profiles)
+              for (final (i, profile) in profiles.indexed)
                 _ProfileCard(
                   key: ValueKey(profile.id),
                   client: widget.client,
@@ -256,14 +246,13 @@ class _ProfilesPageState extends State<ProfilesPage> {
                   name: profile.name,
                   imageUrl: profile.avatarUrl,
                   label: _managing
-                      ? '${profile.name}, edit the profile'
-                      : '${profile.name}, profile',
+                      ? '${profile.name}, edit the profile, ${i + 1} of ${profiles.length}'
+                      : '${profile.name}, profile, ${i + 1} of ${profiles.length}',
                   managing: _managing,
-                  speak: widget.speak,
                   onPressed: () =>
                       _managing ? _openForm(profile) : _choose(profile),
                 ),
-              _AddCard(speak: widget.speak, onPressed: _openForm),
+              _AddCard(onPressed: _openForm),
             ],
           ),
           if (_chooseError != null) ...[
@@ -280,7 +269,6 @@ class _ProfilesPageState extends State<ProfilesPage> {
           const SizedBox(height: 48),
           // One button whose text changes, so it keeps the focus when the mode changes.
           OutlinedButton.icon(
-            style: focusRing,
             onPressed: () => _setManaging(!_managing),
             icon: Icon(_managing ? Icons.check : Icons.edit_outlined),
             label: Text(_managing ? 'Done' : 'Manage profiles'),
@@ -306,7 +294,6 @@ class _ProfileCard extends StatelessWidget {
     required this.label,
     required this.managing,
     required this.onPressed,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -318,14 +305,12 @@ class _ProfileCard extends StatelessWidget {
   /// Shows « Edit » under the name, so the mode is not told by the title alone.
   final bool managing;
   final VoidCallback onPressed;
-  final Speak? speak;
 
   @override
   Widget build(BuildContext context) {
     return FocusableCard(
       label: label,
       focusNode: focusNode,
-      onFocused: () => speak?.call(label),
       onPressed: onPressed,
       child: SizedBox(
         width: _cardWidth,
@@ -340,7 +325,7 @@ class _ProfileCard extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               name,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: DvlTheme.of(context).text.label,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -364,19 +349,17 @@ class _ProfileCard extends StatelessWidget {
 }
 
 class _AddCard extends StatelessWidget {
-  const _AddCard({required this.onPressed, this.speak});
+  const _AddCard({required this.onPressed});
 
   final VoidCallback onPressed;
-  final Speak? speak;
 
   static const _label = 'Add a profile';
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final color = DvlTheme.of(context).color;
     return FocusableCard(
       label: _label,
-      onFocused: () => speak?.call(_label),
       onPressed: onPressed,
       child: SizedBox(
         width: _cardWidth,
@@ -387,14 +370,14 @@ class _AddCard extends StatelessWidget {
               height: _avatarSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: colors.outline, width: 2),
+                border: Border.all(color: color(ColorRole.border), width: 2),
               ),
               child: const Icon(Icons.add, size: 48),
             ),
             const SizedBox(height: 16),
             Text(
               _label,
-              style: Theme.of(context).textTheme.titleLarge,
+              style: DvlTheme.of(context).text.label,
               textAlign: TextAlign.center,
             ),
           ],
@@ -421,13 +404,12 @@ class _LoadError extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             'The profiles could not be read. $text',
-            style: Theme.of(context).textTheme.titleLarge,
+            style: DvlTheme.of(context).text.body,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
           FilledButton(
             autofocus: true,
-            style: focusRing,
             onPressed: onRetry,
             child: const Text('Retry'),
           ),
@@ -445,16 +427,19 @@ class _ConfirmQuit extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Semantics(header: true, child: const Text('Quit DVL?')),
+      semanticLabel: 'Quit DVL?',
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: const Text('Quit DVL?'),
+      ),
       actions: [
         TextButton(
           autofocus: true,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         FilledButton(
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(true),
           child: const Text('Quit'),
         ),

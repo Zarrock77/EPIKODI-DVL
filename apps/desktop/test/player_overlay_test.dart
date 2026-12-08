@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/player_page.dart';
 import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/theme.dart';
+
+import 'semantics_check.dart';
 
 /// What the overlay asked for, in order: `play`, `seek 1:05`, `volume 85`, `mute`, `tracks`, `back`.
 class Calls {
@@ -113,6 +116,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     final calls = Calls();
     await show(tester, calls.overlay());
+    expectReadableFocus(tester);
 
     // The name is the label, not only the tooltip: NVDA on Windows does not read a tooltip.
     const expected = {
@@ -150,7 +154,11 @@ void main() {
         matching: find.byType(IconButton),
       ),
     );
-    expect(play.style!.side!.resolve({WidgetState.focused})!.width, 4);
+    // ui-spec 6.1: white in the player, at the width of the ring of the theme.
+    final side = play.style!.side!.resolve({WidgetState.focused})!;
+    final theme = ThemeCatalog.shipped.defaultTheme;
+    expect(side.width, theme.focus.width);
+    expect(side.color, theme.color(ColorRole.playerText));
   });
 
   testWidgets(

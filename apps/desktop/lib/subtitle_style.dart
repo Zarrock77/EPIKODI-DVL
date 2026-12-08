@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 /// A colour of the subtitle text (T21). The list was chosen by the product owner on 5 December 2026
 /// among the colours of `docs/design/design-tokens.json` (`subtitle.colors`); the daemon keeps its hex
 /// code, the screen shows its name.
@@ -150,12 +152,10 @@ abstract final class SubtitleMeasures {
   static const width = 800.0;
   static const radius = 8.0;
   static const padding = EdgeInsets.symmetric(horizontal: 24, vertical: 14);
-  static const fontSize = 40.0;
-  static const lineHeight = 1.35; // body text (ui-spec 4)
 }
 
-/// [text] drawn as the subtitles of [style] (ui-spec 6.12): bold, centred, at [SubtitleStyle.size]
-/// percent of 40 px, on its background. The box at most 800 wide at 100 %, wider in proportion, so a
+/// [text] drawn as the subtitles of [style] (ui-spec 6.12): the Subtitle text style of the theme at
+/// [SubtitleStyle.size] percent, centred, on its background. The box at most 800 wide at 100 %, wider in proportion, so a
 /// bigger text keeps about as many words per line. With no background, a black outline keeps the
 /// text readable on a light picture.
 class SubtitleBox extends StatelessWidget {
@@ -167,6 +167,7 @@ class SubtitleBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scale = style.size / 100;
+    final base = DvlTheme.of(context).text.subtitle;
     final outline = SubtitleBackground.opaque.color;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: SubtitleMeasures.width * scale),
@@ -180,11 +181,9 @@ class SubtitleBox extends StatelessWidget {
           child: Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(
+            style: base.copyWith(
               color: style.color.color,
-              fontSize: SubtitleMeasures.fontSize * scale,
-              fontWeight: FontWeight.w700,
-              height: SubtitleMeasures.lineHeight,
+              fontSize: base.fontSize! * scale,
               shadows: style.background == SubtitleBackground.none
                   ? [
                       for (final (x, y) in const [

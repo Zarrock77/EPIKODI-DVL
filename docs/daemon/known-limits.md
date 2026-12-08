@@ -13,6 +13,9 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   file `secret.key` sits next to it: a copy of the whole folder exposes them, and a database moved
   without its key loses them. A login cannot be changed: remove the source and add it again. A share whose check fails is
   not saved, so its login is never stored. See [credentials.md](credentials.md#known-limits).
+- **Music is indexed, not browsable yet.** Tracks, albums and artists are stored from the tags and the
+  folders, without a route until #116; an evicted embedded cover stays missing until its file is read
+  again. See [music.md](music.md#known-limits).
 - **File name recognition is a rule table without context.** See the limits of
   [recognition.md](recognition.md#known-limits).
 - **Subtitle files are recognised by name only**, in the folder of the video, and a short part of the

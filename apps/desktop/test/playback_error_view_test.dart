@@ -7,6 +7,7 @@ import 'package:salon_desktop/player_page.dart';
 import 'package:salon_desktop/theme.dart';
 
 import 'player_overlay_test.dart' show Calls, hasFocus;
+import 'semantics_check.dart';
 
 const back = 'Back to the library';
 const failure = PlaybackFailure.notFound;
@@ -53,6 +54,7 @@ void main() {
   testWidgets(
     'says what happened and what to do, with the alert icon, and announces it at once',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final announced = listenToAnnouncements(tester);
       await showOnPlayer(
         tester,
@@ -71,6 +73,8 @@ void main() {
         '${failure.title}. ${failure.advice}',
       );
       expect(announced.single['assertiveness'], Assertiveness.assertive.index);
+      expectReadableFocus(tester);
+      semantics.dispose();
     },
   );
 

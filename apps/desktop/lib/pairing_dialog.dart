@@ -1,14 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'daemon_client.dart';
-import 'focus_style.dart';
+import 'speech.dart';
+import 'theme.dart';
 
 /// Measures of the pairing dialog (D4 in `docs/design/ui-spec.md`, 6.11), in pixels of the design canvas.
-// shortcut: not scaled to the screen yet, like the settings screen; comes with the default theme (#174).
 abstract final class _Measures {
   static const contentWidth =
       884.0; // the dialog width 980 minus its padding 48 on each side
@@ -65,11 +64,7 @@ class _PairingDialogState extends State<PairingDialog> {
         _left = code.expiresIn.inSeconds;
       });
       // The focus is on Close and a live region is not read by Orca: announce the code when it appears.
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        'Pairing code: ${code.code.split('').join(' ')}',
-        TextDirection.ltr,
-      );
+      announce(context, 'Pairing code: ${code.code.split('').join(' ')}');
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
         setState(() => _left--);
         if (_left <= 0) timer.cancel();
@@ -83,10 +78,14 @@ class _PairingDialogState extends State<PairingDialog> {
   Widget build(BuildContext context) {
     final code = _code;
     final expired = code != null && _left <= 0;
-    final theme = Theme.of(context);
     return AlertDialog(
       scrollable: true,
-      title: Semantics(header: true, child: const Text('Pair a phone')),
+      semanticLabel: 'Pair a phone',
+      title: Semantics(
+        header: true,
+        headingLevel: 1,
+        child: const Text('Pair a phone'),
+      ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _Measures.contentWidth),
         child: _error != null
@@ -131,13 +130,19 @@ class _PairingDialogState extends State<PairingDialog> {
                         Semantics(
                           label:
                               'Pairing code: ${code.code.split('').join(' ')}',
+                          // Display size (ui-spec 6.11), on one line: shrunk only if the column is
+                          // narrower, at a large text size.
                           child: ExcludeSemantics(
-                            child: Text(
-                              code.code.split('').join(' '),
-                              style: theme.textTheme.displayMedium?.copyWith(
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                code.code.split('').join(' '),
+                                style: DvlTheme.of(context).text.display
+                                    .copyWith(
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
                               ),
                             ),
                           ),
@@ -176,13 +181,11 @@ class _PairingDialogState extends State<PairingDialog> {
         if (_error != null || expired)
           FilledButton(
             autofocus: true,
-            style: focusRing,
             onPressed: _request,
             child: const Text('New code'),
           ),
         TextButton(
           autofocus: _error == null && !expired,
-          style: focusRing,
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Close'),
         ),
@@ -223,6 +226,7 @@ class _PairingQrState extends State<PairingQr> {
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
+    final theme = DvlTheme.of(context);
     // A plain painter, not QrImageView: AlertDialog measures intrinsic sizes, which its LayoutBuilder refuses.
     return Semantics(
       image: true,
@@ -230,12 +234,25 @@ class _PairingQrState extends State<PairingQr> {
       child: Container(
         width: size,
         height: size,
-        // Fixed QR colours of the ui-spec (`qrBackground` white, `qrModule` black, the package default),
-        // the same in every theme: cameras read dark modules on a light square.
-        color: Colors.white,
+        // The QR roles of the theme: dark modules on a light square in every theme, the way cameras
+        // read them (ui-spec 2.1).
+        color: theme.color(ColorRole.qrBackground),
         // size = modules + 2 × 4 quiet modules, all of the same width.
         padding: EdgeInsets.all(4 * size / (_qr.moduleCount + 8)),
-        child: CustomPaint(painter: QrPainter.withQr(qr: _qr, gapless: true)),
+        child: CustomPaint(
+          painter: QrPainter.withQr(
+            qr: _qr,
+            gapless: true,
+            eyeStyle: QrEyeStyle(
+              eyeShape: QrEyeShape.square,
+              color: theme.color(ColorRole.qrModule),
+            ),
+            dataModuleStyle: QrDataModuleStyle(
+              dataModuleShape: QrDataModuleShape.square,
+              color: theme.color(ColorRole.qrModule),
+            ),
+          ),
+        ),
       ),
     );
   }

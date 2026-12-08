@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/focus_style.dart';
@@ -13,6 +14,7 @@ import 'package:salon_desktop/player_page.dart';
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -34,6 +36,7 @@ Future<void> openLibrary(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -86,6 +89,7 @@ void main() {
       );
       // No year: the title and the position only.
       expect(find.bySemanticsLabel('Spring, 2 of 2'), findsOneWidget);
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -148,7 +152,9 @@ void main() {
             matching: find.byType(FocusRing),
           ),
         );
-        final ring = cell.inflate(FocusRing.extent);
+        final ring = cell.inflate(
+          ThemeCatalog.shipped.defaultTheme.focus.extent,
+        );
         expect(
           ring.top >= grid.top && ring.bottom <= grid.bottom,
           isTrue,
@@ -232,6 +238,7 @@ void main() {
       expect(focused(), 49);
       expect(find.bySemanticsLabel('Not loaded, 51 of 120'), findsOneWidget);
       expect(find.text('Not loaded'), findsWidgets); // written, not only spoken
+      expectReadableFocus(tester);
       expect(client.asked.where((page) => page.$1 == 50), hasLength(1));
 
       await press(tester, LogicalKeyboardKey.arrowRight);
@@ -323,12 +330,14 @@ void main() {
   testWidgets(
     'an empty library offers to add a source, focused, and the posters come once it is added',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = FakeClient();
       await openLibrary(tester, client);
 
       expect(find.text('The library is empty'), findsOneWidget);
       final add = find.text('Add a source');
       expect(Focus.of(tester.element(add)).hasFocus, isTrue);
+      expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.enter);
       await tester.tap(find.text('A network share (WebDAV)'));
@@ -341,6 +350,7 @@ void main() {
       expect(client.added, ['http://127.0.0.1:8080/media']);
       expect(client.addedAs.single.$1, 'webdav');
       expect(find.text('Spring'), findsOneWidget);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -375,6 +385,7 @@ void main() {
         isSemantics(isLiveRegion: true),
       );
       expect(Focus.of(tester.element(find.text('Retry'))).hasFocus, isTrue);
+      expectReadableFocus(tester);
 
       client
         ..unreachable = false
@@ -422,10 +433,11 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openLibrary(tester, libraryClient(), spoken: spoken);
-      expect(spoken.last, 'Big Buck Bunny, 2008, 1 of 2');
+      // The section is named on the way in.
+      expect(spoken.last, 'Movies. Big Buck Bunny, 2008, 1 of 2, button');
 
       await press(tester, LogicalKeyboardKey.arrowRight);
-      expect(spoken.last, 'Spring, 2 of 2');
+      expect(spoken.last, 'Spring, 2 of 2, button');
     },
     variant: windows,
   );
