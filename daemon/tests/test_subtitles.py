@@ -107,6 +107,13 @@ def test_a_renamed_video_keeps_its_subtitles_only_when_they_are_renamed_too():
     assert _links(db) == {"/c.en.srt": "/c.mkv"}
 
 
+def test_an_audio_file_never_owns_a_subtitle_file():
+    db = _db()
+    apply_scan(db, "1", [_file("/Song.mp3"), _file("/Film.mkv")])
+    assert apply_subtitles(db, "1", ["/Song.srt", "/Song.en.srt", "/Film.srt"]) == 1
+    assert _links(db) == {"/Film.srt": "/Film.mkv"}
+
+
 def test_an_incomplete_walk_keeps_the_links_of_the_folders_it_did_not_read():
     db = _db()
     apply_scan(db, "1", [_file("/a.mkv"), _file("/private/b.mkv")])

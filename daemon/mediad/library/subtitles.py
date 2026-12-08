@@ -16,6 +16,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from .recognize import is_video
+
 SUBTITLE_EXTENSIONS = {".srt", ".vtt", ".ass"}
 # The player reads a subtitle file whole into memory. A real one is well under 1 MB: above this, the file is
 # misnamed or made to be large, and it is not offered.
@@ -85,6 +87,8 @@ def apply_subtitles(
     by_folder: dict[str, list[str]] = {}
     media_ids: dict[str, int] = {}
     for media_id, path in db.execute("SELECT id, path FROM media WHERE source_id = ? AND status = 'ok'", (source_id,)):
+        if not is_video(path):  # an audio file is a media row too, but never owns a subtitle file
+            continue
         by_folder.setdefault(posixpath.dirname(path), []).append(path)
         media_ids[path] = media_id
     wanted = set()

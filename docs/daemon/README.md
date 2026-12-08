@@ -30,7 +30,7 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`, `catalogue.py`, `profiles.py`), error codes (`errors.py`), tokens and pairing (`auth.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), subtitle files next to a video (`subtitles.py`, [subtitles.md](subtitles.md)), share logins (`credentials.py`, [credentials.md](credentials.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
+| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), audio tags and folder rules (`music.py`, [music.md](music.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), subtitle files next to a video (`subtitles.py`, [subtitles.md](subtitles.md)), share logins (`credentials.py`, [credentials.md](credentials.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)), playback progress and resume (`progress.py`, [progress.md](progress.md)); parental control comes with #131 |
 | `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); no runtime yet (#137) |
@@ -87,6 +87,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [events.md](events.md) | `/ws/events`: the snapshot and the real-time events every client receives |
 | [data-model.md](data-model.md) | Target database model: entity diagram and field dictionary |
 | [recognition.md](recognition.md) | File name recognition: the rules in order, how to add one, the hard cases |
+| [music.md](music.md) | Audio files: the tags read (tinytag), WebDAV ranges, embedded covers, the folder tree rules |
 | [catalogue.md](catalogue.md) | What each indexed file is: movie, series, season, episode, files to review |
 | [enrichment.md](enrichment.md) | TMDB details after each index run: key, language, attribution, when an item is asked |
 | [profiles.md](profiles.md) | Profiles of the household: rules, routes, avatars and their licences |
