@@ -69,8 +69,8 @@ Set once by an admin of the repository:
    checks job reads the pull request title with it, as Travis does not give it.
 3. In the same settings, turn on *Auto cancellation* for pull requests and branches, so that a newer
    push cancels the build in progress.
-4. In the branch protection of `dev` and `main` on GitHub, require **Travis CI - Pull Request**
-   instead of *CI result*.
+4. In the ruleset `protect-main` of the repository on GitHub (it covers `dev` and `main`), the
+   rule *Require status checks to pass* asks for **Travis CI - Pull Request**.
 
 ## Offline tests
 
@@ -112,7 +112,7 @@ From the folder of the part, the same commands as the table above. The lint step
 
 Revert the squash commit of [#440](https://github.com/Zarrock77/EPIKODI-DVL/issues/440) on `dev`:
 `ci.yml` gets its Linux jobs and its *CI result* check back, and `.travis.yml` goes away. Then
-require *CI result* again in the branch protection of `dev` and `main`, and remove the repository
+require *CI result* instead of *Travis CI - Pull Request* in the ruleset `protect-main`, and remove the repository
 from Travis CI.
 
 ## Known limits
