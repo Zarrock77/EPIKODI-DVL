@@ -147,15 +147,15 @@ Brought to the sprint planning of: ...
 ## Feedback record (2026-12-09)
 
 The follow-up took place on 2026-12-09, earlier than the milestone date. Remarks as the group noted
-them; the issues are still to be created with the PO.
+them, each actionable one with its issue (milestone v1.0.0, Sprint 5).
 
 ### Project management, documentation, process
 
 | # | Remark | Actionable? | Follow-up |
 |---|---|---|---|
 | 1 | Summarise the use of AI: what was delegated to it or not, and why | yes | Done in this pull request: [`USE_OF_AI.md`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/USE_OF_AI.md), linked from the README |
-| 2 | Plan a demonstration that proves the connection of a device. Meaning to confirm with the reviewer: either the pairing of the phone, or a new NAS added as a source that the daemon connects to and scans for movies and series | yes | Issue to create once the meaning is confirmed: for the phone, pair it live at the defence and keep a proof (a recording, the daemon log line `device paired`); for a NAS, add the share live with « Test the connection » then « Add the share » ([sources](desktop/sources.md), #89) and show the index progress and the movies that appear |
-| 3 | In the docs, use diagrams instead of the shell blocks | yes | Issue to create: replace the text drawings and command-only explanations of the docs with diagrams |
+| 2 | Plan a demonstration that proves the connection of a device. Meaning to confirm with the reviewer: either the pairing of the phone, or a new NAS added as a source that the daemon connects to and scans for movies and series | yes | #492 (meaning to confirm in its first task): for the phone, pair it live at the defence and keep a proof (a recording, the daemon log line `device paired`); for a NAS, add the share live with « Test the connection » then « Add the share » ([sources](desktop/sources.md), #89) and show the index progress and the movies that appear |
+| 3 | In the docs, use diagrams instead of the shell blocks | yes | #493: replace the text drawings and command-only explanations of the docs with diagrams |
 
 ## Known limits
 
