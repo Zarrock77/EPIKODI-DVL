@@ -103,6 +103,7 @@ and tested the result ourselves (playback on Windows, discovery and pairing on a
 | Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; writing the design documents and the interface specification (`docs/design/`) from our Penpot mockup and our decisions; researching the free media of the demo library (checking each licence at its source, computing the checksums) from our criteria; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
+What was delegated to the tool, what was not, and why: [`USE_OF_AI.md`](USE_OF_AI.md).
 
 ## License
 
