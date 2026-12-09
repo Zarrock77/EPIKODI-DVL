@@ -144,6 +144,19 @@ Present: ...   Reviewer(s): ...   Notes by: ...
 Brought to the sprint planning of: ...
 ```
 
+## Feedback record (2026-12-09)
+
+The follow-up took place on 2026-12-09, earlier than the milestone date. Remarks as the group noted
+them; the issues are still to be created with the PO.
+
+### Project management, documentation, process
+
+| # | Remark | Actionable? | Follow-up |
+|---|---|---|---|
+| 1 | Summarise the use of AI: what was delegated to it or not, and why | yes | Done in this pull request: [`USE_OF_AI.md`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/USE_OF_AI.md), linked from the README |
+| 2 | Plan the demonstration of the pairing so that it can be proven | yes | Issue to create: show the pairing live at the defence and keep its proof (a recording, the daemon log line `device paired`) |
+| 3 | In the docs, use diagrams instead of the shell blocks | yes | Issue to create: replace the text drawings and command-only explanations of the docs with diagrams |
+
 ## Known limits
 
 - shortcut: the script and the status are written for `dev` on 2026-12-01; the PO updates the
