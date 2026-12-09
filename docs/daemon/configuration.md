@@ -20,15 +20,17 @@ before anything starts, with a message naming the variable and exit code 2.
 | `MEDIAD_PORT` | `8000` | Port to bind, and port advertised over mDNS. |
 | `MEDIAD_MDNS_NAME` | `Media daemon` | Instance name of the mDNS service, shown in the phone list. Two daemons on one network need two names ([discovery.md](discovery.md)). |
 | `MEDIAD_MDNS` | `on` | `off` turns the mDNS advertisement off. Set to `off` in the Docker image. |
-| `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). |
+| `MEDIAD_DB` | `~/.mediad/mediad.db` | SQLite database file. Its folder is the daemon data folder (ADR 0005), created at startup; the path is logged. See [database.md](database.md). The folder also holds `secret.key`, the key of the share logins ([credentials.md](credentials.md)). |
 | `MEDIAD_IMAGE_CACHE_MB` | `500` | Cap of the image cache (`cache/images/` in the data folder), in MB of 1,048,576 bytes; a whole number, 1 or more. Above it the least recently used images are evicted ([image-cache.md](image-cache.md)). |
 | `MEDIAD_LOG_LEVEL` | `INFO` | Lowest level written to the log: `DEBUG`, `INFO`, `WARNING` or `ERROR` (any case). |
+| `MEDIAD_DENO` | next to `mediad`, else `daemon/bin` | Path of the Deno binary that runs the extensions. When set, no other place is tried; without a binary, extensions cannot start (`503`). See [extension-runtime.md](extension-runtime.md#launching-deno). |
 | `MEDIAD_EXIT_WITH_PARENT` | unset | `1` makes the daemon stop cleanly (mDNS unregistered) when its standard input reaches end of file. The desktop app sets it and keeps the pipe open, so an orphan daemon whose token nobody knows cannot survive a crash of the app; it also closes the pipe to stop the daemon cleanly. Leave it unset when running from a terminal or a container. |
 
 `daemon/.env.example` lists these variables. The real `.env` is git-ignored at the repository level.
 
 Other values are fixed in the code: the HTTP timeout to WebDAV, TMDB and its image host is 10
-seconds, and the cached image sizes are `w185` and `w780`.
+seconds per read (a WebDAV folder listing also has a 20 s total and a 16 MB cap, see
+[listing limits](network-sources.md#listing-limits)), and the cached image sizes are `w185` and `w780`.
 
 ## Logging
 
@@ -53,6 +55,7 @@ Only the generated local token goes to the standard output (see
 | Pairing blocked | WARNING | `pairing blocked for 192.168.0.142: too many wrong codes, retry in 300 s` |
 | Code cancelled | WARNING | `pairing code cancelled after 30 wrong attempts` |
 | Stream failed | WARNING | `stream a17c95f3: share answered 500` |
+| Share login unreadable | WARNING | `index 3: the stored login cannot be decrypted` ([credentials.md](credentials.md)) |
 | Request refused | WARNING | `refused GET '/sources' from 192.168.0.50 (401)` |
 | Device revoked | INFO | `device revoked: 3f9a1c2b 'Pixel'` |
 | Player connected or gone | INFO | `player connected` |
@@ -61,7 +64,9 @@ Only the generated local token goes to the standard output (see
 | Copy before a migration | INFO | `database copied to /home/me/.mediad/mediad.db.bak before migrating` |
 | Migration applied | INFO | `database migrated to version 1 (0001_init.sql)` |
 | Database too new | ERROR | `cannot start: the database is at schema version 3, this daemon only knows up to 1: ...` |
+| Damaged key file | ERROR | `cannot start: /home/me/.mediad/secret.key holds no valid key: delete it ...` |
 
-Rules: a log line never holds a token, a pairing code, a source password or a media path (a test checks it), and
+Rules: a log line never holds a token, a pairing code, a source login (user name or password) or a media path (tests
+check it), and
 user-supplied text such as a device name is logged escaped (`%r`), so a line break cannot forge a
 line. Nothing is written to a file: redirect the error output (`2> mediad.log`) or read `docker logs`.

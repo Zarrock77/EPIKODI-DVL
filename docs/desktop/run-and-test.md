@@ -51,21 +51,23 @@ posters are not loaded in them.
   The library tests run under the Windows platform variant, on the 1920 × 1080 canvas
   (`useTvScreen`), with the fake client of `fake_client.dart`, and open a section through the menu.
 - `home_section_test.dart` (21 widget tests): see [home-screen.md](home-screen.md#tests).
-- `app_shell_test.dart` (16 tests): the app opens on Home with the focus on its entry, then on its
+- `app_shell_test.dart` (20 tests): the app opens on Home with the focus on its entry, then on its
   first poster once it is read, and keeps it on the entry when Home has nothing to focus; Up and Down
   stay in the menu and stop at its ends; every section opens with the arrows and Enter, and Back
   returns to Home, in its content (Movies, Series and Settings with the focus on their first element); Back goes from
   the content to the menu, Right goes back to the focused poster and Left at the edge to the menu; a section keeps its focused element while another one is open; with
   a slow daemon (`SlowClient`), a section loaded late takes the focus only if the user stayed on its
-  entry, and Right still goes into it; in a short window the menu scrolls so that the whole ring
-  stays in view; Back does nothing on Home; the menu is a named `navigation` region of links with the
+  entry, and Right still goes into it; at 150 % text size the menu scrolls so that the whole ring
+  stays in view; the logo is read as « DVL »; Back does nothing on Home; the menu is a named `navigation` region of links with the
   open one selected; the ring is on the focused entry and the open one is bold; a click opens a
   section; the key hint bar follows the focus (no « → » when the open section is not built); the
-  built-in speech reads the entries, the open one as selected; the clock shows 24 hours and follows
+  built-in speech reads the entries, the open one as selected; a screen reader can read every
+  focusable element of each section (`expectReadableFocus`); the clock shows 24 hours and follows
   the minutes.
-- `salon_app_test.dart` (3 tests): a play command opens the player page, a second one replaces it,
+- `salon_app_test.dart` (4 tests): a play command opens the player page, a second one replaces it,
   and one back reaches the app shell; `SalonApp` reports the volume to the link at start and on each
-  change of the level or the mute; a play command gets the token only for a URL of the daemon. The
+  change of the level or the mute; a volume command from the phone becomes the volume of the app, is
+  reported and is announced with the words of the keyboard; a play command gets the token only for a URL of the daemon. The
   player page is replaced by a `Text` through `SalonApp(playerBuilder:)`, because libmpv is not
   available in tests.
 - `series_page_test.dart` (9 tests): see [series-page.md](series-page.md#tests).
@@ -93,7 +95,7 @@ posters are not loaded in them.
   prints a warning about `HttpClient`.
 - `daemon_client_test.dart` (2 tests): the Bearer header on every call and the pairing code read from
   the answer; no header without token, and a 401 gives the clear message.
-- `sources_page_test.dart` (7 tests): see [sources.md](sources.md#tests).
+- `sources_page_test.dart` (15 tests): see [sources.md](sources.md#tests).
 - `daemon_client_test.dart` also covers (2 more tests): sources, folders, index progress and
   `DELETE /sources/{id}`; the first reason of a 422 body.
 - `pairing_dialog_test.dart` (3 tests): the code, the countdown and the expiry with a new code; the
@@ -102,21 +104,29 @@ posters are not loaded in them.
   absolute; the lists newest first and their `added_at`; « continue watching » (a movie and an
   episode, the resume point, the time left) and the `code` of a `409` without an active profile; a series and the episodes of a season read page after page, and an empty page that ends
   them; the stream URL of the tools and the auth headers; `GET /devices`
-- `settings_page_test.dart` (13 tests): see [settings.md](settings.md#tests).
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
+- `theme_test.dart`: see [themes.md](themes.md#tests); its text styles and `canvas_test.dart`: see
+  [default-theme.md](default-theme.md#tests).
+- `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
+- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (4 tests): see
+  [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
+  [settings.md](settings.md#built-in-speech-setting).
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
   first (`409` `no_active_profile` read as none), activation, a refused creation with its `code`,
-  a change that sends both fields, deletion and the avatars.
+  a change that sends both fields, deletion and the avatars; and the subtitle files of a media (1 more
+  test), with their URL made absolute.
 - `pairing_dialog_test.dart` also checks the daemon address shown next to the code.
-- `player_link_test.dart` (14 tests, against a real WebSocket server on the loopback interface that
+- `player_link_test.dart` (16 tests, against a real WebSocket server on the loopback interface that
   records what each connection receives): registration on `/ws/player` and received commands; the
-  `Authorization` header, and a new token after a restart; `pause` and `resume` commands; invalid
+  `Authorization` header, and a new token after a restart; each playback command (`pause`,
+  `resume`, `stop`, `seek`, `volume`, `audio_track`, `subtitles`), the malformed ones dropped; `key`
+  commands, an unknown key ignored; `tracks` sent once per change and not after the stop; invalid
   messages ignored; each report sent once (`started`, `position` once per second and after a seek,
   `paused`, `resumed`, `error` with its detail cut to 500 characters, `stopped` with each reason,
   `volume` only when it changes); nothing more from a
   stopped session; a session replaced by a newer media is stopped at its exact last position, then
   sends nothing more; nothing sent while disconnected, then the current state after the
-  reconnection (the server holds the second connection, so the test does not depend on timing);
+  reconnection, tracks included (the server holds the second connection, so the test does not depend on timing);
   closing the link reports the media as stopped; reconnection after the daemon hangs up.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
@@ -126,24 +136,42 @@ posters are not loaded in them.
   give the focus back to its row; Back leaves a player opened by a play command for the poster that
   had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
-  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the 4 px outline and grows; its growth is instant with
+  Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the outline of the ring's width and grows; its growth is instant with
   animations off. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
-- `player_overlay_test.dart` (13 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
+- `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key
+  but Home has a keyboard key; Down and Up move the focus on the home screen as the arrows do; OK opens
+  the pairing dialog of Settings and presses its Close button, Back closes it, each time with the focus
+  back on its row; Home closes the player and opens Home; in the player, Up and Right reach and move
+  the seek bar and keep the overlay shown, and Play/Pause plays and shows the hidden overlay; a key
+  never types into a text field, and Down leaves it.
+- `player_overlay_test.dart` (16 tests, on the 1920 × 1080 canvas): title, elapsed and remaining
   times, volume and the actions matching the state; each control calls back and has its name; Play/Pause
   has the focus at start with its ring; Tab follows the reading order; Left and Right on the seek bar
-  move 10 seconds within the video; `+`, `-`, `M` and the Play/Pause media key; the volume stays between
+  move 10 seconds within the video; `+`, `-`, `M`, the Play/Pause media key and Menu; the volume stays between
   0 and 100; the announcements; the seek bar is a slider with its values; a click on it; nothing
-  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on.
-- `auto_hide_overlay_test.dart` (12 tests, the overlay in `AutoHideOverlay` on a page pushed over a
+  happens while the duration is unknown; `PlayerVolume` clamps and turns the sound back on; the
+  subtitles sit above the seek bar while the overlay is shown, at the bottom margin in their box
+  when it is hidden, and are not drawn without a line nor read by the screen reader.
+- `auto_hide_overlay_test.dart` (14 tests, the overlay in `AutoHideOverlay` on a page pushed over a
   « Library » page, with the keys of the app; the clock is the fake one of the widget tests): hidden
   5 s after the start with a 150 ms fade; any key restarts the delay, also Right taken by the seek bar;
-  shown, neither Up past the seek bar nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
+  shown, neither Up past « Leave playback » nor Tab round the controls reaches the hidden node; hidden, Enter, Right and `M` only show it and Play/Pause gets the focus back; hidden, the Play/Pause
   key also plays or pauses; it stays while paused or loading and comes back on a pause; it never
   hides by itself with `accessibleNavigation`, with semantics on, or with animations off; the first
   Back hides it and the second one leaves; with animations off Back hides it at once, and the hidden
-  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it. The tests that
-  expect it to hide run with `semanticsEnabled: false` (on, it never hides).
+  overlay is read as « Player controls hidden… »; a mouse move or a click only shows it; Menu opens
+  the track panel in 2 presses from a hidden overlay, the overlay stays under the panel, and Back gives
+  the focus back to Play/Pause. The tests that expect it to hide run with `semanticsEnabled: false`
+  (on, it never hides).
+- `track_panel_test.dart` (21 tests, the panel over a page): language names from ISO 639 codes, the
+  channels, the titles that say audio description, the words of the audio rows, of the embedded
+  subtitles and of the files, and which subtitles are shown; the subtitles column in its order, with
+  the check, the `selected` state and the focus on what is shown (« Off » when nothing is); a subtitle
+  choice and « Off » call back and are announced; the panel follows libmpv; the audio rows, Right from
+  the subtitles to them, a choice that calls back, moves the check and is announced; audio
+  descriptions marked from the flag or the title; no audio track; Back gives the focus back to its
+  button.
 - `playback_error_view_test.dart` (4 tests, on the 1920 × 1080 canvas in the app theme): the title
   (a heading, with the alert icon) and what to do, announced once and assertively; « Back to the
   library » focused, named as a button, and Enter leaves; the focus moves to it when the view
@@ -156,14 +184,19 @@ posters are not loaded in them.
   the disk; an error means « cannot be opened » only before the tracks or the duration are known (the
   VP8 case and the WebM with no duration of [format-checks.md](format-checks.md), a song with one
   audio track); the codes are distinct and short enough for the daemon.
-- `playback_monitor_test.dart` (7 tests, plain `test`s; the player state is set by the test, the
+- `playback_monitor_test.dart` (9 tests, plain `test`s; the player state is set by the test, the
   diagnosis is a fake except for `http://`, the link talks to a real WebSocket server on the loopback
   interface): `started` once the player plays, then `position`, `paused` and `stopped` `ended`; an
   error before the media opened stops the player, asks the cause once with the page's URL and headers,
   and reports `error` then `stopped` `error`, then nothing more; errors once the tracks are listed (the
   WebM with no duration) change nothing; `http://` reports `invalid_url`; leaving during the diagnosis
   gives `stopped` `error` and drops the late cause; closing gives the exact position, then nothing
-  more; with no link, the failure is still shown.
+  more; with no link, the failure is still shown; the tracks kept until the media plays, then sent
+  after `started` and on each change of the selection, without libmpv's `auto` and `no`; the tracks cut
+  to what the daemon accepts.
+- `player_commands_test.dart` (2 tests, with a fake of media_kit's `Player`): pause, resume, seek,
+  each track command and stop act on the player, and each is announced with the words of its key; a
+  track libmpv does not list, its `auto` and `no`, and the volume are left alone.
 
 MP4, MKV and WebM playback is checked by hand with `tool/format_check.dart`
 ([format-checks.md](format-checks.md)), and the scrolling of a grid of 1000 movies with

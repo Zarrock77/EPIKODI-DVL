@@ -41,10 +41,10 @@ failed step, or an error that stops the app, makes it exit with 1.
 
 ```
 flutter build windows --debug -t tool/format_check.dart --dart-define=MEDIAD_LOCAL_TOKEN=<token> --dart-define=SOURCE_ID=<id> "--dart-define=MEDIA_PATHS=/Films/Wing It! (2023).mp4|/Series/Caminandes/Saison 1/Caminandes - Épisode 1 - Llama Drama.mp4|/Films/test5.mkv|/Series/Caminandes/Saison 1/03 - Llamigos.webm"
-build\windows\x64\runner\Debug\salon_desktop.exe
+build\windows\x64\runner\Debug\dvl.exe
 ```
 
-On Linux, `flutter build linux` and `build/linux/x64/debug/bundle/salon_desktop`. In Git Bash on
+On Linux, `flutter build linux` and `build/linux/x64/debug/bundle/dvl`. In Git Bash on
 Windows, set `MSYS_NO_PATHCONV=1` first: otherwise Git Bash turns the first `/Films/...` into a
 Windows path. The build replaces the app in the build folder: build the app again afterwards.
 

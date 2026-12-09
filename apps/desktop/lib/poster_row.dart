@@ -2,14 +2,11 @@ import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
-import 'focus_style.dart';
 import 'poster_grid.dart';
-import 'speech.dart';
+import 'theme.dart';
 
 /// Measures of a row of posters, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.6 and 6.10).
-// shortcut: not scaled to the screen height (ui-spec 3.1) and not read from the theme yet, like the
-// app shell; both come with the default theme (#174).
 abstract final class RowMeasures {
   /// Between two posters.
   static const posterGap = 24.0;
@@ -108,7 +105,6 @@ class PosterRow extends StatefulWidget {
     required this.title,
     required this.content,
     this.autofocus = false,
-    this.speak,
   });
 
   final String title;
@@ -116,9 +112,6 @@ class PosterRow extends StatefulWidget {
 
   /// The first poster, or « Retry », takes the focus: this row holds the initial focus of the screen.
   final bool autofocus;
-
-  /// Built-in speech synthesis: reads the poster that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   State<PosterRow> createState() => _PosterRowState();
@@ -142,26 +135,23 @@ class _PosterRowState extends State<PosterRow> {
       _nodes[index] ??= FocusNode(debugLabel: '${widget.title}: poster $index');
 
   /// The ring of a focused, grown poster reaches this far outside it.
-  static const _reach =
-      FocusRing.extent +
-      PosterMeasures.rowHeight * (PosterMeasures.focusedScale - 1) / 2;
+  double get _reach =>
+      DvlTheme.of(context).focus.reach(PosterMeasures.rowHeight);
 
   void _focused(String label, BuildContext cell) {
-    widget.speak?.call(label);
-    final duration = MediaQuery.disableAnimationsOf(cell)
-        ? Duration.zero
-        : PosterMeasures.scrollDuration;
+    final motion = DvlTheme.of(context).motion;
+    final duration = DvlMotion.of(cell, motion.scroll);
     // Sideways, just enough to show the poster with its ring...
     final poster = cell.findRenderObject()! as RenderBox;
     poster.showOnScreen(
       rect: (Offset.zero & poster.size).inflate(_reach),
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: motion.curve,
     );
     // ... and the whole row, its title included, in the screen that scrolls the rows.
     (context.findRenderObject()! as RenderBox).showOnScreen(
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: motion.curve,
     );
   }
 
@@ -188,8 +178,7 @@ class _PosterRowState extends State<PosterRow> {
 
   /// The tile after the last poster: the size of a poster, its icon and its label.
   Widget _linkTile(RowLink link) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return PosterCell(
       node: _linkNode,
       autofocus: false,
@@ -201,7 +190,7 @@ class _PosterRowState extends State<PosterRow> {
         height: PosterMeasures.rowHeight,
         padding: const EdgeInsets.all(PosterMeasures.titleInset),
         decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
+          color: color(ColorRole.surface2),
           borderRadius: BorderRadius.circular(PosterMeasures.radius),
         ),
         child: Column(
@@ -210,7 +199,7 @@ class _PosterRowState extends State<PosterRow> {
             Icon(
               link.icon,
               size: PosterMeasures.iconSize,
-              color: colors.onSurface,
+              color: color(ColorRole.text),
             ),
             const SizedBox(height: RowMeasures.textGap),
             Text(
@@ -218,10 +207,7 @@ class _PosterRowState extends State<PosterRow> {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleLarge?.copyWith(
-                color: colors.onSurface,
-                fontWeight: FontWeight.w700,
-              ),
+              style: DvlTheme.of(context).text.labelSmall,
             ),
           ],
         ),
@@ -231,10 +217,10 @@ class _PosterRowState extends State<PosterRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     final content = widget.content;
-    final textStyle = theme.textTheme.titleLarge;
+    final secondary = text.body.copyWith(color: color(ColorRole.textSecondary));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -246,34 +232,31 @@ class _PosterRowState extends State<PosterRow> {
               child: Semantics(
                 header: true,
                 headingLevel: 2,
-                child: Text(
-                  widget.title,
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    color: colors.onSurface,
-                  ),
-                ),
+                child: Text(widget.title, style: text.sectionTitle),
               ),
             ),
             if (content case RowPosters(:final posters, :final total)) ...[
               const SizedBox(width: RowMeasures.countGap),
-              Text(switch (total ?? posters.length) {
-                1 => '1 item',
-                final count => '$count items',
-              }, style: textStyle?.copyWith(color: colors.onSurfaceVariant)),
+              Text(
+                switch (total ?? posters.length) {
+                  1 => '1 item',
+                  final count => '$count items',
+                },
+                style: text.bodySmall.copyWith(
+                  color: color(ColorRole.textSecondary),
+                ),
+              ),
             ],
           ],
         ),
         switch (content) {
-          RowLoading(:final text) => Column(
+          RowLoading(text: final message) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: RowMeasures.textGap),
               Semantics(
                 liveRegion: true,
-                child: Text(
-                  text,
-                  style: textStyle?.copyWith(color: colors.onSurfaceVariant),
-                ),
+                child: Text(message, style: secondary),
               ),
               ExcludeSemantics(
                 child: _Strip(
@@ -284,7 +267,7 @@ class _PosterRowState extends State<PosterRow> {
                         width: PosterMeasures.rowWidth,
                         height: PosterMeasures.rowHeight,
                         decoration: BoxDecoration(
-                          color: colors.surfaceContainerHigh,
+                          color: color(ColorRole.surface2),
                           borderRadius: BorderRadius.circular(
                             PosterMeasures.radius,
                           ),
@@ -295,11 +278,11 @@ class _PosterRowState extends State<PosterRow> {
               ),
             ],
           ),
-          RowEmpty(:final text, :final link) => Column(
+          RowEmpty(text: final message, :final link) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: RowMeasures.textGap),
-              Text(text, style: textStyle?.copyWith(color: colors.onSurface)),
+              Text(message, style: text.body),
               if (link != null)
                 // Room around it for its ring, as around the posters.
                 Padding(

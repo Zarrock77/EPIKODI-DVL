@@ -20,9 +20,16 @@ literally by a developer or by an AI agent. The short version for people is the
    theme (high contrast, #156) and the hot-swappable themes (#154) work.
 4. **Accessibility is part of the component**, not a later pass: a widget is not done until its
    focus, `Semantics` and contrast rules below are met (see [section 10](#10-accessibility-rules)).
-5. **Interface language**: French, sentence case, typographic quotes « » with spaces, `·` (middle
-   dot with spaces) between metadata, the narrow forms « min », « s ». Code, comments and docs stay
-   in English.
+5. **Interface language**: English, sentence case, `·` (middle dot with spaces) between metadata,
+   the short forms « min », « s ». The Penpot mockup and the screen names, labels and announcements
+   quoted in this specification are in French: the app shows their English equivalent (« Accueil »
+   is Home, « Réglages » is Settings, « Qui regarde ? » is Who is watching?). Theme names (Veillée,
+   Repère) and titles of media stay as they are. Decided by the group on 2026-12-09 (#446). Two
+   texts are not plain translations:
+   - the « En cours » badge is « Started »: « In progress » does not fit a poster at the size of
+     6.6; the spoken label says « in progress »;
+   - the TMDB credit is the notice the daemon gives, word for word: « This product uses the TMDB
+     API but is not endorsed or certified by TMDB. »
 6. Never write « Kodi » or « Epitech » anywhere in the interface. The product name is **DVL**.
 
 ## 1. Principles
@@ -226,7 +233,8 @@ listed. Sizes are canvas pixels.
   10 left / 14 right, icon 22 + Label small 24 white, gap 6. Variants: « ✓ Vu » (check), « ▷ En
   cours » (play outline).
 - In-progress item: progress bar 6 high, radius 3, `accent` on white 20 %, 14 from the sides and
-  12 from the bottom, and the badge « En cours ». The remaining time is in the accessible name.
+  12 from the bottom, and the badge « En cours » (« Started », rule 5). The remaining time is in the
+  accessible name.
 - Semantics: button; label = « title, year, duration, state, position » (« Charge, 2022, 4 min, 3
   sur 10 »). Watched: « vu »; in progress: « 9 minutes restantes ».
 
@@ -303,21 +311,30 @@ listed. Sizes are canvas pixels.
 ### 6.12 Video player overlay
 
 - Over the video: top veil black 80 % → 0 (220 high), bottom veil 0 → black 92 % (460 high).
-- Top left: Player title 44 white, then « 2010 · Licence CC BY 3.0 » Body small `#DDDDDD`. Top right:
+- Top left: « Quitter la lecture » pill 380 × 64 `surface2` (icon 25 + Label small), then Player
+  title 44 white, then « 2010 · Licence CC BY 3.0 » Body small `#DDDDDD`. Top right:
   « 20:45 · fin à 20:54 » Label 26 white.
 - Subtitles: box black 78 %, radius 8, centred, max 800 wide, padding 24 × 14, Subtitle 40 white.
   They stay above the controls, never hidden by them. Their size, colour and background follow the
   subtitle settings (T21).
-- Seek bar at y 820 (6.9). Controls at y 896: round « Reculer 10 s » and « Avancer 10 s » **76**
-  (white 18 %, icon 36 white), Play/Pause **100** in `accent` with the icon in `onAccent`, gap 62.
-  Left: « Sous-titres et audio » pill 380 × 64 `surface2`; right: « Quitter la lecture » pill 380 ×
-  64 `surface2`; both with icon 25 + Label small.
+- Subtitle settings (T21, chosen by the product owner on 5 December 2026, #377; values in the
+  `subtitle` entry of the tokens): size 75 to 200 % by 25 (the box max width grows in proportion);
+  text colour White `#FFFFFF`, Yellow `#FFD60A`, Amber `#F2B544` or Cream `#F4F1EA` (colours already
+  in the tokens, each 4.5:1 at least on both boxes); background None, Translucent box (`scrim`) or
+  Opaque box (black); with None the text gets a 2 px black outline. Delay -5 to +5 s by 0.1 s, in
+  T21 for the profile and in T15 for the video that plays only.
+- Seek bar at y 820 (6.9). Controls at y 896, from the left as in most players: round « Reculer
+  10 s » and « Avancer 10 s » **76** (white 18 %, icon 36 white) around Play/Pause **100** in `accent`
+  with the icon in `onAccent`, gap 62; then the volume (round mute, minus and plus 76, the level
+  written in Label white between them, gap 16); at the right, the « Sous-titres et audio » pill 380 ×
+  64 `surface2` with icon 25 + Label small. (Layout chosen by the product owner on 2 December 2026:
+  the volume had no place, and the two pills and the volume did not fit in one row.)
 - Behaviour: the overlay appears on the first key press and **stays while it has the focus** (no
   timed hiding during navigation); it hides 5 s after the last key only while playing, and never
   when « Réduire les animations » or the screen reader is on. Initial focus on Play/Pause. Left and
   Right on the bar seek 10 s, announced (« Reculé de 10 secondes, 6 min 02 »). First Back hides the
-  overlay, second Back leaves the player (also the « Quitter » button). Track changes are announced
-  through a polite live region.
+  overlay, second Back leaves the player (also the « Quitter » button). The Menu key opens
+  « Sous-titres et audio » (T15). Track changes are announced through a polite live region.
 - Playback is always `media_kit` (libmpv); the overlay is a Flutter layer on top of `Video`.
 
 ### 6.13 States: empty, loading, error
@@ -416,7 +433,7 @@ Target **WCAG 2.2 AA** on both apps. Every pull request that touches the interfa
 | Time | No timed hiding while the user navigates; nothing important disappears on a timer; pairing codes show their remaining time in text and can be renewed |
 | Media | Subtitles and audio tracks reachable in 2 key presses from the player; subtitle style adjustable (T21); audio description track selectable when present |
 | Targets (phone) | 48 dp minimum, 8 dp apart |
-| Language | The app declares French; proper names (film titles) are read as they are |
+| Language | The app declares English (Flutter's default locale) and the built-in speech uses an English voice when the system has one; proper names (film titles) are read as they are |
 
 ## 11. Motion
 
@@ -436,8 +453,9 @@ Target **WCAG 2.2 AA** on both apps. Every pull request that touches the interfa
 - Counts with their noun: « 10 films · 2 non vus · 1 en cours ».
 - Errors: what happened, since when, what to do (« Dernier contact à 20:31. Vérifiez que le NAS est
   allumé et sur le même réseau. »).
-- Credits: « Informations et images : TheMovieDB (sans approbation ni certification de TMDB) » at
-  the end of every page that shows TMDB data, and the film licence on its page.
+- Credits: « This product uses the TMDB API but is not endorsed or certified by TMDB. » (the notice
+  of the daemon, word for word, rule 5) at the end of every page that shows TMDB data, and the film
+  licence on its page.
 
 ## 13. Mockup fixes still to make
 
@@ -462,7 +480,7 @@ mockup, on these points.
 
 - Colours, fonts and sizes come from the tokens; no hex code outside the theme definition.
 - Initial focus, Back and focus memory follow [section 7](#7-screens) and [section 8](#8-focus-and-navigation-rules).
-- Every interactive element has the ring, `Semantics` and a French label; the screen announces
+- Every interactive element has the ring, `Semantics` and an English label; the screen announces
   itself on arrival.
 - Checked at 1920 × 1080 and 1280 × 720, at 150 % text size, with « Réduire les animations » on,
   and with NVDA or Orca reading the focus; on the phone, at 200 % system font with TalkBack.

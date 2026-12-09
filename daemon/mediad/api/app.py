@@ -1,9 +1,6 @@
 """HTTP API of the POC.
 
 Every route but /health and /pair needs a Bearer token (ADR 0004, see auth.py).
-
-shortcut: the login of a WebDAV source stays in memory, in clear text, and is lost at restart (the source
-itself is in the database); the encrypted storage issue (#91) replaces this with `source.credential_ref`.
 """
 
 import asyncio
@@ -11,42 +8,50 @@ import ipaddress
 import logging
 import mimetypes
 import os
+import posixpath
 import re
 import secrets
+import shutil
+import tempfile
 import time
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr, model_validator
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
-from starlette.responses import FileResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..library import images, local, tmdb
-from ..library.catalogue import update_catalogue
+from ..extensions.manager import ExtensionManager
+from ..extensions.runtime import find_deno
+from ..library import images, local, music, tmdb
+from ..library.catalogue import AudioRead, update_catalogue
+from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
 from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
 from ..library.recognize import is_video
-from ..library.webdav import Entry, WebDavError, fingerprint, walk
+from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
+from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
-from ..playback.player import Playback, PlayerChannel, Queue, Volume
+from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
 from .catalogue import add_catalogue_routes
-from .errors import install_error_codes
+from .errors import ApiError, install_error_codes
+from .extensions import add_extension_routes
 from .mdns import Registrar, ZeroconfRegistrar
 from .profiles import add_profile_routes
 
@@ -54,8 +59,17 @@ from .profiles import add_profile_routes
 API_VERSION = 1
 TIMEOUT = httpx.Timeout(10.0)
 MB = 1024 * 1024
-log = logging.getLogger("mediad")  # events only: never a token, a code, a source password or a media path
+log = logging.getLogger("mediad")  # events only: never a token, a code, a source login or a media path
 _RANGE = re.compile(r"bytes=\d*-\d*")  # one range only; anything else is not forwarded
+# The code and the fixed detail of each way a share can fail its connection check (POST /sources/check and
+# POST /sources). Never the error text: it holds the share address and an OS message in the system's language.
+SHARE_CHECK_ERRORS = {
+    ShareUnreachable: ("source_unreachable", "the share cannot be reached"),
+    LoginRefused: ("share_login_refused", "the share refused the login"),
+    NotAShare: ("not_a_share", "the address answers, but not as a WebDAV share folder"),
+}
+# The key of the data folder cannot decrypt the login of a share (another machine, a new key): ADR 0008.
+LOGIN_LOST = "the login of this share cannot be read on this machine: remove the source and add it again with its login"
 
 
 SourceKind = Literal["local", "webdav"]
@@ -68,20 +82,27 @@ class SourceIn(BaseModel):
     url: str  # a folder of this machine (local) or a share URL (webdav)
     name: str = Field(min_length=1, max_length=64)
     content: SourceContent
-    username: str | None = None
-    password: str | None = None
+    username: str | None = Field(default=None, repr=False)  # a secret too (ADR 0008)
+    password: SecretStr | None = None  # its repr is '**********', so a log or an error cannot show it
+
+    def login(self) -> Login | None:
+        """The login of a share, None without a user name: what the check sends and what is saved."""
+        return Login(self.username, self.password or SecretStr("")) if self.username else None
 
 
 def checked_location(source: SourceIn) -> str:
     """The url to save for `source`, or HTTPException 422. Reads the disk for a local folder: not on the event loop."""
     if source.kind == "webdav":
-        parsed = urlparse(source.url)
+        url = source.url.strip().rstrip("/")  # one spelling per share: " http://nas/m/ " is saved as "http://nas/m"
+        parsed = urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise HTTPException(422, "url must start with http:// or https://")
         if parsed.username or parsed.password:
             # The URL is echoed in lists and error messages, so it must never carry a secret.
             raise HTTPException(422, "put the login in username and password, not in the url")
-        return source.url
+        if source.password and not source.username:  # it would be dropped, and the share refuse an empty login
+            raise HTTPException(422, "a password needs a user name")
+        return url
     if source.username or source.password:
         raise HTTPException(422, "a local folder takes no login")
     folder = Path(source.url)
@@ -97,6 +118,46 @@ def checked_location(source: SourceIn) -> str:
 class PlayRequest(BaseModel):
     url: str = Field(min_length=1)  # an http URL or a file path the player can open
     title: str
+
+
+def _exactly_one(body: BaseModel, *fields: str) -> None:
+    if sum(getattr(body, field) is not None for field in fields) != 1:
+        raise ValueError(f"give exactly one of {', '.join(fields)}")  # a 422, like any invalid body
+
+
+class SeekRequest(BaseModel):
+    position_ms: Milliseconds | None = None  # where to go
+    delta_ms: int | None = Field(default=None, ge=-MAX_MS, le=MAX_MS)  # or how far from the last reported position
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        _exactly_one(self, "position_ms", "delta_ms")
+        return self
+
+
+class VolumeRequest(BaseModel):
+    level: int | None = Field(default=None, ge=0, le=100)
+    delta: int | None = Field(default=None, ge=-100, le=100)  # from the last reported level
+    muted: bool | None = None
+
+    @model_validator(mode="after")
+    def _one_change(self) -> Self:
+        _exactly_one(self, "level", "delta", "muted")
+        return self
+
+
+class AudioTrackRequest(BaseModel):
+    id: TrackId  # an `id` of the `playback.tracks` event
+
+
+class SubtitlesRequest(BaseModel):
+    id: TrackId | None  # required: null turns the subtitles off
+
+
+class KeyRequest(BaseModel):
+    """A key of the remote on the phone (ADR 0003, section 8)."""
+
+    key: Literal["up", "down", "left", "right", "ok", "back", "home", "play_pause"]
 
 
 class PairRequest(BaseModel):
@@ -148,7 +209,7 @@ class EnrichmentProgress(BaseModel):
 
 class IndexProgress(BaseModel):
     state: Literal["idle", "running", "done", "failed"] = "idle"
-    found: int = 0  # video files seen so far by the walk
+    found: int = 0  # video and audio files seen so far by the walk
     added: int = 0
     modified: int = 0
     deleted: int = 0
@@ -156,6 +217,15 @@ class IndexProgress(BaseModel):
     to_review: int = 0  # files of the source that no rule recognised (flag media.to_review)
     error: str | None = None
     enrichment: EnrichmentProgress = Field(default_factory=EnrichmentProgress)
+
+
+@dataclass(frozen=True)
+class SourceReader:
+    """How an index run reads one source: its files, and for one file its fingerprint and its tags."""
+
+    files: Iterable[Entry]
+    fingerprint: Callable[[Entry], str | None]
+    tags: Callable[[Entry], tuple[music.TrackInfo | None, music.Cover | None]]
 
 
 class Folder(BaseModel):
@@ -180,6 +250,20 @@ class PlayerStatus(BaseModel):
     queue: Queue = Field(default_factory=Queue)
 
 
+def private_files(db_path: Path | None) -> Callable[[Path], bool]:
+    """Whether a resolved file is the key, the database or one of its side files (`-wal`, `.bak`...)."""
+    if db_path is None:
+        return lambda file: False
+    folder = db_path.parent.resolve()
+    names = (KEY_FILE.casefold(), db_path.name.casefold(), db_path.resolve().name.casefold())
+
+    def private(file: Path) -> bool:
+        name = file.name.casefold()  # Windows folders ignore case
+        return file.parent == folder and (name == names[0] or name.startswith(names[1:]))
+
+    return private
+
+
 def create_app(
     local_token: str,
     tmdb_token: str | None = None,
@@ -192,6 +276,7 @@ def create_app(
     host: str | None = "127.0.0.1",  # None: no QR code, the daemon does not know the address phones reach
     port: int = 8000,
     image_cache_bytes: int = Settings.image_cache_mb * MB,
+    deno: Path | None = None,  # MEDIAD_DENO; None: next to mediad, else daemon/bin (extensions/runtime.py)
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None).
 
@@ -203,6 +288,8 @@ def create_app(
         image_folder.mkdir(parents=True, exist_ok=True)
         images.evict(db, image_folder, image_cache_bytes)  # the cap may have been lowered
     auth = Auth(local_token, clock, db)
+    credentials = Credentials(load_key(db_path.parent if db_path else None))  # next to the database (ADR 0008)
+    private = private_files(db_path)
     daemon_id = db.execute("SELECT id FROM daemon").fetchone()[0]  # created by migration 0010
 
     async def any_token(conn: HTTPConnection) -> None:
@@ -218,12 +305,19 @@ def create_app(
     async def lifespan(_: FastAPI):
         if registrar:
             await registrar.register({"api": str(API_VERSION), "id": daemon_id})
+        # The extensions that were running before the stop, in the background: /health never waits for them.
+        starting = asyncio.create_task(extensions.startup())
         try:
             yield
         finally:
-            if registrar:
+            if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
+            starting.cancel()
+            await asyncio.gather(starting, return_exceptions=True)
+            await extensions.shutdown()
             db.close()
+            if not db_path:  # in memory: the extension folders were temporary too
+                shutil.rmtree(data_folder, ignore_errors=True)
 
     # operationId = function name, so the generated Dart methods are called health(), scan()...
     # No built-in docs pages: they would be open. The schema is served below, behind a token.
@@ -237,10 +331,18 @@ def create_app(
         redoc_url=None,
     )
     install_error_codes(app)
+
+    @app.exception_handler(CommandRefused)
+    async def refused(request: Request, exc: CommandRefused) -> JSONResponse:
+        return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=409)
+
     add_catalogue_routes(app, db, any_token, image_folder)
-    add_profile_routes(app, db, any_token, local_only)
-    logins: dict[str, tuple[str, str]] = {}  # source id -> WebDAV login, see the shortcut at the top
     events = EventHub(lambda: player.snapshot())
+    add_profile_routes(app, db, any_token, local_only, events.publish)
+    # Extensions live in the data folder next to the database; in memory, in a temporary folder.
+    data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
+    extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)
+    add_extension_routes(app, extensions, any_token, local_only)
     progress = ProgressRecorder(db, clock)
 
     def publish(type_: str, **fields) -> None:
@@ -304,16 +406,49 @@ def create_app(
         # The id comes back from the database, so "1" and "01" are the same key in `indexing`.
         return SourceOut(**dict(zip(SourceOut.model_fields, row, strict=True)))
 
+    def login_of(source: SourceOut) -> tuple[str, str] | None:
+        """The httpx `auth` of a share (None without a login), or LoginUnreadable. On the event loop thread."""
+        (ref,) = db.execute("SELECT credential_ref FROM source WHERE id = ?", (source.id,)).fetchone()
+        return None if ref is None else credentials.decrypt(ref).httpx_auth()
+
     @contextmanager
-    def read_source(
-        source: SourceOut, errors: list[str]
-    ) -> Iterator[tuple[Iterable[Entry], Callable[[Entry], str | None]]]:
-        """The files of `source` (skipped folders go to `errors`) and the function that fingerprints one."""
+    def read_source(source: SourceOut, login: tuple[str, str] | None, errors: list[str]) -> Iterator[SourceReader]:
+        """The files of `source` (skipped folders go to `errors`), and how to fingerprint one and read its tags."""
         if source.kind == "local":
-            yield local.walk(source.url, errors), partial(local.fingerprint, source.url)
+
+            def local_tags(e: Entry) -> tuple[music.TrackInfo | None, music.Cover | None]:
+                try:
+                    file = local.resolve(source.url, e.path)
+                except OSError as exc:
+                    raise music.ReadFailed(type(exc).__name__) from None
+                return music.read_local(file) if file else (None, None)
+
+            yield SourceReader(local.walk(source.url, errors), partial(local.fingerprint, source.url), local_tags)
             return
-        with httpx.Client(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport) as dav:
-            yield walk(dav, source.url, errors=errors), partial(fingerprint, dav, source.url)
+        with httpx.Client(auth=login, timeout=TIMEOUT, transport=webdav_transport) as dav:
+            yield SourceReader(
+                walk(dav, source.url, errors=errors),
+                partial(fingerprint, dav, source.url),
+                lambda e: music.read_remote(dav, source.url, e.path, e.size),
+            )
+
+    def checked_source(source: SourceIn) -> str:
+        """checked_location, then, for a share, one PROPFIND with its login: the url to save, or an ApiError.
+
+        Reads the disk or the network: never on the event loop.
+        """
+        url = checked_location(source)
+        if source.kind == "webdav":
+            login = source.login()
+            auth = None if login is None else login.httpx_auth()
+            with httpx.Client(auth=auth, timeout=TIMEOUT, transport=webdav_transport) as dav:
+                try:
+                    list_dir(dav, url)
+                except WebDavError as exc:
+                    code, detail = SHARE_CHECK_ERRORS[type(exc)]
+                    log.info("share check failed: %s", code)  # never the url: it may name the user's NAS
+                    raise ApiError(502, detail, code) from None
+        return url
 
     def begin_index(source: SourceOut, background: BackgroundTasks) -> IndexProgress:
         if indexing.get(source.id, IndexProgress()).state == "running":
@@ -327,51 +462,93 @@ def create_app(
         source_id = source.id
         progress = indexing[source_id]
         entries, errors = [], []
+        audio: dict[str, AudioRead] = {}  # tags read by this run, by path
+        subtitles: list[str] = []
+        folders: set[str] = set()  # the folders the walk read, for the subtitles of an incomplete walk
         known = {
-            path: (size, mtime, status, print_)
-            for path, size, mtime, status, print_ in db.execute(
-                "SELECT path, size, mtime, status, fingerprint FROM media WHERE source_id = ?", (source_id,)
+            path: (size, mtime, status, print_, recognized)
+            for path, size, mtime, status, print_, recognized in db.execute(
+                "SELECT path, size, mtime, status, fingerprint, recognized_path FROM media WHERE source_id = ?",
+                (source_id,),
             )
         }
 
-        def walk_source() -> None:
-            with read_source(source, errors) as (files, fingerprint_of):
-                for e in files:
-                    if is_video(e.path):
-                        row = known.get(e.path)
-                        # Only new, changed or not yet fingerprinted files cost two reads of the file.
-                        if row is None or row[:3] != (e.size, e.mtime, "ok") or row[3] is None:
-                            e = replace(e, fingerprint=fingerprint_of(e))
-                        entries.append(e)
-                        progress.found += 1
+        def read_audio(reader: SourceReader, e: Entry) -> AudioRead:
+            """The tags of an audio file and its saved cover; a file that cannot be read now is marked so."""
+            try:
+                tags, cover = reader.tags(e)
+            except music.ReadFailed as exc:  # never the path: only the source id and the error class
+                log.info("index %s: an audio file cannot be read now, kept for the next run (%s)", source_id, exc)
+                return AudioRead(None, read=False)
+            saved = None
+            if cover and image_folder:
+                try:
+                    saved = images.save_embedded(image_folder, cover.data, cover.suffix)
+                except OSError as exc:  # a full disk, for example: the track goes on without its cover
+                    log.warning("index %s: a cover cannot be saved (%s)", source_id, type(exc).__name__)
+            return AudioRead(tags, saved)
+
+        def walk_source(login: tuple[str, str] | None) -> None:
+            with read_source(source, login, errors) as reader:
+                for e in reader.files:
+                    folders.add(posixpath.dirname(e.path))
+                    if is_subtitle(e.path):
+                        if e.size <= MAX_SUBTITLE_BYTES:
+                            subtitles.append(e.path)
+                        continue
+                    if not (is_video(e.path) or music.is_audio(e.path)):
+                        continue
+                    row = known.get(e.path)
+                    changed = row is None or row[:3] != (e.size, e.mtime, "ok")
+                    # Only new, changed or not yet fingerprinted files cost two reads of the file.
+                    if changed or row[3] is None:
+                        e = replace(e, fingerprint=reader.fingerprint(e))
+                    # Tags too: a new, changed or not yet catalogued audio file (a few blocks on a share).
+                    if music.is_audio(e.path) and (changed or row[4] != e.path):
+                        audio[e.path] = read_audio(reader, e)
+                    entries.append(e)
+                    progress.found += 1
 
         try:
-            await asyncio.to_thread(walk_source)  # the database stays on the event loop thread
-            changes = apply_scan(db, source_id, entries, complete=not errors)
-            if not errors:
-                now = datetime.now(UTC).isoformat()
-                db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
-        except (WebDavError, LocalError) as exc:
-            progress.state, progress.error = "failed", str(exc)
-            return
-        except Exception:
-            log.exception("index %s failed", source_id)
-            progress.state, progress.error = "failed", "internal error"
-            return
-        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
-        progress.renamed = changes.renamed
-        try:  # the files are indexed even when their recognition fails; the next run retries it
-            update_catalogue(db, source_id)
-        except Exception:
-            log.exception("catalogue %s failed", source_id)
-            progress.state, progress.error = "failed", "recognition failed"
-            return
+            try:
+                # The login is read here: the database stays on the event loop thread.
+                await asyncio.to_thread(walk_source, login_of(source))
+                changes = apply_scan(db, source_id, entries, complete=not errors)
+                linked = apply_subtitles(db, source_id, subtitles, folders if errors else None)
+                if not errors:
+                    now = datetime.now(UTC).isoformat()
+                    db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (now, source_id))
+            except (WebDavError, LocalError) as exc:
+                progress.state, progress.error = "failed", str(exc)
+                return
+            except LoginUnreadable:
+                log.warning("index %s: the stored login cannot be decrypted", source_id)
+                progress.state, progress.error = "failed", LOGIN_LOST
+                return
+            except Exception:
+                log.exception("index %s failed", source_id)
+                progress.state, progress.error = "failed", "internal error"
+                return
+            progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+            progress.renamed = changes.renamed
+            try:  # the files are indexed even when their recognition fails; the next run retries it
+                update_catalogue(db, source_id, audio)
+            except Exception:
+                log.exception("catalogue %s failed", source_id)
+                progress.state, progress.error = "failed", "recognition failed"
+                return
+        finally:  # a cover saved by this run that no image row took: no album, or a failed run
+            if image_folder:
+                images.drop_unlinked(db, image_folder, [read.cover for read in audio.values() if read.cover])
         progress.to_review = db.execute(
             "SELECT count(*) FROM media WHERE source_id = ? AND status = 'ok' AND to_review = 1", (source_id,)
         ).fetchone()[0]
         progress.error = f"{len(errors)} folders skipped" if errors else None
         progress.state = "done"
-        log.info("index %s: %d videos, %s, %d skipped folders", source_id, len(entries), changes, len(errors))
+        log.info(
+            "index %s: %d files, %d subtitle files, %s, %d skipped folders",
+            source_id, len(entries), linked, changes, len(errors),
+        )  # fmt: skip
         await run_enrichment(source_id)  # after the index is done: a client never waits for TMDB
 
     @app.get("/openapi.json", include_in_schema=False, dependencies=[Depends(any_token)])
@@ -427,17 +604,24 @@ def create_app(
     @app.post("/sources", status_code=201, dependencies=[Depends(local_only)], tags=["sources"])
     async def add_source(source: SourceIn, background: BackgroundTasks) -> SourceOut:
         # A sleeping network drive can take the OS timeout to answer: never on the event loop.
-        url = await asyncio.to_thread(checked_location, source)
+        url = await asyncio.to_thread(checked_source, source)  # a share that fails its check is not saved
+        login = source.login()
+        ref = None if login is None else credentials.encrypt(login)
         (source_id,) = db.execute(
-            "INSERT INTO source (kind, url, name, content) VALUES (?, ?, ?, ?) RETURNING CAST(id AS TEXT)",
-            (source.kind, url, source.name, source.content),
+            "INSERT INTO source (kind, url, name, content, credential_ref) VALUES (?, ?, ?, ?, ?)"
+            " RETURNING CAST(id AS TEXT)",
+            (source.kind, url, source.name, source.content, ref),
         ).fetchone()
-        if source.username:
-            logins[source_id] = (source.username, source.password or "")
         log.info("source added: %s (%s)", source_id, source.kind)
         saved = get_source(source_id)
         begin_index(saved, background)  # follow it with GET /sources/{id}/index
         return saved
+
+    @app.post("/sources/check", status_code=204, dependencies=[Depends(local_only)], tags=["sources"])
+    async def check_source(source: SourceIn) -> Response:
+        """Check a source before saving it: `204`, or the error `POST /sources` would answer."""
+        await asyncio.to_thread(checked_source, source)
+        return Response(status_code=204)
 
     @app.get("/sources", dependencies=[Depends(any_token)], tags=["sources"])
     async def list_sources() -> list[SourceOut]:
@@ -448,8 +632,8 @@ def create_app(
         source = get_source(source_id)
         if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is being indexed: remove it once the index is done")
-        db.execute("DELETE FROM source WHERE id = ?", (source.id,))  # its media go too (ON DELETE CASCADE)
-        logins.pop(source.id, None)
+        # Its media go too (ON DELETE CASCADE), and its encrypted login with the row.
+        db.execute("DELETE FROM source WHERE id = ?", (source.id,))
         indexing.pop(source.id, None)
         log.info("source removed: %s", source.id)
         return Response(status_code=204)
@@ -495,7 +679,12 @@ def create_app(
         wanted = request.headers.get("range", "")
         if _RANGE.fullmatch(wanted):
             headers["Range"] = wanted
-        client = httpx.AsyncClient(auth=logins.get(source.id), timeout=TIMEOUT, transport=webdav_transport)
+        try:
+            login = login_of(source)
+        except LoginUnreadable as exc:  # answered like a login the share refused (502)
+            log.warning("stream %s: the stored login cannot be decrypted", source_id)
+            raise HTTPException(502, LOGIN_LOST) from exc
+        client = httpx.AsyncClient(auth=login, timeout=TIMEOUT, transport=webdav_transport)
 
         async def close() -> None:  # idempotent: runs when the body ends, fails or the client leaves
             await upstream.aclose()
@@ -535,7 +724,8 @@ def create_app(
         """A file of a local source; Starlette answers the `Range` header (200, 206 or 416)."""
         try:
             file = local.resolve(source.url, path)
-            if file is None:
+            # A local source may hold the data folder: its key and database are never served (ADR 0008).
+            if file is None or private(file):
                 raise HTTPException(404, "the source has no such file")
             with file.open("rb"):  # an unreadable file is refused here, not half way through the answer
                 pass
@@ -571,6 +761,31 @@ def create_app(
     async def resume() -> Sent:
         return await player.send({"type": "resume"})
 
+    @app.post("/player/stop", dependencies=[Depends(any_token)], tags=["player"])
+    async def stop() -> Sent:
+        return await player.send({"type": "stop"})
+
+    @app.post("/player/seek", dependencies=[Depends(any_token)], tags=["player"])
+    async def seek(request: SeekRequest) -> Sent:
+        return await player.seek(request.position_ms, request.delta_ms)
+
+    @app.post("/player/volume", dependencies=[Depends(any_token)], tags=["player"])
+    async def set_volume(request: VolumeRequest) -> Sent:
+        return await player.set_volume(request.level, request.delta, request.muted)
+
+    @app.post("/player/audio-track", dependencies=[Depends(any_token)], tags=["player"])
+    async def select_audio_track(request: AudioTrackRequest) -> Sent:
+        return await player.select_audio_track(request.id)
+
+    @app.post("/player/subtitles", dependencies=[Depends(any_token)], tags=["player"])
+    async def select_subtitles(request: SubtitlesRequest) -> Sent:
+        return await player.select_subtitles(request.id)
+
+    @app.post("/remote/key", dependencies=[Depends(any_token)], tags=["remote"])
+    async def press_key(request: KeyRequest) -> Sent:
+        # Sent now or never: a key pressed while the TV app is away must not fire once it is back.
+        return await player.send({"type": "key", "key": request.key})
+
     @app.get("/player", dependencies=[Depends(any_token)], tags=["player"])
     def player_status() -> PlayerStatus:
         return player.status()
@@ -594,4 +809,5 @@ def create_app_from_settings(settings: Settings) -> FastAPI:
         host=settings.host if settings.mdns else None,
         port=settings.port,
         image_cache_bytes=settings.image_cache_mb * MB,
+        deno=settings.deno,
     )

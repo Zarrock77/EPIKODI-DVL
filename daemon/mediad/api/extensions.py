@@ -1,0 +1,155 @@
+"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, install, start, stop, remove.
+
+Reads take any token; changes take the local token (the desktop app). The manager does the work
+(`mediad/extensions/manager.py`); this module maps its errors to the answers of ADR 0003.
+"""
+
+import os
+import tempfile
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.requests import HTTPConnection
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from ..extensions.manager import ExtensionError, ExtensionManager
+from ..extensions.package import MAX_PACKAGE_BYTES, PackageError
+from .errors import CODES, ApiError
+
+_MULTIPART_OVERHEAD = 64 * 1024  # the form fields and boundaries around the package
+MAX_UPLOAD_BYTES = MAX_PACKAGE_BYTES + _MULTIPART_OVERHEAD
+
+
+class ExtensionOut(BaseModel):
+    id: str
+    name: str
+    version: str
+    type: str
+    state: Literal["installed", "running", "stopped", "failed"]
+    permissions: list[str]
+
+
+class ExtensionList(BaseModel):
+    items: list[ExtensionOut]
+
+
+def add_extension_routes(
+    app: FastAPI,
+    manager: ExtensionManager,
+    any_token: Callable[..., Awaitable[None]],
+    local_only: Callable[..., Awaitable[None]],
+) -> None:
+    app.add_middleware(UploadGuard, check=local_only)
+
+    @app.get("/extensions", dependencies=[Depends(any_token)], tags=["extensions"])
+    async def list_extensions() -> ExtensionList:
+        return {"items": manager.list()}
+
+    @app.post("/extensions", status_code=201, dependencies=[Depends(local_only)], tags=["extensions"])
+    async def install_extension(
+        package: Annotated[UploadFile, File(description="the .dvlx package")],
+        permissions: Annotated[list[str], Form(description="the permissions the user accepted")] = (),
+    ) -> ExtensionOut:
+        """Install a package and start it; 422 lists every problem of an invalid package."""
+        with tempfile.TemporaryDirectory(prefix="dvl-upload-") as folder:
+            path = Path(folder) / "package.dvlx"
+            await _save(package, path)
+            try:
+                return await manager.install(path, permissions)
+            except PackageError as exc:
+                problems = [{"loc": p.location, "msg": p.message} for p in exc.problems]
+                raise ApiError(422, problems, "invalid_package") from None
+            except ExtensionError as exc:
+                raise ApiError(exc.status, str(exc), exc.code) from None
+
+    @app.post("/extensions/{extension_id}/start", dependencies=[Depends(local_only)], tags=["extensions"])
+    async def start_extension(extension_id: str) -> ExtensionOut:
+        return await _run(manager.start(extension_id))
+
+    @app.post("/extensions/{extension_id}/stop", dependencies=[Depends(local_only)], tags=["extensions"])
+    async def stop_extension(extension_id: str) -> ExtensionOut:
+        return await _run(manager.stop(extension_id))
+
+    @app.delete("/extensions/{extension_id}", status_code=204, dependencies=[Depends(local_only)], tags=["extensions"])
+    async def remove_extension(extension_id: str) -> Response:
+        await _run(manager.remove(extension_id))
+        return Response(status_code=204)
+
+
+class UploadGuard:
+    """Checks the token and the size of `POST /extensions` before its body is read.
+
+    FastAPI parses a form, and spools it to disk, before it runs the dependencies of the route: without
+    this, anyone on the network could make the daemon write gigabytes before hearing a 401. The body
+    is read here, at most MAX_UPLOAD_BYTES of it (a chunked upload has no length to trust), then
+    handed to the route.
+    """
+
+    def __init__(self, app: ASGIApp, check: Callable[[HTTPConnection], Awaitable[None]]) -> None:
+        self.app, self.check = app, check
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/extensions":
+            await self.app(scope, receive, send)
+            return
+        connection = HTTPConnection(scope)
+        try:
+            await self.check(connection)
+        except StarletteHTTPException as exc:
+            await _answer(scope, receive, send, exc.status_code, str(exc.detail), exc.headers)
+            return
+        length = connection.headers.get("content-length", "")
+        if length.isdigit() and int(length) > MAX_UPLOAD_BYTES:
+            await _answer(scope, receive, send, 413, f"a package is at most {MAX_PACKAGE_BYTES} bytes")
+            return
+        body, more = bytearray(), True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > MAX_UPLOAD_BYTES:
+                await _answer(scope, receive, send, 413, f"a package is at most {MAX_PACKAGE_BYTES} bytes")
+                return
+        replayed = False
+
+        async def replay() -> Message:
+            nonlocal replayed
+            if replayed:
+                return await receive()  # the disconnect, once the answer is sent
+            replayed = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+async def _answer(scope: Scope, receive: Receive, send: Send, status: int, detail: str, headers=None) -> None:
+    """An error answer of ADR 0003, sent before the route runs."""
+    code = CODES.get(status, "error")
+    await JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)(scope, receive, send)
+
+
+async def _save(upload: UploadFile, path: Path) -> None:
+    """Copy the upload to `path`; 413 once it goes past the package limit, whatever its headers said."""
+    written = 0
+    with path.open("wb") as out:
+        while chunk := await upload.read(1024 * 1024):
+            written += len(chunk)
+            if written > MAX_PACKAGE_BYTES:
+                raise HTTPException(413, f"a package is at most {MAX_PACKAGE_BYTES} bytes")
+            out.write(chunk)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+async def _run(action: Awaitable):
+    try:
+        return await action
+    except ExtensionError as exc:
+        raise ApiError(exc.status, str(exc), exc.code) from None

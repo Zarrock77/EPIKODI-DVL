@@ -38,7 +38,10 @@ Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + 
 Architecture rules:
 
 1. **The daemon is the single authority** over the library, profiles, playback state and extensions.
-   Clients keep no durable business state.
+   Clients keep no durable business state. The only exception is a setting of the device itself, not
+   of a person: the built-in speech synthesis of the desktop app, which must work before a profile is
+   chosen and before the daemon answers; it is a small file in the user's configuration folder
+   (`docs/desktop/settings.md`, #398).
 2. **The desktop app is the player.** It registers with the daemon as the "player" on a dedicated
    WebSocket channel. The daemon sends it commands (`play`, `pause`, `resume` today; `seek`, `volume`, audio
    track and subtitle choice, and the navigation commands that let the phone drive the 10-foot interface

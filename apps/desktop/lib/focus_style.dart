@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
 
-/// A thick white side on the focused button, so the focus never relies on color alone.
-final focusRing = ButtonStyle(
+import 'theme.dart';
+
+/// The focus of a Material button: a stroke of the ring's [width] in [color] on its edge, so the focus
+/// never relies on a colour change of the button. The theme gives it to every Material button
+/// (`DvlTheme.data`); the player gives its own colour.
+ButtonStyle buttonFocus(Color color, double width) => ButtonStyle(
   side: WidgetStateProperty.resolveWith(
     (states) => states.contains(WidgetState.focused)
-        ? const BorderSide(color: Colors.white, width: 4)
+        ? BorderSide(color: color, width: width)
         : null,
   ),
 );
 
 /// The focus ring of the interface (`docs/design/ui-spec.md`, 6.1): a stroke drawn outside the element,
-/// so the element itself does not change and the focus never relies on its colour. The ring is not
-/// clipped as long as the parent leaves [extent] free around the element.
+/// so the element itself does not change and the focus never relies on its colour. Its width and gap
+/// are those of the theme ([DvlFocus]); the ring is not clipped as long as the parent leaves
+/// [DvlFocus.extent] free around the element.
 class FocusRing extends StatelessWidget {
   const FocusRing({
     super.key,
@@ -20,20 +25,16 @@ class FocusRing extends StatelessWidget {
     required this.child,
   });
 
-  static const width = 5.0;
-  static const gap = 6.0;
-
-  /// How far the ring reaches outside the element.
-  static const extent = width + gap;
-
   final bool focused;
 
-  /// The corner radius of the element; the ring follows it at [extent].
+  /// The corner radius of the element; the ring follows it at [DvlFocus.extent].
   final double radius;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    final extent = theme.focus.extent;
     return Stack(
       clipBehavior: Clip.none,
       children: [
@@ -48,8 +49,8 @@ class FocusRing extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    width: width,
+                    color: theme.color(ColorRole.focus),
+                    width: theme.focus.width,
                   ),
                   borderRadius: BorderRadius.circular(radius + extent),
                 ),
@@ -62,8 +63,8 @@ class FocusRing extends StatelessWidget {
 }
 
 /// A card that Enter (or a click) activates. The focus shows from a sofa 3 m away, without relying on
-/// color: a thick white outline AND a bigger card. The growth is instant when the system turns
-/// animations off.
+/// color: an outline of the ring's width in the `focus` colour AND a bigger card (the focus scale of
+/// the theme). The growth is instant with « Reduce animations ».
 class FocusableCard extends StatefulWidget {
   const FocusableCard({
     super.key,
@@ -73,7 +74,6 @@ class FocusableCard extends StatefulWidget {
     this.selected = false,
     this.autofocus = false,
     this.focusNode,
-    this.onFocused,
   });
 
   /// The spoken name: the card's content is not read out on its own.
@@ -87,9 +87,6 @@ class FocusableCard extends StatefulWidget {
 
   /// To move the focus to this card from the outside (after a list is reloaded).
   final FocusNode? focusNode;
-  final VoidCallback? onFocused;
-
-  static const focusedScale = 1.05;
 
   @override
   State<FocusableCard> createState() => _FocusableCardState();
@@ -100,6 +97,7 @@ class _FocusableCardState extends State<FocusableCard> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
     // excludeSemantics drops the InkWell's own focus node, so the focused state is set here: a screen
     // reader follows the node flagged as focused.
     return Semantics(
@@ -111,10 +109,9 @@ class _FocusableCardState extends State<FocusableCard> {
       excludeSemantics: true,
       onTap: widget.onPressed,
       child: AnimatedScale(
-        scale: _focused ? FocusableCard.focusedScale : 1,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 150),
+        scale: _focused ? theme.focus.scale : 1,
+        duration: DvlMotion.of(context, theme.motion.focusScale),
+        curve: theme.motion.curve,
         child: InkWell(
           autofocus: widget.autofocus,
           focusNode: widget.focusNode,
@@ -122,18 +119,17 @@ class _FocusableCardState extends State<FocusableCard> {
           borderRadius: BorderRadius.circular(12),
           onFocusChange: (focused) {
             setState(() => _focused = focused);
-            if (focused) {
-              widget.onFocused?.call();
-              Scrollable.ensureVisible(context, alignment: 0.5);
-            }
+            if (focused) Scrollable.ensureVisible(context, alignment: 0.5);
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                width: _focused ? 4 : 1,
-                color: _focused ? Colors.white : Colors.white24,
+                width: _focused ? theme.focus.width : 1,
+                color: theme.color(
+                  _focused ? ColorRole.focus : ColorRole.border,
+                ),
               ),
             ),
             child: widget.child,

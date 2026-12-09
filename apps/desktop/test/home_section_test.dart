@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
-import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/home_section.dart';
 import 'package:salon_desktop/library_section.dart' show SourcesChanged;
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
+import 'theme_test.dart' show veillee;
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -39,6 +43,7 @@ Future<void> openHome(
     client: client,
     playerBuilder: playerBuilder,
     speak: spoken == null ? null : (text) async => spoken.add(text),
+    settings: DeviceSettings(speech: spoken != null),
   ),
 );
 
@@ -225,6 +230,7 @@ void main() {
         tester.getSemantics(find.text('Continue watching')),
         isSemantics(label: 'Continue watching', isHeader: true),
       );
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -266,6 +272,7 @@ void main() {
   testWidgets(
     'an empty library says how to fill it, and the focus stays on the menu',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       await openHome(tester, FakeClient());
 
       expect(
@@ -284,6 +291,8 @@ void main() {
       // The entries to the sections do not take the initial focus: there is no poster.
       expect(find.text('Open Movies'), findsOneWidget);
       expect(focusedLabel(), 'Menu: Home');
+      expectReadableFocus(tester);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -355,7 +364,7 @@ void main() {
               .first,
         );
         final ring = FocusManager.instance.primaryFocus!.rect.inflate(
-          FocusRing.extent,
+          ThemeCatalog.shipped.defaultTheme.focus.extent,
         );
         expect(
           tester.getRect(find.text(row)).top,
@@ -384,10 +393,12 @@ void main() {
   testWidgets(
     'a row that cannot be read is an alert whose Retry is reached with Up and Down, and reads it again',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = homeClient()
         ..resumeError = 'The daemon refused the request (500).';
       final spoken = <String>[];
       await openHome(tester, client, spoken: spoken);
+      expectReadableFocus(tester);
 
       expect(find.text('Continue watching cannot be shown'), findsOneWidget);
       expect(
@@ -412,8 +423,9 @@ void main() {
       // Retry left with the alert: the focus is back in the row, without passing by another one.
       expect(focusedLabel(), 'Continue watching: poster 0');
       expect(spoken, [
-        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2',
+        'Demo Show, 2019, season 1 episode 1, Pilot, in progress, 1 hour 32 minutes left, 1 of 2, button',
       ]);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -487,7 +499,7 @@ void main() {
       for (var i = 1; i < homeRowLimit; i++) {
         await press(tester, LogicalKeyboardKey.arrowRight);
         final ring = FocusManager.instance.primaryFocus!.rect.inflate(
-          FocusRing.extent,
+          ThemeCatalog.shipped.defaultTheme.focus.extent,
         );
         expect(
           ring.left >= strip.left && ring.right <= strip.right,
@@ -508,7 +520,7 @@ void main() {
 
     spoken.clear();
     await press(tester, LogicalKeyboardKey.arrowDown);
-    expect(spoken, ['Spring, movie, 1 of 3']);
+    expect(spoken, ['Spring, movie, 1 of 3, button']);
   }, variant: windows);
 
   testWidgets(
@@ -659,6 +671,8 @@ void main() {
           client: client,
           profile: profile,
           onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
+          subtitles: SubtitleStyleSelection(),
         ),
       );
       useTvScreen(tester);
@@ -782,6 +796,51 @@ void main() {
       expect(client.askedNewest, 6);
       expect(countOf(tester, 'Recently added'), '1 item');
       expect(countOf(tester, 'Movies'), '1 item');
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the theme orders the rows and hides the ones it does not list; Down follows its order',
+    (tester) async {
+      final theme = DvlTheme.fromJson(
+        veillee((json) => json['home']['rows'] = ['movies', 'resume']),
+      );
+      final client = homeClient();
+      final sourcesChanged = SourcesChanged();
+      addTearDown(sourcesChanged.dispose);
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme.data,
+          home: Scaffold(
+            body: HomeSection(
+              client: client,
+              profileId: 1,
+              sourcesChanged: sourcesChanged,
+              onPlay: (_, _, _) {},
+              onOpenMovie: (_) {},
+              onOpenSeries: (_) {},
+              onOpenSection: (_) {},
+              onLeftEdge: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(client.askedNewest, 0); // a hidden row is not read
+      expect(rowTitle('Recently added'), findsNothing);
+      expect(rowTitle('Series'), findsNothing);
+      expect(
+        tester.getTopLeft(rowTitle('Movies')).dy,
+        lessThan(tester.getTopLeft(rowTitle('Continue watching')).dy),
+      );
+      // The first row listed takes the initial focus, and Down goes to the next one listed.
+      expect(focusedLabel(), 'Movies: poster 0');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(focusedLabel(), 'Continue watching: poster 0');
     },
     variant: windows,
   );

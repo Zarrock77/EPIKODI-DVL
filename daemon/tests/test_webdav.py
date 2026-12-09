@@ -1,8 +1,11 @@
+import time
+
 import httpx
 import pytest
 from dav_mock import share_with_folder_loop, share_with_forbidden_folder, share_with_special_folder_names
 
-from mediad.library.webdav import Entry, WebDavError, fingerprint, list_dir, walk
+from mediad.library import webdav
+from mediad.library.webdav import Entry, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 
 
 def test_list_dir_marks_directories_and_skips_itself(webdav_url):
@@ -37,6 +40,41 @@ def test_non_webdav_answer_is_rejected():
     client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(404)))
     with pytest.raises(WebDavError, match="404"):
         list_dir(client, "http://nas.invalid/media")
+
+
+class _Drip(httpx.SyncByteStream):
+    """A body sent piece by piece, `pause` seconds before each one, counting the pieces read."""
+
+    def __init__(self, pieces: list[bytes], pause: float = 0.0) -> None:
+        self.pieces, self.pause, self.sent = pieces, pause, 0
+
+    def __iter__(self):
+        for piece in self.pieces:
+            time.sleep(self.pause)
+            self.sent += 1
+            yield piece
+
+
+def _answering(body: _Drip) -> httpx.Client:
+    return httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(207, stream=body)))
+
+
+def test_a_share_that_drips_its_listing_is_given_up_at_the_deadline(monkeypatch):
+    monkeypatch.setattr(webdav, "LIST_SECONDS", 0.2)
+    body = _Drip([b" "] * 1000, pause=0.05)  # each read is quick, the whole answer takes 50 s
+    start = time.monotonic()
+    with pytest.raises(ShareUnreachable, match="did not finish its answer"):
+        list_dir(_answering(body), "http://nas/m")
+    assert time.monotonic() - start < 2
+    assert body.sent < 20
+
+
+def test_a_huge_listing_is_refused_before_it_is_all_read(monkeypatch):
+    monkeypatch.setattr(webdav, "MAX_LIST_BYTES", 1024)
+    body = _Drip([b" " * 512] * 1000)
+    with pytest.raises(NotAShare, match="more than 1024 bytes"):
+        list_dir(_answering(body), "http://nas/m")
+    assert body.sent == 3  # stops at the first piece past the cap
 
 
 def test_forbidden_sub_folder_is_skipped_and_reported():

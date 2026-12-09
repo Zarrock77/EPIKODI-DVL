@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart' show FakeClient, backToMenu, windows;
+import 'semantics_check.dart';
 import 'home_section_test.dart'
     show
         countOf,
@@ -48,6 +51,7 @@ void main() {
       expect(find.bySemanticsLabel('Camille, profile menu'), findsOneWidget);
       expect(find.text('Manage profiles'), findsOneWidget);
       expect(focusedOn(tester, 'Switch profile'), isTrue);
+      expectReadableFocus(tester);
 
       // Back closes the menu; the focus goes back to the chip, then down to the menu.
       await press(tester, LogicalKeyboardKey.escape);
@@ -224,12 +228,38 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       await press(tester, LogicalKeyboardKey.arrowDown);
 
+      // The menu is named on the way in.
       expect(spoken, [
-        'Camille, profile, opens a menu',
-        'Switch profile',
-        'Manage profiles',
+        'Camille, profile, opens a menu, button',
+        'Camille, profile menu. Switch profile, button',
+        'Manage profiles, button',
       ]);
     },
     variant: windows,
   );
+
+  testWidgets('a switch shows the theme saved for the other profile', (
+    tester,
+  ) async {
+    final client = homeClient()..themes[2] = 'repere';
+    await openHome(tester, client);
+    Color background() =>
+        Theme.of(tester.element(find.text('Home').last))
+            .scaffoldBackgroundColor;
+    expect(
+      background(),
+      ThemeCatalog.shipped.defaultTheme.color(ColorRole.background),
+    );
+
+    await openProfileMenu(tester);
+    await press(tester, LogicalKeyboardKey.enter); // Switch profile
+    await press(tester, LogicalKeyboardKey.arrowRight); // Sam
+    await press(tester, LogicalKeyboardKey.enter);
+
+    expect(client.activated, [1, 2]);
+    expect(
+      background(),
+      ThemeCatalog.shipped['repere'].color(ColorRole.background),
+    );
+  }, variant: windows);
 }

@@ -23,14 +23,15 @@ once per code, not on every tick of the countdown. When `pairing_uri` is null (t
 on loopback, the default `MEDIAD_HOST=127.0.0.1`, or mDNS is off as in a container), a sentence takes
 its place: phones cannot reach the media center; quit the
 app and start it again with `MEDIAD_HOST=0.0.0.0` (the daemon it starts inherits its environment, see
-[configuration.md](configuration.md)), or restart a daemon started by hand with it. The 6 digits are
+[configuration.md](configuration.md)), or restart a daemon started by hand with it. The installed
+app needs nothing: its bundled daemon gets `0.0.0.0` ([daemon command](daemon-connection.md#the-daemon-command)). The 6 digits are
 shown in every case.
 
 Accessibility: the title is a header; the code is spoken digit by digit ("Pairing code: 1 2 3 4 5 6");
 the countdown is not read every second (it would be noise): a fixed sentence says how long the code is
 valid, and an announcement (`liveRegion`) says when it expired. The QR code is an image named "QR code
 for the phone app. The pairing code that follows does the same job."; it takes no focus, so Tab,
-Enter and Escape work as before. Buttons use `focusRing`, a 4 px white side when focused.
+Enter and Escape work as before. Buttons show the focus of the theme's ring on their edge ([default theme](default-theme.md#focus)).
 
 The QR code is drawn with `QrPainter` in a fixed box, not with `QrImageView`, whose `LayoutBuilder`
 breaks the intrinsic measuring of `AlertDialog`. Known limit: the reading by a phone camera on a real

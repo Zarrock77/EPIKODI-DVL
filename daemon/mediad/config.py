@@ -26,6 +26,7 @@ class Settings:
     db_path: Path = Path.home() / ".mediad" / "mediad.db"
     image_cache_mb: int = 500  # cap of cache/images/, in MB of 1,048,576 bytes
     log_level: str = "INFO"
+    deno: Path | None = None  # the Deno binary of the extensions; None: next to mediad, else daemon/bin
     exit_with_parent: bool = False
 
 
@@ -63,5 +64,6 @@ def load(env: dict[str, str] | None = None) -> Settings:
         db_path=Path(db).expanduser() if db else Settings.db_path,
         image_cache_mb=int(cache),
         log_level=level,
+        deno=Path(get("MEDIAD_DENO")).expanduser() if get("MEDIAD_DENO") else None,
         exit_with_parent=get("MEDIAD_EXIT_WITH_PARENT") == "1",
     )

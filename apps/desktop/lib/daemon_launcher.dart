@@ -17,16 +17,19 @@ typedef ProcessStarter = Future<Process> Function(
 /// this launcher started it (ADR 0002, rule 5). A daemon that is already running is reused.
 /// The daemon it started is started again after a crash; what happens then is on [events].
 ///
-/// shortcut: only a daemon on this machine is started (a loopback [baseUrl]); [command] is split on
-/// spaces, so a path with spaces needs a wrapper script. Replace by a real installer layout later.
+/// shortcut: only a daemon on this machine is started (a loopback [baseUrl]); [command]
+/// (`MEDIAD_COMMAND`) is split on spaces, so a path with spaces in it needs a wrapper script. The
+/// default command, the executable next to the app, is never split and works from such a folder.
 class DaemonLauncher {
   DaemonLauncher(
     this.baseUrl, {
     this.command,
+    this.appDir,
     this.startupTimeout = const Duration(seconds: 30),
     this.maxRestarts = 3,
     this.restartDelay = const Duration(seconds: 1),
-    this.watchInterval = const Duration(seconds: 5),
+    this.watchInterval = const Duration(seconds: 2),
+    this.missedChecks = 3,
     this.stableAfter = const Duration(minutes: 1),
     Map<String, String>? environment,
     http.Client? client,
@@ -41,6 +44,9 @@ class DaemonLauncher {
 
   /// Whole command line that runs the daemon (`MEDIAD_COMMAND`); null for the default one.
   final String? command;
+
+  /// Folder searched for the bundled `mediad`; null for the folder of the running executable.
+  final String? appDir;
   final Duration startupTimeout;
 
   /// Restarts in a row after a crash before giving up; a daemon that ran [stableAfter] starts a new
@@ -49,8 +55,14 @@ class DaemonLauncher {
   final Duration restartDelay;
   final Duration stableAfter;
 
-  /// How often a reused daemon (not ours, so not watched as a process) is checked.
+  /// How often a reused daemon (not ours, so not watched as a process) is checked. Shorter than the
+  /// keep-alive timeout of uvicorn (5 s): the connection of the checks never stays idle long enough
+  /// for the daemon to close it just as a check reuses it.
   final Duration watchInterval;
+
+  /// The checks in a row a reused daemon must miss before it counts as stopped: one slow or dropped
+  /// answer is not a stop.
+  final int missedChecks;
   final Map<String, String> _environment;
   final http.Client _http;
   final ProcessStarter _start;
@@ -158,10 +170,15 @@ class DaemonLauncher {
     await _startOwn();
   }
 
-  /// Not ours: it is not restarted, the user is told that it stopped.
+  /// Not ours: it is not restarted, the user is told that it stopped, once it missed [missedChecks]
+  /// checks in a row (about 6 s with the defaults).
   void _watchReused() {
+    var missed = 0;
     _watch = Timer.periodic(watchInterval, (timer) async {
-      if (await _healthy() || !timer.isActive) return;
+      final healthy = await _healthy();
+      if (!timer.isActive) return;
+      missed = healthy ? 0 : missed + 1;
+      if (missed < missedChecks) return;
       timer.cancel();
       _events.add(
         DaemonException(
@@ -207,7 +224,10 @@ class DaemonLauncher {
   Future<void> _startOwn() async {
     final generation = _generation;
     final uri = Uri.parse(baseUrl);
-    final cmd = resolveCommand(command);
+    final cmd = resolveCommand(command, appDir: appDir);
+    // An installed DVL serves the phone: its bundled daemon listens on every interface unless
+    // MEDIAD_HOST says otherwise (ADR 0007). The sources through uv keep the loopback default.
+    final bundled = (command ?? '').trim().isEmpty && cmd.first != 'uv';
     final token = generateToken();
     final Process process;
     try {
@@ -216,6 +236,8 @@ class DaemonLauncher {
         'MEDIAD_LOCAL_TOKEN': token,
         'MEDIAD_EXIT_WITH_PARENT':
             '1', // the daemon quits when our stdin pipe closes, crash included
+        if (bundled && !_environment.containsKey('MEDIAD_HOST'))
+          'MEDIAD_HOST': '0.0.0.0',
       });
     } on ProcessException catch (e) {
       throw DaemonException(

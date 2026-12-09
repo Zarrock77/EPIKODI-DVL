@@ -35,11 +35,14 @@ nav:
   - User guide:
       - user/README.md
       - Getting started: getting-started.md
+      - user/install.md
+      - user/network-share.md
   - Technical:
       - Architecture overview: architecture.md
       - Daemon:
           - daemon/README.md
           - daemon/api.md
+          - daemon/control-api.md
           - daemon/api-client.md
           - daemon/authentication.md
           - daemon/discovery.md
@@ -48,6 +51,7 @@ nav:
           - daemon/database.md
           - daemon/indexing.md
           - daemon/recognition.md
+          - daemon/music.md
           - daemon/catalogue.md
           - daemon/enrichment.md
           - daemon/profiles.md
@@ -55,7 +59,11 @@ nav:
           - daemon/image-cache.md
           - daemon/player-channel.md
           - daemon/events.md
+          - daemon/network-sources.md
           - daemon/streaming.md
+          - daemon/extension-runtime.md
+          - daemon/subtitles.md
+          - daemon/credentials.md
           - daemon/run-and-test.md
           - daemon/known-limits.md
       - Desktop app:
@@ -74,19 +82,24 @@ nav:
           - desktop/watch-marks.md
           - desktop/playback.md
           - desktop/player-overlay.md
+          - desktop/track-panel.md
           - desktop/player-channel.md
           - desktop/sources.md
           - desktop/pairing.md
           - desktop/settings.md
+          - desktop/themes.md
+          - desktop/default-theme.md
           - desktop/playback-measurements.md
           - desktop/format-checks.md
           - desktop/seek-measurements.md
           - desktop/grid-measurements.md
           - desktop/screen-reader-check.md
+          - desktop/tv-check.md
           - desktop/run-and-test.md
           - desktop/known-limits.md
       - Mobile app:
           - mobile/README.md
+          - mobile/theme.md
           - mobile/accessibility.md
           - mobile/discovery-and-pairing.md
           - mobile/latency-benchmark.md
@@ -96,6 +109,7 @@ nav:
       - CI:
           - ci/README.md
           - ci/pipeline.md
+          - ci/packaging.md
           - ci/pre-commit.md
           - ci/dependabot.md
       - Demo library:
@@ -104,6 +118,7 @@ nav:
           - demo-library/manifest.md
           - demo-library/hard-names.md
           - demo-library/install.md
+          - demo-library/share.md
       - POC report: poc-report.md
       - December follow-up: december-follow-up.md
   - Design:
@@ -114,6 +129,7 @@ nav:
       - design/logo.md
       - design/style-guide.md
       - design/ui-spec.md
+      - design/theme-format.md
   - ADR:
       - adr/0001-stack.md
       - adr/0002-daemon-clients-architecture.md
@@ -121,5 +137,9 @@ nav:
       - adr/0004-pairing-and-authentication.md
       - adr/0005-data-storage-and-image-cache.md
       - adr/0006-extension-runtime-and-isolation.md
+      - adr/0007-packaging-and-daemon-lifecycle.md
+      - adr/0008-share-credential-storage.md
+      - adr/0009-network-share-protocol.md
   - Extensions:
       - extensions/README.md
+      - extensions/package-format.md

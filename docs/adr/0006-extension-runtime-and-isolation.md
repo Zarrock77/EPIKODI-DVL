@@ -101,9 +101,14 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 - **Launch flags, always**: `--no-prompt --no-config --no-lock --no-remote --no-npm`, plus one
   `--allow-*` flag per accepted permission (section 4). Never `-A`, `-P`, `--allow-run`,
   `--allow-ffi`, `--allow-sys`, `--allow-env`, or an unscoped `--allow-read` or `--allow-write`.
-- **Network, always**: `--deny-net=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,224.0.0.0/4,198.18.0.0/15,[::1]`,
+- **Network, always**: `--deny-net=127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,224.0.0.0/4,198.18.0.0/15,[::1],[::]`,
   even with no network permission, so a granted name can never reach the daemon, the local network or
-  a multicast group (finding 5; this full list was checked on Windows on 2026-11-25).
+  a multicast group (finding 5; this full list was checked on Windows on 2026-11-25). `[::]` was added
+  by the review of #137: on Linux a connection to it reaches a service listening on `::1`.
+- **Imports**: Deno loads a module without asking for the read permission, so a static `import` (or a
+  dynamic one with a literal specifier) of a file of the user would read it with no permission at all.
+  Before each start, the daemon lists the module graph with `deno info --json` (same hardening flags)
+  and refuses an extension that imports a local file outside its code folder (#137).
 - **Environment**: only what Deno needs (`PATH`, `SystemRoot` on Windows, `DENO_DIR`, `NO_COLOR`). No
   secret of the daemon reaches an extension.
 - **`DENO_DIR`**: one folder of the daemon data folder (`~/.mediad/deno/`), shared by the extensions.
@@ -138,7 +143,7 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 | Permission | What it allows | How it is enforced |
 |---|---|---|
 | `network:<host>` | TCP to `<host>:443` only (HTTPS in practice), never to the loopback or a private range | `--allow-net=<host>:443` plus the deny list of section 2; the installer refuses `localhost`, IP literals, `.local` names and names without a dot |
-| `storage` | Read and write in its own data folder | `--allow-read=<data> --allow-write=<data>` |
+| `storage` | Read and write in its own data folder | `--allow-read=. --allow-write=.`, the data folder being the working folder (Deno splits a flag value on commas, so a path holding one would grant its pieces) |
 | `library.read` | Read the library (films, series, music) through the API | Checked by the daemon on each call |
 | `library.write` | Change metadata of the library (a metadata provider) | Checked by the daemon on each call |
 | `player.control` | Send playback commands | Checked by the daemon on each call |
@@ -178,7 +183,9 @@ script. The desktop app draws it with its own components, colours and focus ring
 - **Settings**: the manifest declares settings (a text, a number or a choice, with a label), drawn as a
   form by the client and stored by the daemon; they come back in the parameters of `widget.render`.
   They are stored in clear, so the first version has **no secret setting** (an API key, a password):
-  that waits for the credential storage decision (#91, ADR 0005).
+  that waits for the credential storage decision. That decision is now
+  [ADR 0008](0008-share-credential-storage.md) (#91): an extension story that needs a secret setting can
+  store it encrypted the same way.
 - **Size**: at most 16 KB per answer. The slot measures, and how this format fits them, are in the
   [home screen page](../desktop/home-screen.md#the-widget-slot) (#284).
 
@@ -257,9 +264,10 @@ Negative:
   The OS limits of section 6 are defence in depth, not a replacement.
 - The symlink rule, the deny list and the minimal environment must be tested in #137 and #142, or the
   isolation is weaker than measured here.
-- Private IPv6 ranges cannot be denied with Deno 2.9.8 (finding 5); only `[::1]` is. An allowed name
+- Private IPv6 ranges cannot be denied with Deno 2.9.8 (finding 5); only `[::1]` and `[::]` are. An allowed name
   that resolves to a private IPv6 address of the local network is not blocked.
-- A widget cannot use a service that needs an API key until #91 is decided.
+- A widget cannot use a service that needs an API key until an extension story adds secret settings,
+  stored encrypted as share logins are ([ADR 0008](0008-share-credential-storage.md), #91).
 
 ## To validate
 

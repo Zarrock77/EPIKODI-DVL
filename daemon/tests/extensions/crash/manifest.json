@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.crash",
+  "name": "Test crash",
+  "version": "1.0.0",
+  "author": "DVL tests",
+  "description": "Exits at once.",
+  "type": "widget",
+  "permissions": [],
+  "api_version": 1,
+  "entry": "main.ts"
+}

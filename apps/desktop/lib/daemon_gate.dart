@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:ui' show AppExitType;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'daemon_client.dart';
-import 'focus_style.dart';
+import 'speech.dart';
+import 'theme.dart';
 
 /// Shows a startup screen while [start] runs, then [builder]. When [start] fails, a full-screen
 /// error says why, with Retry (focused) and Quit. After a restart on [events], a notice is shown and
@@ -74,7 +74,7 @@ class _DaemonGateState extends State<DaemonGate> {
           children: [
             Icon(
               Icons.restart_alt,
-              color: Theme.of(context).colorScheme.onInverseSurface,
+              color: DvlTheme.of(context).color(ColorRole.text),
             ),
             const SizedBox(width: 12),
             const Expanded(child: Text(restartNotice)),
@@ -94,11 +94,7 @@ class _DaemonGateState extends State<DaemonGate> {
     _announce(message);
   }
 
-  void _announce(String text) => SemanticsService.sendAnnouncement(
-    View.of(context),
-    text,
-    TextDirection.ltr,
-  );
+  void _announce(String text) => announce(context, text);
 
   Future<void> _start() async {
     setState(() {
@@ -121,7 +117,7 @@ class _DaemonGateState extends State<DaemonGate> {
         child: widget.builder(context),
       );
     }
-    final theme = Theme.of(context);
+    final text = DvlTheme.of(context).text;
     final error = _error;
     return Scaffold(
       body: SafeArea(
@@ -139,7 +135,7 @@ class _DaemonGateState extends State<DaemonGate> {
                         const SizedBox(height: 24),
                         Text(
                           'Starting the daemon, this takes a few seconds.',
-                          style: theme.textTheme.headlineSmall,
+                          style: text.body,
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -149,22 +145,24 @@ class _DaemonGateState extends State<DaemonGate> {
                       children: [
                         Semantics(
                           header: true,
+                          headingLevel: 1,
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.error_outline,
                                 size: 48,
-                                color: theme.colorScheme.error,
+                                color: DvlTheme.of(context)
+                                    .color(ColorRole.error),
                               ),
                               const SizedBox(width: 16),
                               Flexible(
                                 child: Text(
                                   'The daemon is not available',
-                                  style: theme.textTheme.headlineMedium
-                                      ?.copyWith(
-                                        color: theme.colorScheme.error,
-                                      ),
+                                  style: text.sectionTitle.copyWith(
+                                    color: DvlTheme.of(context)
+                                        .color(ColorRole.error),
+                                  ),
                                 ),
                               ),
                             ],
@@ -173,7 +171,7 @@ class _DaemonGateState extends State<DaemonGate> {
                         const SizedBox(height: 24),
                         Text(
                           error,
-                          style: theme.textTheme.titleLarge,
+                          style: text.body,
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 32),
@@ -181,14 +179,12 @@ class _DaemonGateState extends State<DaemonGate> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             FilledButton(
-                              style: focusRing,
                               autofocus: true,
                               onPressed: _start,
                               child: const Text('Retry'),
                             ),
                             const SizedBox(width: 24),
                             OutlinedButton(
-                              style: focusRing,
                               onPressed: widget.onQuit,
                               child: const Text('Quit'),
                             ),

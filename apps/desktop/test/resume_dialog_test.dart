@@ -5,14 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/home_section.dart';
 import 'package:salon_desktop/library_section.dart' show SourcesChanged;
-import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/resume_dialog.dart';
+import 'package:salon_desktop/theme.dart';
 
-import 'daemon_gate_test.dart' show contrast;
 import 'detail_page_test.dart' show Played, expectFocused;
 import 'fake_client.dart';
 import 'home_section_test.dart'
     show focusedLabel, focusedOn, homeClient, openHome, pilot, press;
+import 'semantics_check.dart';
 import 'series_page_test.dart' show openSeries;
 
 /// The dialog of [pilot], started from « Continue watching » (its first poster, focused on Home).
@@ -82,6 +82,7 @@ void main() {
       expect(find.text('Resume'), findsOneWidget); // the visible label
       expect(find.text('Start over'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
+      expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.enter);
       expect(find.byType(ResumeDialog), findsNothing);
@@ -163,7 +164,7 @@ void main() {
       useTvScreen(tester);
       await tester.pumpWidget(
         MaterialApp(
-          theme: appTheme,
+          theme: ThemeCatalog.shipped.defaultTheme.data,
           home: Scaffold(
             body: HomeSection(
               client: client,
@@ -245,12 +246,15 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openPilotDialog(tester, Played(), spoken: spoken);
-      expect(spoken.last, 'Demo Show · S1 E1 · Pilot. Resume at 30 minutes');
+      expect(
+        spoken.last,
+        'Demo Show · S1 E1 · Pilot. Resume at 30 minutes, button',
+      );
 
       await press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(spoken.last, 'Start over');
+      expect(spoken.last, 'Start over, button');
       await press(tester, LogicalKeyboardKey.arrowLeft);
-      expect(spoken.last, 'Cancel');
+      expect(spoken.last, 'Cancel, button');
     },
     variant: windows,
   );
@@ -262,7 +266,7 @@ void main() {
     useTvScreen(tester);
     await tester.pumpWidget(
       MaterialApp(
-        theme: appTheme,
+        theme: ThemeCatalog.shipped.defaultTheme.data,
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -287,10 +291,10 @@ void main() {
   test(
     'the text of the dialog has a contrast of 4.5:1 at least on its box',
     () {
-      final colors = appTheme.colorScheme;
-      for (final text in [colors.onSurface, colors.onSurfaceVariant]) {
+      final color = ThemeCatalog.shipped.defaultTheme.color;
+      for (final text in [ColorRole.text, ColorRole.textSecondary]) {
         expect(
-          contrast(text, colors.surfaceContainer),
+          contrast(color(text), color(ColorRole.surface)),
           greaterThanOrEqualTo(4.5),
         );
       }

@@ -7,6 +7,8 @@ shortcut: a single player, in memory; a newer registration replaces the previous
 shortcut: the queue is only the item that plays (#125 and #163 bring the queue routes).
 shortcut: `playback.position` is published at the rate the player reports (about 1 per second for the
 desktop app); a faster player is not throttled.
+shortcut: a seek or volume delta starts from the last report, so two deltas sent before the player
+reports the first one give the same value.
 """
 
 import contextlib
@@ -14,12 +16,43 @@ import logging
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, TypeAdapter
 
 log = logging.getLogger("mediad.playback")
 
 Publish = Callable[..., None]  # publish(type, **fields), see events.EventHub.publish
+
+
+class CommandRefused(Exception):
+    """The state does not allow the command (the API answers 409); `code` is the stable error code."""
+
+    def __init__(self, detail: str, code: str) -> None:
+        super().__init__(detail)
+        self.code = code
+
+
+# A time from the player: at most what an SQLite integer holds, so the progress can always save it.
+MAX_MS = 2**63 - 1
+Milliseconds = Annotated[int, Field(ge=0, le=MAX_MS)]
+# The furthest seek the desktop app applies: a Dart `Duration` holds microseconds in a 64-bit integer.
+MAX_SEEK_MS = MAX_MS // 1000
+
+# The id of an audio or subtitle track, as the player names it (libmpv's track id for the desktop app).
+TrackId = Annotated[str, Field(min_length=1, max_length=64)]
+
+
+class Track(BaseModel):
+    id: TrackId
+    language: str | None = Field(default=None, max_length=32)  # as the media says it (`fr`, `eng`), when known
+    title: str | None = Field(default=None, max_length=200)
+
+
+class Tracks(BaseModel):
+    audio: list[Track] = Field(default=[], max_length=100)
+    subtitles: list[Track] = Field(default=[], max_length=100)
+    audio_id: TrackId | None = None  # the selected audio track, null when there is none
+    subtitle_id: TrackId | None = None  # the selected subtitles, null when they are off
 
 
 # What the daemon keeps and serves (GET /player, the snapshot of /ws/events).
@@ -30,6 +63,7 @@ class Playback(BaseModel):
     position_ms: int = 0
     duration_ms: int = 0  # 0 until known
     playing: bool = False
+    tracks: Tracks | None = None  # null until the player reports them
 
 
 class Volume(BaseModel):
@@ -48,9 +82,6 @@ class Queue(BaseModel):
 
 
 # What the player sends back over /ws/player.
-
-# A time from the player: at most what an SQLite integer holds, so the progress can always save it.
-Milliseconds = Annotated[int, Field(ge=0, le=2**63 - 1)]
 
 
 class Started(BaseModel):
@@ -94,8 +125,12 @@ class VolumeReport(Volume):
     type: Literal["volume"]
 
 
+class TracksReport(Tracks):
+    type: Literal["tracks"]
+
+
 Report = Annotated[
-    Started | Paused | Resumed | PositionReport | Stopped | ErrorReport | VolumeReport,
+    Started | Paused | Resumed | PositionReport | Stopped | ErrorReport | VolumeReport | TracksReport,
     Field(discriminator="type"),
 ]
 _reports: TypeAdapter[Report] = TypeAdapter(Report)
@@ -177,6 +212,9 @@ class PlayerChannel:
             case VolumeReport():
                 self.volume = Volume(level=report.level, muted=report.muted)
                 self._publish("volume", **self.volume.model_dump())
+            case TracksReport() if playback is not None:
+                playback.tracks = Tracks(**report.model_dump(exclude={"type"}))
+                self._publish("playback.tracks", **playback.tracks.model_dump())
 
     def _stop(self, reason: str) -> None:
         if self.playback is None:
@@ -193,14 +231,53 @@ class PlayerChannel:
     def _publish_queue(self) -> None:
         self._publish("queue", **self.queue().model_dump())
 
-    async def send(self, command: dict) -> dict:
+    def _connected(self) -> WebSocket:
         if self.player is None:
-            raise HTTPException(409, "no player is connected")
+            raise CommandRefused("no player is connected", "player_not_connected")
+        return self.player
+
+    def _playing(self) -> Playback:
+        """What plays, for a command that needs a media; the missing player is reported first."""
+        self._connected()
+        if self.playback is None:
+            raise CommandRefused("nothing is playing", "nothing_playing")
+        return self.playback
+
+    async def send(self, command: dict) -> dict:
+        player = self._connected()
         try:
-            await self.player.send_json(command)
+            await player.send_json(command)
         except (WebSocketDisconnect, RuntimeError) as exc:  # the player left and we did not notice yet
-            raise HTTPException(409, "no player is connected") from exc
+            raise CommandRefused("no player is connected", "player_not_connected") from exc
         return {"status": "sent"}
+
+    async def seek(self, position_ms: int | None = None, delta_ms: int | None = None) -> dict:
+        """Seek to `position_ms`, or by `delta_ms` from the last reported position, within the media."""
+        playback = self._playing()
+        target = position_ms if position_ms is not None else playback.position_ms + (delta_ms or 0)
+        end = playback.duration_ms or MAX_SEEK_MS  # 0 while the duration is unknown
+        return await self.send({"type": "seek", "position_ms": min(max(target, 0), end)})
+
+    async def set_volume(self, level: int | None = None, delta: int | None = None, muted: bool | None = None) -> dict:
+        """Send the whole volume: `muted` keeps the level; a `level` or a `delta` unmutes, as a TV remote does."""
+        self._connected()
+        if self.volume is None:  # the desktop app reports it as soon as it connects
+            raise CommandRefused("the player has not reported its volume yet", "volume_unknown")
+        if muted is not None:
+            volume = Volume(level=self.volume.level, muted=muted)
+        else:
+            target = level if level is not None else self.volume.level + (delta or 0)
+            volume = Volume(level=min(max(target, 0), 100), muted=False)
+        return await self.send({"type": "volume", **volume.model_dump()})
+
+    async def select_audio_track(self, track_id: str) -> dict:
+        self._playing()
+        return await self.send({"type": "audio_track", "id": track_id})
+
+    async def select_subtitles(self, track_id: str | None) -> dict:
+        """`None` turns the subtitles off."""
+        self._playing()
+        return await self.send({"type": "subtitles", "id": track_id})
 
     def status(self) -> dict:
         """GET /player: the same state as the snapshot of /ws/events."""

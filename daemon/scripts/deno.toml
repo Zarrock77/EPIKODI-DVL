@@ -1,0 +1,17 @@
+# The Deno runtime that runs the extensions (ADR 0006, section 1), pinned on purpose: change the
+# version and every hash together, from the `.sha256sum` files of the official release.
+# Installed by scripts/install_deno.py; the packages ship the same file next to mediad (#54).
+version = "2.9.8"
+url = "https://github.com/denoland/deno/releases/download/v{version}/{file}"
+
+[assets.windows-x86_64]
+file = "deno-x86_64-pc-windows-msvc.zip"
+sha256 = "cba84b26e0df5ae7f74fc66b86a95b866872a86292ebd84fa1e959927edd93bf"
+
+[assets.linux-x86_64]
+file = "deno-x86_64-unknown-linux-gnu.zip"
+sha256 = "e890975bc2549807bbcc0b584ffafda72cc7c93349dd99c80483dd784f6c4609"
+
+[assets.linux-aarch64]
+file = "deno-aarch64-unknown-linux-gnu.zip"
+sha256 = "d49596c20b9788cf8f5d8ddf644103d4bde56ed239753f0bdb92ba9361d51905"

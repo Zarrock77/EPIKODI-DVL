@@ -28,7 +28,10 @@ what it knew with it.
   "seq": 41,
   "player_connected": true,
   "playback": {"media_id": "42", "title": "Spring", "kind": "movie",
-               "position_ms": 120000, "duration_ms": 464000, "playing": true},
+               "position_ms": 120000, "duration_ms": 464000, "playing": true,
+               "tracks": {"audio": [{"id": "1", "language": "eng", "title": null}],
+                          "subtitles": [{"id": "3", "language": "fra", "title": null}],
+                          "audio_id": "1", "subtitle_id": null}},
   "volume": {"level": 70, "muted": false},
   "queue": {"items": [{"media_id": "42", "title": "Spring"}], "index": 0},
   "profile_id": null
@@ -36,7 +39,8 @@ what it knew with it.
 ```
 
 - `playback` is `null` when nothing plays. `media_id`, `title` and `kind` are `null` while the player
-  only reports a position (it has not said what it plays).
+  only reports a position (it has not said what it plays). `tracks` is `null` until the player reports
+  them for this media (the same fields as `playback.tracks` below).
 - `volume` is `null` until the player reports one; the last value is kept when the player leaves.
 - `queue` holds the item that plays, or nothing (`"items": [], "index": null`).
 - `profile_id` stays `null` until profiles exist (#130).
@@ -54,16 +58,18 @@ what it knew with it.
 | `playback.paused`, `playback.resumed` | Pause or resume | `{"type": "playback.paused", "seq": 4, "position_ms": 1500}` |
 | `playback.position` | About once per second while playing, and after a seek | `{"type": "playback.position", "seq": 3, "position_ms": 1000, "duration_ms": 464000}` |
 | `playback.stopped` | Stopped by the user, end of the media, or an error | `{"type": "playback.stopped", "seq": 7, "reason": "ended", "position_ms": 464000}` |
+| `playback.tracks` | The player reports the tracks of the media, or a new selection | `{"type": "playback.tracks", "seq": 4, "audio": [{"id": "1", "language": "eng", "title": null}], "subtitles": [{"id": "3", "language": "fra", "title": null}], "audio_id": "1", "subtitle_id": null}` |
 | `playback.error` | The player cannot open or decode the media | `{"type": "playback.error", "seq": 6, "code": "decode", "detail": "the audio track cannot be read"}` |
 | `volume` | Volume or mute changed | `{"type": "volume", "seq": 5, "level": 40, "muted": false}` |
 | `queue` | The queue changed (a media starts or stops) | `{"type": "queue", "seq": 8, "items": [], "index": null}` |
+| `profile.settings_changed` | `PATCH /profiles/{profile_id}/settings` changed at least one key of a profile. The client reads `GET /profiles/{profile_id}/settings` again (the TV applies the theme of the active profile) | `{"type": "profile.settings_changed", "seq": 10, "profile_id": 1}` |
 
 `reason` is `stopped`, `ended` or `error`. The reason `error` also covers a player that disconnects,
 or is replaced by a newer registration, while something plays: it gives `playback.stopped` with the
 reason `error`, then the empty
 `queue` (and `player.disconnected` when it left).
 
-These events come from the reports of the player (see [player-channel.md](player-channel.md)): the
+The `playback.*`, `player.*`, `volume` and `queue` events come from the reports of the player (see [player-channel.md](player-channel.md)): the
 daemon checks each report, updates its state and publishes the matching event. The rate of
 `playback.position` is the report rate of the player.
 
@@ -82,7 +88,7 @@ playback.stopped    seq 8   reason "stopped"
 queue               seq 9   empty
 ```
 
-The other event types of the ADR (`playback.tracks`, `library.changed`, `scan.progress`,
+The other event types of the ADR (`library.changed`, `scan.progress`,
 `profile.changed`, `extension.changed`) are added by the stories that produce them.
 
 ## A slow client
@@ -103,6 +109,8 @@ handshake (see [authentication](authentication.md#revocation)).
 - `mediad.playback.events.EventHub`: numbers the events, holds one queue per client and serves
   `/ws/events`.
 - `mediad.playback.player.PlayerChannel`: turns the player reports into the state and the events.
+- `profile.settings_changed` is published by the settings route (`mediad/api/profiles.py`), tested in
+  `daemon/tests/test_profiles.py`.
 - `daemon/tests/test_events.py`: the handshake, the snapshot in each state, a whole playback (order
   and `seq` without a gap), several clients, a reconnection during a playback, a client that does not
   read, a revoked device closed with `1008` while the others stay, and messages from a client ignored.

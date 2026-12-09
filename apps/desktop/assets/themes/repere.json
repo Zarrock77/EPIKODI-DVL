@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "repere",
+  "name": "High contrast (Repère)",
+  "color": {
+    "background": "#000000",
+    "menuBackground": "#0E0E0E",
+    "surface": "#161616",
+    "surface2": "#2B2B2B",
+    "text": "#FFFFFF",
+    "textSecondary": "#D6D6D6",
+    "accent": "#FFD60A",
+    "onAccent": "#000000",
+    "focus": "#FFFFFF",
+    "border": "#8A8A8A",
+    "success": "#7CF29A",
+    "warning": "#FFB38A",
+    "error": "#FF9A93",
+    "scrim": "#000000E6",
+    "playerText": "#FFFFFF",
+    "playerControl": "#FFFFFF40",
+    "playerTrack": "#FFFFFF66",
+    "qrModule": "#000000",
+    "qrBackground": "#FFFFFF"
+  },
+  "font": {
+    "title": {
+      "family": "Atkinson Hyperlegible Next",
+      "weight": 800
+    },
+    "text": {
+      "family": "Atkinson Hyperlegible Next"
+    }
+  },
+  "focus": {
+    "width": 6,
+    "offset": 6,
+    "scale": 1.05
+  },
+  "home": {
+    "hero": true,
+    "rows": [
+      "resume",
+      "recent",
+      "movies",
+      "series",
+      "music",
+      "podcasts",
+      "extensions"
+    ]
+  }
+}

@@ -65,7 +65,7 @@ single accent per screen and the contrast checked in the [style guide](style-gui
   that, use the symbol alone. The 16 px favicon uses the app icon, where the symbol is larger.
 - **On the TV menu** (Veillée): `dvl-symbole-dark.svg` 48 px high at the top of the menu, followed by
   the wordmark, in place of the « Veillée » placeholder of the mockup. The link goes to the home
-  screen; its accessible name is « DVL, accueil ».
+  screen; its accessible name is « DVL, Home ».
 - **Accessible name**: every SVG carries `<title>DVL</title>`. In Flutter, wrap the picture in
   `Semantics(label: 'DVL', image: true)`; when it sits next to the visible name, exclude it from
   semantics instead, so the name is not read twice.

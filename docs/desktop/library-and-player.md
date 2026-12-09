@@ -77,8 +77,8 @@ states.
 - **Screen reader**: each poster is a button named « title, year, state, position »: « Big Buck
   Bunny, 2008, 1 of 120 », « Spring, 2 of 120 » without a year, « Spring, in progress, 9 minutes
   left, 2 of 120 », « Big Buck Bunny, 2008, watched, 1 of 120 ». A poster not loaded yet is « Loading, 57 of
-  120 », or « Not loaded, 57 of 120 » after a failure. The built-in speech synthesis reads the same
-  text when the poster gets the focus.
+  120 », or « Not loaded, 57 of 120 » after a failure. The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the same text, with
+  its role, when the poster gets the focus.
 
 ## Opening a movie or a series
 

@@ -69,8 +69,18 @@ Tests run offline: calls to external APIs are always mocked.
 
 The CI runs the same checks, plus the builds and a secret scan, on every pull request, but only the
 jobs of the parts you changed (daemon, desktop, mobile): a pull request is merged only when its
-**`CI result`** check is green, and a skipped job counts as passed. See
-[`docs/ci/pipeline.md`](docs/ci/pipeline.md).
+**`Travis CI - Pull Request`** check is green, and a skipped job counts as passed. The daemon and the
+desktop app are also built on Windows; the Windows desktop job takes the longest, as it installs the
+Visual Studio build tools first. See [`docs/ci/pipeline.md`](docs/ci/pipeline.md).
+
+## Demo network share
+
+To work on network sources without a NAS, `daemon/compose.yaml` serves the demo library read-only over
+WebDAV behind a login. From `daemon/`: install the library
+(`uv run python scripts/install_demo_library.py --reduced`), copy `.env.example` to `.env`, then
+`docker compose up -d --wait`. Add `http://127.0.0.1:8080/media` as a WebDAV source in the desktop
+app, with the `DEMO_SHARE_USER` and `DEMO_SHARE_PASSWORD` of `.env`. Stop it with `docker compose down`.
+Details in [`docs/demo-library/share.md`](docs/demo-library/share.md).
 
 ## What every change carries
 

@@ -48,6 +48,7 @@ apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
 packages/api_client/  Dart client generated from the OpenAPI schema (used by both apps)
 extensions/           the 3 delivered extensions + examples (to do)
+packaging/            Linux .deb and Windows installer scripts (built on every merge into main)
 docs/                 MkDocs site (mkdocs.yml at the root): user guide, technical, ADRs, extension guide
 ```
 
@@ -84,8 +85,9 @@ uv tool install pre-commit && pre-commit install
 pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
-CI: `.github/workflows/ci.yml` runs these on every pull request, only for the parts it changes
-(daemon, desktop, mobile, documentation site; see `docs/ci/`).
+CI: `.travis.yml` (Travis CI) runs these on every pull request and push to `dev`/`main`, on Linux
+and Windows, only for the parts it changes (daemon, desktop, mobile, documentation site);
+`.github/workflows/ci.yml` keeps a copy of the Windows builds on GitHub Actions (see `docs/ci/`).
 
 Still to provide: one-command install, one-command tests for the whole repository. Do not invent a command:
 check that it exists before quoting it.

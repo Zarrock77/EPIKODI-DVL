@@ -8,7 +8,7 @@ Public entry points:
 
 - `abstract class DaemonClient` with `movies(offset, limit)`, `series(offset, limit)`, `sources()`,
   `addSource(url, {username, password})`, `createPairingCode()`, `devices()`, `revokeDevice(id)`,
-  plus `baseUrl` and `authHeaders`. Tests replace it with a fake (`test/fake_client.dart`).
+  `subtitles(mediaId)`, plus `baseUrl` and `authHeaders`. Tests replace it with a fake (`test/fake_client.dart`).
   `HttpDaemonClient` also has `streamUrl(sourceId, path)`, for the measuring tools of `tool/` that
   play one file by its path.
 - `class HttpDaemonClient(baseUrl, {token, adapter})`: the implementation, built on the client
@@ -22,18 +22,21 @@ Public entry points:
 - `class DaemonException`: the only error the screens handle. Its `message` is meant for the user.
 - Models (app-level, built from the generated ones): `Source`, `CatalogueItem` (`id`, `title`,
   `year`, and for a movie `mediaId` and `streamUrl`), `CataloguePage` (`items`, `total`),
-  `PairingCode` (`code`, `expiresIn`), `PairedDevice` (`id`, `name`).
+  `PairingCode` (`code`, `expiresIn`), `PairedDevice` (`id`, `name`), `SubtitleFile` (`id`,
+  `fileName`, `url`, `language`, `forced`, `hearingImpaired`).
 
 Routes used (all served by the daemon, see `daemon/mediad/api/app.py`):
 
 | Method and path | Used by | Notes |
 |---|---|---|
 | `GET /sources` | `sources()` | Returns `id` and `url` of each source (the daemon also sends `kind`, `name`, `content`, `last_scan_at`) |
-| `POST /sources` | `addSource()` | Body: `kind` (default `webdav`), `url`, `name`, `content` (default `mixed`), and `username` / `password` only when not empty. Answers 201. The WebDAV form sends the host of the URL as the name |
+| `POST /sources` | `addSource()` | Body: `kind` (default `webdav`), `url`, `name`, `content` (default `mixed`), and `username` / `password` only when not empty. Answers 201, or 502 with `share_login_refused`, `source_unreachable` or `not_a_share` when the share fails its check |
+| `POST /sources/check` | `checkSource()` | Same body as `addSource()`. Answers 204, or the error `POST /sources` would answer: the « Test the connection » button of the share form |
 | `GET /movies`, `GET /series` | `movies()`, `series()` | `limit` and `offset`, sorted by title. The `stream_url` of a movie, a route of the daemon, is made absolute against `baseUrl` |
 | `POST /pairing` | `createPairingCode()` | Local token only. Returns `code` (6 digits) and `expires_in` (seconds) |
 | `GET /devices` | `devices()` | Local token only. Returns `id` and `name` of each paired phone |
 | `DELETE /devices/{id}` | `revokeDevice()` | Local token only. Answers 204; 404 for an unknown id |
+| `GET /media/{id}/subtitles` | `subtitles()` | The subtitle files next to a video ([daemon subtitles](../daemon/subtitles.md)); each `url`, a route of the daemon, is made absolute against `baseUrl` |
 | `GET /sources/{id}/stream?path=...` | the `streamUrl` of a `CatalogueItem` + `authHeaders` | Fetched by libmpv, not by the client. `path` is the path in the source (starts with `/`), sent as an encoded query parameter. The daemon forwards `Range`, answers 200 or 206, 404 for an unknown source, 400 for an unclean path, 502 when the share fails |
 
 Error handling: a status 401 (missing or wrong token) becomes a message that says to let the app
@@ -51,7 +54,8 @@ charset.
    app; the token to use is the one from the environment (null if unset). It then calls `GET /sources`
    with that token: a 401 is an error (the daemon refuses our token), any other answer is accepted.
 2. Otherwise, if the URL host is `127.0.0.1`, `localhost` or `::1`, it starts the daemon with
-   `MEDIAD_PORT` set to the port of the URL and `MEDIAD_LOCAL_TOKEN` set to a new token
+   `MEDIAD_PORT` set to the port of the URL, `MEDIAD_HOST=0.0.0.0` when it is the bundled `mediad`
+   (see [the daemon command](#the-daemon-command)) and `MEDIAD_LOCAL_TOKEN` set to a new token
    (`DaemonLauncher.generateToken()`: 32 bytes from `Random.secure`, hex, kept in memory and never
    written to disk), then polls `/health` every 200 ms for up to 30 s. A daemon
    on another machine is never started.
@@ -95,9 +99,12 @@ the daemon:
   process started meanwhile is killed. `ensureRunning()` starts with `stop()`, so a daemon of ours,
   or a restart under way, never stays running untracked next to the new start.
 - **A reused daemon** (not started by us, or on another machine) is not restarted: `GET /health`
-  is checked every `watchInterval` (5 s), and the first failure sends a `DaemonException` that says
-  it stopped and that this app does not restart it. Retry then starts our own daemon when the URL
-  is on this machine.
+  is checked every `watchInterval` (2 s), and `missedChecks` (3) failures in a row send a
+  `DaemonException` that says it stopped and that this app does not restart it, about 6 s after the
+  stop. Retry then starts our own daemon when the URL is on this machine. A single failure is not a
+  stop: one slow answer, or a kept-alive connection the daemon closes just as a check reuses it, must
+  not bring up the error screen while the daemon runs. The interval stays under uvicorn's keep-alive
+  timeout (5 s) for the same reason: at 5 s, the two met and a running daemon was reported stopped.
 
 `main()` sets `launcher.token` on `HttpDaemonClient` (read on every call) and `PlayerLink` (read at
 each connection) on every event, before `DaemonGate` sees it. The player channel loses its socket
@@ -108,8 +115,8 @@ when the daemon dies and reconnects by itself, with the new token, within `retry
 - `null`: it goes back to the first route (a player or a dialog on top used the old daemon), builds
   the library again (it reloads its sources and scans), and shows a notice: an icon (`restart_alt`)
   and the sentence « The daemon stopped and was started again. The screen was reloaded. » in a
-  `SnackBar` (10 s, `inverseSurface` colours, the icon in `onInverseSurface`), also announced with
-  `SemanticsService.sendAnnouncement`;
+  `SnackBar` (10 s, the SnackBar theme: `surface2`, the icon in `text`), also announced with
+  `announce` (`lib/speech.dart`);
 - an error: back to the first route too, then the error screen with Retry and Quit.
 
 ## Startup and error screens (`lib/daemon_gate.dart`)
@@ -124,22 +131,26 @@ once). `runApp` happens before the daemon answers, so the window is never empty:
   is not available » in the theme `error` colour, the message of the exception, and two buttons:
   **Retry** (focused, runs `start` again in the same app) and **Quit** (through
   `ServicesBinding.exitApplication`, so the exit hook still stops the daemon). Left and Right move
-  between them, Enter activates, and both have the `focusRing` outline. The message is announced
-  with `SemanticsService.sendAnnouncement`, because the focus goes to Retry and Orca does not read
+  between them, Enter activates, and both show the focus of the theme's ring on their edge. The message is announced
+  with `announce` (`lib/speech.dart`), because the focus goes to Retry and Orca does not read
   live regions;
 - once `start` returns: `builder` (the library).
 
-The texts use the theme roles (`onSurface`, `error` on the screen background): the widget test
-checks a 4.5:1 contrast for both. The app theme is still the seeded Material one, not the Veillée
-tokens of `docs/design/ui-spec.md`.
+The texts use the theme roles (`text`, `error` on the `background`): the widget test checks a 4.5:1
+contrast for both.
 
 ## The daemon command
 
 The command to run, in order (`DaemonLauncher.resolveCommand`):
 
 1. `MEDIAD_COMMAND`, as a whole command line (`--dart-define=MEDIAD_COMMAND=...` first, then the
-   environment variable of the same name).
-2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable.
+   environment variable of the same name). It is split on spaces: a path with a space in it needs
+   a wrapper script.
+2. The `mediad` executable (`mediad.exe` on Windows) in the same folder as the app executable: the
+   [installed layout](../ci/packaging.md#layout-of-a-package). Its path is never split, so an
+   install folder such as `C:\Program Files\DVL` works (checked on 2026-12-01). This daemon serves
+   the phone: it gets `MEDIAD_HOST=0.0.0.0` unless the environment of the app sets `MEDIAD_HOST`
+   ([ADR 0007](../adr/0007-packaging-and-daemon-lifecycle.md)).
 3. `uv run --directory ../../daemon python -m mediad`, relative to the working directory, which is
    right for `flutter run` from `apps/desktop`.
 

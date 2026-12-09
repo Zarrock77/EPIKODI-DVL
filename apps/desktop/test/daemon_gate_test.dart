@@ -7,6 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/daemon_gate.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/theme.dart' show contrast;
+
+import 'semantics_check.dart';
 
 /// A launcher that fails with the next scripted message, then succeeds once they are used up.
 class FakeLauncher {
@@ -42,11 +45,6 @@ class _ScreenState extends State<Screen> {
 
   @override
   Widget build(BuildContext context) => const Scaffold(body: Text('Library'));
-}
-
-double contrast(Color a, Color b) {
-  final la = a.computeLuminance(), lb = b.computeLuminance();
-  return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
 }
 
 List<String> recordAnnouncements(WidgetTester tester) {
@@ -111,6 +109,7 @@ void main() {
     testWidgets('$name: its message, announced, with Retry focused', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       final announced = recordAnnouncements(tester);
       await tester.pumpWidget(
         SalonApp(
@@ -126,6 +125,7 @@ void main() {
       final focused = FocusManager.instance.primaryFocus!.context!;
       expect(focused.findAncestorWidgetOfExactType<FilledButton>(), isNotNull);
       expect(find.text('Quit'), findsOneWidget);
+      expectReadableFocus(tester);
 
       // 4.5:1 for the texts against the screen background, in the app theme.
       final background = tester
@@ -146,6 +146,7 @@ void main() {
             .color!;
         expect(contrast(color, background), greaterThanOrEqualTo(4.5));
       }
+      semantics.dispose();
     });
   }
 

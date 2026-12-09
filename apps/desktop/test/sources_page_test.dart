@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
@@ -6,7 +9,9 @@ import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/sources_page.dart';
 
-import 'fake_client.dart' show FakeClient, backToMenu, pumpApp, spring, windows;
+import 'fake_client.dart'
+    show FakeClient, backToMenu, openSettingsTab, pumpApp, spring, windows;
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -42,12 +47,10 @@ Future<void> open(
   await press(tester, LogicalKeyboardKey.enter);
 }
 
-/// From the « Sources » tab of Settings, the second one, with the keys only.
+/// From the « Sources » tab of Settings, the third one, with the keys only.
 Future<void> openSources(WidgetTester tester, FakeClient client) async {
   await open(tester, client, ShellSection.settings);
-  await press(tester, LogicalKeyboardKey.arrowLeft); // to the tab list
-  await press(tester, LogicalKeyboardKey.arrowDown);
-  await press(tester, LogicalKeyboardKey.enter); // its panel
+  await openSettingsTab(tester, 'Sources');
   expect(focused(tester, find.text('Manage the sources')), isTrue);
   await press(tester, LogicalKeyboardKey.enter);
 }
@@ -65,9 +68,11 @@ void main() {
         LogicalKeyboardKey.enter,
       ); // "Add a source" has the focus
       expect(focused(tester, find.text('A folder of this computer')), isTrue);
+      expectReadableFocus(tester);
       await press(tester, LogicalKeyboardKey.enter);
 
       expect(find.text('What does this folder hold?'), findsOneWidget);
+      expectReadableFocus(tester);
       await press(tester, LogicalKeyboardKey.arrowDown);
       final series = find.descendant(
         of: find.byType(
@@ -78,10 +83,10 @@ void main() {
       expect(focused(tester, series), isTrue);
       await press(tester, LogicalKeyboardKey.enter);
 
-      // The roots, then C:\ : each row is a button named after its folder.
+      // The roots, then C:\ : each row is a button named after its folder, with its position.
       expect(find.text('Current folder: none, pick a drive'), findsOneWidget);
       expect(
-        tester.getSemantics(find.bySemanticsLabel('C:\\')),
+        tester.getSemantics(find.bySemanticsLabel('C:\\, 1 of 2')),
         isSemantics(isButton: true, isFocused: true),
       );
       await press(tester, LogicalKeyboardKey.enter);
@@ -91,7 +96,7 @@ void main() {
         isSemantics(isLiveRegion: true),
       );
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Films')),
+        tester.getSemantics(find.bySemanticsLabel('Films, 1 of 2')),
         isSemantics(isButton: true, isFocused: true),
       );
       await press(tester, LogicalKeyboardKey.enter);
@@ -99,6 +104,7 @@ void main() {
       // An empty folder: the focus goes to "Up", and "Use this folder" is right above it.
       expect(find.text('Current folder: C:\\Films'), findsOneWidget);
       expect(find.text('This folder has no sub folder.'), findsOneWidget);
+      expectReadableFocus(tester);
       await press(tester, LogicalKeyboardKey.arrowUp);
       expect(focused(tester, find.text('Use this folder')), isTrue);
       client.movieItems = [spring]; // what the index of the new folder found
@@ -221,14 +227,21 @@ void main() {
   testWidgets(
     'removal confirmation: the focus is on Cancel, and Back returns to the settings',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final client = FakeClient(
         known: [const Source('s1', 'C:\\Films', name: 'Films', kind: 'local')],
       );
       await openSources(tester, client);
       expect(focused(tester, find.text('Add a source')), isTrue);
+      expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.arrowDown);
       expect(focused(tester, find.text('Remove')), isTrue);
+      // The source is named in the spoken label, not only in the tooltip NVDA does not read.
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Remove Films, 1 of 1')),
+        isSemantics(isButton: true, isFocused: true),
+      );
       await press(tester, LogicalKeyboardKey.enter);
 
       expect(find.text('Remove Films?'), findsOneWidget);
@@ -250,6 +263,7 @@ void main() {
 
       await press(tester, LogicalKeyboardKey.escape);
       expect(focused(tester, find.text('Manage the sources')), isTrue);
+      semantics.dispose();
     },
     variant: windows,
   );
@@ -273,4 +287,287 @@ void main() {
     expect(find.textContaining('being indexed'), findsOneWidget);
     expect(find.text('Films'), findsOneWidget);
   }, variant: windows);
+
+  group('network share', () {
+    /// From the « Sources » tab of Settings to the share form, with the keys only.
+    Future<void> openShareForm(WidgetTester tester, FakeClient client) async {
+      await openSources(tester, client);
+      await press(tester, LogicalKeyboardKey.enter); // "Add a source"
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      expect(focused(tester, find.text('A network share (WebDAV)')), isTrue);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.text('Add a network share'), findsOneWidget);
+    }
+
+    Finder field(String label) => find.widgetWithText(TextField, label);
+
+    /// Types into the focused field, as a keyboard would (the arrows have moved the focus there).
+    Future<void> type(WidgetTester tester, String label, String text) async {
+      expect(focused(tester, field(label)), isTrue);
+      await tester.enterText(field(label), text);
+      await tester.pumpAndSettle();
+    }
+
+    /// Enter in the focused text field: the platform sends it as the field's action, not as a key.
+    Future<void> submit(WidgetTester tester) async {
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+    }
+
+    bool hidden(WidgetTester tester, String label) => tester
+        .widget<EditableText>(
+          find.descendant(
+            of: field(label),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .obscureText;
+
+    testWidgets(
+      'a full add with a login, keys only: the name follows the host, Enter adds',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final client = FakeClient();
+        await openShareForm(tester, client);
+
+        expectReadableFocus(tester);
+        // The address has the focus first, prefilled with the demo share; the name follows it.
+        expect(find.text('http://127.0.0.1:8080/media'), findsOneWidget);
+        await type(tester, 'Address', 'http://nas.local:5005/media');
+        expect(find.text('nas.local'), findsOneWidget);
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await type(tester, 'User name (optional)', 'demo');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await type(tester, 'Password (optional)', 'pw-123');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focused(tester, find.text('Show the password')), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await type(tester, 'Name', 'Living-room NAS');
+        // Down reaches the chip nearest the middle of the field, the one chosen by default.
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focused(tester, find.text('Movies and series')), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(
+          tester.getSemantics(find.text('Movies')),
+          isSemantics(isButton: true, isSelected: true, isFocused: true),
+        );
+
+        await press(tester, LogicalKeyboardKey.arrowUp);
+        expect(focused(tester, field('Name')), isTrue);
+        await submit(tester);
+
+        expect(client.added, ['http://nas.local:5005/media']);
+        expect(client.addedAs.single, ('webdav', 'movies', 'Living-room NAS'));
+        expect(client.addedLogins.single, ('demo', 'pw-123'));
+        // Back on the sources, which list it and its scan.
+        expect(
+          find.text('The source was added and its scan has started.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Network share · http://nas.local:5005/media'),
+          findsOneWidget,
+        );
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'the connection test writes its outcome with an icon and saves nothing',
+      (tester) async {
+        final client = FakeClient();
+        await openShareForm(tester, client);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await type(tester, 'User name (optional)', 'demo');
+
+        await tester.tap(find.text('Test the connection'));
+        await tester.pumpAndSettle();
+
+        const works =
+            'The connection works: the share accepts this login. It can be added.';
+        expect(find.text(works), findsOneWidget);
+        expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+        expect(client.checked.single, (
+          'http://127.0.0.1:8080/media',
+          'demo',
+          '',
+        ));
+        expect(client.added, isEmpty);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a refused login is written under the user name, which takes the focus, and announced',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final client = FakeClient()
+          ..shareRefusal = DaemonException(
+            'http://127.0.0.1:8080/media refused the login (401)',
+            code: 'share_login_refused',
+          );
+        await openShareForm(tester, client);
+        tester.takeAnnouncements(); // the title, read on arrival
+
+        await submit(
+          tester,
+        ); // Enter in the address adds; the daemon checks first
+
+        expect(client.added, isEmpty);
+        expect(find.text('Add a network share'), findsOneWidget); // still there
+        final refused = find.textContaining('Login refused:');
+        expect(
+          refused,
+          findsNWidgets(2),
+        ); // under the field, and in the outcome line
+        expect(find.byIcon(Icons.lock_outline), findsOneWidget);
+        expect(focused(tester, field('User name (optional)')), isTrue);
+        final announced = tester.takeAnnouncements().single;
+        expect(announced.message, startsWith('Login refused:'));
+        expect(announced.assertiveness, Assertiveness.assertive);
+        expectReadableFocus(tester);
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'an unreachable share is written under the address, and says what to do',
+      (tester) async {
+        final client = FakeClient()
+          ..shareRefusal = DaemonException(
+            'cannot reach http://nas.local/media',
+            code: 'source_unreachable',
+          );
+        await openShareForm(tester, client);
+        await press(
+          tester,
+          LogicalKeyboardKey.arrowDown,
+        ); // away from the address
+
+        await tester.tap(find.text('Test the connection'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.textContaining('Unreachable: the share does not answer.'),
+          findsNWidgets(2),
+        );
+        expect(find.byIcon(Icons.cloud_off_outlined), findsOneWidget);
+        expect(find.textContaining('the NAS is on'), findsNWidgets(2));
+        expect(focused(tester, field('Address')), isTrue);
+        expect(client.added, isEmpty);
+      },
+      variant: windows,
+    );
+
+    testWidgets('Back closes the form without saving', (tester) async {
+      final client = FakeClient();
+      await openShareForm(tester, client);
+      await type(tester, 'Address', 'http://nas.local/media');
+
+      await press(tester, LogicalKeyboardKey.escape);
+
+      expect(find.text('Add a network share'), findsNothing);
+      expect(client.added, isEmpty);
+      expect(client.checked, isEmpty);
+      expect(find.text('No source yet: the library is empty.'), findsOneWidget);
+    }, variant: windows);
+
+    testWidgets(
+      'a password without a user name is refused under the user name, before any call',
+      (tester) async {
+        final client = FakeClient();
+        await openShareForm(tester, client);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await type(tester, 'Password (optional)', 'pw-123');
+
+        await tester.tap(find.text('Test the connection'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(
+            'Type the user name that goes with this password, or clear the password.',
+          ),
+          findsNWidgets(2), // under the field, and in the outcome line
+        );
+        expect(focused(tester, field('User name (optional)')), isTrue);
+        expect(client.checked, isEmpty);
+        expect(client.added, isEmpty);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Cancel and Back wait while the share is being added, then the list shows it',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final client = FakeClient()..addHeld = Completer<void>();
+        await openShareForm(tester, client);
+        await tester.tap(find.text('Add the share'));
+        await tester.pumpAndSettle();
+        tester.takeAnnouncements();
+
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await press(tester, LogicalKeyboardKey.escape);
+
+        expect(find.text('Add a network share'), findsOneWidget); // still there
+        final waits = tester.takeAnnouncements();
+        expect(waits, hasLength(2));
+        for (final announcement in waits) {
+          expect(
+            announcement.message,
+            'The share is being added: wait for the answer.',
+          );
+          expect(announcement.assertiveness, Assertiveness.assertive);
+        }
+
+        client.addHeld!.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Add a network share'), findsNothing);
+        expect(
+          find.text('The source was added and its scan has started.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Network share · http://127.0.0.1:8080/media'),
+          findsOneWidget,
+        );
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets('the password stays hidden until « Show the password »', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final client = FakeClient();
+      await openShareForm(tester, client);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await type(tester, 'Password (optional)', 'pw-123');
+      expect(hidden(tester, 'Password (optional)'), isTrue);
+      expect(
+        tester.getSemantics(find.text('Show the password')),
+        isSemantics(isButton: true, isSelected: false),
+      );
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(tester, LogicalKeyboardKey.enter);
+
+      expect(hidden(tester, 'Password (optional)'), isFalse);
+      expect(
+        tester.getSemantics(find.text('Show the password')),
+        isSemantics(isButton: true, isSelected: true, isFocused: true),
+      );
+      expectReadableFocus(tester);
+      semantics.dispose();
+    }, variant: windows);
+  });
 }
