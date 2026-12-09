@@ -37,6 +37,4 @@ the look is in [theme.md](theme.md).
 - A TalkBack pass on a real phone (#165).
 - The visible focus ring of ui-spec 6.1 (5 dp, 6 dp away) for a keyboard or switch access: the
   phone keeps the Material focus highlight for now (#165).
-- The interface is in English, like the desktop app, while ui-spec rule 5 asks for French; the
-  language is declared by Flutter's default locale (#165).
 - Haptic feedback and its setting come with the remote pad (#161).

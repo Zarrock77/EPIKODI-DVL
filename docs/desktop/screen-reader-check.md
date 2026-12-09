@@ -120,6 +120,9 @@ How it works (`lib/speech.dart`):
   asynchronous stream, because Dart opens it as an overlapped pipe: read with `[Console]::In`, the
   voice said one sentence, then nothing, and stayed alive after the app (found by ear on 2026-12-08,
   #399).
+- The language: the app is in English, so both voices ask for English (`--language en` for
+  `spd-say`, `SelectVoiceByHints` with `en-US` for `System.Speech`) and keep the default voice of
+  the system when no English one is installed (#446).
 - The switch's description says not to use it with a screen reader: both would speak.
 
 Tests: `test/speech_test.dart` (on Windows, the real voice process, silent, over several sentences;
@@ -182,7 +185,7 @@ same name, role, state and position, in their own words and order.
 | | Left, Down, Enter | « Accessibility, button, selected », « Subtitles, button », « Size, 100 %, slider » |
 | | Right | « Size: 125 %. Setting applied. » |
 | | Back, Down, Enter | « Subtitles, button, selected », « Display and themes, button », « Theme Veillée, 1 of 2, button, selected » |
-| | Down, then Enter | « Theme Contraste élevé (Repère), 2 of 2, button », then « Setting applied. » |
+| | Down, then Enter | « Theme High contrast (Repère), 2 of 2, button », then « Setting applied. » |
 | 6. Add a share | Left, Down twice, Enter | « Manage the sources, button, Add or remove a folder or a network share. » |
 | | Enter | « Sources. Add a source, button » |
 | | Enter | « Add a source. A folder of this computer, button » |

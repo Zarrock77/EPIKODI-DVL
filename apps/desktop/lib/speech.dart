@@ -24,11 +24,21 @@ Speak? systemSpeak() => Platform.isLinux
 Future<void> _speakWithSpeechDispatcher(String text) async {
   try {
     await Process.run('spd-say', ['--cancel']); // the previous sentence is cut
-    await Process.run('spd-say', ['--', text]);
+    await Process.run('spd-say', speechDispatcherArguments(text));
   } on ProcessException catch (e) {
     debugPrint('Speech synthesis unavailable: ${e.message}');
   }
 }
+
+/// The `spd-say` arguments that read [text]. The app is in English: an English voice when one is
+/// installed, else the default one.
+@visibleForTesting
+List<String> speechDispatcherArguments(String text) => [
+  '--language',
+  'en',
+  '--',
+  text,
+];
 
 /// The Windows voice, through `System.Speech` in one PowerShell process that lives as long as the
 /// app: it reads one sentence per line of its input, and each line cuts the one before. It stops by
@@ -45,13 +55,24 @@ class WindowsVoice {
   /// From 0 (silent, for the tests) to 100.
   final int volume;
 
-  static const _script = r'''
+  /// The PowerShell lines that make `$voice`. The app is in English: an English voice when one is
+  /// installed, else the default one stays.
+  @visibleForTesting
+  static const voiceSetup = r'''
+Add-Type -AssemblyName System.Speech
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$voice.SelectVoiceByHints('NotSet', 'NotSet', 0, [Globalization.CultureInfo]'en-US')
+''';
+
+  static const _script =
+      r'''
 $handle = [Console].GetProperty('ConsoleInputHandle', [System.Reflection.BindingFlags]'NonPublic,Static').GetValue($null, $null)
 $safe = New-Object Microsoft.Win32.SafeHandles.SafePipeHandle($handle, $false)
 $pipe = New-Object System.IO.Pipes.NamedPipeClientStream([System.IO.Pipes.PipeDirection]::In, $true, $true, $safe)
 $reader = New-Object System.IO.StreamReader($pipe, [System.Text.Encoding]::UTF8)
-Add-Type -AssemblyName System.Speech
-$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+''' +
+      voiceSetup +
+      r'''
 $voice.Volume = [int]$env:DVL_VOICE_VOLUME
 while ($null -ne ($line = $reader.ReadLine())) {
   $voice.SpeakAsyncCancelAll()

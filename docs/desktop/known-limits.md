@@ -41,9 +41,8 @@ Limits found by reading the code (not marked in the code yet):
   without the picture, or nothing). The cause is
   found by asking the URL again, so the message can come up to 5 s after libmpv gave up when the
   server takes no connection, and about 10 s after it for a share that does not answer (the daemon
-  waits 10 s for it before its `502`; the app waits up to 15 s for an answer). The texts are in English, like
-  the rest of the app, not in French as the specification asks. An error that came before the media
-  started playing (never seen) is shown but not reported to the daemon.
+  waits 10 s for it before its `502`; the app waits up to 15 s for an answer). An error that came
+  before the media started playing (never seen) is shown but not reported to the daemon.
 - A daemon that already runs without `MEDIAD_LOCAL_TOKEN` in the app environment cannot be used: the
   error screen says that it refuses our token (it is checked once, on `GET /sources`), and the
   player channel retries silently.
@@ -52,9 +51,8 @@ Limits found by reading the code (not marked in the code yet):
 - `sources_page.dart` (`shortcut:`): the sources page is a page of its own opened from the Sources tab
   of Settings and from the empty and error states of a grid, not yet the « Sources » screen of the
   administration (T30).
-- The sources page and the folder picker are in English, like the rest of the app, while
-  `docs/design/ui-spec.md` asks for a French interface; their cards and Material buttons show the
-  focus as a stroke of the ring's width on their edge, not the ring 6 px away of the spec.
+- The cards and Material buttons of the sources page and the folder picker show the focus as a
+  stroke of the ring's width on their edge, not the ring 6 px away of the spec.
 - A local source is named after its folder; there is no field to rename it, nor to name a share
   (named after its host).
 - `DaemonLauncher` shortcuts (also noted in the code): only a loopback daemon is started;
@@ -140,12 +138,13 @@ Limits found by reading the code (not marked in the code yet):
 - Built-in speech ([screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)):
   `shortcut:` on Linux it starts one `spd-say` process per sentence and needs speech-dispatcher
   installed (without it, the app stays silent and logs it); on Windows the first sentence waits for
-  PowerShell to start (about a second). It speaks with the default voice of the system, whatever
-  its language, while the app is in English. It reads the screen title only when the focus enters a
-  page, a dialog or a section, not a region inside them. It reads an element when the focus reaches
-  it, not when its state changes under the focus: Enter on a chip (« Show the password », what a
-  share holds) is silent, where a screen reader may say the new state. Heard through the app on
-  Windows only, not on Linux (#399).
+  PowerShell to start (about a second). It asks for an English voice (Microsoft Zira on the French
+  Windows 11 it was checked on; on Linux, whatever the speech-dispatcher modules offer) and keeps
+  the default voice of the system, whatever its language, when there is none. It reads the screen
+  title only when the focus enters a page, a dialog or a section, not a region inside them. It
+  reads an element when the focus reaches it, not when its state changes under the focus: Enter on
+  a chip (« Show the password », what a share holds) is silent, where a screen reader may say the
+  new state. Heard through the app on Windows only, not on Linux (#399).
 - At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
   test of the detail page, which checks its page alone).
 - Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since
@@ -225,8 +224,6 @@ Notes written in `lib/app_shell.dart` (`shortcut:`):
 
 Limits found by reading the code:
 
-- The interface text is in English, like the rest of the app, while the specification asks for
-  French (ui-spec, rule 5); translating the whole interface is a separate decision.
 - The icons are Material icons standing in for the icon set of the specification.
 - The profile in the header is not focusable yet (#303), and Up from the content does not reach the
   header.
