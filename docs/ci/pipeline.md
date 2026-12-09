@@ -56,7 +56,21 @@ a part gets its own job (the extensions, for instance).
 | Desktop app (Windows) | Travis CI, copy on GitHub Actions | On Travis CI, the Visual Studio 2022 build tools (`visualstudio2022-workload-vctools` with its recommended components: MSVC, CMake, Windows SDK) and the developer mode that Flutter needs for the symbolic links of the plugins; then the [archives of `media_kit`](#the-media_kit-archives-on-windows) and `flutter build windows --release` |
 
 Travis CI runs one job at a time, in the order of `.travis.yml` (the Windows jobs after the Linux
-desktop job). Versions are pinned in `.travis.yml`
+desktop job). A build that checks every part took about 45 minutes of jobs on 2026-12-09 (build #10
+of [#449](https://github.com/Zarrock77/EPIKODI-DVL/pull/449), caches still empty for the Windows
+jobs), plus the boot of each machine:
+
+| Job | Duration |
+|---|---|
+| Checks (title, pre-commit, secrets) | 1 min 43 s |
+| Daemon | 4 min 58 s |
+| Desktop app (Linux) | 7 min 30 s |
+| Daemon (Windows) | 3 min 39 s |
+| Desktop app (Windows) | 12 min 24 s, the Visual Studio build tools included |
+| Mobile app | 14 min 39 s |
+| Documentation site | 33 s |
+
+A skipped job takes under a minute. Versions are pinned in `.travis.yml`
 and `ci.yml`: Flutter 3.47.7 and uv 0.9.28 (the ones of [getting started](../getting-started.md)),
 ruff through `daemon/uv.lock` and the hooks through `.pre-commit-config.yaml`, gitleaks 8.30.1 (the
 release binary, checked against its checksum), MkDocs 1.6.1 and Material 9.7.7 (the ones of
@@ -130,9 +144,9 @@ from Travis CI.
 ## Known limits
 
 - shortcut: the Windows desktop job installs the Visual Studio build tools (several GB) in every
-  build, as they cannot be cached; it is the longest job, and Windows is in « early release » on
-  Travis CI (2 cores, 8 GB, about 40 GB of disk). If it gets too slow or fails for lack of room,
-  move it to a self-hosted GitHub Actions runner, whose minutes are not counted.
+  build, as they cannot be cached (about 12 minutes for the whole job), and Windows is in « early
+  release » on Travis CI (2 cores, 8 GB, about 40 GB of disk). If it gets too slow or fails for lack
+  of room, move it to a self-hosted GitHub Actions runner, whose minutes are not counted.
 - The Windows desktop job only builds: `flutter analyze` and `flutter test` run in the Linux job.
 - `.github/workflows/ci.yml` duplicates the two Windows jobs while the Travis CI ones prove
   themselves; remove it once they have passed on a few merges.
