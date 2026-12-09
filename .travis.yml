@@ -1,5 +1,5 @@
-# Checks every pull request on Travis CI (Linux): lint, tests and builds of each part, secret scan.
-# The Windows jobs stay in .github/workflows/ci.yml. Documented in docs/ci/pipeline.md.
+# Checks every pull request on Travis CI: lint, tests and builds of each part on Linux, the daemon and
+# the desktop app on Windows, secret scan. Documented in docs/ci/pipeline.md.
 os: linux
 dist: noble
 language: generic
@@ -64,6 +64,8 @@ jobs:
       script:
         - cd daemon
         - uv sync --locked
+        # The pinned Deno of the extensions (checksum checked), so the lifecycle and isolation tests run.
+        - uv run python scripts/install_deno.py
         - timeout 15m uv run pytest # about 2 min when it works: a hung test must not hold the only job
         - uv run python scripts/build_exe.py
         # packages/api_client must match the API.
@@ -100,6 +102,32 @@ jobs:
         - flutter analyze
         - flutter test
         - flutter build linux --release
+
+    - name: Daemon (Windows)
+      os: windows
+      language: shell
+      install:
+        - skip_unless_changed daemon
+        - install_uv
+      script:
+        - cd daemon
+        - uv sync --locked
+        - uv run python scripts/install_deno.py
+        - timeout 15m uv run pytest
+        - uv run python scripts/build_exe.py
+
+    - name: Desktop app (Windows)
+      os: windows
+      language: shell
+      install:
+        - skip_unless_changed desktop
+        - install_vs_build_tools
+        - install_flutter
+      script:
+        - cd apps/desktop
+        - flutter pub get
+        - ../../.travis/media_kit_archives.sh
+        - flutter build windows --release
 
     - name: Mobile app
       install:

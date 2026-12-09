@@ -85,9 +85,9 @@ uv tool install pre-commit && pre-commit install
 pre-commit run --from-ref origin/dev --to-ref HEAD
 ```
 
-CI: `.travis.yml` (Travis CI) runs these on every pull request, only for the parts it changes
-(daemon, desktop, mobile, documentation site); `.github/workflows/ci.yml` builds the Windows parts
-on pushes to `dev` and `main` (see `docs/ci/`).
+CI: `.travis.yml` (Travis CI) runs these on every pull request and push to `dev`/`main`, on Linux
+and Windows, only for the parts it changes (daemon, desktop, mobile, documentation site);
+`.github/workflows/ci.yml` keeps a copy of the Windows builds on GitHub Actions (see `docs/ci/`).
 
 Still to provide: one-command install, one-command tests for the whole repository. Do not invent a command:
 check that it exists before quoting it.
