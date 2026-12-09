@@ -1,6 +1,6 @@
 # DVL, a living-room media center
 
-[![CI (Windows)](https://github.com/Zarrock77/EPIKODI-DVL/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Zarrock77/EPIKODI-DVL/actions/workflows/ci.yml?query=branch%3Adev)
+[![CI](https://github.com/Zarrock77/EPIKODI-DVL/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/Zarrock77/EPIKODI-DVL/actions/workflows/ci.yml?query=branch%3Adev)
 
 A living-room media center (library, playback, extensions, themes) that can be controlled from a
 mobile app acting as a remote control.
@@ -107,4 +107,5 @@ What was delegated to the tool, what was not, and why: [`USE_OF_AI.md`](USE_OF_A
 
 ## License
 
-Private, for the members of the group only: see [`LICENSE`](LICENSE).
+The code can be read by anyone, but all rights are reserved: only the members of the group may use,
+copy or modify it. See [`LICENSE`](LICENSE).

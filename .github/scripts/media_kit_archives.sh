@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Usage, from apps/desktop after `flutter pub get`: ../../.travis/media_kit_archives.sh
+# Usage, from apps/desktop after `flutter pub get`: ../../.github/scripts/media_kit_archives.sh
 # media_kit downloads libmpv and ANGLE from GitHub releases while CMake runs, once, without a retry:
 # a download cut short fails the build (« Integrity check failed »). This script fetches them first
 # with retries; the plugin then finds them with the right MD5 and downloads nothing. Used by the
-# Windows desktop jobs of .travis.yml, ci.yml and package.yml (docs/ci/pipeline.md).
+# Windows desktop jobs of ci.yml and package.yml (docs/ci/pipeline.md).
 set -euo pipefail
 
 # The names, URLs and MD5 sums are read from the plugin, so they follow its version.
@@ -22,8 +22,7 @@ for archive in LIBMPV ANGLE; do
     echo "$name: from the cache"
     continue
   fi
-  # Our own retries: the curl of the Travis CI Windows image (7.68) has no --retry-all-errors, and
-  # a download cut short is only seen by its MD5.
+  # Our own retries, not curl's: a download cut short is only seen by its MD5.
   for attempt in 1 2 3 4 5 6; do
     if curl --fail --location --silent --show-error --output "$file" "$url" &&
       echo "$md5  $file" | md5sum --check --status; then

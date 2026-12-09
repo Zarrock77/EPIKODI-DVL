@@ -139,7 +139,7 @@ jobs:
           key: media-kit-windows-${{ hashFiles('apps/desktop/pubspec.lock') }}
       - name: Download the media_kit archives
         working-directory: apps/desktop
-        run: ../../.travis/media_kit_archives.sh
+        run: ../../.github/scripts/media_kit_archives.sh
       - name: Desktop app
         working-directory: apps/desktop
         run: flutter build windows --release --build-name="$VERSION" --build-number="$GITHUB_RUN_NUMBER"

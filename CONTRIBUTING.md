@@ -1,6 +1,7 @@
 # Contributing
 
-This repository is private to the three members of the group. To run the project, start with
+This repository is public, but only the three members of the group contribute to it (see
+[`LICENSE`](LICENSE)). To run the project, start with
 [`docs/getting-started.md`](docs/getting-started.md).
 
 ## Branches
@@ -69,9 +70,8 @@ Tests run offline: calls to external APIs are always mocked.
 
 The CI runs the same checks, plus the builds and a secret scan, on every pull request, but only the
 jobs of the parts you changed (daemon, desktop, mobile): a pull request is merged only when its
-**`Travis CI - Pull Request`** check is green, and a skipped job counts as passed. The daemon and the
-desktop app are also built on Windows; the Windows desktop job takes the longest, as it installs the
-Visual Studio build tools first. See [`docs/ci/pipeline.md`](docs/ci/pipeline.md).
+**`CI result`** check is green, and a skipped job counts as passed. The daemon and the desktop app
+are also built on Windows. See [`docs/ci/pipeline.md`](docs/ci/pipeline.md).
 
 ## Demo network share
 
