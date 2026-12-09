@@ -5,8 +5,9 @@
 A living-room media center (library, playback, extensions, themes) that can be controlled from a
 mobile app acting as a remote control.
 
-> The project is at the S0 prototype stage. The pieces below work on their own; the product is not
-> usable yet (no persistence, no extensions). See [Status](#status).
+> Release 0.3.0 (Sprint 3): library, playback with resume, profiles and pairing work on the desktop
+> app; the phone does not drive it yet, and there are no themes, extensions or installable packages.
+> See [Status](#status).
 
 ## Architecture
 
@@ -69,8 +70,9 @@ an emulator, type `10.0.2.2:8000` in the app instead. Details, settings and limi
 | The mobile app discovers the daemon over mDNS | Works (Samsung Galaxy S8, same Wi-Fi: found, `/health` answers ok). Without discovery, the address can be typed by hand: pairing checked on the Android Studio emulator at `10.0.2.2:8000` (see `docs/mobile/discovery-and-pairing.md`) |
 | The daemon can be packaged on both operating systems | Works on Windows 11 and Ubuntu 24.04 (WSL): the executable starts, creates its SQLite database and announces itself over mDNS (`daemon/README.md`) |
 
-Known gaps against the architecture: sources kept in memory (paired devices are in SQLite), plain HTTP, playback goes
-straight to the WebDAV share, no generated API client. Each is noted as a `shortcut:` in the code.
+Known gaps against the architecture: the login of a WebDAV share kept in memory only (sources and paired devices are in
+SQLite), plain HTTP, one player and its events in memory. Each is noted as a `shortcut:` in the code. What is done and
+what is not, story by story, is in the [December follow-up](docs/december-follow-up.md#status-to-present-1-minute).
 
 ## Documentation
 
@@ -101,6 +103,7 @@ and tested the result ourselves (playback on Windows, discovery and pairing on a
 | Claude Code | Executes tasks defined by the group: first drafts of the daemon, desktop app and mobile app code, of their tests and of the component docs; writing the ADRs and `CLAUDE.md` down from our decisions; drafting the user stories and tasks of the backlog from our sprint planning; writing the design documents and the interface specification (`docs/design/`) from our Penpot mockup and our decisions; researching the free media of the demo library (checking each licence at its source, computing the checksums) from our criteria; code reviews and audits. Some independent parts were handed to sub-agents. |
 
 Every member must be able to explain any part of the code, including the parts drafted by the tool.
+What was delegated to the tool, what was not, and why: [`USE_OF_AI.md`](USE_OF_AI.md).
 
 ## License
 

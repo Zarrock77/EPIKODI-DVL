@@ -120,6 +120,7 @@ nav:
           - demo-library/install.md
           - demo-library/share.md
       - POC report: poc-report.md
+      - December follow-up: december-follow-up.md
   - Design:
       - design/README.md
       - design/art-direction.md
