@@ -11,7 +11,7 @@ REPORT = {"type": "position", "position_ms": 12000, "duration_ms": 90000, "playi
 def test_play_without_a_player_is_a_409():
     client = authed(create_app(LOCAL))
     response = client.post("/player/play", json=PLAY)
-    assert response.status_code == 409
+    assert (response.status_code, response.json()["code"]) == (409, "player_not_connected")
     assert client.get("/player").json() == {
         "connected": False,
         "state": None,
@@ -59,7 +59,7 @@ def test_position_reports_are_kept_and_garbage_is_ignored():
         unknown_media = {"media_id": None, "title": None, "kind": None}
         assert client.get("/player").json() == {
             "connected": True,
-            "state": {**unknown_media, "position_ms": 13000, "duration_ms": 90000, "playing": True},
+            "state": {**unknown_media, "position_ms": 13000, "duration_ms": 90000, "playing": True, "tracks": None},
             "volume": None,
             "queue": {"items": [{"media_id": None, "title": None}], "index": 0},
         }

@@ -1,0 +1,282 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Choice": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "maxLength": 32,
+          "minLength": 1,
+          "title": "Value",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "title": "Choice",
+      "type": "object"
+    },
+    "ChoiceSetting": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "choice",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/Choice"
+          },
+          "maxItems": 20,
+          "minItems": 2,
+          "title": "Choices",
+          "type": "array"
+        },
+        "default": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "label",
+        "choices"
+      ],
+      "title": "ChoiceSetting",
+      "type": "object"
+    },
+    "NumberSetting": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "number",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "default": {
+          "type": "number",
+          "default": 0,
+          "title": "Default"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "label"
+      ],
+      "title": "NumberSetting",
+      "type": "object"
+    },
+    "TextSetting": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "text",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]{0,31}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 40,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "default": {
+          "type": "string",
+          "default": "",
+          "maxLength": 200,
+          "title": "Default"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "label"
+      ],
+      "title": "TextSetting",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What an extension declares about itself; see docs/extensions/package-format.md.",
+  "properties": {
+    "id": {
+      "maxLength": 64,
+      "pattern": "^[a-z](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z](?:[a-z0-9-]*[a-z0-9])?)+$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "version": {
+      "maxLength": 32,
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$",
+      "title": "Version",
+      "type": "string"
+    },
+    "author": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Author",
+      "type": "string"
+    },
+    "description": {
+      "maxLength": 280,
+      "minLength": 1,
+      "title": "Description",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "source",
+        "metadata",
+        "widget",
+        "playback"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "permissions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Permissions",
+      "type": "array"
+    },
+    "api_version": {
+      "minimum": 1,
+      "title": "Api Version",
+      "type": "integer"
+    },
+    "entry": {
+      "title": "Entry",
+      "type": "string"
+    },
+    "settings": {
+      "default": [],
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "choice": "#/$defs/ChoiceSetting",
+            "number": "#/$defs/NumberSetting",
+            "text": "#/$defs/TextSetting"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/TextSetting"
+          },
+          {
+            "$ref": "#/$defs/NumberSetting"
+          },
+          {
+            "$ref": "#/$defs/ChoiceSetting"
+          }
+        ]
+      },
+      "maxItems": 10,
+      "title": "Settings",
+      "type": "array"
+    },
+    "icon": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Icon"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "version",
+    "author",
+    "description",
+    "type",
+    "permissions",
+    "api_version",
+    "entry"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

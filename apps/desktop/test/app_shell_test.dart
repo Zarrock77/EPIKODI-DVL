@@ -1,12 +1,16 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart' show Profile;
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart'
     show
@@ -17,6 +21,7 @@ import 'fake_client.dart'
         pumpApp,
         useTvScreen,
         windows;
+import 'semantics_check.dart';
 
 /// The debug label of the focused node: `Menu: <section>` for a menu entry.
 String? focusedLabel() => FocusManager.instance.primaryFocus?.debugLabel;
@@ -44,6 +49,7 @@ Future<void> openShell(
     SalonApp(
       client: client ?? libraryClient(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -144,7 +150,7 @@ void main() {
           expect(focusedTile(tester, first), isTrue, reason: section.label);
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else if (section == ShellSection.settings) {
-          expect(focusedTile(tester, 'Pair a phone'), isTrue);
+          expect(focusedTile(tester, 'Speech'), isTrue);
           await press(tester, LogicalKeyboardKey.escape); // to the tab list
           await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
@@ -256,24 +262,27 @@ void main() {
   );
 
   testWidgets(
-    'in a short window the menu scrolls so that the focus ring stays in view',
+    'at 150 % text size the menu scrolls so that the focus ring stays in view',
     (tester) async {
-      tester.view.physicalSize = const Size(1920, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(SalonApp(client: libraryClient()));
-      await tester.pumpAndSettle();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter); // the active profile
-      await tester.pumpAndSettle();
+      // The canvas keeps the menu 1080 high in any window: only wrapped labels make it scroll.
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, SalonApp(client: libraryClient()));
       await backToMenu(tester); // from the first poster of Home
 
-      final menu = tester.getRect(
-        find.ancestor(of: entry('Home'), matching: find.byType(Scrollable)),
+      final scrollable = find.ancestor(
+        of: entry('Home'),
+        matching: find.byType(Scrollable),
+      );
+      final menu = tester.getRect(scrollable);
+      expect(
+        tester.state<ScrollableState>(scrollable).position.maxScrollExtent,
+        greaterThan(0),
       );
       void expectRingInView(ShellSection section) {
         final ring = tester
             .getRect(entry(section.label))
-            .inflate(FocusRing.extent);
+            .inflate(ThemeCatalog.shipped.defaultTheme.focus.extent);
         expect(
           ring.top >= menu.top && ring.bottom <= menu.bottom,
           isTrue,
@@ -291,6 +300,11 @@ void main() {
       }
     },
   );
+
+  testWidgets('the logo of the menu is read once, as « DVL »', (tester) async {
+    await openShell(tester);
+    expect(find.bySemanticsLabel('DVL'), findsOneWidget);
+  });
 
   testWidgets('Back on the Home menu entry does nothing', (tester) async {
     await openShell(tester);
@@ -405,17 +419,36 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openShell(tester, spoken: spoken);
-      // The profile chosen, Home, its first poster once read, then back to the menu.
+      // The profile screen with its card, the first poster of Home once read (with the name of
+      // the section, on the way in), then back to the menu.
       expect(spoken, [
-        'Camille, profile',
-        'Home, selected',
-        'Big Buck Bunny, 2008, movie, 1 of 3',
-        'Home, selected',
+        'Who is watching? Camille, profile, 1 of 2, button',
+        'Home. Big Buck Bunny, 2008, movie, 1 of 3, button',
+        'Home, link, selected',
       ]);
 
       spoken.clear();
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(spoken, ['Movies']);
+      expect(spoken, ['Movies, link']);
+    },
+  );
+
+  testWidgets(
+    'a screen reader can read every focusable element of each section',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final section in ShellSection.values) {
+        await tester.pumpWidget(const SizedBox()); // a new app for each section
+        await openShell(tester);
+        await openSection(tester, section);
+        expect(
+          find.bySemanticsLabel(section.label),
+          findsWidgets,
+          reason: section.label,
+        );
+        expectReadableFocus(tester);
+      }
+      semantics.dispose();
     },
   );
 
@@ -430,6 +463,8 @@ void main() {
           client: FakeClient(),
           profile: const Profile(1, 'Camille'),
           onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
+          subtitles: SubtitleStyleSelection(),
           now: () => now,
         ),
       ),
@@ -440,4 +475,64 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(find.text('20:46'), findsOneWidget);
   });
+
+  testWidgets(
+    'uses the subtitle style saved for the profile, and the other one after a switch',
+    (tester) async {
+      const large = SubtitleStyle(size: 150, color: SubtitleColor.yellow);
+      final client = FakeClient()..subtitleStyles[2] = large;
+      final subtitles = SubtitleStyleSelection();
+      Widget shell(Profile profile) => MaterialApp(
+        home: AppShell(
+          client: client,
+          profile: profile,
+          onProfileChanged: (_) {},
+          themes: ThemeSelection(ThemeCatalog.shipped),
+          subtitles: subtitles,
+        ),
+      );
+      useTvScreen(tester);
+      await tester.pumpWidget(shell(const Profile(1, 'Camille')));
+      await tester.pumpAndSettle();
+      expect(subtitles.value, const SubtitleStyle());
+
+      await tester.pumpWidget(shell(const Profile(2, 'Sam')));
+      await tester.pumpAndSettle();
+      expect(subtitles.value, large);
+    },
+  );
+
+  testWidgets(
+    'a subtitle style chosen while the saved one is read is not undone by the answer',
+    (tester) async {
+      final client = _SlowStyle();
+      final subtitles = SubtitleStyleSelection();
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AppShell(
+            client: client,
+            profile: const Profile(1, 'Camille'),
+            onProfileChanged: (_) {},
+            themes: ThemeSelection(ThemeCatalog.shipped),
+            subtitles: subtitles,
+          ),
+        ),
+      );
+      const chosen = SubtitleStyle(size: 200);
+      subtitles.select(chosen); // in Settings, before the daemon answers
+
+      client.read.complete(const SubtitleStyle(size: 75));
+      await tester.pumpAndSettle();
+      expect(subtitles.value, chosen);
+    },
+  );
+}
+
+/// A daemon that answers the subtitle style of the profile when the test says so.
+class _SlowStyle extends FakeClient {
+  final read = Completer<SubtitleStyle>();
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) => read.future;
 }

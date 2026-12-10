@@ -1,16 +1,24 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'daemon_client.dart' show DaemonException, SubtitleFile;
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'playback_failure.dart';
 import 'playback_monitor.dart';
+import 'player_commands.dart';
 import 'player_link.dart';
+import 'speech.dart';
+import 'subtitle_loader.dart';
+import 'subtitle_style.dart';
+import 'track_panel.dart';
+import 'theme.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
 /// the tests.
@@ -32,6 +40,8 @@ class PlayerPage extends StatefulWidget {
     this.start = Duration.zero,
     this.headers,
     this.link,
+    this.subtitleFiles,
+    required this.subtitleStyle,
   });
 
   final NowPlaying media;
@@ -41,9 +51,18 @@ class PlayerPage extends StatefulWidget {
   final Duration start;
   final Map<String, String>? headers;
 
-  /// The player channel: it is told when the media starts, where it is, and when it stops (page
-  /// closed or end of the media); its `pause` and `resume` commands apply here. Null: no report.
+  /// The player channel: it is told when the media starts, where it is, its tracks, and when it stops
+  /// (page closed or end of the media); its commands for the media apply here. Null: no report.
   final PlayerLink? link;
+
+  /// Asks the daemon for the subtitle files next to the video, offered in the track panel. Null for a
+  /// media from outside the library. Their URLs are the daemon's, as [url] is: libmpv sends them the
+  /// same [headers].
+  final Future<List<SubtitleFile>> Function()? subtitleFiles;
+
+  /// The subtitle style of the active profile: the subtitles are drawn with it, and its delay is the
+  /// one playback starts with.
+  final ValueListenable<SubtitleStyle> subtitleStyle;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -62,18 +81,166 @@ class _PlayerPageState extends State<PlayerPage> {
     stopPlayer: _player.stop,
     onFailure: (failure) => setState(() => _failure = failure),
   );
+  late final _commands = PlayerCommands(
+    player: _player,
+    leave: _leave,
+    announce: (message) => announce(context, message),
+  );
   final _subscriptions = <StreamSubscription<dynamic>>[];
+  // What the track panel shows; it follows libmpv while the panel is open.
+  final _audio = ValueNotifier(const AudioTracks());
+  final _subtitles = ValueNotifier(const SubtitleTracks());
+  // What the subtitles of the panel are made of, with libmpv's tracks.
+  var _subtitleFiles = const <SubtitleFile>[];
+  String? _subtitleId; // libmpv's `sid`; null: off
+  late final _loader = SubtitleLoader(
+    select: _player.setSubtitleTrack,
+    read: (property) async => switch (_player.platform) {
+      final NativePlayer native => native.getProperty(property),
+      _ => '',
+    },
+    onChanged: _publishSubtitles,
+  );
+  // The subtitle delay of this video: the profile's at the start, then changed in the track panel only.
+  late final _delay = ValueNotifier(widget.subtitleStyle.value.delay);
   // Once the cause is known: shown instead of the overlay.
   PlaybackFailure? _failure;
 
+  /// This page is still on the navigator: a play command did not replace it. The track panel may be
+  /// open above it.
+  bool get _onNavigator =>
+      mounted && (ModalRoute.of(context)?.isActive ?? false);
+
+  /// Back to the screen the media was started from, the track panel closed first, unless this page is
+  /// already leaving (a play command replaced it).
+  void _leave() {
+    if (!_onNavigator) return;
+    final page = ModalRoute.of(context);
+    Navigator.of(context)
+      ..popUntil((route) => route == page)
+      ..pop();
+  }
+
   void _onCompleted(bool completed) {
     _monitor.onChange();
-    // Back to the screen it was started from, unless this page is already leaving (a play command
-    // replaced it).
-    if (completed && mounted && (ModalRoute.isCurrentOf(context) ?? false)) {
-      Navigator.of(context).pop();
+    if (completed) _leave();
+  }
+
+  /// The tracks of the media changed: the panel lists its own audio tracks, then marks the audio
+  /// descriptions once libmpv tells which ones they are.
+  Future<void> _onTracks(Tracks tracks) async {
+    _monitor.onTracks();
+    _publishSubtitles();
+    _audio.value = AudioTracks(
+      tracks: [
+        for (final track in tracks.audio)
+          if (isMediaTrack(track.id)) track,
+      ],
+      selectedId: _audio.value.selectedId,
+      described: _audio.value.described,
+    );
+    final described = await _describedAudio();
+    if (!mounted) return;
+    _audio.value = AudioTracks(
+      tracks: _audio.value.tracks,
+      selectedId: _audio.value.selectedId,
+      described: described,
+    );
+  }
+
+  /// libmpv's audio track changed (its `aid`), also when it chose it itself: media_kit only knows the
+  /// ones set through it.
+  void _onAudioSelected(String id) {
+    if (!mounted) return;
+    _monitor.onAudioSelected(id);
+    _audio.value = AudioTracks(
+      tracks: _audio.value.tracks,
+      selectedId: isMediaTrack(id) ? id : null,
+      described: _audio.value.described,
+    );
+  }
+
+  /// libmpv's subtitles changed (its `sid`), as [_onAudioSelected].
+  void _onSubtitleSelected(String id) {
+    if (!mounted) return;
+    _monitor.onSubtitleSelected(id);
+    _subtitleId = isMediaTrack(id) ? id : null;
+    _publishSubtitles();
+  }
+
+  /// The subtitles of the panel, from libmpv's tracks now: a file already loaded is listed as a file,
+  /// not as a track of the media.
+  void _publishSubtitles() {
+    if (!mounted) return;
+    final files = Set.of(_loader.loaded.values);
+    _subtitles.value = SubtitleTracks(
+      embedded: [
+        for (final track in _player.state.tracks.subtitle)
+          if (isMediaTrack(track.id) && !files.contains(track.id)) track,
+      ],
+      files: _subtitleFiles,
+      selectedId: _subtitleId,
+      loaded: Map.of(_loader.loaded),
+      failed: Set.of(_loader.failed),
+    );
+  }
+
+  /// The subtitle files next to the video. When the daemon cannot list them, the panel offers the
+  /// media's own subtitles only.
+  Future<void> _loadSubtitleFiles(
+    Future<List<SubtitleFile>> Function() load,
+  ) async {
+    try {
+      _subtitleFiles = await load();
+    } on DaemonException catch (e) {
+      debugPrint('Subtitle files unavailable: ${e.message}');
+      return;
+    }
+    _publishSubtitles();
+  }
+
+  /// The ids of the audio tracks the file flags as audio description. libmpv reads the flag
+  /// (`visual-impaired` in its `track-list`), media_kit does not pass it on: it is read here, one
+  /// property at a time. A libmpv without the flag answers an empty text, so no track is flagged.
+  Future<Set<String>> _describedAudio() async {
+    final platform = _player.platform;
+    if (platform is! NativePlayer) return const {};
+    // The player is disposed with the page: nothing is asked after that.
+    Future<String?> read(String property) async =>
+        mounted ? platform.getProperty(property) : null;
+    final count = int.tryParse(await read('track-list/count') ?? '') ?? 0;
+    final ids = <String>{};
+    for (var i = 0; i < count; i++) {
+      if (await read('track-list/$i/type') != 'audio' ||
+          await read('track-list/$i/visual-impaired') != 'yes') {
+        continue;
+      }
+      if (await read('track-list/$i/id') case final id?) ids.add(id);
+    }
+    return ids;
+  }
+
+  /// Gives libmpv the subtitle delay of this video (`sub-delay`, in seconds; positive shows them later).
+  Future<void> _applyDelay() async {
+    if (_player.platform case final NativePlayer native) {
+      final seconds = _delay.value.inMilliseconds / 1000;
+      await native.setProperty('sub-delay', seconds.toStringAsFixed(3));
     }
   }
+
+  void _openTracks() => unawaited(
+    showTrackPanel(
+      context,
+      (_) => TrackPanel(
+        subtitles: _subtitles,
+        audio: _audio,
+        delay: _delay,
+        onSubtitles: _loader.choose,
+        onAudio: _player.setAudioTrack,
+        onDelay: (delay) => _delay.value = delay,
+      ),
+    ),
+  );
 
   @override
   void initState() {
@@ -91,9 +258,29 @@ class _PlayerPageState extends State<PlayerPage> {
       _player.stream.playing.listen((_) => _monitor.onChange()),
       _player.stream.completed.listen(_onCompleted),
       _player.stream.error.listen(_monitor.onError),
+      _player.stream.tracks.listen(_onTracks),
       if (widget.link case final link?)
-        link.pauses.listen((pause) => pause ? _player.pause() : _player.play()),
+        // A page that a play command replaced is closing: it does not obey. The page under the track
+        // panel does.
+        link.playback.listen((command) {
+          if (_onNavigator) _commands.apply(command);
+        }),
     ]);
+    if (widget.subtitleFiles case final load?) {
+      unawaited(_loadSubtitleFiles(load));
+    }
+    _delay.addListener(() => unawaited(_applyDelay()));
+    if (_delay.value != Duration.zero) unawaited(_applyDelay());
+    // The tracks libmpv plays, also when it chose them itself (`auto`): media_kit only knows the ones
+    // set through it.
+    if (_player.platform case final NativePlayer native) {
+      unawaited(
+        native.observeProperty('aid', (id) async => _onAudioSelected(id)),
+      );
+      unawaited(
+        native.observeProperty('sid', (id) async => _onSubtitleSelected(id)),
+      );
+    }
   }
 
   @override
@@ -111,6 +298,10 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final subscription in _subscriptions) {
       subscription.cancel();
     }
+    _loader.close();
+    _audio.dispose();
+    _subtitles.dispose();
+    _delay.dispose();
     _player.dispose();
     super.dispose();
   }
@@ -120,11 +311,19 @@ class _PlayerPageState extends State<PlayerPage> {
     final volume = PlayerVolumeScope.of(context);
     final failure = _failure;
     return Scaffold(
+      // The bars around a video that does not fill the screen: black in every theme, not a role.
       backgroundColor: Colors.black,
       body: Stack(
         children: [
           Positioned.fill(
-            child: Video(controller: _controller, controls: NoVideoControls),
+            child: Video(
+              controller: _controller,
+              controls: NoVideoControls,
+              // Drawn by PlayerSubtitles, above the controls (ui-spec 6.12).
+              subtitleViewConfiguration: const SubtitleViewConfiguration(
+                visible: false,
+              ),
+            ),
           ),
           if (failure != null)
             Positioned.fill(
@@ -145,6 +344,19 @@ class _PlayerPageState extends State<PlayerPage> {
                     playing: playing.data!,
                     loading: buffering.data!,
                     onPlayPause: _player.playOrPause,
+                    underlay: (context, shown) => StreamBuilder<List<String>>(
+                      stream: _player.stream.subtitle,
+                      initialData: _player.state.subtitle,
+                      builder: (context, lines) =>
+                          ValueListenableBuilder<SubtitleStyle>(
+                            valueListenable: widget.subtitleStyle,
+                            builder: (context, style, _) => PlayerSubtitles(
+                              lines: lines.data!,
+                              raised: shown,
+                              style: style,
+                            ),
+                          ),
+                    ),
                     builder: (context, playFocus) => StreamBuilder<Duration>(
                       stream: _player.stream.position,
                       initialData: _player.state.position,
@@ -163,6 +375,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           onSeek: _player.seek,
                           onVolume: volume.setLevel,
                           onMute: volume.toggleMute,
+                          onTracks: _openTracks,
                           onBack: () => Navigator.of(context).pop(),
                         ),
                       ),
@@ -196,6 +409,18 @@ class PlayerVolume extends ChangeNotifier {
     _muted = !_muted;
     notifyListeners();
   }
+
+  /// Sets the level (clamped to 0 to 100) and the mute at once, as the phone does. Returns what the
+  /// keyboard would announce for the same change: « Muted », « Sound on, volume 40 % » or « Volume 40 % ».
+  String set(int level, {required bool muted}) {
+    final soundBack = _muted && !muted && level == _level;
+    _level = level.clamp(0, 100);
+    _muted = muted;
+    notifyListeners();
+    return muted
+        ? 'Muted'
+        : (soundBack ? 'Sound on, volume $_level %' : 'Volume $_level %');
+  }
 }
 
 /// Gives every page the volume of the app. `SalonApp` puts it above the navigator.
@@ -214,7 +439,6 @@ class PlayerVolumeScope extends InheritedNotifier<PlayerVolume> {
 /// How long the overlay stays after the last key while the video plays, and its fade (ui-spec 6.12
 /// and 11).
 const overlayHideDelay = Duration(seconds: 5);
-const overlayFade = Duration(milliseconds: 150);
 
 /// Shows the overlay built by [builder], and hides it [overlayHideDelay] after the last key or mouse
 /// move, only while the video plays (ui-spec 6.12). It never hides by itself while the video is
@@ -231,11 +455,16 @@ class AutoHideOverlay extends StatefulWidget {
     required this.loading,
     required this.onPlayPause,
     required this.builder,
+    this.underlay,
   });
 
   final bool playing;
   final bool loading;
   final VoidCallback onPlayPause;
+
+  /// Builds what stays under the overlay and never fades with it (the subtitles), told whether the
+  /// overlay is [shown].
+  final Widget Function(BuildContext context, bool shown)? underlay;
 
   /// Builds the overlay. Its Play/Pause control takes [playFocus].
   final Widget Function(BuildContext context, FocusNode playFocus) builder;
@@ -266,7 +495,12 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   bool _visible = true;
   Timer? _timer;
 
-  bool get _mayHide => widget.playing && !widget.loading && !_noTimeLimit;
+  bool get _mayHide =>
+      widget.playing && !widget.loading && !_noTimeLimit && _onTop;
+
+  /// Nothing is open above the player. While the track panel is, the overlay stays: hiding it would
+  /// take the focus out of the panel.
+  bool get _onTop => ModalRoute.isCurrentOf(context) ?? true;
 
   /// A screen reader is on, or animations are turned off. Only Android and iOS report a screen
   /// reader (`accessibleNavigation`); on Windows and Linux, Flutter turns its semantics on when an
@@ -280,15 +514,16 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   void initState() {
     super.initState();
     // Every key restarts the delay, also the ones a control handles (the seek bar takes Left and
-    // Right): a global handler sees them all, and lets them through.
+    // Right): a global handler sees them all, and lets them through. The keys of the phone too.
     HardwareKeyboard.instance.addHandler(_onAnyKey);
+    remoteKeyHandlers.add(_onAnyKey);
     SemanticsBinding.instance.addSemanticsEnabledListener(_update);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _update(); // the screen reader or the animation setting changed
+    _update(); // the screen reader, the animation setting, or a panel above changed
   }
 
   @override
@@ -303,6 +538,7 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onAnyKey);
+    remoteKeyHandlers.remove(_onAnyKey);
     SemanticsBinding.instance.removeSemanticsEnabledListener(_update);
     _timer?.cancel();
     _playFocus.dispose();
@@ -371,20 +607,31 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
         child: Focus(
           focusNode: _hiddenFocus,
           onKeyEvent: _onHiddenKey,
-          child: Semantics(
-            label: _visible ? null : AutoHideOverlay.hiddenLabel,
-            child: AnimatedOpacity(
-              opacity: _visible ? 1 : 0,
-              duration: instant ? Duration.zero : overlayFade,
-              // A hidden control can be neither clicked nor focused.
-              child: IgnorePointer(
-                ignoring: !_visible,
-                child: ExcludeFocus(
-                  excluding: !_visible,
-                  child: widget.builder(context, _playFocus),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ?widget.underlay?.call(context, _visible),
+              Semantics(
+                label: _visible ? null : AutoHideOverlay.hiddenLabel,
+                child: AnimatedOpacity(
+                  opacity: _visible ? 1 : 0,
+                  duration: instant
+                      ? Duration.zero
+                      : DvlTheme.of(context).motion.overlayFade,
+                  // A hidden control can be neither clicked, focused nor read.
+                  child: IgnorePointer(
+                    ignoring: !_visible,
+                    child: ExcludeFocus(
+                      excluding: !_visible,
+                      child: ExcludeSemantics(
+                        excluding: !_visible,
+                        child: widget.builder(context, _playFocus),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -395,7 +642,6 @@ class _AutoHideOverlayState extends State<AutoHideOverlay> {
 /// Measures of the overlay, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.9 and 6.12).
 abstract final class _Osd {
-  static const canvasHeight = 1080.0;
   static const sideMargin = 96.0;
   static const topMargin = 48.0;
   static const topVeilHeight = 220.0;
@@ -413,9 +659,17 @@ abstract final class _Osd {
   static const pillHeight = 64.0;
   static const pillIcon = 25.0;
   static const valueGap = 16.0;
-  static const focusPadding = 8.0;
-  static const focusWidth =
-      4.0; // the width of focusRing, until the ring of ui-spec 6.1 (#174)
+  static const timesHeight = 29.0; // the line of Label small
+
+  /// From the bottom of the canvas to the top of the seek bar and its [ring], at 100 % text.
+  static double controls(DvlFocus ring) =>
+      bottomMargin +
+      playButton +
+      timesToControls +
+      timesHeight +
+      barToTimes +
+      barHead +
+      2 * ring.extent;
 }
 
 /// Seek and volume steps of the keys and buttons.
@@ -436,13 +690,14 @@ String formatPlayerTime(Duration d) {
       : '${d.inMinutes}:$seconds';
 }
 
-/// The controls over the video (ui-spec 6.12): the title at the top; the seek bar with the elapsed and
-/// remaining times, then the volume, back 10 s, play/pause, forward 10 s and leave at the bottom.
-/// Stateless so it can be tested without libmpv.
+/// The controls over the video (ui-spec 6.12): « Leave playback » and the title at the top; the seek
+/// bar with the elapsed and remaining times, then back 10 s, play/pause, forward 10 s, the volume and
+/// « Subtitles and audio » at the bottom. Stateless so it can be tested without libmpv.
 ///
 /// Keys besides the arrows and Enter: Left and Right on the seek bar move by 10 seconds; anywhere in
-/// the overlay, `+` and `-` change the volume by 5, `M` mutes, and the Play/Pause media key toggles.
-/// Each seek and volume change is announced to the screen reader with its new value.
+/// the overlay, `+` and `-` change the volume by 5, `M` mutes, the Play/Pause media key toggles, and
+/// the Menu key opens the track panel. Each seek and volume change is announced to the screen reader
+/// with its new value.
 class PlayerOverlay extends StatelessWidget {
   const PlayerOverlay({
     super.key,
@@ -456,6 +711,7 @@ class PlayerOverlay extends StatelessWidget {
     required this.onSeek,
     required this.onVolume,
     required this.onMute,
+    required this.onTracks,
     required this.onBack,
     this.playFocus,
   });
@@ -472,6 +728,9 @@ class PlayerOverlay extends StatelessWidget {
   final ValueChanged<Duration> onSeek;
   final ValueChanged<int> onVolume;
   final VoidCallback onMute;
+
+  /// Opens the track panel (« Subtitles and audio », T15).
+  final VoidCallback onTracks;
   final VoidCallback onBack;
 
   /// The focus node of Play/Pause, so that [AutoHideOverlay] can give it the focus when it shows.
@@ -480,11 +739,7 @@ class PlayerOverlay extends StatelessWidget {
   bool get _canSeek => duration > Duration.zero;
 
   void _announce(BuildContext context, String message) =>
-      SemanticsService.sendAnnouncement(
-        View.of(context),
-        message,
-        TextDirection.ltr,
-      );
+      announce(context, message);
 
   void _playPause(BuildContext context) {
     onPlayPause();
@@ -521,10 +776,8 @@ class PlayerOverlay extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => _OnCanvas(child: _content(context));
-
-  Widget _content(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+  Widget build(BuildContext context) {
+    final text = DvlTheme.of(context).text;
     return CallbackShortcuts(
       bindings: {
         const CharacterActivator('+'): () => _changeVolume(context, volumeStep),
@@ -534,6 +787,9 @@ class PlayerOverlay extends StatelessWidget {
         const CharacterActivator('M'): () => _toggleMute(context),
         const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
             _playPause(context),
+        // The tracks in 2 key presses from the player (ui-spec 10, « Media »): the first key shows a
+        // hidden overlay, Menu opens the panel (Menu opens the options, ui-spec 8).
+        const SingleActivator(LogicalKeyboardKey.contextMenu): onTracks,
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -550,14 +806,29 @@ class PlayerOverlay extends StatelessWidget {
                   _Osd.sideMargin,
                   0,
                 ),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: text.displaySmall?.copyWith(color: Colors.white),
-                  ),
+                child: Row(
+                  children: [
+                    _Pill(
+                      label: 'Leave playback',
+                      icon: Icons.arrow_back,
+                      onPressed: onBack,
+                    ),
+                    const SizedBox(width: _Osd.valueGap),
+                    Expanded(
+                      child: Semantics(
+                        // On its own: not read with the times and the volume.
+                        container: true,
+                        header: true,
+                        headingLevel: 1,
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.playerTitle,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -596,44 +867,15 @@ class PlayerOverlay extends StatelessWidget {
     );
   }
 
+  /// As in most players: the playback controls, then the volume, at the left; the tracks at the right.
   Widget _controls(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final label = Theme.of(context).textTheme.titleLarge;
+    final theme = DvlTheme.of(context);
+    final color = theme.color;
+    final text = theme.text;
+    // ui-spec 6.1: in the player the ring is white, with the width of the theme.
+    final focus = buttonFocus(color(ColorRole.playerText), theme.focus.width);
     return Row(
       children: [
-        Expanded(
-          child: Row(
-            children: [
-              _RoundButton(
-                name: muted ? 'Sound on' : 'Mute',
-                // The icon shows the state, as in most players (the name says the action).
-                icon: muted ? Icons.volume_off : Icons.volume_up,
-                onPressed: () => _toggleMute(context),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              _RoundButton(
-                name: 'Volume down',
-                icon: Icons.remove,
-                onPressed: () => _changeVolume(context, -volumeStep),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              // The level is written, so muting does not rely on the icon alone.
-              Text(
-                muted ? 'Muted' : '$volume %',
-                style: label?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: _Osd.valueGap),
-              _RoundButton(
-                name: 'Volume up',
-                icon: Icons.add,
-                onPressed: () => _changeVolume(context, volumeStep),
-              ),
-            ],
-          ),
-        ),
         _RoundButton(
           name: 'Back 10 seconds',
           icon: Icons.replay_10,
@@ -646,10 +888,10 @@ class PlayerOverlay extends StatelessWidget {
           tooltip: playing ? 'Pause' : 'Play',
           style: IconButton.styleFrom(
             fixedSize: const Size.square(_Osd.playButton),
-            backgroundColor: colors.primary,
-            foregroundColor: colors.onPrimary,
+            backgroundColor: color(ColorRole.accent),
+            foregroundColor: color(ColorRole.onAccent),
             iconSize: _Osd.controlIcon,
-          ).merge(focusRing),
+          ).merge(focus),
           // The name is also the icon's semantic label: NVDA on Windows does not read a tooltip.
           icon: Icon(
             playing ? Icons.pause : Icons.play_arrow,
@@ -663,50 +905,114 @@ class PlayerOverlay extends StatelessWidget {
           icon: Icons.forward_10,
           onPressed: () => _seekBy(context, seekStep),
         ),
-        Expanded(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
-                backgroundColor: colors.surfaceContainerHighest,
-                foregroundColor: colors.onSurface,
-                iconSize: _Osd.pillIcon,
-                textStyle: label?.copyWith(fontWeight: FontWeight.w700),
-              ).merge(focusRing),
-              onPressed: onBack,
-              icon: const Icon(Icons.close),
-              label: const Text('Leave playback'),
-            ),
-          ),
+        const SizedBox(width: _Osd.controlGap),
+        _RoundButton(
+          name: muted ? 'Sound on' : 'Mute',
+          // The icon shows the state, as in most players (the name says the action).
+          icon: muted ? Icons.volume_off : Icons.volume_up,
+          onPressed: () => _toggleMute(context),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        _RoundButton(
+          name: 'Volume down',
+          icon: Icons.remove,
+          onPressed: () => _changeVolume(context, -volumeStep),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        // The level is written, so muting does not rely on the icon alone.
+        Text(
+          muted ? 'Muted' : '$volume %',
+          style: text.label.copyWith(color: color(ColorRole.playerText)),
+        ),
+        const SizedBox(width: _Osd.valueGap),
+        _RoundButton(
+          name: 'Volume up',
+          icon: Icons.add,
+          onPressed: () => _changeVolume(context, volumeStep),
+        ),
+        const Spacer(),
+        _Pill(
+          label: TrackPanel.title,
+          icon: Icons.subtitles_outlined,
+          onPressed: onTracks,
         ),
       ],
     );
   }
 }
 
-/// Lays [child] out on the 1080-high canvas, then scales it to the screen (ui-spec 3.1), so it fits
-/// any window: 720p shrinks it, 4K doubles it.
-/// shortcut: a scale of the player's own until the whole app gets one with the default theme (#174).
-class _OnCanvas extends StatelessWidget {
-  const _OnCanvas({required this.child});
+/// A pill of the overlay (ui-spec 6.12): `surface2`, an icon and a bold label.
+class _Pill extends StatelessWidget {
+  const _Pill({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
 
-  final Widget child;
+  final String label;
+
+  /// Decorative: the label names the button.
+  final IconData icon;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = constraints.maxHeight / _Osd.canvasHeight;
-        return FittedBox(
-          fit: BoxFit.fill,
-          child: SizedBox(
-            width: constraints.maxWidth / scale,
-            height: _Osd.canvasHeight,
-            child: child,
+    final theme = DvlTheme.of(context);
+    return FilledButton.icon(
+      style:
+          FilledButton.styleFrom(
+            fixedSize: const Size(_Osd.pillWidth, _Osd.pillHeight),
+            backgroundColor: theme.color(ColorRole.surface2),
+            foregroundColor: theme.color(ColorRole.text),
+            iconSize: _Osd.pillIcon,
+            textStyle: theme.text.labelSmall,
+          ).merge(
+            buttonFocus(theme.color(ColorRole.playerText), theme.focus.width),
           ),
-        );
-      },
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
+    );
+  }
+}
+
+/// The subtitles over the video (ui-spec 6.12), drawn as [style] says ([SubtitleBox]): by default a
+/// black 78 % box, radius 8, centred, at most 800 wide, in bold white 40. They sit above the controls
+/// while the overlay is [raised] (shown), never under them, and go down to the bottom margin when it
+/// hides. Hidden from the screen reader, which would read them over the audio.
+class PlayerSubtitles extends StatelessWidget {
+  const PlayerSubtitles({
+    super.key,
+    required this.lines,
+    required this.raised,
+    this.style = const SubtitleStyle(),
+  });
+
+  /// The lines libmpv shows now (`Player.stream.subtitle`).
+  final List<String> lines;
+  final bool raised;
+  final SubtitleStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    final text = [
+      for (final line in lines)
+        if (line.trim().isNotEmpty) line.trim(),
+    ].join('\n');
+    return ExcludeSemantics(
+      child: AnimatedPadding(
+        duration: DvlMotion.of(context, theme.motion.overlayFade),
+        padding: EdgeInsets.only(
+          bottom: raised
+              ? _Osd.controls(theme.focus) + _Osd.valueGap
+              : _Osd.bottomMargin,
+        ),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: text.isEmpty ? null : SubtitleBox(text: text, style: style),
+        ),
+      ),
     );
   }
 }
@@ -719,16 +1025,12 @@ abstract final class _Alert {
   static const radius = 18.0;
   static const edge = 3.0;
   static const icon = 28.0;
-  static const title = 28.0; // Label 28
-  static const body = 24.0; // Body small
-  static const bodyHeight = 1.35;
   static const iconGap = 12.0;
   static const titleGap = 16.0;
   static const actionsGap = 28.0;
   static const buttonHeight = 64.0;
   static const buttonMinWidth = 200.0;
   static const buttonPadding = 24.0;
-  static const buttonLabel = 24.0; // Label small
 }
 
 /// Shown instead of the overlay when the media cannot be played (ui-spec 6.13, E05): what happened and
@@ -756,13 +1058,10 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
     // the button only reads the button).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(
-        SemanticsService.sendAnnouncement(
-          View.of(context),
-          '${widget.failure.title}. ${widget.failure.advice}',
-          TextDirection.ltr,
-          assertiveness: Assertiveness.assertive,
-        ),
+      announce(
+        context,
+        '${widget.failure.title}. ${widget.failure.advice}',
+        assertiveness: Assertiveness.assertive,
       );
     });
   }
@@ -770,79 +1069,65 @@ class _PlaybackErrorViewState extends State<PlaybackErrorView> {
   @override
   Widget build(BuildContext context) {
     final failure = widget.failure;
-    final colors = Theme.of(context).colorScheme;
-    return _OnCanvas(
-      child: Center(
-        child: Container(
-          width: _Alert.width,
-          padding: const EdgeInsets.all(_Alert.padding),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(_Alert.radius),
-            border: Border.all(color: colors.error, width: _Alert.edge),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // The title is written in the error colour and has the alert icon: not colour alone.
-              Semantics(
-                header: true,
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: _Alert.icon,
-                      color: colors.error,
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
+    return Center(
+      child: Container(
+        width: _Alert.width,
+        padding: const EdgeInsets.all(_Alert.padding),
+        decoration: BoxDecoration(
+          color: color(ColorRole.surface),
+          borderRadius: BorderRadius.circular(_Alert.radius),
+          border: Border.all(color: color(ColorRole.error), width: _Alert.edge),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // The title is written in the error colour and has the alert icon: not colour alone.
+            Semantics(
+              header: true,
+              headingLevel: 1,
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    size: _Alert.icon,
+                    color: color(ColorRole.error),
+                  ),
+                  const SizedBox(width: _Alert.iconGap),
+                  Expanded(
+                    child: Text(
+                      failure.title,
+                      style: text.label.copyWith(color: color(ColorRole.error)),
                     ),
-                    const SizedBox(width: _Alert.iconGap),
-                    Expanded(
-                      child: Text(
-                        failure.title,
-                        style: TextStyle(
-                          fontSize: _Alert.title,
-                          fontWeight: FontWeight.w700,
-                          color: colors.error,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: _Alert.titleGap),
-              Text(
-                failure.advice,
-                style: TextStyle(
-                  fontSize: _Alert.body,
-                  height: _Alert.bodyHeight,
-                  color: colors.onSurface,
+            ),
+            const SizedBox(height: _Alert.titleGap),
+            Text(failure.advice, style: text.bodySmall),
+            const SizedBox(height: _Alert.actionsGap),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                autofocus: true,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(
+                    _Alert.buttonMinWidth,
+                    _Alert.buttonHeight,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _Alert.buttonPadding,
+                  ),
+                  shape: const StadiumBorder(),
+                  textStyle: text.labelSmall,
                 ),
+                onPressed: widget.onBack,
+                child: const Text('Back to the library'),
               ),
-              const SizedBox(height: _Alert.actionsGap),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton(
-                  autofocus: true,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(
-                      _Alert.buttonMinWidth,
-                      _Alert.buttonHeight,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: _Alert.buttonPadding,
-                    ),
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontSize: _Alert.buttonLabel,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ).merge(focusRing),
-                  onPressed: widget.onBack,
-                  child: const Text('Back to the library'),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -860,7 +1145,9 @@ class _Veil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // ui-spec 6.12: black 80 % at the top, 92 % at the bottom.
-    final dark = Colors.black.withValues(alpha: top ? 0.8 : 0.92);
+    final dark = top
+        ? PictureShades.playerVeilTop
+        : PictureShades.playerVeilBottom;
     return Container(
       height: height,
       decoration: BoxDecoration(
@@ -889,14 +1176,16 @@ class _RoundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    final ink = theme.color(ColorRole.playerText);
     return IconButton(
       tooltip: name,
       style: IconButton.styleFrom(
         fixedSize: const Size.square(_Osd.roundButton),
-        backgroundColor: Colors.white.withValues(alpha: 0.18),
-        foregroundColor: Colors.white,
+        backgroundColor: theme.color(ColorRole.playerControl),
+        foregroundColor: ink,
         iconSize: _Osd.controlIcon,
-      ).merge(focusRing),
+      ).merge(buttonFocus(ink, theme.focus.width)),
       // The name is also the icon's semantic label: NVDA on Windows does not read a tooltip.
       icon: Icon(icon, semanticLabel: name),
       onPressed: onPressed,
@@ -913,8 +1202,8 @@ class _Times extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.titleLarge
-        ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700);
+    final style = DvlTheme.of(context).text.labelSmall
+        .copyWith(color: DvlTheme.of(context).color(ColorRole.playerText));
     final left = duration > position ? duration - position : Duration.zero;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -969,7 +1258,11 @@ class _SeekBarState extends State<_SeekBar> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = DvlTheme.of(context);
+    final color = theme.color;
+    // The ring of the theme, white as everywhere in the player, around the bar and its head.
+    final ring = theme.focus;
+    final inset = ring.gap + ring.width;
     final position = widget.position;
     final duration = widget.duration;
     final fraction = _enabled
@@ -994,21 +1287,24 @@ class _SeekBarState extends State<_SeekBar> {
         onKeyEvent: _onKey,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final width = constraints.maxWidth - 2 * _Osd.focusPadding;
+            final width = constraints.maxWidth - 2 * inset;
             return GestureDetector(
               onTapDown: _enabled
                   ? (details) => widget.onSeekTo(
-                      (details.localPosition.dx - _Osd.focusPadding) / width,
+                      (details.localPosition.dx - inset) / width,
                     )
                   : null,
               child: Container(
-                padding: const EdgeInsets.all(_Osd.focusPadding),
+                // The border adds its width to this padding.
+                padding: EdgeInsets.all(ring.gap),
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: _focused ? Colors.white : Colors.transparent,
-                    width: _Osd.focusWidth,
+                    // Always there, transparent when not focused: the bar does not move.
+                    color: color(ColorRole.playerText)
+                        .withValues(alpha: _focused ? 1 : 0),
+                    width: ring.width,
                   ),
-                  borderRadius: BorderRadius.circular(_Osd.barHead),
+                  borderRadius: BorderRadius.circular(_Osd.barHead + inset),
                 ),
                 child: SizedBox(
                   height: _Osd.barHead,
@@ -1016,15 +1312,15 @@ class _SeekBarState extends State<_SeekBar> {
                     alignment: Alignment.centerLeft,
                     clipBehavior: Clip.none,
                     children: [
-                      _track(width, Colors.white.withValues(alpha: 0.3)),
-                      _track(width * fraction, colors.primary),
+                      _track(width, color(ColorRole.playerTrack)),
+                      _track(width * fraction, color(ColorRole.accent)),
                       Positioned(
                         left: width * fraction - _Osd.barHead / 2,
                         child: Container(
                           width: _Osd.barHead,
                           height: _Osd.barHead,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
+                          decoration: BoxDecoration(
+                            color: color(ColorRole.playerText),
                             shape: BoxShape.circle,
                           ),
                         ),

@@ -75,15 +75,19 @@ the player) restores that element. Dialogs and the player keep the default Back 
 
 - Measures are the canvas pixels of the specification (menu 300 wide, entries 252 × 64 every 76 px
   from y 150, Search at y 858 and Settings at y 934, content from x 372 to x 1824, key hint bar at
-  y 1000). They are named constants at the top of `app_shell.dart`.
-- Colours come from the colour roles of the current theme (`Theme.of(context).colorScheme`) until the
-  default theme (#174) adds the DVL roles: menu `surfaceContainerLowest`, active entry
-  `surfaceContainerHighest`, marker `primary`, text `onSurface`, inactive labels `onSurfaceVariant`.
+  y 1000). They are named constants at the top of `app_shell.dart`, scaled to the screen with the
+  rest of the app ([default-theme.md](default-theme.md#scale)). At a large text size, the labels of
+  the menu wrap and the menu scrolls.
+- Colours are the roles of the current theme ([default theme](default-theme.md#colour-roles)): menu
+  `menuBackground`, active entry `surface2`, marker `accent`, text `text`, inactive labels
+  `textSecondary`.
+- The top of the menu shows the DVL symbol and wordmark (`assets/logo/`, ui-spec 6.3), read
+  « DVL » once by a screen reader.
 - The active entry has a fill, a 6 × 36 marker bar and a bold label, so it is not shown by colour
   alone. The focused entry has the focus ring of the specification (`FocusRing` in
-  `focus_style.dart`: 5 px, 6 px outside the element).
+  `focus_style.dart`: the ring of the theme, 5 px 6 px outside the element in Veillée).
 - The menu scrolls when the window is too short for it, just enough to show the focused entry with
-  its whole ring (the entry grown by `FocusRing.extent`, given to `showOnScreen`).
+  its whole ring (the entry grown by the ring's `DvlFocus.extent`, given to `showOnScreen`).
 
 ## Screen reader
 
@@ -94,9 +98,9 @@ the player) restores that element. Dialogs and the player keep the default Back 
 - The product name at the top of the menu is read « DVL »: it is not a link, so it does not say
   where it would go. The key hint bar is not read: the specification keeps it out of the reading
   order.
-- With the built-in speech synthesis (`--dart-define=SPEECH=true`, Linux), the entry that gets the
-  focus is read out, followed by « selected » for the open section (« Movies, selected »): its name
-  then its state, as in ui-spec 6.7 and 10.
+- With the [built-in speech](screen-reader-check.md#built-in-speech-synthesis) on, the entry that gets the focus is read with its role and state
+  (« Movies, link, selected » for the open section), and the name of a section when the focus
+  enters it (« Home. Big Buck Bunny, 2008, movie, 1 of 3, button »).
 
 ## Tests
 

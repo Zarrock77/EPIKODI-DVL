@@ -22,6 +22,10 @@ metadata itself is in the [database](database.md) (see [enrichment.md](enrichmen
    (`last_used_at`).
 4. **Evict.** Above the cap, the least recently used images lose their files (see below).
 
+Covers embedded in audio files enter the same table, keyed `embedded:<sha256 of the bytes>.<jpg|png>`:
+the index writes their file once, stored as found for both sizes, and the downloads skip them
+([music.md](music.md#covers)).
+
 Downloads run one after the other in a worker thread; the rows are written on the event loop thread,
 like the rest of the library, and so is the route, which updates `last_used_at` (an `async` route).
 A download never runs inside a request. Each body is streamed to a `.part` file of its own (a unique
@@ -97,8 +101,9 @@ the id is an integer and the size one of two words, so no request can read anoth
 - shortcut: an image no item points to any more (the poster changed on TMDB, the item was
   deleted) keeps its row and its files until it is evicted; a cleanup can come with the corrections
   of #104.
-- Only TMDB images are cached for now. Cover Art Archive covers (#101), podcast art (#127) and avatars
-  come with their stories, through the same table.
+- Only TMDB images and embedded audio covers are cached for now. Cover Art Archive covers (#101) and
+  podcast art (#127) come with their stories, through the same table. An evicted embedded cover stays
+  missing until its audio file is read again (`shortcut:` in `library/images.py`).
 - The cap counts the image files only, not the file system blocks they use; it can be exceeded by
   the images of the current run until the next eviction, which follows right after the downloads.
 - A file being sent while it is evicted cannot be deleted on Windows: it stays until the next

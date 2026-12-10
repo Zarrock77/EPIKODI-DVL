@@ -5,6 +5,7 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart';
+import 'player_overlay_test.dart' show listenToAnnouncements;
 
 void main() {
   testWidgets(
@@ -65,6 +66,45 @@ void main() {
 
     expect(link.volumes, [(100, false), (80, false), (80, true)]);
   }, variant: windows);
+
+  testWidgets(
+    'a volume from the phone becomes the volume of the app, is reported and is announced',
+    (tester) async {
+      final link = FakeLink();
+      await pumpApp(tester, SalonApp(client: libraryClient(), link: link));
+      final announced = listenToAnnouncements(tester);
+
+      for (final (level, muted) in [
+        (40, false),
+        (40, true),
+        (40, false),
+        (35, false),
+      ]) {
+        link.playbackController.add(VolumeCommand(level: level, muted: muted));
+      }
+      await tester.pump();
+
+      final volume = PlayerVolumeScope.of(
+        tester.element(find.text('Home').first),
+      );
+      expect((volume.level, volume.muted), (35, false));
+      expect(link.volumes, [
+        (100, false),
+        (40, false),
+        (40, true),
+        (40, false),
+        (35, false),
+      ]);
+      // The words the keyboard keys give for the same change.
+      expect(announced, [
+        'Volume 40 %',
+        'Muted',
+        'Sound on, volume 40 %',
+        'Volume 35 %',
+      ]);
+    },
+    variant: windows,
+  );
 
   test(
     'a play command gets the token only for a URL that points to the daemon',

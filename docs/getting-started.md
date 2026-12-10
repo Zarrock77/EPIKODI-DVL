@@ -56,7 +56,8 @@ flutter run -d windows
 
 The first start compiles for a few minutes. Then, in the window:
 
-1. The app shows a form: add the source `http://127.0.0.1:8080/media` (the default value) and connect.
+1. The library is empty: choose « Add a source », then « A network share (WebDAV) », and « Add the share »
+   (the address `http://127.0.0.1:8080/media` is the default value; see [adding a network share](user/network-share.md)).
 2. The library lists the demo titles. Arrow keys move, Enter opens the details.
 3. Open a film and play it. The install step put free media with their `LICENCES.md` in
    `daemon/media-demo/` (git-ignored); without `--reduced` it installs the whole library (2.9 GB).

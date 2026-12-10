@@ -54,7 +54,7 @@ changes the active profile; the daemon then answers every client for that profil
 |---|---|---|
 | Playback progress and watched mark | `progress` | Read through the catalogue and `GET /continue-watching` ([progress.md](progress.md)) |
 | History (« Continue watching ») | `progress`, last saved first | Same table |
-| Settings of a profile | `profile_setting` | Stored, no route yet: the settings screens come with their stories |
+| Settings of a profile | `profile_setting` | `GET` and `PATCH /profiles/{profile_id}/settings`, see [below](#settings-of-a-profile) |
 | Favourites, lists | `favourite`, `playlist` | Come with #118 |
 
 **Rule for every new per-profile table** (favourites and lists of #118 first):
@@ -76,12 +76,50 @@ changes the active profile; the daemon then answers every client for that profil
 | DELETE | `/profiles/{profile_id}` | `204`; `409` `last_profile` for the last one |
 | GET | `/profiles/active` | The active profile; `409` `no_active_profile` before the TV chose one |
 | POST | `/profiles/{profile_id}/activate` | Make the profile active for every client. `200` with the profile |
+| GET | `/profiles/{profile_id}/settings` | Every setting of the profile, defaults included. Any token |
+| PATCH | `/profiles/{profile_id}/settings` | Body: some keys. `200` with every setting. Local token |
 | GET | `/avatars` | `{"items": [...]}`: `name`, `label` (spoken name), `url` |
 | GET | `/avatars/{name}` | The SVG image (`image/svg+xml`), cached a week by the client |
 
 A change sends both fields, as the generated Dart client always does: a missing `avatar` means
 `null`, the initial. A client uses `avatar_url` and `url` as returned, with its token, and never
 builds them. An unknown profile or avatar is a `404`.
+
+## Settings of a profile
+
+User story #154, task #386. The settings that follow a member of the household: the theme of the TV
+and the subtitle style (#122). They are a closed list, typed and validated by the daemon
+(`ProfileSettings` in `mediad/api/profiles.py`); a client cannot store a key of its own.
+
+| Key | Type and rule | Default |
+|---|---|---|
+| `theme` | Id of a theme the desktop app ships: `veillee` or `repere` ([themes](../desktop/themes.md)) | `veillee` |
+| `subtitle_size` | Percent of the Subtitle text style (ui-spec 4), 50 to 200 | `100` |
+| `subtitle_color` | `#RRGGBB` or `#RRGGBBAA`, upper case | `#FFFFFF` |
+| `subtitle_background` | `#RRGGBB` or `#RRGGBBAA`, upper case | `#000000C7` (`scrim`, black at 78 %) |
+| `subtitle_delay_ms` | Milliseconds, -60000 to 60000; positive shows the subtitles later | `0` |
+
+- `GET` answers every key, with its default when the profile never set it. Any token reads them,
+  so a phone can show them.
+- `PATCH` is a partial change: only the keys in the body change, and `null` resets a key to its
+  default (its row is deleted). An unknown key or a wrong value is a `422` and nothing is saved. It
+  needs the local token, like every other change of a profile.
+- The generated Dart client sends every key of `ProfileSettingsChange`, `null` included, so a call
+  through it resets the keys it does not set. A client that changes one key sends that key only, in
+  a raw request (the desktop app does for `theme`, and sends the four `subtitle_*` keys together); a
+  key never sent keeps following the daemon default.
+- The desktop app offers a smaller set of subtitle values than the daemon accepts (sizes 75 to 200 %,
+  four colours, three backgrounds, -5 s to +5 s); it reads any other value as the nearest one it
+  offers ([desktop settings](../desktop/settings.md#subtitles)).
+- A change of at least one key publishes `profile.settings_changed` with the `profile_id` on
+  `/ws/events` ([events.md](events.md)), so the TV applies a change made from another client.
+- The values are stored as JSON text in `profile_setting`, one row per key that was set. A key the model no longer has is ignored when read. Adding a key is an additive
+  change (ADR 0003, section 5): a new field with a default.
+- The theme list is fixed in the daemon (`THEMES`). `shortcut:` a theme shipped by an extension
+  (#149) has to be added to it.
+- Per profile id, unlike the other per-profile routes that use the active profile: the TV changes
+  the settings of the profile it shows, and a phone reads those of the active one through
+  `GET /profiles/active` first.
 
 ## Avatars
 
@@ -108,7 +146,7 @@ The images are SVG: a client draws them with an SVG renderer. The desktop app us
   `pin_hash` are there for parental control (#131) and not exposed yet.
 - Routes: `mediad/api/profiles.py`. Precise error codes use `ApiError` (`mediad/api/errors.py`).
 - Tests: `tests/test_profiles.py` (first profile, restart, create, change, name and avatar rules,
-  deletion with its data, last profile, avatars; no active profile at first, a phone answered for
+  deletion with its data, last profile, avatars, the settings (defaults, change, reset, `422`, the event, deleted with their profile); no active profile at first, a phone answered for
   the profile the TV chose, the active profile kept across a restart and after a deletion), and the
   permission tables of `tests/test_auth.py`. The separation of the data is tested in
   `tests/test_progress.py` (two profiles, read by the TV and a phone, and a deletion that keeps the

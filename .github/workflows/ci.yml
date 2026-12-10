@@ -51,6 +51,7 @@ jobs:
               - 'apps/desktop/**'
               - 'packages/api_client/**'
               - '.github/workflows/ci.yml'
+              - '.github/scripts/**'
             mobile:
               - 'apps/mobile/**'
               - 'packages/api_client/**'
@@ -77,7 +78,7 @@ jobs:
             echo "::error::The title '$TITLE' is not '<type>(<scope>): <what it does>' (see CONTRIBUTING.md)."
             exit 1
           fi
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - uses: subosito/flutter-action@v2
@@ -107,16 +108,72 @@ jobs:
         working-directory: daemon
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
           cache-dependency-glob: daemon/uv.lock
       - run: uv sync --locked
+      # The pinned Deno of the extensions (checksum checked), so the lifecycle and isolation tests run.
+      - name: Deno
+        run: uv run python scripts/install_deno.py
       - name: Tests
         run: uv run pytest
       - name: Single executable
         run: uv run python scripts/build_exe.py
+
+  daemon-share:
+    name: Daemon against the demo share
+    needs: changes
+    if: needs.changes.outputs.daemon == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: daemon
+    env:
+      # Login of daemon/compose.yaml; the password is drawn at random by the first step.
+      DEMO_SHARE_USER: ci
+      DEMO_SHARE_ROOT: ./share-ci
+    steps:
+      - name: Random share password
+        # No password in the repository (CLAUDE.md): a new one per run, masked in the logs.
+        working-directory: .
+        run: |
+          password=$(openssl rand -hex 16)
+          echo "::add-mask::$password"
+          echo "DEMO_SHARE_PASSWORD=$password" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: daemon/uv.lock
+      - run: uv sync --locked
+      - name: Generated library
+        # A few small files at names of the demo manifest, so the tests know what each must be recognised
+        # as (a movie, an episode with an accent in its name, one to review): no demo media is downloaded in CI.
+        run: |
+          mkdir -p share-ci/Films "share-ci/Series/Caminandes/Saison 1"
+          for name in "Films/Coffee Run.mp4" "Films/Wing It! (2023).mp4" "Films/test5.mkv" \
+                      "Series/Caminandes/Saison 1/Caminandes - Épisode 1 - Llama Drama.mp4" \
+                      "Series/Caminandes/Saison 1/Caminandes 1x02 Gran Dillama.mp4"; do
+            head -c 65536 /dev/urandom > "share-ci/$name"
+          done
+      - name: Start the demo share
+        run: docker compose up --detach --wait --build
+      - name: Integration tests
+        env:
+          MEDIAD_TEST_SHARE_URL: http://127.0.0.1:8080/media
+          MEDIAD_TEST_SHARE_USER: ${{ env.DEMO_SHARE_USER }}
+          MEDIAD_TEST_SHARE_PASSWORD: ${{ env.DEMO_SHARE_PASSWORD }}
+        run: uv run pytest -m integration -rs
+      - name: Share logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop the demo share
+        if: always()
+        run: docker compose down
 
   desktop:
     name: Desktop app (${{ matrix.os }})
@@ -153,13 +210,10 @@ jobs:
       - name: Build (Linux)
         if: runner.os == 'Linux'
         run: flutter build linux --release
-      # media_kit downloads libmpv and ANGLE from GitHub releases while CMake runs, once, without a
-      # retry: a download cut short fails the build (« Integrity check failed »). They are fetched
-      # here with retries and kept in the cache; the plugin finds them with the right MD5 and
-      # downloads nothing (docs/ci/pipeline.md).
+      # The media_kit archives with retries, kept in the cache (docs/ci/pipeline.md).
       - name: media_kit archives (Windows)
         if: runner.os == 'Windows'
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             apps/desktop/build/windows/x64/*.7z
@@ -167,28 +221,7 @@ jobs:
       - name: Download the media_kit archives (Windows)
         if: runner.os == 'Windows'
         shell: bash
-        run: |
-          set -euo pipefail
-          # The names, URLs and MD5 sums are read from the plugin, so they follow its version.
-          cmake=windows/flutter/ephemeral/.plugin_symlinks/media_kit_libs_windows_video/windows/CMakeLists.txt
-          dir=build/windows/x64
-          mkdir -p "$dir"
-          value() { sed -n "s/^set($1 \"\(.*\)\")\r\?$/\1/p" "$cmake"; }
-          for archive in LIBMPV ANGLE; do
-            name=$(value "$archive")
-            url=$(value "${archive}_URL")
-            url=${url//"\${$archive}"/$name}
-            md5=$(value "${archive}_MD5")
-            test -n "$name" -a -n "$url" -a -n "$md5"
-            file="$dir/$name"
-            if [ -f "$file" ] && [ "$(md5sum "$file" | cut -d' ' -f1)" = "$md5" ]; then
-              echo "$name: from the cache"
-              continue
-            fi
-            curl --fail --location --retry 5 --retry-all-errors --retry-delay 10 \
-              --output "$file" "$url"
-            echo "$md5  $file" | md5sum --check
-          done
+        run: ../../.github/scripts/media_kit_archives.sh
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: flutter build windows --release
@@ -227,7 +260,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
@@ -258,7 +291,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0  # no moving major tag for this action
+      - uses: astral-sh/setup-uv@v10.4.2  # no moving major tag for this action
         with:
           version: ${{ env.UV_VERSION }}
       - name: Strict build
@@ -291,7 +324,7 @@ jobs:
     # because its part did not change is fine.
     name: CI result
     if: always()
-    needs: [changes, lint, daemon, api-client, desktop, mobile, docs, secrets]
+    needs: [changes, lint, daemon, daemon-share, api-client, desktop, mobile, docs, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed

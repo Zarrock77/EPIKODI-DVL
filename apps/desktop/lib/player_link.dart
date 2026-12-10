@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 /// A "play" command sent by the daemon to the registered player.
 class PlayCommand {
   const PlayCommand({required this.url, required this.title});
@@ -28,6 +30,155 @@ typedef PlayFrom = void Function(NowPlaying media, String url, Duration start);
 /// Why a media is over, as the daemon is told in `stopped`.
 enum StopReason { stopped, ended, error }
 
+/// A key of the remote on the phone, relayed by the daemon (`key`, ADR 0003 section 8).
+enum RemoteKey {
+  up('up'),
+  down('down'),
+  left('left'),
+  right('right'),
+  ok('ok'),
+  back('back'),
+  home('home'),
+  playPause('play_pause');
+
+  const RemoteKey(this.wireName);
+
+  /// The name in the `key` message.
+  final String wireName;
+
+  static final _byWireName = {for (final key in values) key.wireName: key};
+}
+
+/// The longest time a [Duration] holds, in milliseconds.
+const _longestMs = 9223372036854775;
+
+/// A command of the daemon for the media that plays, or for the volume (docs/daemon/player-channel.md).
+sealed class PlaybackCommand {
+  const PlaybackCommand();
+
+  /// The command in [data], or null when it is not one or is malformed.
+  static PlaybackCommand? _parse(Map<dynamic, dynamic> data) => switch (data) {
+    {'type': 'pause'} => const PauseCommand(pause: true),
+    {'type': 'resume'} => const PauseCommand(pause: false),
+    {'type': 'stop'} => const StopCommand(),
+    {'type': 'seek', 'position_ms': final int ms}
+        when ms >= 0 && ms <= _longestMs =>
+      SeekCommand(Duration(milliseconds: ms)),
+    {'type': 'volume', 'level': final int level, 'muted': final bool muted}
+        when level >= 0 && level <= 100 =>
+      VolumeCommand(level: level, muted: muted),
+    {'type': 'audio_track', 'id': final String id} => AudioTrackCommand(id),
+    {'type': 'subtitles', 'id': final String? id} => SubtitlesCommand(id),
+    _ => null,
+  };
+}
+
+/// `pause` ([pause] true) or `resume`.
+final class PauseCommand extends PlaybackCommand {
+  const PauseCommand({required this.pause});
+
+  final bool pause;
+}
+
+/// Leave the media, as the user would.
+final class StopCommand extends PlaybackCommand {
+  const StopCommand();
+}
+
+/// Go to [position], always within the media (the daemon computes it).
+final class SeekCommand extends PlaybackCommand {
+  const SeekCommand(this.position);
+
+  final Duration position;
+}
+
+/// The whole volume of the app: [level] from 0 to 100, and whether it is [muted].
+final class VolumeCommand extends PlaybackCommand {
+  const VolumeCommand({required this.level, required this.muted});
+
+  final int level;
+  final bool muted;
+}
+
+/// Play the audio track [id], an id of the last [MediaTracks] reported.
+final class AudioTrackCommand extends PlaybackCommand {
+  const AudioTrackCommand(this.id);
+
+  final String id;
+}
+
+/// Show the subtitles [id], or none when it is null.
+final class SubtitlesCommand extends PlaybackCommand {
+  const SubtitlesCommand(this.id);
+
+  final String? id;
+}
+
+/// An audio or subtitle track of the media, as the `tracks` report gives it.
+class MediaTrack {
+  const MediaTrack(this.id, {this.language, this.title});
+
+  /// libmpv's id of the track.
+  final String id;
+  final String? language;
+  final String? title;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'language': language,
+    'title': title,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaTrack &&
+      other.id == id &&
+      other.language == language &&
+      other.title == title;
+
+  @override
+  int get hashCode => Object.hash(id, language, title);
+}
+
+/// The tracks of the media that plays and the selected ones (null: no audio, or subtitles off).
+class MediaTracks {
+  const MediaTracks({
+    this.audio = const [],
+    this.subtitles = const [],
+    this.audioId,
+    this.subtitleId,
+  });
+
+  final List<MediaTrack> audio;
+  final List<MediaTrack> subtitles;
+  final String? audioId;
+  final String? subtitleId;
+
+  Map<String, Object?> toJson() => {
+    'type': 'tracks',
+    'audio': [for (final track in audio) track.toJson()],
+    'subtitles': [for (final track in subtitles) track.toJson()],
+    'audio_id': audioId,
+    'subtitle_id': subtitleId,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaTracks &&
+      listEquals(other.audio, audio) &&
+      listEquals(other.subtitles, subtitles) &&
+      other.audioId == audioId &&
+      other.subtitleId == subtitleId;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(audio),
+    Object.hashAll(subtitles),
+    audioId,
+    subtitleId,
+  );
+}
+
 /// The channel on which this app registers as the player (`/ws/player`, protocol in docs/daemon/player-channel.md).
 /// It reconnects by itself, so the daemon may start after the app or restart. It keeps what it reported
 /// (the media that plays, where it is, the volume) and sends it again after each connection.
@@ -50,7 +201,8 @@ class PlayerLink {
   final Duration retryDelay;
   late final Uri _url;
   final _commands = StreamController<PlayCommand>.broadcast();
-  final _pauses = StreamController<bool>.broadcast();
+  final _playback = StreamController<PlaybackCommand>.broadcast();
+  final _keys = StreamController<RemoteKey>.broadcast();
   WebSocket? _socket;
   bool _closed = false;
   PlaybackSession? _session; // the media that plays, null when none does
@@ -58,8 +210,11 @@ class PlayerLink {
 
   Stream<PlayCommand> get commands => _commands.stream;
 
-  /// `pause` (true) and `resume` (false) commands, for the video that is playing.
-  Stream<bool> get pauses => _pauses.stream;
+  /// The commands for the media that plays (pause, resume, stop, seek, tracks) and for the volume.
+  Stream<PlaybackCommand> get playback => _playback.stream;
+
+  /// The keys pressed on the remote of a phone, to handle like the matching keyboard keys.
+  Stream<RemoteKey> get keys => _keys.stream;
 
   /// Connects, and keeps reconnecting until [close].
   void start() => unawaited(_run());
@@ -100,9 +255,12 @@ class PlayerLink {
       _commands.add(
         PlayCommand(url: data['url'] as String, title: data['title'] as String),
       );
-    } else if (data is Map &&
-        (data['type'] == 'pause' || data['type'] == 'resume')) {
-      _pauses.add(data['type'] == 'pause');
+    } else if (data is Map && data['type'] == 'key') {
+      if (RemoteKey._byWireName[data['key']] case final key?) _keys.add(key);
+    } else if (data is Map) {
+      if (PlaybackCommand._parse(data) case final command?) {
+        _playback.add(command);
+      }
     }
   }
 
@@ -148,7 +306,8 @@ class PlayerLink {
     _socket = null;
     await socket?.close();
     await _commands.close();
-    await _pauses.close();
+    await _playback.close();
+    await _keys.close();
   }
 
   /// The media that plays, if any, is over: stopped by the user at its last known position.
@@ -170,6 +329,7 @@ class PlaybackSession {
   Duration _position = Duration.zero;
   Duration _duration;
   bool _playing = true; // `started` means playing, for the daemon too
+  MediaTracks? _tracks; // the last tracks reported, null until known
   int _sentSecond =
       0; // the second of the last position sent; `started` puts the daemon at 0
 
@@ -193,6 +353,14 @@ class PlaybackSession {
       _sentSecond = position.inSeconds;
       _link._send(_positionMessage());
     }
+  }
+
+  /// The tracks of the media, when they or the selection change: sends `tracks` once per change. The
+  /// daemon keeps them for the phone, which picks a track by its id.
+  void reportTracks(MediaTracks tracks) {
+    if (!_current || tracks == _tracks) return;
+    _tracks = tracks;
+    _link._send(tracks.toJson());
   }
 
   /// The media cannot be played: sends `error` with a short [code] and the [detail] of the player,
@@ -233,7 +401,7 @@ class PlaybackSession {
     'playing': _playing,
   };
 
-  /// After a connection: what plays, then where it is (`paused` carries the position too).
+  /// After a connection: what plays, where it is (`paused` carries the position too), then its tracks.
   void _sendState() {
     _sentSecond = _position.inSeconds;
     _link
@@ -243,5 +411,6 @@ class PlaybackSession {
             ? _positionMessage()
             : {'type': 'paused', 'position_ms': _position.inMilliseconds},
       );
+    if (_tracks case final tracks?) _link._send(tracks.toJson());
   }
 }

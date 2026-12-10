@@ -6,7 +6,7 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'poster_grid.dart';
 import 'sources_page.dart';
-import 'speech.dart';
+import 'theme.dart';
 
 /// What a library section lists.
 enum LibraryKind {
@@ -26,7 +26,6 @@ enum LibraryKind {
 }
 
 /// Measures of the states of a section (ui-spec 6.13), in pixels of the 1920 × 1080 design canvas.
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class _StateMeasures {
   static const iconSize = 96.0;
   static const gap = 24.0;
@@ -44,7 +43,6 @@ class LibrarySection extends StatefulWidget {
     required this.onSourcesChanged,
     this.onOpen,
     this.routes,
-    this.speak,
     this.defaultShareUrl = 'http://127.0.0.1:8080/media',
     this.pollEvery = const Duration(seconds: 1),
   });
@@ -65,7 +63,6 @@ class LibrarySection extends StatefulWidget {
   /// Tells when a page pushed above the section closes (a movie page, the player): the library is
   /// read again, in place, as the states of its posters may have changed. Null: it is not.
   final RouteObserver<PageRoute<void>>? routes;
-  final Speak? speak;
 
   /// The share URL proposed when adding a network source.
   final String defaultShareUrl;
@@ -267,7 +264,6 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
               load: _list,
               icon: kind.icon,
               onOpen: widget.onOpen,
-              speak: widget.speak,
             ),
           },
         ),
@@ -285,8 +281,7 @@ class _Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -294,9 +289,8 @@ class _Waiting extends StatelessWidget {
           liveRegion: true,
           child: Text(
             text,
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+            style: DvlTheme.of(context).text.body
+                .copyWith(color: color(ColorRole.textSecondary)),
           ),
         ),
         const SizedBox(height: _StateMeasures.gap),
@@ -312,7 +306,7 @@ class _Waiting extends StatelessWidget {
                       width: PosterMeasures.width,
                       height: PosterMeasures.height,
                       decoration: BoxDecoration(
-                        color: colors.surfaceContainerHigh,
+                        color: color(ColorRole.surface2),
                         borderRadius: BorderRadius.circular(
                           PosterMeasures.radius,
                         ),
@@ -342,8 +336,8 @@ class _EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -351,7 +345,7 @@ class _EmptyState extends StatelessWidget {
           Icon(
             kind.icon,
             size: _StateMeasures.iconSize,
-            color: colors.onSurfaceVariant,
+            color: color(ColorRole.textSecondary),
           ),
           const SizedBox(height: _StateMeasures.gap),
           Semantics(
@@ -359,9 +353,7 @@ class _EmptyState extends StatelessWidget {
             headingLevel: 2,
             child: Text(
               hasSources ? 'No ${kind.noun} yet' : 'The library is empty',
-              style: theme.textTheme.headlineLarge?.copyWith(
-                color: colors.onSurface,
-              ),
+              style: text.sectionTitle,
               textAlign: TextAlign.center,
             ),
           ),
@@ -370,9 +362,7 @@ class _EmptyState extends StatelessWidget {
             hasSources
                 ? 'Your sources hold no ${kind.noun}. Add a folder or a network share that does.'
                 : 'Add a folder of this computer or a network share.',
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: colors.onSurface,
-            ),
+            style: text.body,
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: _StateMeasures.gap),

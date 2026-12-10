@@ -5,33 +5,96 @@
 The mobile app is the remote control of the media center (see
 `docs/adr/0002-daemon-clients-architecture.md`). It plays nothing and keeps no data of its own,
 only its device token. It **discovers the daemon over mDNS** (S0 criterion 4), **pairs** with it
-(`docs/adr/0004-pairing-and-authentication.md`) and proves the pairing with an authenticated
-`GET /sources`. Playback commands come later.
+(`docs/adr/0004-pairing-and-authentication.md`), then opens the **remote**: a status line and four
+tabs that the next user stories fill.
 
-Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). Package id
-`dev.salon.salon_mobile`, a neutral placeholder until the group picks the product name.
+Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). The Android label is
+**DVL**; the package id stays `dev.salon.salon_mobile` (and the Dart package `salon_mobile`), a
+neutral placeholder that nobody sees.
 
-## Files
+## Structure
 
-| File | Role |
-|---|---|
-| `lib/main.dart` | Entry point and `RemoteApp` (theme), takes the discovery, the pairing client and the token store |
-| `lib/discovery.dart` | `DaemonEndpoint`, `DaemonDiscovery` interface, `NsdDaemonDiscovery`, `parseAddress` (manual entry), `defaultPort` |
-| `lib/pairing_client.dart` | `PairingClient` interface, `HttpPairingClient` (built on the generated `packages/api_client`), `PairingException` |
-| `lib/token_store.dart` | `TokenStore` interface, `SecureTokenStore` (`flutter_secure_storage`) |
-| `lib/home_page.dart` | List of daemons found, "Enter the address by hand" button and its dialog; either way opens the daemon page |
-| `lib/daemon_page.dart` | Pairing form, then the sources of the daemon and the entry to the benchmark |
-| `lib/latency_page.dart`, `lib/latency_stats.dart` | Latency benchmark screen, and its statistics (pure Dart) |
-| `test/fakes.dart` | Fake discovery, token store and pairing client shared by the widget tests |
-| `test/*_test.dart` | Offline tests: `MockClient` for the HTTP client, fakes for the screens |
+`lib/` is split by role. A folder only depends on the ones above it in this table.
+
+| Folder | Role | Files |
+|---|---|---|
+| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`) |
+| `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center, Forget, its sources) |
+| `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
+| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
+| `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
+| `lib/main.dart` | Entry point: `RemoteApp` gets the discovery, the connector and the QR scanner | |
+| `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |
+| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, scanner, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
+
+### The session
+
+`DaemonConnector` opens the sessions: `pair` (`POST /pair`, then stores the token) or `stored`
+(the token already stored for that endpoint, no call); `daemonId` calls the open `GET /health`
+for the [reconnection at launch](discovery-and-pairing.md#reconnecting-at-launch). A `DaemonSession` holds the endpoint and one
+generated `RestClient` on a `Dio` built by `daemonDio`: base URL `http://host:port`, 5 s timeouts and
+the `Authorization: Bearer` header. Every screen after pairing calls the daemon through
+`session.call((rest) => rest.<group>.<route>())`, never with its own `Dio`. The connector also takes
+an optional `HttpClientAdapter`: the app passes none, tests pass a `FakeDaemon`, so every screen
+runs offline.
+
+### Errors
+
+`session.call` turns any failure into an `AppError` (`AppError.from`). It reads the `code` of the
+ADR 0003 error body, or falls back on the status when the body has none:
+
+| Answer | `AppErrorKind` | What the app does |
+|---|---|---|
+| `unauthorized` (401) | `unauthorized` | the session sets `unpaired`; the shell drops the token and goes back to pairing |
+| 401 or 403 on `POST /pair` | `codeRefused` | "Code refused" under the form |
+| `too_many_attempts` (429) | `tooManyAttempts` | "blocked for about N minutes", from `Retry-After` |
+| `player_not_connected` (409) | `playerNotConnected` | "No player is connected: open DVL on the TV" |
+| `source_unreachable` (502) | `sourceUnreachable` | "A source of the media center does not answer" |
+| no answer (network, timeout), or the connection lost during a call | `unreachable` | "The media center does not answer", with Retry |
+| anything else, or a body outside the schema | `unexpected` | "answered something unexpected" |
+
+`AppError.message` gives the sentence for the user: what happened and what to do (ui-spec 12).
+
+### State
+
+No state management package. Each screen is a `StatefulWidget` that keeps what it shows and calls
+`setState`. The only state shared between screens is the session, passed to each screen, and its
+`unpaired` `ValueNotifier`, which the shell listens to. That is a few lines; a package would add a
+dependency and a concept for nothing yet. To reconsider when two screens must show the same live
+data (the player state of #162, for example).
+
+### The remote shell
+
+`RemoteShell` follows ui-spec section 9: the status line (media center name, "Connected" chip,
+Settings button) and the tab bar Remote, Library, Queue, Send. Each tab shows an empty state that
+names the user story that will fill it (#161, #163, #163, #164). Settings lists the sources of the
+media center, the proof that the session works, and the developer tools when enabled.
+
+### Adding a screen
+
+1. Create `lib/screens/<name>_screen.dart`, a `StatefulWidget` that takes the `DaemonSession` (and
+   nothing else it can get from it). A tab of the shell replaces its empty state in
+   `remote_shell.dart`.
+2. Call the daemon only through `session.call((rest) => ...)` and catch `AppError`: show
+   `AlertBox(title: error.title, message: error.message)`. Do not handle `unauthorized`: the
+   shell already sends the user back to pairing. A route missing from `RestClient` means the
+   daemon's OpenAPI schema changed: regenerate `packages/api_client`, never write the call by hand.
+3. Build it from the theme: colours from `DvlTheme.of(context).color`, text styles from `.text`,
+   sizes from `DvlSizes`, actions with `DvlButton`, never a hex code or a size of your own
+   ([theme](theme.md)). Give every interactive widget a label and a 48 dp target.
+4. Test it offline: `test/<name>_screen_test.dart` pumps it in `themed(...)` with a session on a
+   `FakeDaemon` that answers the routes it calls; add it to the map of
+   `test/accessibility_test.dart`, which checks the guidelines and the 200 % text size.
+5. Document it here (the structure table) or on its own page listed below and in `mkdocs.yml`.
 
 ## Pages
 
 | Page | What is in it |
 |---|---|
-| [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon, and the manual address used when discovery does not work |
-| [technical-choices.md](technical-choices.md) | Token storage, the mDNS package, the Android configuration |
+| [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
+| [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
+| [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |
 | [accessibility.md](accessibility.md) | What is implemented and tested, what is not |
-| [run-and-test.md](run-and-test.md) | Commands, and the three ways to try the app (phone, emulator, network without multicast) |
+| [run-and-test.md](run-and-test.md) | Run on an emulator (manual address `10.0.2.2:8000`, no mDNS) or a real phone, the tests and the CI job |
 | [known-limits.md](known-limits.md) | Shortcuts, and what is verified or not |

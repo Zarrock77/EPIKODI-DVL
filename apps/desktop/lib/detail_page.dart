@@ -4,12 +4,11 @@ import 'components.dart';
 import 'daemon_client.dart';
 import 'player_link.dart';
 import 'poster_grid.dart';
-import 'speech.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Measures of the detail pages, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
-/// 3.2, 6.2, 6.6 and 6.10).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
+/// 3.2, 6.2, 6.6 and 6.10), scaled to the screen by `TvCanvas`.
 abstract final class DetailMeasures {
   static const side = 96.0; // the margins of a full-screen screen
   static const top = 48.0;
@@ -69,20 +68,17 @@ class _DetailFrameState extends State<DetailFrame> {
       position.minScrollExtent,
       position.maxScrollExtent,
     );
+    final motion = DvlTheme.of(context).motion;
     if (MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(to);
     } else {
-      _scroll.animateTo(
-        to,
-        duration: PosterMeasures.scrollDuration,
-        curve: Curves.easeOutCubic,
-      );
+      _scroll.animateTo(to, duration: motion.scroll, curve: motion.curve);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final background = Theme.of(context).scaffoldBackgroundColor;
+    final background = DvlTheme.of(context).color(ColorRole.background);
     final backdrop = widget.backdrop;
     Color veil(double opacity) => background.withValues(alpha: opacity);
     return Scaffold(
@@ -214,16 +210,14 @@ class DetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final text = DvlTheme.of(context).text;
     final detail = this.detail;
     final facts = this.facts;
     final state = WatchState.of(progress);
     final overview = detail?.overview;
     final cast = detail?.cast ?? const [];
-    final secondary = theme.textTheme.titleLarge?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
+    final secondary = text.body.copyWith(color: color(ColorRole.textSecondary));
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -245,12 +239,7 @@ class DetailHeader extends StatelessWidget {
                 Semantics(
                   header: true,
                   headingLevel: 1,
-                  child: Text(
-                    detail?.title ?? title,
-                    style: theme.textTheme.displayLarge?.copyWith(
-                      color: colors.onSurface,
-                    ),
-                  ),
+                  child: Text(detail?.title ?? title, style: text.screenTitle),
                 ),
                 if (facts.isNotEmpty) Text(facts.join(' · '), style: secondary),
                 if (state != null) ...[
@@ -288,10 +277,7 @@ class DetailHeader extends StatelessWidget {
                       overflow: overviewLines == null
                           ? null
                           : TextOverflow.ellipsis,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: colors.onSurface,
-                        height: 1.35,
-                      ),
+                      style: text.lead,
                     )
                   else
                     Text('No description available.', style: secondary),
@@ -300,12 +286,7 @@ class DetailHeader extends StatelessWidget {
                     Semantics(
                       header: true,
                       headingLevel: 2,
-                      child: Text(
-                        'Cast',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          color: colors.onSurface,
-                        ),
-                      ),
+                      child: Text('Cast', style: text.sectionTitle),
                     ),
                     const SizedBox(height: DetailMeasures.smallGap),
                     Text(
@@ -316,7 +297,7 @@ class DetailHeader extends StatelessWidget {
                             null => member.name,
                           },
                       ].join(' · '),
-                      style: secondary?.copyWith(height: 1.35),
+                      style: secondary,
                     ),
                   ],
                 ],
@@ -380,13 +361,12 @@ class Attribution extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: DetailMeasures.gap),
       child: Text(
         text,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+        style: DvlTheme.of(context).text.bodySmall.copyWith(
+          color: DvlTheme.of(context).color(ColorRole.textSecondary),
         ),
       ),
     );
@@ -401,13 +381,12 @@ class Waiting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       liveRegion: true,
       child: Text(
         text,
-        style: theme.textTheme.titleLarge?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+        style: DvlTheme.of(context).text.body.copyWith(
+          color: DvlTheme.of(context).color(ColorRole.textSecondary),
         ),
       ),
     );
@@ -426,7 +405,6 @@ class MoviePage extends StatefulWidget {
     required this.movie,
     required this.onPlay,
     this.routes,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -439,9 +417,6 @@ class MoviePage extends StatefulWidget {
   /// Tells when a page pushed above this one closes. Null: the details are read once.
   final RouteObserver<PageRoute<void>>? routes;
 
-  /// Built-in speech synthesis: reads the button that gets the focus. Null: silent.
-  final Speak? speak;
-
   @override
   State<MoviePage> createState() => _MoviePageState();
 }
@@ -449,9 +424,6 @@ class MoviePage extends StatefulWidget {
 class _MoviePageState extends State<MoviePage> with RouteAware {
   MovieDetail? _detail;
   String? _error;
-
-  /// The title is read with the first button focused, as the screen is announced on arrival.
-  var _announced = false;
 
   @override
   void initState() {
@@ -505,12 +477,6 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
     );
   }
 
-  void _focused(String label) {
-    final title = _detail?.title ?? widget.movie.title;
-    widget.speak?.call(_announced ? label : '$title. $label');
-    _announced = true;
-  }
-
   List<Widget> _actions(WatchProgress progress) {
     final resumeAt = progress.resumeAt;
     if (resumeAt == null) {
@@ -521,7 +487,6 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
           primary: true,
           autofocus: true,
           onPressed: () => _play(Duration.zero),
-          onFocused: () => _focused('Play'),
         ),
       ];
     }
@@ -534,13 +499,11 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
         primary: true,
         autofocus: true,
         onPressed: () => _play(resumeAt),
-        onFocused: () => _focused(resume),
       ),
       DvlButton(
         label: 'Start over',
         icon: Icons.replay,
         onPressed: () => _play(Duration.zero),
-        onFocused: () => _focused('Start over'),
       ),
     ];
   }

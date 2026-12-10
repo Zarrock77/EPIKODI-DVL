@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
+import 'package:salon_desktop/subtitle_style.dart';
 
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(
@@ -145,6 +147,19 @@ class FakeClient implements DaemonClient {
 
   /// The kind, content and name of each source added, in order.
   final addedAs = <(String, String, String)>[];
+
+  /// The user name and password of each source added, in order.
+  final addedLogins = <(String?, String?)>[];
+
+  /// How a share fails its check, in `checkSource` and in `addSource` of a share as on the daemon;
+  /// null: it answers.
+  DaemonException? shareRefusal;
+
+  /// When set, `addSource` answers only once it completes, as when the daemon checks a slow share.
+  Completer<void>? addHeld;
+
+  /// The url, user name and password of each check, in order.
+  final checked = <(String, String?, String?)>[];
   final removed = <String>[];
   String? removeError;
 
@@ -251,6 +266,49 @@ class FakeClient implements DaemonClient {
   Future<List<AvatarChoice>> avatars() async {
     if (avatarsError != null) throw DaemonException(avatarsError!);
     return avatarChoices;
+  }
+
+  /// The answers of `subtitles` by media id; none for a media missing here.
+  Map<int, List<SubtitleFile>> subtitleFiles = {};
+
+  @override
+  Future<List<SubtitleFile>> subtitles(int mediaId) async {
+    _reach();
+    return subtitleFiles[mediaId] ?? const [];
+  }
+
+  /// The theme saved for each profile; a profile not listed has the default one.
+  final themes = <int, String>{};
+
+  /// The reasons the daemon gives to refuse reading or saving the settings of a profile.
+  String? settingsError;
+  String? saveSettingsError;
+
+  @override
+  Future<String> profileTheme(int id) async {
+    if (settingsError != null) throw DaemonException(settingsError!);
+    return themes[id] ?? 'veillee';
+  }
+
+  @override
+  Future<void> saveProfileTheme(int id, String theme) async {
+    if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
+    themes[id] = theme;
+  }
+
+  /// The subtitle style saved for each profile; a profile not listed has the default one.
+  final subtitleStyles = <int, SubtitleStyle>{};
+
+  @override
+  Future<SubtitleStyle> subtitleStyle(int id) async {
+    if (settingsError != null) throw DaemonException(settingsError!);
+    return subtitleStyles[id] ?? const SubtitleStyle();
+  }
+
+  @override
+  Future<void> saveSubtitleStyle(int id, SubtitleStyle style) async {
+    if (saveSettingsError != null) throw DaemonException(saveSettingsError!);
+    subtitleStyles[id] = style;
   }
 
   @override
@@ -372,9 +430,12 @@ class FakeClient implements DaemonClient {
     String? username,
     String? password,
   }) async {
+    if (addHeld case final held?) await held.future;
     if (addError != null) throw DaemonException(addError!);
+    if (kind == 'webdav' && shareRefusal != null) throw shareRefusal!;
     added.add(url);
     addedAs.add((kind, content, name));
+    addedLogins.add((username, password));
     final source = Source(
       's${known.length + 1}',
       url,
@@ -384,6 +445,19 @@ class FakeClient implements DaemonClient {
     );
     known = [...known, source];
     return source;
+  }
+
+  @override
+  Future<void> checkSource(
+    String url, {
+    required String name,
+    String kind = 'webdav',
+    String content = 'mixed',
+    String? username,
+    String? password,
+  }) async {
+    checked.add((url, username, password));
+    if (shareRefusal != null) throw shareRefusal!;
   }
 
   @override
@@ -474,6 +548,36 @@ Future<void> backToMenu(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// From a row of Settings that is not a value picker, opens the tab [name] with the arrows and Enter: the
+/// focus is then in its panel.
+Future<void> openSettingsTab(WidgetTester tester, String name) async {
+  Future<void> press(LogicalKeyboardKey key) async {
+    await tester.sendKeyEvent(key);
+    await tester.pumpAndSettle();
+  }
+
+  await press(LogicalKeyboardKey.arrowLeft); // to the open tab
+  final tab = tester
+      .widget<FocusableActionDetector>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is FocusableActionDetector &&
+              widget.focusNode?.debugLabel == 'Settings tab: $name',
+        ),
+      )
+      .focusNode!;
+  final rows =
+      (tab.rect.top - FocusManager.instance.primaryFocus!.rect.top) /
+      tab.rect.height;
+  for (var i = 0; !tab.hasFocus && i < rows.abs(); i++) {
+    await press(
+      rows > 0 ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowUp,
+    );
+  }
+  expect(tab.hasFocus, isTrue, reason: 'the tab « $name » is not reached');
+  await press(LogicalKeyboardKey.enter);
+}
+
 /// The daemon side of the player channel, replaced by a controller the test pushes commands into.
 class FakeLink implements PlayerLink {
   final controller = StreamController<PlayCommand>.broadcast();
@@ -481,8 +585,21 @@ class FakeLink implements PlayerLink {
   @override
   Stream<PlayCommand> get commands => controller.stream;
 
+  /// The commands for the media and the volume, as the daemon relays them. Synchronous, as
+  /// [keyController].
+  final playbackController = StreamController<PlaybackCommand>.broadcast(
+    sync: true,
+  );
+
   @override
-  Stream<bool> get pauses => const Stream.empty();
+  Stream<PlaybackCommand> get playback => playbackController.stream;
+
+  /// The keys of the phone's remote, as the daemon relays them. Synchronous: a key added is pressed
+  /// at once, as `sendKeyEvent` does with a keyboard key.
+  final keyController = StreamController<RemoteKey>.broadcast(sync: true);
+
+  @override
+  Stream<RemoteKey> get keys => keyController.stream;
 
   @override
   String? token;

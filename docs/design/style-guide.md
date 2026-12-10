@@ -51,6 +51,25 @@ relative luminance formula.
 
 The mockup still uses the old border `#5C6175` (2.99:1, fails); the value above replaces it.
 
+### Checked contrast (Repère)
+
+| Pair | Ratio | Pair | Ratio |
+|---|---|---|---|
+| Text / background | 21.00 | Accent / background | 14.88 |
+| Text / surface 2 (worst surface) | 14.16 | Accent / surface 2 | 10.03 |
+| Secondary text / background | 14.45 | On-accent text / accent | 14.88 |
+| Secondary text / surface 2 | 9.74 | Focus / background | 21.00 |
+| Border / background | 6.08 | Border / surface | 5.24 |
+| Error / surface 2 | 6.94 | Success, warning / surface 2 | 10.13, 8.14 |
+
+### Automatic check
+
+Every theme file of the desktop app is checked against the full list of pairs (text, secondary text
+and accent on the four backgrounds, on-accent on accent, status colours, focus ring and borders) by
+the app when it loads the theme and by `test/theme_test.dart` (#389). The list and the rule are in
+[theme format, contrast](theme-format.md#contrast). A failing pair is reported to the design owner;
+never change a colour value without them.
+
 Rules that do not depend on the values:
 
 - colour is never the only signal: a status is written (« Vu », « 9 min restantes ») and has an icon;

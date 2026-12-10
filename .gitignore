@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+secret.key
 
 # Python
 __pycache__/
@@ -35,3 +36,7 @@ media-demo/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Installers built locally (packaging/)
+packaging/windows/Output/
+*.deb

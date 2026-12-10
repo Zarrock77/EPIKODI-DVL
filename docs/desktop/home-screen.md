@@ -4,8 +4,9 @@ Part of the [desktop app documentation](README.md). Screen T04 of the
 [interface specification](../design/ui-spec.md), sections 6.6 and 6.10; user story #114, tasks #283,
 #284 and #285.
 
-Home is the section of the [app shell](app-shell.md) the app opens on. It shows seven rows, in this
-order: « Continue watching », « Recently added », then one row per section: Movies, Series, Music,
+Home is the section of the [app shell](app-shell.md) the app opens on. The theme orders its rows and
+may hide some (`home.rows` of the [theme format](../design/theme-format.md#home-rows)); both shipped
+themes show the seven rows, in this order: « Continue watching », « Recently added », then one row per section: Movies, Series, Music,
 Podcasts and Extensions. The [slot of the extension widgets](#the-widget-slot) is reserved between
 « Recently added » and Movies. « Continue watching » is the one of the active profile, shown in the
 header of the [app shell](app-shell.md#how-it-works).
@@ -117,9 +118,12 @@ title.
 - The kind is spoken only in « Recently added », which mixes movies and series, whose type icon shows
   it on screen. The time left is rounded up to the minute; « in progress » comes alone when the player
   reported no duration.
-- The built-in speech synthesis reads the same label when a poster gets the focus.
+- The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the same label, with its role, when a poster gets the focus.
 
 ## The widget slot
+
+A theme does not move the slot: it follows « Recently added » wherever the theme puts that row, and comes
+first when the theme hides it ([theme format](../design/theme-format.md#home-rows)).
 
 The place of the widgets of the extensions (ADR 0006, section 5), reserved now and drawn with the
 first widget (#153). No extension can draw one yet, so the slot is empty: nothing is drawn (no

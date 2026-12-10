@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'daemon_client.dart';
+import 'theme.dart';
 
 /// Measures of the watch marks, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.6 and 6.9).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class WatchMeasures {
   static const badgeInset = 10.0; // from the top and left edges of a poster
   static const badgeHeight = 37.0;
@@ -15,7 +15,6 @@ abstract final class WatchMeasures {
   static const badgePaddingRight = 14.0;
   static const badgeIconSize = 22.0;
   static const badgeIconGap = 6.0;
-  static const scrimOpacity = 0.78; // black
   static const barHeight = 10.0;
   static const barWidth = 560.0; // the bar of the home hero
   static const barTextGap = 24.0;
@@ -87,12 +86,11 @@ class WatchBadge extends StatelessWidget {
 
   final WatchState state;
 
-  /// The backing: black at 78 %, whatever the poster under it.
-  static const scrim = Color.fromRGBO(0, 0, 0, WatchMeasures.scrimOpacity);
-
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final color = DvlTheme.of(context).color;
+    // White on the `scrim` (black at 78 %), whatever the poster under it, as over the player veils.
+    final ink = color(ColorRole.playerText);
     return ExcludeSemantics(
       child: Container(
         constraints: const BoxConstraints(minHeight: WatchMeasures.badgeHeight),
@@ -101,27 +99,21 @@ class WatchBadge extends StatelessWidget {
           right: WatchMeasures.badgePaddingRight,
         ),
         decoration: BoxDecoration(
-          color: scrim,
+          color: color(ColorRole.scrim),
           borderRadius: BorderRadius.circular(WatchMeasures.badgeRadius),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              state.icon,
-              size: WatchMeasures.badgeIconSize,
-              color: Colors.white,
-            ),
+            Icon(state.icon, size: WatchMeasures.badgeIconSize, color: ink),
             const SizedBox(width: WatchMeasures.badgeIconGap),
             Flexible(
               child: Text(
                 state.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: DvlTheme.of(context).text.labelSmall
+                    .copyWith(color: ink),
               ),
             ),
           ],
@@ -145,8 +137,7 @@ class WatchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
     final part = progress.part;
     final left = progress.timeLeft;
     return ExcludeSemantics(
@@ -163,11 +154,11 @@ class WatchBar extends StatelessWidget {
                   WatchMeasures.barHeight / 2,
                 ),
                 child: ColoredBox(
-                  color: colors.surfaceContainerHighest,
+                  color: color(ColorRole.surface2),
                   child: FractionallySizedBox(
                     alignment: Alignment.centerLeft,
                     widthFactor: part,
-                    child: ColoredBox(color: colors.primary),
+                    child: ColoredBox(color: color(ColorRole.accent)),
                   ),
                 ),
               ),
@@ -175,9 +166,8 @@ class WatchBar extends StatelessWidget {
           if (left != null)
             Text(
               '${shortDuration(left)} left',
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
+              style: DvlTheme.of(context).text.bodySmall
+                  .copyWith(color: color(ColorRole.textSecondary)),
             ),
         ],
       ),

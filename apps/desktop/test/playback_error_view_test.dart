@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:salon_desktop/main.dart' show appTheme;
 import 'package:salon_desktop/playback_failure.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/theme.dart';
 
-import 'daemon_gate_test.dart' show contrast;
 import 'player_overlay_test.dart' show Calls, hasFocus;
+import 'semantics_check.dart';
 
 const back = 'Back to the library';
 const failure = PlaybackFailure.notFound;
@@ -40,7 +40,7 @@ Future<void> showOnPlayer(WidgetTester tester, Widget child) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
-      theme: appTheme,
+      theme: ThemeCatalog.shipped.defaultTheme.data,
       home: Scaffold(backgroundColor: Colors.black, body: child),
     ),
   );
@@ -54,6 +54,7 @@ void main() {
   testWidgets(
     'says what happened and what to do, with the alert icon, and announces it at once',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final announced = listenToAnnouncements(tester);
       await showOnPlayer(
         tester,
@@ -72,6 +73,8 @@ void main() {
         '${failure.title}. ${failure.advice}',
       );
       expect(announced.single['assertiveness'], Assertiveness.assertive.index);
+      expectReadableFocus(tester);
+      semantics.dispose();
     },
   );
 

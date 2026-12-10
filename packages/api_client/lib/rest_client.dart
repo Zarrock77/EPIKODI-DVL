@@ -6,34 +6,41 @@ import 'package:dio/dio.dart';
 
 import 'catalogue/catalogue_client.dart';
 import 'profiles/profiles_client.dart';
+import 'extensions/extensions_client.dart';
 import 'health/health_client.dart';
 import 'pairing/pairing_client.dart';
 import 'devices/devices_client.dart';
 import 'sources/sources_client.dart';
 import 'player/player_client.dart';
+import 'remote/remote_client.dart';
 
-/// mediad (POC) `v0.1.0`
+/// mediad (POC) `v1`
 class RestClient {
   RestClient(Dio dio, {String? baseUrl}) : _dio = dio, _baseUrl = baseUrl;
 
   final Dio _dio;
   final String? _baseUrl;
 
-  static String get version => '0.1.0';
+  static String get version => '1';
 
   CatalogueClient? _catalogue;
   ProfilesClient? _profiles;
+  ExtensionsClient? _extensions;
   HealthClient? _health;
   PairingClient? _pairing;
   DevicesClient? _devices;
   SourcesClient? _sources;
   PlayerClient? _player;
+  RemoteClient? _remote;
 
   CatalogueClient get catalogue =>
       _catalogue ??= CatalogueClient(_dio, baseUrl: _baseUrl);
 
   ProfilesClient get profiles =>
       _profiles ??= ProfilesClient(_dio, baseUrl: _baseUrl);
+
+  ExtensionsClient get extensions =>
+      _extensions ??= ExtensionsClient(_dio, baseUrl: _baseUrl);
 
   HealthClient get health => _health ??= HealthClient(_dio, baseUrl: _baseUrl);
 
@@ -47,4 +54,6 @@ class RestClient {
       _sources ??= SourcesClient(_dio, baseUrl: _baseUrl);
 
   PlayerClient get player => _player ??= PlayerClient(_dio, baseUrl: _baseUrl);
+
+  RemoteClient get remote => _remote ??= RemoteClient(_dio, baseUrl: _baseUrl);
 }

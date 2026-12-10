@@ -9,7 +9,9 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 ## Sections
 
-There are two sections. **Devices and remote** (T26) is open when the screen opens; its panel holds:
+There are five sections, in the order of ui-spec 7: Accessibility, Subtitles, Display and themes,
+Devices and remote, then Sources. **Accessibility** (T20) is open when the screen opens, see
+[below](#built-in-speech-setting). **Devices and remote** (T26) holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
   is reloaded when the dialog closes, so a phone paired meanwhile shows up.
@@ -32,20 +34,93 @@ share. »), that opens the [sources page](sources.md). When the page closes, the
 and Series to read the library again (`onSourcesChanged`). The sources belong to the administration
 screens (T30); the tab stands for them until those exist (`shortcut:` in `settings_page.dart`).
 
-The other sections of T20 to T27 (accessibility, subtitles, display and themes, playback, profile,
-parental control, system) come with their own user stories; each one adds a tab and its panel.
+## Built-in speech setting
+
+Under the Eyebrow title « Reading and vision », one switch row (ui-spec 6.8): **Speech**, « Reads
+aloud the element that gets the focus. Not with a screen reader (NVDA, Orca): both would speak. »,
+off by default. Enter (or a click) turns it on or off at once, and « Setting applied. » is
+announced; turned on, the speech reads the row straight away. What it reads is described in
+[screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis).
+
+The switch is the one of ui-spec 6.8: a track of 84 × 44 with its knob (a check on it when on), and
+its state written at its left, « On » or « Off », so the state is never told by the knob or the
+colour alone. The row is read « Speech, switch, off » with its description as the hint.
+
+The setting belongs to **this device**, not to a profile and not to the daemon (`DeviceSettings`,
+`lib/device_settings.dart`): a blind person needs it before choosing a profile, and on the startup
+error screen, before the daemon answers. It is a small JSON file, `{"speech": true}`, in the user's
+configuration folder: `%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json`
+(by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
+unreadable file gives the defaults. A file that cannot be written leaves the setting on until the
+app quits, and says so under the row, with an icon, announced (« The setting could not be saved:
+… »).
+
+## Subtitles
+
+**Subtitles** (T21, user story #122, task #377) sets how the subtitles of the active profile look,
+in four value pickers (ui-spec 6.8), then shows a preview:
+
+| Row | Values (Left, Right) | Default |
+|---|---|---|
+| Size | 75 %, 100 %, 125 %, 150 %, 175 %, 200 % of the Subtitle style (40 px) | 100 % |
+| Text colour | White, Yellow, Amber, Cream | White |
+| Background | None, Translucent box (black at 78 %), Opaque box | Translucent box |
+| Delay | -5 s to +5 s by 0.1 s; « Later » shows the subtitles after the speech | 0 s |
+
+- The colours are the list the product owner chose on 2026-12-05 among the colours of the tokens
+  (`subtitle` in [design-tokens.json](../design/design-tokens.json)); every one has a contrast of 4.5:1
+  at least on both boxes.
+- A change applies at once: the preview and any video played next use it, « Size: 125 %. Setting
+  applied. » is read out, and the style is saved for the active profile (`saveSubtitleStyle`, `PATCH
+  /profiles/{id}/settings` with the four `subtitle_*` keys). Saves run one after the other, as for
+  the themes.
+- When the daemon refuses the save, « The subtitle style could not be saved: <reason> » is written
+  under the rows with an error icon and read out; the style stays applied until the app starts again.
+- **Preview**: « The subtitles will look like this. », drawn by `SubtitleBox`, as the player draws the
+  subtitles (see [player-overlay.md](player-overlay.md#subtitles)).
+- The style of a profile is loaded when the app shell opens and when another profile is chosen, like
+  the theme (`AppShell`, `DaemonClient.subtitleStyle`). A value the daemon keeps that this screen
+  does not offer is shown as the nearest one; a daemon that cannot answer gives the default style.
+- The delay set here is where each video starts; the [track panel](track-panel.md#subtitle-delay)
+  changes it for the video that plays only.
+
+## Display and themes
+
+**Display and themes** (T22, user story #154, task #388) lists the themes of the app by name, one
+row each, the default theme first ([themes.md](themes.md)):
+
+- The theme shown has a check icon and « Active » at the right, and is announced as selected: it is
+  not shown by colour alone. Each row is a button named « Theme <name>, 1 of 2 ».
+- Enter on a row switches the whole app at once, without a restart and without animation: every
+  screen takes the new colours, the focus stays on the row with its ring, and « Setting applied. » is
+  read out. The choice is then saved for the active profile (`saveProfileTheme`, `PATCH
+  /profiles/{id}/settings`).
+- When the daemon refuses the save, « The theme could not be saved: <reason> » is written under the
+  list with an error icon and read out; the theme stays shown until the app starts again. Saves run
+  one after the other, so the daemon keeps the last choice, and the refusal of a choice already
+  replaced is not shown.
+- Opening the tab puts the focus on the row of the theme shown.
+- The theme of a profile is applied when the app shell opens and when another profile is chosen
+  (« Who is watching? »); a theme the app no longer has, or a daemon that cannot answer at start,
+  gives the default theme, Veillée.
+
+## Other sections
+
+The other sections of T20 to T27 (playback, profile, parental control, system)
+come with their own user stories; each one adds a tab and its panel.
 
 ## Keys
 
 | Where the focus is | Key | Effect |
 |---|---|---|
-| Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Pair a phone »), as the specification asks (7, T20 to T27). |
+| Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Speech »), as the specification asks (7, T20 to T27). |
 | Panel | Up, Down | Previous or next row. |
-| Panel | Left | To the open tab (not the tab nearest to the row). |
-| Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page. |
+| Panel | Left | To the open tab (not the tab nearest to the row); on a value picker, see below. |
+| Value picker (Subtitles) | Left, Right | The previous or next value; the focus stays on the row. At either end nothing happens. |
+| Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page, or shows a theme. |
 | Panel | Back | To the open tab. |
 | Tab list | Up, Down | Previous or next tab. |
-| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Pair a phone », « Manage the sources »). |
+| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Speech », « Size », « Pair a phone », « Manage the sources »), or to the theme shown. |
 | Tab list | Left, Back | To the menu ([app-shell.md](app-shell.md)), then Home. |
 | Dialog | Back | Closes it; the focus goes back to the row that opened it. |
 
@@ -68,34 +143,49 @@ Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (
 - Separator 2 wide in `surface2`, 20 after the tab list; the panel 22 after it.
 - Setting row: `surface` fill, radius 16, padding 28, at least 78 high, gap 10 between rows; icon 32,
   name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row.
+- Value picker (ui-spec 6.8, `ValuePicker` in `lib/components.dart`): « ‹ 125 % › » at the right of
+  the row, chevrons 24 in `text`, the value bold in `accent`, gap 16. The chevron of an end is left
+  out, its room kept. A click on a chevron changes the value.
 - Each section of the panel starts with an Eyebrow title (bold, upper case, letter spacing 3,
   `accent`).
 - The focus is the ring of ui-spec 6.1 (`FocusRing`, 5 px, 6 px away) around the whole row or tab.
   The list and the tab keep 11 px free around them so the ring is not clipped.
-- The confirmation dialog keeps the current `AlertDialog` and the 4 px `focusRing` of the other
-  dialogs.
+- The confirmation dialog is an `AlertDialog` with the dialog theme of the app (`surface`, `border`
+  edge) and the focus of the ring on its buttons.
 
-Colour roles come from the Material colour scheme until the default theme (#174), mapped as in the
-app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer`, `accent` =
-`primary`, `text` = `onSurface`, `textSecondary` = `onSurfaceVariant`.
+The colours are the roles of the current theme, read with `DvlTheme.of(context)`
+([default theme](default-theme.md#colour-roles)).
 
 ## Accessibility
 
 - The screen title « Settings » is a heading of level 1, each Eyebrow title a heading of level 2
   (read in normal case, « Devices and remote »).
 - Each row is one button whose name says what Enter does: « Pair a phone » (with its description as
-  hint), « Revoke Pixel 8 », « Retry », « Manage the sources ». Each tab is a button, selected when its panel
+  hint), « Revoke Pixel 8, 1 of 2 » (a phone row says its place in the list), « Retry », « Manage
+  the sources »; « Speech » is a switch with its toggled state. Each tab is a button, selected when its panel
   is open.
-- The result of a revocation is announced (`SemanticsService.sendAnnouncement`): the focus stays on a
+- The result of a revocation is announced (`announce`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
 - Every state is written in text with an icon (empty list, refusal, result).
+- The theme rows are buttons « Theme <name>, 1 of 2 », the one shown announced as selected; a theme switch
+  is announced « Setting applied. », and the focus and its ring stay on the row.
+- Each value picker is one adjustable node (a slider for the screen reader) named by its row
+  (« Size »), with its value and the values Left and Right would give (« 125 % », « 75 % »), and the
+  increase and decrease actions; the delay is spoken in words (« 0.3 seconds later », « No delay »).
+  A change is announced with the row name, the new value and « Setting applied. ».
 
 ## Tests
 
 `test/settings_page_test.dart`, with the `FakeClient` of `test/fake_client.dart` (its
-`revokeError` makes the daemon refuse a revocation):
+`revokeError` makes the daemon refuse a revocation, `themes` holds the theme of each profile, and
+`settingsError` and `saveSettingsError` make the daemon refuse to read or save it):
 
-- the list, each row named « Revoke <name> », the focus on « Pair a phone » at opening;
+- « Accessibility » opens first, its Speech switch off, read « Speech » with its toggled state and
+  its hint, « Off » written; Enter turns it on (« On », announced « Setting applied. ») and off;
+- turned on, the speech reads the switch at once; turned off, it is silent;
+- a setting that cannot be saved is written and announced, and still applies;
+- the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » once
+  its tab is open;
 - the empty list;
 - the confirmation: Cancel focused, Cancel keeps the phone and the focus on its row;
 - Revoke removes the phone, writes and announces it, and focuses the next row;
@@ -110,14 +200,29 @@ app shell: `surface2` = `surfaceContainerHighest`, `surface` = `surfaceContainer
 - the Sources tab: selected in place of « Devices and remote » once opened, its row focused, Left
   and Back back to it;
 - « Manage the sources » opens the sources page, and the movies are read again when it closes;
-- the text colours of the screen against their fills: 4.5:1 at least.
+- the text colours of the screen against their fills: 4.5:1 at least;
+- every element a screen reader can reach is readable (`expectReadableFocus`,
+  [accessibility.md](accessibility.md#checked-by-the-tests)): the five panels, the refused saves of
+  the theme and of the subtitles, the revoke confirmation, a refused revocation, the pairing dialog,
+  and a refused list with Retry;
+- the speech names the confirmation by its title, then reads the row the focus comes back to;
+- « Display and themes »: the list, the theme shown selected and « Active »; Enter switches the app
+  at once, announced, saved for the profile, the focus kept on the row; a refused save written and
+  announced; the theme of the profile shown from the start; an unknown theme or a daemon that cannot
+  answer gives the default theme; a late answer does not undo a choice; two quick choices are saved
+  in order; the other rows have no selected state. Switching profile is tested in
+  `profile_menu_test.dart`.
+- « Subtitles »: the four pickers with the values of the profile, their semantics and the first
+  focus; Left and Right change a value at once, announced, saved through the fake client
+  (`subtitleStyles`), the focus kept and the preview redrawn; a value that stops at its end; the
+  outline with no background; a refused save written and announced; the saved style shown from the
+  start, and the default one when the daemon cannot answer. `app_shell_test.dart` checks the style
+  of each profile and an answer that comes after a choice; `subtitle_style_test.dart` the reading of
+  the daemon values, the delays and the contrast of each colour.
 
 ## Known limits
 
 - The « Sources » tab stands for the administration screen of the sources (T30) until it exists.
-- The measures are canvas pixels, not scaled to the screen height, and the colours are the Material
-  roles listed above, like the app shell (#174).
 - The key hint bar of the shell says « Back: Menu » in the panel, where Back goes to the tab list.
-- The built-in speech synthesis (`SPEECH=true`) does not read the settings rows.
 - Checked with tests only: not yet with a real screen reader, and the contrast is computed from the
   Material scheme, not measured on a screen.

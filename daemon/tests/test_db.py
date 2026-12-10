@@ -40,7 +40,16 @@ def test_every_migration_applies_on_an_empty_database():
         "series_cast",
         "progress",
         "image",
+        "daemon",
+        "subtitle",
+        "artist",
+        "album",
+        "track",
+        "album_genre",
+        "extension",
+        "extension_permission",
     }
+    assert conn.execute("SELECT count(*) FROM daemon").fetchone()[0] == 1  # one id per database
     assert [row[1] for row in conn.execute("PRAGMA table_info(devices)")] == ["id", "name", "token_hash"]
 
 

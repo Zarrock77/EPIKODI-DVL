@@ -6,12 +6,11 @@ import 'detail_page.dart';
 import 'focus_style.dart';
 import 'player_link.dart';
 import 'resume_dialog.dart';
-import 'speech.dart';
+import 'theme.dart';
 import 'watch_marks.dart';
 
 /// Measures of the episode rows, in pixels of the 1920 × 1080 design canvas (`docs/design/ui-spec.md`,
 /// 6.8).
-// shortcut: not scaled to the screen height and not read from the theme yet, like the app shell (#174).
 abstract final class _RowMeasures {
   static const listWidth = 1048.0; // the panel of the setting rows
   static const height = 78.0;
@@ -42,7 +41,6 @@ class SeriesPage extends StatefulWidget {
     required this.series,
     required this.onPlay,
     this.routes,
-    this.speak,
   });
 
   final DaemonClient client;
@@ -53,9 +51,6 @@ class SeriesPage extends StatefulWidget {
 
   /// Tells when a page pushed above this one closes. Null: the episodes are read once.
   final RouteObserver<PageRoute<void>>? routes;
-
-  /// Built-in speech synthesis: reads the season or the episode that gets the focus. Null: silent.
-  final Speak? speak;
 
   @override
   State<SeriesPage> createState() => _SeriesPageState();
@@ -153,7 +148,6 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
       context,
       title: title,
       progress: episode.progress,
-      speak: widget.speak,
     );
     if (start == null || !mounted) return;
     widget.onPlay(
@@ -224,7 +218,7 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
       if (_seasons.length > 1)
         Padding(
           // Room for the ring of a focused chip.
-          padding: const EdgeInsets.all(FocusRing.extent),
+          padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           child: Wrap(
             spacing: ScreenMeasures.chipGap,
             runSpacing: ScreenMeasures.chipGap,
@@ -236,11 +230,6 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
                   onSelected: () => _select(s),
                   focusNode: _chips[s.id] ??= FocusNode(
                     debugLabel: 'Season ${s.number}',
-                  ),
-                  onFocused: () => widget.speak?.call(
-                    s == season
-                        ? '${_seasonName(s)}, selected'
-                        : _seasonName(s),
                   ),
                 ),
             ],
@@ -267,7 +256,6 @@ class _SeriesPageState extends State<SeriesPage> with RouteAware {
           onUpFromFirst: _seasons.length > 1
               ? () => _chips[season!.id]?.requestFocus()
               : null,
-          speak: widget.speak,
         ),
       },
     ];
@@ -284,7 +272,6 @@ class _EpisodeList extends StatefulWidget {
     required this.episodes,
     required this.onPlay,
     this.onUpFromFirst,
-    this.speak,
   });
 
   final List<EpisodeItem> episodes;
@@ -292,7 +279,6 @@ class _EpisodeList extends StatefulWidget {
 
   /// Up on the first episode. Null: the default move.
   final VoidCallback? onUpFromFirst;
-  final Speak? speak;
 
   @override
   State<_EpisodeList> createState() => _EpisodeListState();
@@ -335,17 +321,23 @@ class _EpisodeListState extends State<_EpisodeList> {
     return Actions(
       actions: {DirectionalFocusIntent: _MoveAction(_move)},
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: _RowMeasures.listWidth + 2 * FocusRing.extent,
+        constraints: BoxConstraints(
+          maxWidth:
+              _RowMeasures.listWidth + 2 * DvlTheme.of(context).focus.extent,
         ),
         child: Padding(
           // Room for the ring of the first and last rows.
-          padding: const EdgeInsets.all(FocusRing.extent),
+          padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           child: Column(
             children: [
               for (final (i, episode) in episodes.indexed) ...[
                 if (i > 0) const SizedBox(height: _RowMeasures.gap),
-                _episodeRow(episode, i, autofocus: i == initial),
+                _episodeRow(
+                  episode,
+                  i,
+                  count: episodes.length,
+                  autofocus: i == initial,
+                ),
               ],
             ],
           ),
@@ -354,19 +346,28 @@ class _EpisodeListState extends State<_EpisodeList> {
     );
   }
 
-  Widget _episodeRow(EpisodeItem episode, int i, {required bool autofocus}) {
+  Widget _episodeRow(
+    EpisodeItem episode,
+    int i, {
+    required int count,
+    required bool autofocus,
+  }) {
     final number = 'Episode ${episode.number}';
     final title = episode.title;
     return _EpisodeRow(
       key: ValueKey(episode.id),
       node: i == 0 ? _first : null,
       name: title == null ? number : '$number · $title',
-      label: [number, ?title, ?spokenState(episode.progress)].join(', '),
+      label: [
+        number,
+        ?title,
+        ?spokenState(episode.progress),
+        '${i + 1} of $count',
+      ].join(', '),
       text: episode.overview,
       progress: episode.progress,
       autofocus: autofocus,
       onPlay: () => widget.onPlay(episode),
-      speak: widget.speak,
     );
   }
 }
@@ -393,7 +394,6 @@ class _EpisodeRow extends StatefulWidget {
     required this.progress,
     required this.autofocus,
     required this.onPlay,
-    this.speak,
   });
 
   final FocusNode? node;
@@ -403,7 +403,6 @@ class _EpisodeRow extends StatefulWidget {
   final WatchProgress progress;
   final bool autofocus;
   final VoidCallback onPlay;
-  final Speak? speak;
 
   @override
   State<_EpisodeRow> createState() => _EpisodeRowState();
@@ -414,8 +413,8 @@ class _EpisodeRowState extends State<_EpisodeRow> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final color = DvlTheme.of(context).color;
+    final styles = DvlTheme.of(context).text;
     final text = widget.text;
     final state = WatchState.of(widget.progress);
     return FocusableActionDetector(
@@ -433,11 +432,12 @@ class _EpisodeRowState extends State<_EpisodeRow> {
       onFocusChange: (focused) {
         setState(() => _focused = focused);
         if (!focused) return;
-        widget.speak?.call(widget.label);
         // Just enough scroll to show the row with its ring.
         final box = context.findRenderObject()! as RenderBox;
         box.showOnScreen(
-          rect: (Offset.zero & box.size).inflate(FocusRing.extent),
+          rect: (Offset.zero & box.size).inflate(
+            DvlTheme.of(context).focus.extent,
+          ),
         );
       },
       // The Focus of the detector adds the focusable and focused states to this node.
@@ -461,20 +461,14 @@ class _EpisodeRowState extends State<_EpisodeRow> {
               ),
               padding: const EdgeInsets.all(_RowMeasures.padding),
               decoration: BoxDecoration(
-                color: colors.surfaceContainer,
+                color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_RowMeasures.radius),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    widget.name,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text(widget.name, style: styles.label),
                   if (state != null) ...[
                     const SizedBox(height: _RowMeasures.textGap),
                     Wrap(
@@ -494,8 +488,8 @@ class _EpisodeRowState extends State<_EpisodeRow> {
                       text,
                       maxLines: _RowMeasures.textLines,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      style: styles.bodySmall.copyWith(
+                        color: color(ColorRole.textSecondary),
                       ),
                     ),
                   ],

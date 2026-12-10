@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/components.dart';
 import 'package:salon_desktop/daemon_client.dart';
@@ -10,6 +11,7 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
 
 import 'fake_client.dart';
+import 'semantics_check.dart';
 
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
@@ -29,6 +31,7 @@ Future<void> openSeries(
       client: client,
       playerBuilder: playerBuilder,
       speak: spoken == null ? null : (text) async => spoken.add(text),
+      settings: DeviceSettings(speech: spoken != null),
     ),
   );
   await backToMenu(tester);
@@ -89,13 +92,14 @@ void main() {
       expect(find.text('Episode 2'), findsOneWidget); // no title from TMDB
       expect(focusedOn(tester, 'Episode 1 · Pilot'), isTrue);
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Episode 1, Pilot')),
+        tester.getSemantics(find.bySemanticsLabel('Episode 1, Pilot, 1 of 2')),
         isSemantics(isButton: true, isFocusable: true, isFocused: true),
       );
       expect(
         find.textContaining('TMDB API'),
         findsOneWidget,
       ); // its data is shown
+      expectReadableFocus(tester);
       semantics.dispose();
     },
     variant: windows,
@@ -279,16 +283,18 @@ void main() {
       );
 
       expect(
-        find.bySemanticsLabel('Episode 1, Pilot, watched'),
+        find.bySemanticsLabel('Episode 1, Pilot, watched, 1 of 3'),
         findsOneWidget,
       );
       expect(
         tester.getSemantics(
-          find.bySemanticsLabel('Episode 2, in progress, 9 minutes left'),
+          find.bySemanticsLabel(
+            'Episode 2, in progress, 9 minutes left, 2 of 3',
+          ),
         ),
         isSemantics(isButton: true, isFocused: true),
       );
-      expect(find.bySemanticsLabel('Episode 3'), findsOneWidget);
+      expect(find.bySemanticsLabel('Episode 3, 3 of 3'), findsOneWidget);
       expect(find.text('Watched'), findsOneWidget);
       expect(find.text('Started'), findsOneWidget);
       expect(find.text('9 min left'), findsOneWidget);
@@ -313,7 +319,9 @@ void main() {
       expect(client.askedSeasons, [10, 10]);
       expect(find.text('Watched'), findsNWidgets(2));
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Episode 2, watched')),
+        tester.getSemantics(
+          find.bySemanticsLabel('Episode 2, watched, 2 of 3'),
+        ),
         isSemantics(isFocused: true),
       );
       semantics.dispose();
@@ -345,15 +353,15 @@ void main() {
     (tester) async {
       final spoken = <String>[];
       await openSeries(tester, libraryClient(), spoken: spoken);
-      expect(spoken.last, 'Episode 1, Pilot');
+      expect(spoken.last, 'Demo Show. Episode 1, Pilot, 1 of 2, button');
 
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(spoken.last, 'Episode 2');
+      expect(spoken.last, 'Episode 2, 2 of 2, button');
       await press(tester, LogicalKeyboardKey.arrowUp);
       await press(tester, LogicalKeyboardKey.arrowUp);
-      expect(spoken.last, 'Season 1, selected');
+      expect(spoken.last, 'Season 1, button, selected');
       await press(tester, LogicalKeyboardKey.arrowRight);
-      expect(spoken.last, 'Season 2');
+      expect(spoken.last, 'Season 2, button');
     },
     variant: windows,
   );

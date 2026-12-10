@@ -55,22 +55,33 @@ DEVICE_OK = [
     ("GET", "/sources/x/index", None),
     ("GET", "/player", None),
     ("POST", "/player/play", PLAY),
+    ("POST", "/player/stop", None),
+    ("POST", "/player/seek", {"delta_ms": 10000}),
+    ("POST", "/player/volume", {"delta": 5}),
+    ("POST", "/player/audio-track", {"id": "2"}),
+    ("POST", "/player/subtitles", {"id": None}),
+    ("POST", "/remote/key", {"key": "ok"}),
     ("GET", "/movies", None),
     ("GET", "/movies/1", None),  # numeric ids: "x" would be a 422
     ("GET", "/series", None),
     ("GET", "/series/1", None),
     ("GET", "/seasons/1/episodes", None),
     ("GET", "/media", None),
+    ("GET", "/media/1/subtitles", None),
     ("GET", "/continue-watching", None),
     ("GET", "/profiles", None),
     ("GET", "/profiles/active", None),
+    ("GET", "/profiles/1/settings", None),
     ("GET", "/avatars", None),
     ("GET", "/avatars/x", None),
     ("GET", "/images/1?size=thumb", None),
+    ("GET", "/extensions", None),
 ]
+FOLDER = {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}
 LOCAL_ONLY = [
     # A local folder: the index that adding starts stays offline (a share URL would be resolved).
-    ("POST", "/sources", {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}),
+    ("POST", "/sources", FOLDER),
+    ("POST", "/sources/check", FOLDER),
     ("GET", "/folders", None),
     ("DELETE", "/sources/x", None),
     ("POST", "/pairing", None),
@@ -80,6 +91,11 @@ LOCAL_ONLY = [
     ("PATCH", "/profiles/1", {"name": "Renamed"}),
     ("DELETE", "/profiles/1", None),
     ("POST", "/profiles/1/activate", None),
+    ("PATCH", "/profiles/1/settings", {"theme": "repere"}),
+    ("POST", "/extensions", None),  # no package: a 422 for the local token
+    ("POST", "/extensions/x/start", None),
+    ("POST", "/extensions/x/stop", None),
+    ("DELETE", "/extensions/x", None),
 ]
 
 

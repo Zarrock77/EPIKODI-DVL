@@ -8,12 +8,13 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Liveness check, returns `{"status": "ok"}`. Open, no authentication. |
+| GET | `/health` | Liveness check, returns `{"status": "ok", "api_version": 1, "daemon_id": "…"}`: the major API version and the daemon id, also in the mDNS TXT record ([discovery.md](discovery.md)). Open, no authentication. |
 | POST | `/pairing` | Start a pairing: `{"code": "123456", "expires_in": 120, "pairing_uri": "mediad://pair?v=1&host=...&port=...&code=123456"}`. `pairing_uri` (the QR code content) is `null` when the daemon only listens on loopback, when mDNS is off (a container) or when its address cannot be found. Local token only, see [authentication.md](authentication.md#pairing-a-phone). |
 | POST | `/pair` | Body `code`, `device_name` (1 to 64 characters). Open. `200` with `{"device_id", "token"}`, `401` for a wrong, expired or missing code, `429` for a blocked address. |
 | GET | `/devices` | Paired devices (`id`, `name`). Local token only. |
 | DELETE | `/devices/{device_id}` | Revoke a device: `204`, or `404`. Local token only. |
-| POST | `/sources` | Save a source (local token only). Body below. Answers `201` with the source and starts its index in the background (follow it with `GET /sources/{id}/index`). |
+| POST | `/sources/check` | Check a source without saving it (local token only), same body as `POST /sources`. `204` when it would be saved; otherwise the error `POST /sources` would answer. For a share, one `PROPFIND` (`Depth: 1`) with its login: `502` with `share_login_refused`, `source_unreachable` or `not_a_share` and one fixed `detail` per code ([ADR 0009](../adr/0009-network-share-protocol.md)). |
+| POST | `/sources` | Save a source (local token only). Body below. Runs the checks of `POST /sources/check` first, so a share that fails is not saved. Answers `201` with the source and starts its index in the background (follow it with `GET /sources/{id}/index`). |
 | GET | `/folders?path=...` | Folder picker for a local source (local token only): the sub folders of `path`, an absolute folder of the machine, or the roots (drives on Windows, `/` elsewhere) without `path`. Never lists or reads a file. Answer below. |
 | GET | `/sources` | The saved sources, oldest first. Never returns the login. |
 | DELETE | `/sources/{source_id}` | Remove a source and, by cascade, its media rows: `204`, `404` for an unknown id, `409` while it is being indexed. Local token only. |
@@ -21,7 +22,12 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`, and `enrichment` (`state`, `matched`, `not_found`, `left`), the TMDB run that follows: see [enrichment.md](enrichment.md). |
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
 | POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
-| POST | `/player/pause`, `/player/resume` | Pause or resume the video of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
+| POST | `/player/pause`, `/player/resume`, `/player/stop` | Pause, resume or stop the media of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
+| POST | `/player/seek` | Body: exactly one of `{"position_ms": 60000}` or `{"delta_ms": -10000}`. `409` `nothing_playing` while nothing plays. How a delta is computed: [control-api.md](control-api.md#post-playerseek). |
+| POST | `/player/volume` | Body: exactly one of `{"level": 40}` (0 to 100), `{"delta": -5}` (-100 to 100) or `{"muted": true}`. `409` `volume_unknown` before the player reported its volume. |
+| POST | `/player/audio-track` | Body: `{"id": "2"}`, an id of the `playback.tracks` event. `409` `nothing_playing` while nothing plays. |
+| POST | `/player/subtitles` | Body: `{"id": "3"}`, or `{"id": null}` to turn them off (`id` is required). `409` `nothing_playing` while nothing plays. |
+| POST | `/remote/key` | A key of the phone's remote, relayed to the player. Body: `{"key": "down"}`, one of `up`, `down`, `left`, `right`, `ok`, `back`, `home`, `play_pause` (anything else is a `422`). Never queued: without a player it is a `409` `player_not_connected`. See [control-api.md](control-api.md#the-remote-post-remotekey). |
 | GET | `/player` | `{"connected": bool, "state": ..., "volume": ..., "queue": ...}`: whether a player is registered, what it plays (`null` when nothing plays), its last volume (`null` before the first report) and the queue. The same state as the snapshot of `/ws/events`. |
 | GET | `/movies` | The present movies, paginated: `id`, `title`, `year`, `media_id`, `stream_url`, `added_at`, `progress`, `poster`. `sort` is `title` (without leading article, default), `year` or `added_at`. |
 | GET | `/movies/{movie_id}` | One movie, same fields plus its metadata: `runtime_ms`, `overview`, `age_rating`, `rating`, `genres`, `cast` (`name`, `character`), `match`, `attribution`, `poster_large` and `backdrop`; `404` `not_found`. |
@@ -30,6 +36,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | GET | `/seasons/{season_id}/episodes` | The present episodes of a season by number, paginated: `id`, `number`, `title`, `overview`, `air_date`, `media_id`, `stream_url`, `progress`, and the page's `attribution`. |
 | GET | `/images/{image_id}?size=thumb\|large` | One cached image, `Cache-Control` of a year; `404` `not_found` when it was never fetched or was evicted. See [image-cache.md](image-cache.md). |
 | GET | `/media` | The present files by path, paginated: `media_id`, `path`, `stream_url`, `to_review`. `to_review=true` keeps the files no rule recognised (#104). |
+| GET | `/media/{media_id}/subtitles` | The subtitle files next to a present video: `id`, `language`, `forced`, `hearing_impaired`, `format`, `file_name`, `url` (the daemon stream route); `404` `not_found` for an unknown or missing video. See [subtitles.md](subtitles.md). |
 | GET | `/continue-watching` | The movies and episodes the active profile stopped in the middle of, last saved first, paginated; `409` `no_active_profile` before the TV chose a profile. Fields in [progress.md](progress.md#what-the-api-shows). Not a plural noun on purpose (exception to ADR 0003, section 2): it is named after the home screen row; keep the name. |
 | GET | `/profiles` | The profiles, in creation order: `id`, `name`, `avatar` (`null`: the initial), `avatar_url`, `created_at`. Any token. |
 | POST | `/profiles` | Create a profile. Body: `name`, optional `avatar`. `201` with the profile. Local token only. |
@@ -37,17 +44,24 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | DELETE | `/profiles/{profile_id}` | Delete a profile and its data: `204`, or `409` `last_profile`. Local token only. |
 | GET | `/profiles/active` | The profile active for every client, or `409` `no_active_profile`. Any token. |
 | POST | `/profiles/{profile_id}/activate` | Make a profile active: `200` with it. Local token only. |
+| GET | `/profiles/{profile_id}/settings` | The settings of a profile (theme, subtitle style), defaults included. Any token. Keys and rules: [profiles.md](profiles.md#settings-of-a-profile). |
+| PATCH | `/profiles/{profile_id}/settings` | Change some settings: only the keys sent change, `null` resets one; an unknown key or value is a `422`. Publishes `profile.settings_changed`. Local token only. |
 | GET | `/avatars` | The avatars shipped with the daemon: `name`, `label`, `url`. Any token. |
 | GET | `/avatars/{name}` | One avatar image (SVG). Any token. Rules and licences: [profiles.md](profiles.md). |
+| GET | `/extensions` | `{"items": [...]}`: `id`, `name`, `version`, `type`, `state`, `permissions` of each installed extension. Any token. |
+| POST | `/extensions` | Multipart: `package` (the `.dvlx` file) and `permissions` (repeated, the ones the user accepted). Local token only. `201` with the extension, `running`; `422` `invalid_package` with every problem as `{"loc", "msg"}`, or `permissions_not_accepted`; `409` already installed; `413` over 10 MB; `502` it did not start; `503` `runtime_missing`. See [extension-runtime.md](extension-runtime.md). |
+| POST | `/extensions/{id}/start`, `/extensions/{id}/stop` | Local token only. The extension with its new state; `404` unknown id. |
+| DELETE | `/extensions/{id}` | Local token only. Stops it and deletes its rows, code and data. `204`; `404` unknown id. |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
 | WebSocket | `/ws/events` | Real-time state for any client (local or device token): a snapshot, then every event. See [events.md](events.md). |
 
 Source body (`POST /sources`): `kind` (`local` or `webdav`), `url` (the share URL, or the folder of
 a local source), `name` (1 to 64 characters, shown to the user), `content` (`movies`, `series` or
 `mixed`, see [data-model.md](data-model.md)), and for a share only, optional `username` and
-`password`. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
+`password`. A share URL is saved without its surrounding spaces and trailing slashes. A source as answered and listed: `id` (text), `kind`, `url`, `name`, `content` and
 `last_scan_at` (end of the last complete index, ISO 8601 UTC, `null` before). Sources are kept in the
-database across restarts; a share login is not (see [known-limits.md](known-limits.md)).
+database across restarts, a share login encrypted ([credentials.md](credentials.md)). It is never
+returned.
 
 Folder listing: `path` (the folder listed, `null` for the roots), `parent` (the folder above, `null`
 at a root: list the roots instead) and `folders`, each with `name` and an absolute `path` that can
@@ -64,17 +78,15 @@ stands in the file: `resume_position_ms` (`null`: start from the beginning), `du
 
 ## Errors
 
-Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3): `code` is `unauthorized`
-(401), `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409),
-`range_not_satisfiable` (416), `too_many_attempts` (429), `source_unreachable` (502), `invalid_body`
-(422, with FastAPI's list of errors in `detail`, each reduced to `type`, `loc` and `msg`: what was
-sent is never echoed, so a password cannot come back in an error), `internal` (500), and `error` for any other status.
-Some answers carry a more precise code instead of the one of their status: `name_taken` (409, a
-profile already has that name), `last_profile` (409, the last profile cannot be deleted),
-`no_active_profile` (409, the TV has not chosen a profile yet) and `unknown_avatar` (400).
+Every error answers `{"detail": ..., "code": ...}` (ADR 0003, section 3). `code` is stable: each
+status has its own (`unauthorized` for 401, `invalid_body` for 422, with FastAPI's list of errors in
+`detail`, each reduced to `type`, `loc` and `msg`: what was sent is never echoed, so a password cannot
+come back in an error), and some answers carry a more precise one (`player_not_connected`,
+`last_profile`...). The full list, and when each code is returned:
+[control-api.md](control-api.md#error-codes).
 
-`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when `POST /player/play`, `/pause` or `/resume` finds no registered player (or one that just left), `404` for an unknown source, `502` when the share cannot be reached or answers something
-other than a WebDAV listing, `422` for an invalid body (a missing or unknown `kind` or `content`, an
+`401`/`403` as described in [authentication.md](authentication.md), `429` for a blocked pairing address. `409` when a `POST /player/...` route or `POST /remote/key` finds no registered player (or one that just left), `404` for an unknown source, `502` when a share fails its check (`share_login_refused`,
+`source_unreachable`, `not_a_share`) or cannot be reached while streaming, `422` for an invalid body (a missing or unknown `kind` or `content`, an
 empty `name`, a share URL that is not plain `http(s)`, a login written inside the URL or given to a
 local source, a local folder that is relative, missing or unreadable (these location checks answer
 one sentence in `detail`), or a play body with an empty

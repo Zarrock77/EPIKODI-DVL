@@ -8,8 +8,11 @@ dependencies = [
     "starlette>=0.39",  # FileResponse answers Range requests from 0.39 (local sources, #269)
     "uvicorn>=0.32",
     "httpx>=0.27",
+    "tinytag>=2",  # audio tags and covers, MIT, pure Python (docs/daemon/music.md)
     "zeroconf>=0.151.5",
     "websockets>=13",
+    "cryptography>=50",  # Fernet: share logins encrypted in the database (ADR 0008)
+    "python-multipart>=0.0.20",  # the package upload of POST /extensions (FastAPI forms)
 ]
 
 [dependency-groups]
@@ -31,6 +34,7 @@ packages = ["mediad"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs the demo share of compose.yaml, skipped without MEDIAD_TEST_SHARE_URL"]
 # A test still running after 60 s prints the stack of every thread (#341); the CI job limit then stops it.
 faulthandler_timeout = 60
 
