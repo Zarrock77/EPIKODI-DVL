@@ -6,6 +6,71 @@ All notable changes are listed here, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
+Sprint 4: the phone as a remote (discovery, QR pairing, commands), network shares with stored logins,
+audio tracks and subtitles, themes and the television theme, screen reader structure and built-in
+speech, music tags, the extension package and its isolated runtime, installable packages, CI back on
+GitHub Actions.
+
+### Added
+
+- mDNS: the TXT record carries `api=1` and a stable random `id` kept with the database; `GET /health`
+  returns them as `api_version` and `daemon_id`; the goodbye is now really sent when the daemon stops.
+- Commands from the phone: `POST /player/stop`, `/seek`, `/volume`, `/audio-track`, `/subtitles` and
+  `POST /remote/key`, open to the local token and to paired phones, refused with `409` and a stable code
+  (`player_not_connected`, `nothing_playing`, `volume_unknown`). The desktop app obeys a key from the
+  phone as its keyboard key, announces each command and reports its tracks. Control API reference in
+  `docs/daemon/control-api.md`.
+- Android app foundations: one session and typed errors for every call, the remote shell with its
+  tabs, the DVL phone theme with bundled fonts and 48 dp buttons. Pairing by scanning the QR code
+  (offline scanner), and reconnection at launch to the last media center, found by its id even when
+  its address changed; a new address is shown before any token is sent.
+- Network sources: ADR 0009 picks WebDAV as the only network protocol; `POST /sources/check` tests a
+  share (login refused, unreachable, not a share) and `POST /sources` saves only a share that answers;
+  a share form in the desktop app with « Test the connection »; user guide page for network shares.
+- Share logins encrypted in the database (Fernet, key in `secret.key` next to it, ADR 0008), so a share
+  keeps working after a restart; leak tests search the database, logs and answers for the login.
+- Demo network share in a container (`daemon/compose.yaml`, read-only, behind a login) and the
+  integration tests run against it in CI.
+- Audio tracks and subtitles in the player: the « Subtitles and audio » panel (audio description
+  marked), subtitle files next to a video linked by the daemon (`GET /media/{id}/subtitles`), and a
+  « Subtitles » settings tab (size, colour, background, delay) saved per profile.
+- Themes as data, switched at once and saved per profile (`GET` and `PATCH /profiles/{id}/settings`):
+  Veillée by default and the Repère high-contrast theme, each checked for contrast when loaded.
+- Television theme: Fraunces and Atkinson Hyperlegible Next bundled, the 1920 × 1080 canvas scaled to
+  the screen, colours, focus ring and durations from the theme, the DVL logo in the menu; a protocol to
+  check it on a TV from 3 m.
+- Screen reader structure: every focusable element has a label, a role and a state, checked by a test
+  on every screen; headings, positions in lists and dialog names fixed. Built-in speech is a device
+  setting in a new « Accessibility » tab, reads the focus and the announcements, with an English voice.
+- Music: the daemon reads the tags of audio files (title, artists, album, numbers, year, genre,
+  duration, front cover), over WebDAV with `Range` reads too, completed from the folder names, and
+  stores artists, albums and tracks.
+- Extensions: the package format (`.dvlx`, `manifest.json` with its JSON Schema and developer guide)
+  and a validator that refuses a bad or malicious package before anything is written; extensions run
+  in a pinned Deno with only their declared permissions, talk JSON-RPC 2.0, and are installed, stopped
+  and removed without restarting the daemon.
+- Packages on every merge into `main` (ADR 0007): a `.deb`, a Windows installer and an Android APK,
+  each with a smoke check; install guide in `docs/user/install.md`.
+- December follow-up: demo script, setup checklist and the feedback record; `USE_OF_AI.md`.
+
+### Changed
+
+- The interface language is English, and the built-in speech asks for an English voice.
+- The player overlay: « Leave playback » at the top left, the playback buttons, the volume, then
+  « Subtitles and audio » on the bottom row.
+- The pull request checks went to Travis CI while the Actions minutes were used up, then back to
+  GitHub Actions once the repository was made public; `LICENSE` says the source is published for
+  reading, every right reserved.
+
+### Fixed
+
+- A daemon the desktop app did not start was reported as stopped after one missed health check: the
+  app now waits for three in a row.
+- The desktop app killed its daemon without letting it stop: it now closes the daemon's input first,
+  so the daemon stops cleanly.
+
 ## [0.3.0] - 2026-12-01
 
 Sprint 3: catalogue and metadata, user profiles, playback resume, home screen and browsing, keyboard
@@ -179,7 +244,8 @@ First milestone (S0 prototype): the proof-of-concept checks of the brief.
 - Release year guess ignores video resolutions such as `2160p`.
 - Player token and orphan daemon issues found by the audit.
 
-[Unreleased]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Zarrock77/EPIKODI-DVL/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/Zarrock77/EPIKODI-DVL/releases/tag/v0.1.0
