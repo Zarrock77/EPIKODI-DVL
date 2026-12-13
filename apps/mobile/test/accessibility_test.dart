@@ -166,6 +166,27 @@ void main() {
     });
   }
 
+  testWidgets('the remote: each button has its name and a 48 dp target', (
+    tester,
+  ) async {
+    _phone(tester);
+    final handle = tester.ensureSemantics();
+    await _screens['remote shell']!(tester);
+
+    for (final name in ['Up', 'Down', 'Left', 'Right', 'OK', 'Back', 'Home']) {
+      final button = find.bySemanticsLabel(name);
+      expect(button, findsOneWidget, reason: name);
+      expect(
+        tester.getSemantics(button),
+        isSemantics(isButton: true, hasTapAction: true),
+        reason: name,
+      );
+      final size = tester.getSemantics(button).rect.size;
+      expect(size.shortestSide, greaterThanOrEqualTo(48), reason: name);
+    }
+    handle.dispose();
+  });
+
   test('the Veillée pairs used by the phone reach their contrast', () {
     const c = veillee;
     // Text: 4.5:1 (WCAG 1.4.3).

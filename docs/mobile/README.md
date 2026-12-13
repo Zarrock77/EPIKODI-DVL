@@ -5,8 +5,8 @@
 The mobile app is the remote control of the media center (see
 `docs/adr/0002-daemon-clients-architecture.md`). It plays nothing and keeps no data of its own,
 only its device token. It **discovers the daemon over mDNS** (S0 criterion 4), **pairs** with it
-(`docs/adr/0004-pairing-and-authentication.md`), then opens the **remote**: a status line and four
-tabs that the next user stories fill.
+(`docs/adr/0004-pairing-and-authentication.md`), then opens the **remote**: a status line, the
+[controls](remote.md) and three more tabs that the next user stories fill.
 
 Native Flutter, Android target only (see the scope choices in `CLAUDE.md`). The Android label is
 **DVL**; the package id stays `dev.salon.salon_mobile` (and the Dart package `salon_mobile`), a
@@ -18,8 +18,8 @@ neutral placeholder that nobody sees.
 
 | Folder | Role | Files |
 |---|---|---|
-| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`) |
-| `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center, Forget, its sources) |
+| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `remote_commands.dart` (`RemoteCommands`, the queue of the [remote](remote.md)), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`) |
+| `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `remote_controls.dart` (the [remote](remote.md) tab), `settings_screen.dart` (the media center, Forget, its sources) |
 | `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
 | `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
@@ -66,8 +66,9 @@ data (the player state of #162, for example).
 ### The remote shell
 
 `RemoteShell` follows ui-spec section 9: the status line (media center name, "Connected" chip,
-Settings button) and the tab bar Remote, Library, Queue, Send. Each tab shows an empty state that
-names the user story that will fill it (#161, #163, #163, #164). Settings lists the sources of the
+Settings button) and the tab bar Remote, Library, Queue, Send. The Remote tab holds the
+[controls](remote.md); each other tab shows an empty state that names the user story that will fill
+it (#163, #163, #164). Settings lists the sources of the
 media center, the proof that the session works, and the developer tools when enabled.
 
 ### Adding a screen
@@ -92,6 +93,7 @@ media center, the proof that the session works, and the developer tools when ena
 | Page | What is in it |
 |---|---|
 | [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
+| [remote.md](remote.md) | The pad and the playback buttons: what each one calls, how the presses are sent |
 | [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
 | [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |

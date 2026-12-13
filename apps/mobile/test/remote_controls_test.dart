@@ -1,0 +1,201 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_mobile/connection/daemon_session.dart';
+import 'package:salon_mobile/screens/remote_controls.dart';
+
+import 'fakes.dart';
+
+/// The bodies the daemon received on [path], in order.
+List<Object?> _sent(FakeDaemon daemon, [String path = '/remote/key']) => [
+  for (final request in daemon.requests)
+    if (request.uri.path == path) request.data,
+];
+
+FakeDaemon _daemon() => FakeDaemon({
+  'POST /remote/key': (_) => reply({'status': 'sent'}),
+});
+
+Future<void> _pump(WidgetTester tester, FakeDaemon daemon) async {
+  final session = DaemonSession(salon, 'saved', httpAdapter: daemon);
+  await tester.pumpWidget(
+    themed(Scaffold(body: RemoteControls(session: session))),
+  );
+}
+
+Finder _button(String name) => find.bySemanticsLabel(name);
+
+Future<void> _tap(WidgetTester tester, String name) async {
+  await tester.tap(_button(name));
+  await tester.pumpAndSettle();
+}
+
+/// A daemon that keeps each key until [release] is completed.
+class _SlowDaemon extends FakeDaemon {
+  _SlowDaemon()
+    : super({
+        'POST /remote/key': (_) => reply({'status': 'sent'}),
+      });
+
+  Completer<void>? release = Completer<void>();
+
+  @override
+  Future<ResponseBody> fetch(options, requestStream, cancelFuture) async {
+    final answer = super.fetch(options, requestStream, cancelFuture);
+    answer.ignore(); // awaited below; an offline one would fail unhandled meanwhile
+    await release?.future;
+    return answer;
+  }
+}
+
+void main() {
+  testWidgets('each button of the pad sends its key', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+
+    for (final name in ['Up', 'Down', 'Left', 'Right', 'OK', 'Back', 'Home']) {
+      await _tap(tester, name);
+    }
+
+    expect(_sent(daemon), [
+      for (final key in ['up', 'down', 'left', 'right', 'ok', 'back', 'home'])
+        {'key': key},
+    ]);
+    handle.dispose();
+  });
+
+  testWidgets('a held arrow repeats until the finger lifts', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+
+    final finger = await tester.startGesture(tester.getCenter(_button('Down')));
+    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(RemoteControls.repeatEvery);
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    final held = _sent(daemon).length;
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(held, inInclusiveRange(8, 10));
+    expect(_sent(daemon).length, held);
+    handle.dispose();
+  });
+
+  testWidgets('a held arrow stops when the app leaves the front', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+
+    final finger = await tester.startGesture(tester.getCenter(_button('Up')));
+    await tester.pump(const Duration(milliseconds: 500));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    final sent = _sent(daemon).length;
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(_sent(daemon).length, sent);
+    await finger.up();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    handle.dispose();
+  });
+
+  testWidgets('holding OK does not repeat', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+
+    final finger = await tester.startGesture(tester.getCenter(_button('OK')));
+    await tester.pump(const Duration(seconds: 2));
+    await finger.up();
+    await tester.pumpAndSettle();
+
+    expect(_sent(daemon).length, lessThanOrEqualTo(1));
+    handle.dispose();
+  });
+
+  testWidgets('presses leave one at a time, in order', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _SlowDaemon();
+    await _pump(tester, daemon);
+
+    await _tap(tester, 'Up');
+    await _tap(tester, 'OK');
+    expect(_sent(daemon), [
+      {'key': 'up'},
+    ]);
+
+    daemon.release!.complete();
+    daemon.release = null;
+    await tester.pumpAndSettle();
+    expect(_sent(daemon), [
+      {'key': 'up'},
+      {'key': 'ok'},
+    ]);
+    handle.dispose();
+  });
+
+  testWidgets('a press that waited too long is not sent', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _SlowDaemon();
+    await _pump(tester, daemon);
+
+    await _tap(tester, 'Up');
+    await _tap(tester, 'OK');
+    await tester.pump(const Duration(seconds: 2));
+    daemon.release!.complete();
+    await tester.pumpAndSettle();
+
+    expect(_sent(daemon), [
+      {'key': 'up'},
+    ]);
+    handle.dispose();
+  });
+
+  testWidgets('one message, kept up to date, then gone', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+    final ok = daemon.routes['POST /remote/key']!;
+
+    daemon.routes['POST /remote/key'] = (_) =>
+        failure(409, 'player_not_connected');
+    await _tap(tester, 'Up');
+    await _tap(tester, 'Up');
+    expect(find.text('No player'), findsOneWidget);
+
+    daemon.offline = true;
+    await _tap(tester, 'Up');
+    expect(find.text('No player'), findsNothing);
+    expect(find.text('No answer'), findsOneWidget);
+
+    daemon.offline = false;
+    daemon.routes['POST /remote/key'] = ok;
+    await _tap(tester, 'Up');
+    expect(find.text('No answer'), findsNothing);
+    handle.dispose();
+  });
+
+  testWidgets('a press made during a failing one is dropped', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _SlowDaemon()..offline = true;
+    await _pump(tester, daemon);
+
+    await _tap(tester, 'Up');
+    await _tap(tester, 'OK');
+    daemon.release!.complete();
+    await tester.pumpAndSettle();
+
+    expect(_sent(daemon), [
+      {'key': 'up'},
+    ]);
+    handle.dispose();
+  });
+}

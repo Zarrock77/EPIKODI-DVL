@@ -1,0 +1,297 @@
+import 'dart:async';
+
+import 'package:api_client/export.dart' as api;
+import 'package:flutter/material.dart';
+
+import '../connection/daemon_session.dart';
+import '../connection/remote_commands.dart';
+import '../theme/dvl_theme.dart';
+import '../widgets/alert_box.dart';
+
+/// The controls of the "Remote" tab (ui-spec section 9): every press is a call to the daemon.
+class RemoteControls extends StatefulWidget {
+  const RemoteControls({super.key, required this.session});
+
+  final DaemonSession session;
+
+  /// A held arrow repeats about 8 times per second (ADR 0003 section 8).
+  static const repeatEvery = Duration(milliseconds: 125);
+
+  @override
+  State<RemoteControls> createState() => _RemoteControlsState();
+}
+
+class _RemoteControlsState extends State<RemoteControls> {
+  late final _commands = RemoteCommands(widget.session);
+
+  @override
+  void dispose() {
+    _commands.dispose();
+    super.dispose();
+  }
+
+  void _key(api.KeyRequestKey key) => _commands.send(
+    (rest) => rest.remote.pressKey(body: api.KeyRequest(key: key)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(DvlSizes.sideMargin),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: _pad(context)),
+          const SizedBox(height: DvlSizes.gridGap),
+          _row([
+            _GridButton(
+              icon: Icons.arrow_back,
+              label: 'Back',
+              width: DvlSizes.gridWidth,
+              onPressed: () => _key(api.KeyRequestKey.back),
+            ),
+            _GridButton(
+              icon: Icons.home_outlined,
+              label: 'Home',
+              width: DvlSizes.gridWidth,
+              onPressed: () => _key(api.KeyRequestKey.home),
+            ),
+          ]),
+          // Under the buttons, so that it never moves one under the finger.
+          ValueListenableBuilder(
+            valueListenable: _commands.error,
+            builder: (context, error, _) => error == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: DvlSizes.gridGap),
+                    child: AlertBox(title: error.title, message: error.message),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(List<Widget> buttons) => Wrap(
+    alignment: WrapAlignment.center,
+    spacing: DvlSizes.gridGap,
+    runSpacing: DvlSizes.gridGap,
+    children: buttons,
+  );
+
+  Widget _pad(BuildContext context) {
+    final color = DvlTheme.of(context).color;
+    return Container(
+      width: DvlSizes.padDiameter,
+      height: DvlSizes.padDiameter,
+      padding: const EdgeInsets.all(DvlSizes.targetGap),
+      decoration: BoxDecoration(color: color.surface, shape: BoxShape.circle),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          for (final (key, label, icon, alignment) in const [
+            (
+              api.KeyRequestKey.up,
+              'Up',
+              Icons.keyboard_arrow_up,
+              Alignment.topCenter,
+            ),
+            (
+              api.KeyRequestKey.left,
+              'Left',
+              Icons.keyboard_arrow_left,
+              Alignment.centerLeft,
+            ),
+            (
+              api.KeyRequestKey.right,
+              'Right',
+              Icons.keyboard_arrow_right,
+              Alignment.centerRight,
+            ),
+            (
+              api.KeyRequestKey.down,
+              'Down',
+              Icons.keyboard_arrow_down,
+              Alignment.bottomCenter,
+            ),
+          ])
+            Align(
+              alignment: alignment,
+              child: _Arrow(
+                label: label,
+                icon: icon,
+                onPressed: () => _key(key),
+                // Not while the previous one is on its way, so nothing piles up to act later.
+                onRepeat: () {
+                  if (!_commands.busy) _key(key);
+                },
+              ),
+            ),
+          Semantics(
+            button: true,
+            label: 'OK',
+            excludeSemantics: true,
+            onTap: () => _key(api.KeyRequestKey.ok),
+            child: Material(
+              color: color.accent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => _key(api.KeyRequestKey.ok),
+                child: SizedBox.square(
+                  dimension: DvlSizes.okDiameter,
+                  child: Center(
+                    child: Text(
+                      'OK',
+                      style: DvlTheme.of(context).text.buttonLarge
+                          .copyWith(color: color.onAccent),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// An arrow of the pad: a tap presses once, a hold repeats until the finger lifts or the app
+/// leaves the front.
+class _Arrow extends StatefulWidget {
+  const _Arrow({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    required this.onRepeat,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+  final VoidCallback onRepeat;
+
+  @override
+  State<_Arrow> createState() => _ArrowState();
+}
+
+class _ArrowState extends State<_Arrow> {
+  Timer? _repeat;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onInactive: _stop);
+  }
+
+  @override
+  void dispose() {
+    _stop();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    _stop();
+    widget.onPressed();
+    _repeat = Timer.periodic(
+      RemoteControls.repeatEvery,
+      (_) => widget.onRepeat(),
+    );
+  }
+
+  void _stop() {
+    _repeat?.cancel();
+    _repeat = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // TalkBack gets a tap only: a long press from it would have no release to stop on.
+    return Semantics(
+      button: true,
+      label: widget.label,
+      excludeSemantics: true,
+      onTap: widget.onPressed,
+      // The pointer, not the gesture: a cancelled long press reports no end.
+      child: Listener(
+        onPointerUp: (_) => _stop(),
+        onPointerCancel: (_) => _stop(),
+        child: GestureDetector(
+          onLongPressStart: (_) => _start(),
+          child: InkResponse(
+            onTap: widget.onPressed,
+            child: SizedBox.square(
+              dimension: DvlSizes.touchTarget,
+              child: Icon(
+                widget.icon,
+                size: DvlSizes.padArrow,
+                color: DvlTheme.of(context).color.text,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A button of the grid: icon above its visible label. It grows with the text, so nothing is cut.
+class _GridButton extends StatelessWidget {
+  const _GridButton({
+    required this.icon,
+    required this.label,
+    required this.width,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final double width;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final dvl = DvlTheme.of(context);
+    final foreground = dvl.color.text;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Material(
+        color: dvl.color.surface,
+        borderRadius: BorderRadius.circular(DvlSizes.buttonRadius),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(DvlSizes.buttonRadius),
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: width,
+              minHeight: DvlSizes.gridHeight,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(DvlSizes.targetGap),
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 24, color: foreground),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: dvl.text.label.copyWith(color: foreground),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
