@@ -1,6 +1,7 @@
 import 'package:api_client/export.dart' as api;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 
 import 'app_error.dart';
 import 'discovery.dart';
@@ -36,7 +37,8 @@ class DaemonSession {
     String token, {
     HttpClientAdapter? httpAdapter,
     OpenSocket? openSocket,
-  }) : _rest = api.RestClient(
+  }) : _headers = {'Authorization': 'Bearer $token'},
+       _rest = api.RestClient(
          daemonDio(endpoint, token: token, adapter: httpAdapter),
        ) {
     player = PlayerLink(this, token, openSocket: openSocket);
@@ -44,6 +46,17 @@ class DaemonSession {
 
   final DaemonEndpoint endpoint;
   final api.RestClient _rest;
+  final Map<String, String> _headers;
+
+  /// An image of the daemon ([path] as it gives it, e.g. `/images/7?size=thumb`), read with the
+  /// token. Only the path and the query are used: the token never goes to another host.
+  ImageProvider image(String path) {
+    final asked = Uri.parse(path);
+    return NetworkImage(
+      endpoint.baseUrl.replace(path: asked.path, query: asked.query).toString(),
+      headers: _headers,
+    );
+  }
 
   /// The live state of the player; the remote shell starts and stops it.
   late final PlayerLink player;

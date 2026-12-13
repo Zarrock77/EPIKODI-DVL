@@ -4,6 +4,7 @@ import '../connection/app_error.dart';
 import '../connection/daemon_session.dart';
 import '../theme/dvl_theme.dart';
 import '../widgets/link_chip.dart';
+import '../widgets/now_playing_card.dart';
 import 'pairing_screen.dart';
 import 'qr_scan_screen.dart';
 import 'settings_screen.dart';
@@ -106,6 +107,7 @@ class _RemoteShellState extends State<RemoteShell> {
         child: Column(
           children: [
             _statusLine(context),
+            if (_tab == 0) NowPlayingCard(session: widget.session),
             Expanded(child: _emptyTab(context, tab)),
           ],
         ),

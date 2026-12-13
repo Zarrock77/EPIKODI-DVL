@@ -21,7 +21,7 @@ neutral placeholder that nobody sees.
 | `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`), `player_link.dart` (`PlayerLink`, `PlayerState`, `LinkState`, [player state](player-link.md)) |
 | `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `settings_screen.dart` (the media center, Forget, its sources) |
 | `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
-| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`), `link_chip.dart` (`LinkChip`, "Connected" or "Reconnecting...") |
+| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`), `link_chip.dart` (`LinkChip`, "Connected" or "Reconnecting..."), `now_playing_card.dart` (`NowPlayingCard`, [what is playing](now-playing.md)) |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
 | `lib/main.dart` | Entry point: `RemoteApp` gets the discovery, the connector and the QR scanner | |
 | `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |
@@ -70,7 +70,8 @@ nothing.
 
 `RemoteShell` follows ui-spec section 9: the status line (media center name, connection chip,
 Settings button) and the tab bar Remote, Library, Queue, Send. Each tab shows an empty state that
-names the user story that will fill it (#161, #163, #163, #164). Settings lists the sources of the
+names the user story that will fill it (#161, #163, #163, #164). The Remote tab starts with the
+[now playing card](now-playing.md). Settings lists the sources of the
 media center, the proof that the session works, and the developer tools when enabled. The shell
 starts `session.player` when it opens and stops it when it closes.
 
@@ -96,6 +97,7 @@ starts `session.player` when it opens and stops it when it closes.
 | Page | What is in it |
 |---|---|
 | [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
+| [now-playing.md](now-playing.md) | The card of the Remote tab: what it shows in each state, artwork, TalkBack |
 | [player-link.md](player-link.md) | The live state of the TV over `/ws/events`: what it holds, reconnection, background, tests |
 | [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
