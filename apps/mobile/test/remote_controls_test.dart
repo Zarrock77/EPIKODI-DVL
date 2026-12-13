@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
+import 'package:salon_mobile/haptics.dart';
 import 'package:salon_mobile/screens/remote_controls.dart';
 
 import 'fakes.dart';
@@ -117,6 +119,68 @@ void main() {
     await tester.ensureVisible(_button('Volume up'));
     await _tap(tester, 'Volume up');
     expect(find.text('Volume unknown'), findsOneWidget);
+    handle.dispose();
+  });
+
+  testWidgets('every button vibrates once, and none with the setting off', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    var vibrations = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') vibrations++;
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+      haptics.enabled.value = true;
+    });
+    await _pump(tester, _daemon());
+    const names = [
+      'Up',
+      'Down',
+      'Left',
+      'Right',
+      'OK',
+      'Back',
+      'Home',
+      'Play or pause',
+      'Back 10 seconds',
+      'Forward 10 seconds',
+      'Volume down',
+      'Volume up',
+    ];
+    Future<void> pressAll() async {
+      for (final name in names) {
+        await tester.ensureVisible(_button(name));
+        await _tap(tester, name);
+      }
+    }
+
+    await pressAll();
+    expect(vibrations, names.length);
+
+    // A held arrow vibrates when the hold starts, not on each repeat.
+    await tester.ensureVisible(_button('Up'));
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_button('Up')));
+    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(RemoteControls.repeatEvery);
+    }
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(vibrations, names.length + 1);
+
+    haptics.enabled.value = false;
+    await pressAll();
+    expect(vibrations, names.length + 1);
     handle.dispose();
   });
 

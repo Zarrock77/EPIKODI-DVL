@@ -24,6 +24,9 @@ What each key does on the TV is in [keyboard navigation](../desktop/keyboard-nav
 A held arrow repeats about 8 times per second (ADR 0003 section 8) after the long-press delay, until
 the finger lifts or the app leaves the front. OK, Back and Home do not repeat.
 
+Every button vibrates once when pressed; a held arrow vibrates when the hold starts, not on each
+repeat. The setting that turns it off is in [accessibility](accessibility.md).
+
 ## Sending the presses
 
 `lib/connection/remote_commands.dart` sends one press at a time, so the TV gets them in the order

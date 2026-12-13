@@ -22,6 +22,7 @@ neutral placeholder that nobody sees.
 | `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `remote_controls.dart` (the [remote](remote.md) tab), `settings_screen.dart` (the media center, Forget, its sources) |
 | `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
 | `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
+| `lib/haptics.dart` | The vibration of the remote and its setting ([accessibility](accessibility.md)) | `Haptics`, `haptics` |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
 | `lib/main.dart` | Entry point: `RemoteApp` gets the discovery, the connector and the QR scanner | |
 | `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |

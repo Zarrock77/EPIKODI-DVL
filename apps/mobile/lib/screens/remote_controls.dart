@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../connection/daemon_session.dart';
 import '../connection/remote_commands.dart';
+import '../haptics.dart';
 import '../theme/dvl_theme.dart';
 import '../widgets/alert_box.dart';
 
@@ -28,6 +29,13 @@ class _RemoteControlsState extends State<RemoteControls> {
   void dispose() {
     _commands.dispose();
     super.dispose();
+  }
+
+  /// What every button of the remote does on a press: one vibration, then its action. The
+  /// repeats of a held arrow skip it.
+  void _pressed(VoidCallback action) {
+    haptics.press();
+    action();
   }
 
   void _key(api.KeyRequestKey key) => _commands.send(
@@ -59,13 +67,13 @@ class _RemoteControlsState extends State<RemoteControls> {
               icon: Icons.arrow_back,
               label: 'Back',
               width: DvlSizes.gridWidth,
-              onPressed: () => _key(api.KeyRequestKey.back),
+              onPressed: () => _pressed(() => _key(api.KeyRequestKey.back)),
             ),
             _GridButton(
               icon: Icons.home_outlined,
               label: 'Home',
               width: DvlSizes.gridWidth,
-              onPressed: () => _key(api.KeyRequestKey.home),
+              onPressed: () => _pressed(() => _key(api.KeyRequestKey.home)),
             ),
           ]),
           const SizedBox(height: DvlSizes.gridGap),
@@ -75,7 +83,7 @@ class _RemoteControlsState extends State<RemoteControls> {
               label: 'Back 10 s',
               semanticLabel: 'Back 10 seconds',
               width: DvlSizes.gridWidth,
-              onPressed: () => _seek(-10000),
+              onPressed: () => _pressed(() => _seek(-10000)),
             ),
             _GridButton(
               icon: Icons.play_arrow,
@@ -83,14 +91,15 @@ class _RemoteControlsState extends State<RemoteControls> {
               semanticLabel: 'Play or pause',
               width: DvlSizes.playWidth,
               primary: true,
-              onPressed: () => _key(api.KeyRequestKey.playPause),
+              onPressed: () =>
+                  _pressed(() => _key(api.KeyRequestKey.playPause)),
             ),
             _GridButton(
               icon: Icons.forward_10,
               label: 'Forward 10 s',
               semanticLabel: 'Forward 10 seconds',
               width: DvlSizes.gridWidth,
-              onPressed: () => _seek(10000),
+              onPressed: () => _pressed(() => _seek(10000)),
             ),
           ]),
           const SizedBox(height: DvlSizes.gridGap),
@@ -100,14 +109,14 @@ class _RemoteControlsState extends State<RemoteControls> {
               label: 'Volume -',
               semanticLabel: 'Volume down',
               width: DvlSizes.smallGridWidth,
-              onPressed: () => _volume(-5),
+              onPressed: () => _pressed(() => _volume(-5)),
             ),
             _GridButton(
               icon: Icons.volume_up,
               label: 'Volume +',
               semanticLabel: 'Volume up',
               width: DvlSizes.smallGridWidth,
-              onPressed: () => _volume(5),
+              onPressed: () => _pressed(() => _volume(5)),
             ),
           ]),
           // Under the buttons, so that it never moves one under the finger.
@@ -173,7 +182,7 @@ class _RemoteControlsState extends State<RemoteControls> {
               child: _Arrow(
                 label: label,
                 icon: icon,
-                onPressed: () => _key(key),
+                onPressed: () => _pressed(() => _key(key)),
                 // Not while the previous one is on its way, so nothing piles up to act later.
                 onRepeat: () {
                   if (!_commands.busy) _key(key);
@@ -184,13 +193,13 @@ class _RemoteControlsState extends State<RemoteControls> {
             button: true,
             label: 'OK',
             excludeSemantics: true,
-            onTap: () => _key(api.KeyRequestKey.ok),
+            onTap: () => _pressed(() => _key(api.KeyRequestKey.ok)),
             child: Material(
               color: color.accent,
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
-                onTap: () => _key(api.KeyRequestKey.ok),
+                onTap: () => _pressed(() => _key(api.KeyRequestKey.ok)),
                 child: SizedBox.square(
                   dimension: DvlSizes.okDiameter,
                   child: Center(

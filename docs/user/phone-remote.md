@@ -32,5 +32,8 @@ If a press does nothing, a message under the buttons says why: DVL is closed on 
 playing, or the phone cannot reach the PC. Presses made while the phone is cut off are not sent
 later.
 
+The phone vibrates on each press. To turn it off: the gear at the top, « Vibration ». If your phone
+never vibrates, check that touch vibration is on in Android.
+
 With TalkBack, each button is read with its name (« Up », « Volume up »...). The text follows the
 size set in Android.

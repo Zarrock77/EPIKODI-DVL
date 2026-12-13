@@ -31,10 +31,15 @@ the look is in [theme.md](theme.md).
   the code is filled in.
 - **Launch**: "Connecting to <name>…" is a live region; "<name> not found" is an `AlertBox` with the
   "Reconnect to <name>" button. Both screens are in `accessibility_test.dart`.
+- **Vibration**: a press of the remote gives one light impact (`HapticFeedback.lightImpact`, no
+  package and no Android permission), from `haptics.press()` in `lib/haptics.dart`. The "Vibration"
+  switch of Settings, on by default, turns it off: TalkBack gets its name, its state and the
+  sentence under it, saying that Android can turn off touch vibration for all apps. The choice is
+  kept on the phone (`flutter_secure_storage`); if the storage fails, the app goes on and the choice
+  lasts until it is closed. `test/haptics_test.dart` covers it. **Not checked on a real phone.**
 
 ## Not done yet
 
 - A TalkBack pass on a real phone (#165).
 - The visible focus ring of ui-spec 6.1 (5 dp, 6 dp away) for a keyboard or switch access: the
   phone keeps the Material focus highlight for now (#165).
-- Haptic feedback and its setting come with the remote pad (#161).
