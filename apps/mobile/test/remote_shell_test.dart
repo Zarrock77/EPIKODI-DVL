@@ -31,6 +31,47 @@ void main() {
     expect(find.byTooltip('Settings'), findsOneWidget);
   });
 
+  testWidgets('the chip follows the link and is a live region', (tester) async {
+    final handle = tester.ensureSemantics();
+    final sockets = <FakeSocket>[];
+    final session = DaemonSession(
+      salon,
+      'saved',
+      httpAdapter: FakeDaemon(),
+      openSocket: (url, headers) async {
+        sockets.add(FakeSocket()..send(idleSnapshot));
+        return sockets.last;
+      },
+    );
+    await tester.pumpWidget(
+      themed(
+        RemoteShell(
+          session: session,
+          connector: connector(FakeDaemon(), FakeStore('saved')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(find.text('Connected')),
+      isSemantics(label: 'Connected', isLiveRegion: true),
+    );
+
+    await sockets.single.close();
+    await tester.pump();
+    expect(find.text('Reconnecting...'), findsOneWidget);
+    expect(find.byIcon(Icons.wifi_off), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Connected'), findsOneWidget);
+    expect(sockets, hasLength(2));
+
+    // Leaving the screen leaves no socket retry behind (the test would fail on a pending timer).
+    await tester.pumpWidget(const SizedBox());
+    handle.dispose();
+  });
+
   testWidgets('each tab shows an empty state naming its story', (tester) async {
     await _pump(tester, FakeDaemon());
 

@@ -40,5 +40,10 @@ Part of the [mobile app documentation](README.md).
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
 - The four tabs of the remote are empty states: no playback command yet (#161 to #164).
-- shortcut: the "Connected" chip of the status line is static: the token is checked when the remote
-  opens, nothing watches the link afterwards; to upgrade with the player state of #162.
+- shortcut: the [player state](player-link.md) reconnects to the same address only: a daemon whose
+  address changed during an outage is not found until the app is reopened; to upgrade when that
+  happens in use, by looking for the daemon id again while reconnecting.
+- The connection chip is about the daemon only: whether the TV player is connected, and what plays,
+  are in the state but not shown yet (#483).
+- The reconnection of the player state is tested against a local server and fake sockets:
+  **not checked yet** on a real phone by turning the Wi-Fi off and on.

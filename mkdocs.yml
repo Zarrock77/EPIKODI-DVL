@@ -102,6 +102,7 @@ nav:
           - mobile/theme.md
           - mobile/accessibility.md
           - mobile/discovery-and-pairing.md
+          - mobile/player-link.md
           - mobile/latency-benchmark.md
           - mobile/technical-choices.md
           - mobile/run-and-test.md
