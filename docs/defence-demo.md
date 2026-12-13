@@ -1,0 +1,103 @@
+# Defence demo script: connecting a device live
+
+The part of the defence demo that proves a device connects to the media center. User story #492,
+from a remark of the [December follow-up](december-follow-up.md#feedback-record-2026-12-09). It
+adds to the [December demo script](december-follow-up.md#demo-script-8-minutes-plan-b-for-each-step)
+(#198), whose roles and setup checklist apply.
+
+## The remark: not confirmed yet
+
+« Plan a demonstration that proves the connection of a device » can mean the pairing of the phone,
+or a new NAS added as a source. **The reviewer has not been asked yet**, so both cases are prepared
+and both are shown unless the answer says otherwise (#494).
+
+| Asked on | Reviewer | Answer | Cases kept |
+|---|---|---|---|
+| | | | A and B until answered |
+
+## Before the jury arrives
+
+On top of the [December checklist](december-follow-up.md#setup-checklist). Start the daemon by hand,
+not from the app: its log is the proof, and the installed package shows none. From the root of the
+repository, in PowerShell:
+
+```powershell
+# terminal 1: the daemon, its log on screen and in a file
+$env:MEDIAD_LOCAL_TOKEN = [guid]::NewGuid().ToString('N')   # never displayed
+$env:MEDIAD_HOST = "0.0.0.0"
+Start-Process powershell          # opens terminal 2, which inherits both variables
+cd daemon
+cmd /c "uv run python -m mediad 2>&1" | Tee-Object -FilePath "$HOME\dvl-defence.log"
+```
+
+```powershell
+# terminal 2: the desktop app, which finds that daemon and does not start another
+cd apps/desktop
+flutter run -d windows
+```
+
+The daemon does not read `daemon/.env` by itself: for posters, use
+`uv run --env-file .env python -m mediad` in the line of terminal 1.
+
+- [ ] Phone: `flutter run --dart-define=DVL_DEV_TOOLS=true` from `apps/mobile`. The released APK
+      has no « Latency benchmark » page, which step A4 needs while #161 is not merged.
+- [ ] The phone is **not paired**: on the TV, Settings, « Devices and remote », revoke it; on the
+      phone, « Forget this media center ». Pairings are kept across restarts.
+- [ ] Case B: the source to add is **not in the list** (Settings, « Sources », remove it), its share
+      is running, its address, user name and password are on a note that the jury does not see.
+- [ ] Demo share for case B: library installed, login in `daemon/.env`, `docker compose up -d --wait`
+      from `daemon/` ([demo network share](demo-library/share.md)).
+- [ ] A film ready to play on the TV for step A4.
+- [ ] Phone device name: keep « My phone » (it is written in the log).
+
+## Case A: the phone is paired live
+
+About 1 min 30. Roles: [A at the TV, B with the phone, C for the time](december-follow-up.md#roles).
+
+| # | Who | Do | The jury sees | Plan B |
+|---|---|---|---|---|
+| A1 | A | Settings, « Devices and remote »: no phone listed. « Pair a phone » | The 6-digit code, the QR code, the daemon address | No QR code: `MEDIAD_HOST` is missing, the code still works |
+| A2 | B | In the app, « Scan the QR code », check the address shown, « Pair » | The remote opens, « Connected » | Camera fails: tap « Media daemon » in the list, type the code. Empty list: « Enter the address by hand », `<PC address>:8000` (`ipconfig`). Code expired: « New code » on the TV |
+| A3 | A, C | A closes the dialog: the phone is in the list. C shows terminal 1 | The line `device paired: <id> 'My phone' from <phone address>` | Recording |
+| A4 | A, B | A plays a film. B: Settings, « Latency benchmark », « Start » | The film on the TV pauses and resumes, driven by the phone, 50 times in a few seconds | Recording |
+
+**A4 is a stand-in.** The remote tab of the app is still empty (#161, open): the only command a
+phone can send to the TV from the app is the pause and resume of the
+[latency benchmark](mobile/latency-benchmark.md). Once #161 is merged, replace A4 with pause and
+resume from the « Remote » tab and drop the `--dart-define`.
+
+## Case B: a network share is added live
+
+About 1 min 30.
+
+**Which share?** A real NAS that speaks WebDAV, on the same network, proves a device connects: use
+it if the group has one (not tried yet). Otherwise the [demo share](demo-library/share.md) on the
+demo PC, at `http://127.0.0.1:8080/media`: it has a login and behaves like a NAS, but it is **not a
+separate device**, and the presenter says so. It listens on the PC only; serving it from a second
+computer is a decision of the group, not prepared here.
+
+| # | Who | Do | The jury sees | Plan B |
+|---|---|---|---|---|
+| B1 | A | Show Movies, then Settings, « Sources », « Manage the sources »: the share is not there | The library without it | |
+| B2 | A | « Add a source », « A network share (WebDAV) »: address, user name, password, name « Demo NAS », « Test the connection » | « The connection works » | « Login refused »: retype. « Unreachable »: switch to the demo share (NAS) or restart it |
+| B3 | A | « Add the share » | The source with « Scan running: N files found so far », then « Scan done ». A small share is indexed in about a second: « Scan running » may never show | Recording |
+| B4 | A | Back to Movies and Series | The movies and series of the share | « Scan done » but nothing new: the files are already in the library from another source |
+| B5 | C, B | C shows terminal 1; B opens Settings on the phone | `source added: …` then `index …: N files, …`; the source listed on the phone | Recording |
+
+## Rehearsal record
+
+On the demo PC and phone, with the three members (#494). **Not done yet.**
+
+| Date | Case | Duration | Steps that failed | Fix or plan B used | Who fixes it, by when |
+|---|---|---|---|---|---|
+| | | | | | |
+
+## What was checked, and what was not
+
+- Checked on 2026-12-14, on an isolated daemon (loopback, mDNS off), through the API: a pairing
+  writes `device paired: … 'My phone' from 127.0.0.1`; a share with a login passes the check, is
+  added and indexed (23 empty files in 0.4 s) and writes `source added` and `index …`.
+- Not checked: the two terminals above, both apps, the QR scan, the phone over Wi-Fi, a real NAS,
+  the Docker share for this script. The rehearsal is their first run.
+- Windows firewall may block discovery on a Wi-Fi marked « public »: the address typed by hand
+  still works.
