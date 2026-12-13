@@ -134,12 +134,28 @@ class _RemoteControlsState extends State<RemoteControls> {
     );
   }
 
-  Widget _row(List<Widget> buttons) => Wrap(
-    alignment: WrapAlignment.center,
-    spacing: DvlSizes.gridGap,
-    runSpacing: DvlSizes.gridGap,
-    children: buttons,
-  );
+  /// Buttons side by side at their width of ui-spec 9, narrower on a small phone; one per line
+  /// with a large system text, so that no word is broken.
+  Widget _row(List<_GridButton> buttons) {
+    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: DvlSizes.gridGap,
+        children: buttons,
+      );
+    }
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: DvlSizes.gridGap,
+      children: [
+        for (final button in buttons)
+          Flexible(
+            flex: button.width.round(),
+            child: SizedBox(width: button.width, child: button),
+          ),
+      ],
+    );
+  }
 
   Widget _pad(BuildContext context) {
     final color = DvlTheme.of(context).color;
@@ -335,25 +351,23 @@ class _GridButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(DvlSizes.buttonRadius),
           onTap: onPressed,
           child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minWidth: width,
-              minHeight: DvlSizes.gridHeight,
-            ),
+            constraints: const BoxConstraints(minHeight: DvlSizes.gridHeight),
             child: Padding(
-              padding: const EdgeInsets.all(DvlSizes.targetGap),
-              child: IntrinsicWidth(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 24, color: foreground),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: dvl.text.label.copyWith(color: foreground),
-                    ),
-                  ],
-                ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: DvlSizes.targetGap / 2,
+                vertical: DvlSizes.targetGap,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 24, color: foreground),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: dvl.text.label.copyWith(color: foreground),
+                  ),
+                ],
               ),
             ),
           ),

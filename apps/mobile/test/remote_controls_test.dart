@@ -184,6 +184,29 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('the playback buttons share a line on a 360 dp phone', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(360, 740)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final handle = tester.ensureSemantics();
+    await _pump(tester, _daemon());
+
+    final tops = {
+      for (final name in [
+        'Back 10 seconds',
+        'Play or pause',
+        'Forward 10 seconds',
+      ])
+        tester.getCenter(_button(name)).dy,
+    };
+    expect(tops, hasLength(1));
+    expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
   testWidgets('a held arrow repeats until the finger lifts', (tester) async {
     final handle = tester.ensureSemantics();
     final daemon = _daemon();
