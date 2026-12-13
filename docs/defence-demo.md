@@ -84,6 +84,49 @@ computer is a decision of the group, not prepared here.
 | B4 | A | Back to Movies and Series | The movies and series of the share | « Scan done » but nothing new: the files are already in the library from another source |
 | B5 | C, B | C shows terminal 1; B opens Settings on the phone | `source added: …` then `index …: N files, …`; the source listed on the phone | Recording |
 
+## Proof of the connection
+
+Kept from a run on the real devices (#495). **Not recorded yet.**
+
+### What the recording shows
+
+One shot with the TV and the phone both in the frame (filmed by a third device), in one take per
+case, then the terminal of the daemon.
+
+| Case | The recording shows, in this order |
+|---|---|
+| A, phone | No phone listed on the TV; the code and QR code; the phone scans and pairs; the phone listed on the TV; the film paused and resumed from the phone; the line `device paired` |
+| B, NAS (if kept) | The library without the share; « Test the connection »; « Add the share »; the scan state (« Scan running: N files found so far », then « Scan done »); the movies that appear; the lines `source added` and `index …: N files` |
+
+The repository and its issues are public. Before publishing, check the video: no token, password or
+pairing code still valid (a code is dead once used, and after 2 minutes), no `.env`, no
+notification, Wi-Fi password, personal folder name or face of someone who did not agree.
+
+### The daemon log lines
+
+The full log holds the address and folder names of the share (`httpx` request lines): **never
+publish the whole file**. Extract the three kinds of lines only:
+
+```powershell
+Select-String -Path "$HOME\dvl-defence.log" -Pattern 'device paired|source added|mediad: index \d' |
+  ForEach-Object Line
+```
+
+They hold no token and no code: a device id, the device name, the private address of the phone, a
+source number and counts.
+
+### Where it is kept
+
+| Proof | Kept in | State |
+|---|---|---|
+| Recording, case A | A comment on #495 (or a link there if the file is too large), and a copy on the demo PC and the USB key, as the plan B of steps A3 and A4 | To record |
+| Recording, case B | Same | To record |
+| Log lines | Pasted below, and in the same comment | To copy |
+
+```text
+(paste the extracted lines of the recorded run here)
+```
+
 ## Rehearsal record
 
 On the demo PC and phone, with the three members (#494). **Not done yet.**
