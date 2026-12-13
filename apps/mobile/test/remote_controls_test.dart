@@ -15,7 +15,12 @@ List<Object?> _sent(FakeDaemon daemon, [String path = '/remote/key']) => [
 ];
 
 FakeDaemon _daemon() => FakeDaemon({
-  'POST /remote/key': (_) => reply({'status': 'sent'}),
+  for (final route in [
+    'POST /remote/key',
+    'POST /player/seek',
+    'POST /player/volume',
+  ])
+    route: (_) => reply({'status': 'sent'}),
 });
 
 Future<void> _pump(WidgetTester tester, FakeDaemon daemon) async {
@@ -64,6 +69,54 @@ void main() {
       for (final key in ['up', 'down', 'left', 'right', 'ok', 'back', 'home'])
         {'key': key},
     ]);
+    handle.dispose();
+  });
+
+  testWidgets('each playback button sends its command', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+
+    for (final name in [
+      'Play or pause',
+      'Back 10 seconds',
+      'Forward 10 seconds',
+      'Volume down',
+      'Volume up',
+    ]) {
+      await tester.ensureVisible(_button(name));
+      await _tap(tester, name);
+    }
+
+    expect(_sent(daemon), [
+      {'key': 'play_pause'},
+    ]);
+    expect(_sent(daemon, '/player/seek'), [
+      {'position_ms': null, 'delta_ms': -10000},
+      {'position_ms': null, 'delta_ms': 10000},
+    ]);
+    expect(_sent(daemon, '/player/volume'), [
+      {'level': null, 'delta': -5, 'muted': null},
+      {'level': null, 'delta': 5, 'muted': null},
+    ]);
+    handle.dispose();
+  });
+
+  testWidgets('nothing playing and volume unknown say so', (tester) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    daemon.routes['POST /player/seek'] = (_) => failure(409, 'nothing_playing');
+    daemon.routes['POST /player/volume'] = (_) =>
+        failure(409, 'volume_unknown');
+    await _pump(tester, daemon);
+
+    await tester.ensureVisible(_button('Forward 10 seconds'));
+    await _tap(tester, 'Forward 10 seconds');
+    expect(find.text('Nothing playing'), findsOneWidget);
+
+    await tester.ensureVisible(_button('Volume up'));
+    await _tap(tester, 'Volume up');
+    expect(find.text('Volume unknown'), findsOneWidget);
     handle.dispose();
   });
 

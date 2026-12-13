@@ -17,6 +17,12 @@ enum AppErrorKind {
   /// `player_not_connected`: no desktop app is registered as the player.
   playerNotConnected,
 
+  /// `nothing_playing`: a playback command with nothing playing on the TV.
+  nothingPlaying,
+
+  /// `volume_unknown`: the player has not reported its volume yet.
+  volumeUnknown,
+
   /// `source_unreachable`: a share or a provider behind the daemon did not answer.
   sourceUnreachable,
 
@@ -58,6 +64,8 @@ class AppError implements Exception {
       'too_many_attempts' => AppErrorKind.tooManyAttempts,
       'player_not_connected' => AppErrorKind.playerNotConnected,
       'source_unreachable' => AppErrorKind.sourceUnreachable,
+      'nothing_playing' => AppErrorKind.nothingPlaying,
+      'volume_unknown' => AppErrorKind.volumeUnknown,
       _ => AppErrorKind.unexpected,
     };
     return AppError(
@@ -98,6 +106,8 @@ class AppError implements Exception {
     AppErrorKind.tooManyAttempts => 'Pairing blocked',
     AppErrorKind.playerNotConnected => 'No player',
     AppErrorKind.sourceUnreachable => 'Source unreachable',
+    AppErrorKind.nothingPlaying => 'Nothing playing',
+    AppErrorKind.volumeUnknown => 'Volume unknown',
     AppErrorKind.unreachable => 'No answer',
     AppErrorKind.unexpected => 'Unexpected answer',
   };
@@ -118,6 +128,10 @@ class AppError implements Exception {
     AppErrorKind.sourceUnreachable =>
       'A source of the media center does not answer. Check that it is on '
           'and on the same network, then try again.',
+    AppErrorKind.nothingPlaying =>
+      'Nothing is playing on the TV: start something, then try again.',
+    AppErrorKind.volumeUnknown =>
+      'The TV has not told its volume yet: try again in a moment.',
     AppErrorKind.unreachable =>
       'The media center does not answer. Check that it is on and that this '
           'phone is on the same Wi-Fi, then try again.',

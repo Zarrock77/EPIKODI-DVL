@@ -11,7 +11,8 @@ build it. Each page is written with the feature it describes.
 |---|---|
 | [Getting started](../getting-started.md) | Running the prototype on Windows, with the phone or the emulator |
 | [install.md](install.md) | Installing, updating and uninstalling DVL on Windows and Linux, the first launch and the firewall, the Android remote control, where the data is stored |
+| [phone-remote.md](phone-remote.md) | Pairing the phone with the TV and using it as a remote |
 | [network-share.md](network-share.md) | Adding the shared folder of a NAS: what it needs, the steps, what to do when the test fails |
 
 Planned, with their features: adding a local folder, browsing and playing,
-pairing the phone and using the remote control, profiles and parental control, accessibility settings.
+profiles and parental control, accessibility settings.

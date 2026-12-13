@@ -13,6 +13,11 @@ The "Remote" tab (`lib/screens/remote_controls.dart`), on a page that scrolls:
 | Arrows of the pad | Up, Down, Left, Right | `POST /remote/key` |
 | OK | OK | `POST /remote/key` |
 | Back, Home | Back, Home | `POST /remote/key` |
+| Play/Pause | Play or pause | `POST /remote/key` (`play_pause`) |
+| Back 10 s, Forward 10 s | Back 10 seconds, Forward 10 seconds | `POST /player/seek`, delta of 10 s |
+| Volume -, Volume + | Volume down, Volume up | `POST /player/volume`, delta of 5 |
+
+The 10 s and 5 are the steps of the TV (`seekStep` and `volumeStep` of the desktop player).
 
 What each key does on the TV is in [keyboard navigation](../desktop/keyboard-navigation.md).
 
@@ -43,4 +48,8 @@ the 200 % text size.
   under 200 ms, [latency benchmark](latency-benchmark.md)).
 - TalkBack gets a single press from an arrow: a long press from a screen reader would have no release
   to stop the repetition.
+- shortcut: the daemon computes a seek or a volume step from the last report of the TV, so two
+  presses close together can count for one, even sent one after the other. To fix once the phone
+  follows the state (#482): send the final value.
+- "Play/Pause" does not say which of the two it will do, until the phone follows the state (#482).
 - No "Menu" button (the API has no such key) and no swipes on the pad.

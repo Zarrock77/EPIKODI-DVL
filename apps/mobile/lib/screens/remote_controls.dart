@@ -34,6 +34,17 @@ class _RemoteControlsState extends State<RemoteControls> {
     (rest) => rest.remote.pressKey(body: api.KeyRequest(key: key)),
   );
 
+  // The steps of the TV (`seekStep` and `volumeStep` of the desktop player).
+  // shortcut: the daemon moves from the last report of the TV, so two presses close together can
+  // count for one; send the final value once the phone follows the state (#482).
+  void _seek(int deltaMs) => _commands.send(
+    (rest) => rest.player.seek(body: api.SeekRequest(deltaMs: deltaMs)),
+  );
+
+  void _volume(int delta) => _commands.send(
+    (rest) => rest.player.setVolume(body: api.VolumeRequest(delta: delta)),
+  );
+
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -55,6 +66,48 @@ class _RemoteControlsState extends State<RemoteControls> {
               label: 'Home',
               width: DvlSizes.gridWidth,
               onPressed: () => _key(api.KeyRequestKey.home),
+            ),
+          ]),
+          const SizedBox(height: DvlSizes.gridGap),
+          _row([
+            _GridButton(
+              icon: Icons.replay_10,
+              label: 'Back 10 s',
+              semanticLabel: 'Back 10 seconds',
+              width: DvlSizes.gridWidth,
+              onPressed: () => _seek(-10000),
+            ),
+            _GridButton(
+              icon: Icons.play_arrow,
+              label: 'Play/Pause',
+              semanticLabel: 'Play or pause',
+              width: DvlSizes.playWidth,
+              primary: true,
+              onPressed: () => _key(api.KeyRequestKey.playPause),
+            ),
+            _GridButton(
+              icon: Icons.forward_10,
+              label: 'Forward 10 s',
+              semanticLabel: 'Forward 10 seconds',
+              width: DvlSizes.gridWidth,
+              onPressed: () => _seek(10000),
+            ),
+          ]),
+          const SizedBox(height: DvlSizes.gridGap),
+          _row([
+            _GridButton(
+              icon: Icons.volume_down,
+              label: 'Volume -',
+              semanticLabel: 'Volume down',
+              width: DvlSizes.smallGridWidth,
+              onPressed: () => _volume(-5),
+            ),
+            _GridButton(
+              icon: Icons.volume_up,
+              label: 'Volume +',
+              semanticLabel: 'Volume up',
+              width: DvlSizes.smallGridWidth,
+              onPressed: () => _volume(5),
             ),
           ]),
           // Under the buttons, so that it never moves one under the finger.
@@ -238,31 +291,36 @@ class _ArrowState extends State<_Arrow> {
   }
 }
 
-/// A button of the grid: icon above its visible label. It grows with the text, so nothing is cut.
+/// A button of the grid: icon above its visible label, spoken as [semanticLabel] when the label
+/// is not enough. It grows with the text, so nothing is cut.
 class _GridButton extends StatelessWidget {
   const _GridButton({
     required this.icon,
     required this.label,
     required this.width,
     required this.onPressed,
+    this.semanticLabel,
+    this.primary = false,
   });
 
   final IconData icon;
   final String label;
+  final String? semanticLabel;
   final double width;
+  final bool primary;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final dvl = DvlTheme.of(context);
-    final foreground = dvl.color.text;
+    final foreground = primary ? dvl.color.onAccent : dvl.color.text;
     return Semantics(
       button: true,
-      label: label,
+      label: semanticLabel ?? label,
       excludeSemantics: true,
       onTap: onPressed,
       child: Material(
-        color: dvl.color.surface,
+        color: primary ? dvl.color.accent : dvl.color.surface,
         borderRadius: BorderRadius.circular(DvlSizes.buttonRadius),
         child: InkWell(
           borderRadius: BorderRadius.circular(DvlSizes.buttonRadius),

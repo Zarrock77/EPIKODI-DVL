@@ -173,7 +173,20 @@ void main() {
     final handle = tester.ensureSemantics();
     await _screens['remote shell']!(tester);
 
-    for (final name in ['Up', 'Down', 'Left', 'Right', 'OK', 'Back', 'Home']) {
+    for (final name in [
+      'Up',
+      'Down',
+      'Left',
+      'Right',
+      'OK',
+      'Back',
+      'Home',
+      'Back 10 seconds',
+      'Play or pause',
+      'Forward 10 seconds',
+      'Volume down',
+      'Volume up',
+    ]) {
       final button = find.bySemanticsLabel(name);
       expect(button, findsOneWidget, reason: name);
       expect(

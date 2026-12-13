@@ -49,6 +49,8 @@ ADR 0003 error body, or falls back on the status when the body has none:
 | 401 or 403 on `POST /pair` | `codeRefused` | "Code refused" under the form |
 | `too_many_attempts` (429) | `tooManyAttempts` | "blocked for about N minutes", from `Retry-After` |
 | `player_not_connected` (409) | `playerNotConnected` | "No player is connected: open DVL on the TV" |
+| `nothing_playing` (409) | `nothingPlaying` | "Nothing is playing on the TV" |
+| `volume_unknown` (409) | `volumeUnknown` | "The TV has not told its volume yet" |
 | `source_unreachable` (502) | `sourceUnreachable` | "A source of the media center does not answer" |
 | no answer (network, timeout), or the connection lost during a call | `unreachable` | "The media center does not answer", with Retry |
 | anything else, or a body outside the schema | `unexpected` | "answered something unexpected" |

@@ -37,6 +37,7 @@ nav:
       - Getting started: getting-started.md
       - user/install.md
       - user/network-share.md
+      - user/phone-remote.md
   - Technical:
       - Architecture overview: architecture.md
       - Daemon:

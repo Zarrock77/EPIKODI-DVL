@@ -67,6 +67,8 @@ abstract final class DvlSizes {
   static const gridGap = 12.0;
   static const gridWidth = 100.0;
   static const gridHeight = 64.0;
+  static const playWidth = 126.0;
+  static const smallGridWidth = 78.0;
   static const buttonRadius = 14.0;
   static const alertRadius = 18.0;
 }
