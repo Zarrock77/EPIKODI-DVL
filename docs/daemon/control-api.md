@@ -23,6 +23,9 @@ phone <── /ws/events playback.position ──────────── 
 - The answer is `200` `{"status": "sent"}` as soon as the daemon has sent the message to the player.
   It does not carry the new state: that comes back as the player's report, then as an event on
   `/ws/events` for every client at once ([events.md](events.md)).
+- A remote shows what plays from `GET /player` or the events, its image included: `artwork` in the
+  playback state, `/images/{id}?size=thumb`, or `null` ([events.md](events.md)). A phone opens it with
+  its own token.
 - Without a registered player, every route answers `409` `player_not_connected`, and nothing is kept
   for later: a command or a key never fires once the TV app comes back.
 - The daemon checks a command against what the player last reported: a seek or volume delta becomes
