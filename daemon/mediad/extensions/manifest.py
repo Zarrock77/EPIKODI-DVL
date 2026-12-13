@@ -21,8 +21,16 @@ ASSETS = "assets/"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
 # The extension points of #139; settings are not a type, any extension may declare some.
 ExtensionType = Literal["source", "metadata", "widget", "playback"]
-# The permissions of ADR 0006, section 4; `network:<host>` is checked by `host_problem`.
-PERMISSIONS = ("storage", "library.read", "library.write", "player.control", "widget")
+# The permissions of ADR 0006, section 4 and its note of #458; `network:<host>` is checked by `host_problem`.
+PERMISSIONS = (
+    "storage",
+    "library.read",
+    "library.write",
+    "library.add",
+    "playback.read",
+    "player.control",
+    "widget",
+)
 NETWORK = "network:"
 
 _LABEL = r"[a-z](?:[a-z0-9-]*[a-z0-9])?"

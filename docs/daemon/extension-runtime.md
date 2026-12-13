@@ -32,7 +32,7 @@ Without a binary, everything else works and installing or starting an extension 
 |---|---|
 | `network:<host>` | `--allow-net=<host>:443` (all the hosts in one flag) |
 | `storage` | `--allow-read=. --allow-write=.`: the data folder, which is the working folder of the process. Deno splits a flag value on commas, so the path itself (`.../Doe, John/...`) would grant its pieces |
-| `library.read`, `library.write`, `player.control`, `widget` | none: checked by the daemon on each call |
+| `library.read`, `library.write`, `library.add`, `playback.read`, `player.control`, `widget` | none: checked by the daemon |
 
 Never `-A`, `-P`, `--allow-run`, `--allow-ffi`, `--allow-sys`, `--allow-env`, nor an unscoped read or
 write (a test lists them). The environment holds only `PATH`, `SystemRoot` on Windows, `DENO_DIR` and
