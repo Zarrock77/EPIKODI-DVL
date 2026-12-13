@@ -39,6 +39,7 @@ nav:
       - user/network-share.md
   - Technical:
       - Architecture overview: architecture.md
+      - Diagrams: diagrams.md
       - Daemon:
           - daemon/README.md
           - daemon/api.md
