@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_shell.dart' show ShellSection;
 import 'components.dart';
 import 'daemon_client.dart';
+import 'detail_page.dart' show Attribution;
 import 'player_link.dart';
 import 'poster_row.dart';
 import 'theme.dart';
@@ -217,14 +218,16 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
 
   Future<void> _loadResume() async {
     try {
-      final entries = await widget.client.continueWatching(limit: homeRowLimit);
+      final resume = await widget.client.continueWatching(limit: homeRowLimit);
       _show(
         HomeRow.resume,
-        entries.isEmpty
+        resume.items.isEmpty
             ? const RowEmpty(
                 'Nothing to continue yet: a movie or an episode stopped before its end shows here.',
               )
-            : RowPosters([for (final entry in entries) _resumePoster(entry)]),
+            : RowPosters([
+                for (final entry in resume.items) _resumePoster(entry),
+              ], attribution: resume.attribution),
       );
     } on DaemonException catch (e) {
       _show(
@@ -254,7 +257,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
             : RowPosters([
                 for (final (item, isSeries) in recent)
                   _cataloguePoster(item, isSeries: isSeries, sayKind: true),
-              ]),
+              ], attribution: movies.attribution ?? series.attribution),
       );
     } on DaemonException catch (e) {
       _show(HomeRow.recent, RowFailed(e.message, _loadRecent));
@@ -293,6 +296,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                 ],
                 total: page.total,
                 link: all,
+                attribution: page.attribution,
               ),
       );
     } on DaemonException catch (e) {
@@ -366,6 +370,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
         ?spokenState(entry.watch),
       ].join(', '),
       icon: entry.isEpisode ? Icons.tv_outlined : Icons.movie_outlined,
+      image: entry.poster,
       progress: entry.watch,
       onOpen: () => _resume(entry, title),
     );
@@ -412,6 +417,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ?spokenState(item.progress),
     ].join(', '),
     icon: isSeries ? Icons.tv_outlined : Icons.movie_outlined,
+    image: item.poster,
     progress: item.progress,
     onOpen: () =>
         isSeries ? widget.onOpenSeries(item) : widget.onOpenMovie(item),
@@ -481,6 +487,12 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
               )
               .firstOrNull
         : null;
+    final attribution = _order
+        .map(_contentOf)
+        .whereType<RowPosters>()
+        .map((row) => row.attribution)
+        .nonNulls
+        .firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -519,6 +531,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                             HomeRow.extensions => 'Extensions',
                           },
                           content: _contentOf(row),
+                          headers: widget.client.authHeaders,
                           autofocus: row == first,
                         ),
                       ),
@@ -529,6 +542,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
             ),
           ),
         ),
+        // Under the rows, not at their end: nothing there takes the focus, so it would stay out of view.
+        if (attribution != null) Attribution(attribution),
       ],
     );
   }

@@ -15,6 +15,7 @@ class MoviePage {
     required this.total,
     required this.limit,
     required this.offset,
+    required this.attribution,
   });
 
   factory MoviePage.fromJson(Map<String, Object?> json) =>
@@ -24,6 +25,7 @@ class MoviePage {
   final int total;
   final int limit;
   final int offset;
+  final String? attribution;
 
   Map<String, Object?> toJson() => _$MoviePageToJson(this);
 }

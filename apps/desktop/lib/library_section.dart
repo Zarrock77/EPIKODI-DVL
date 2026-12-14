@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
+import 'detail_page.dart' show Attribution;
 import 'poster_grid.dart';
 import 'sources_page.dart';
 import 'theme.dart';
@@ -111,6 +112,9 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
   _State _state = const _Loading();
   Timer? _poll;
 
+  /// The TMDB notice, once a page of the grid carries TMDB data.
+  String? _attribution;
+
   /// Bumped by each read of the library: a read, or a check of the index, that a newer read
   /// replaced writes nothing and polls no more.
   var _reads = 0;
@@ -146,6 +150,16 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
     LibraryKind.series => widget.client.series,
   };
 
+  /// A page of the grid after the first one.
+  Future<CataloguePage> _page({required int offset, required int limit}) async {
+    final read = _reads;
+    final page = await _list(offset: offset, limit: limit);
+    if (_attribution == null && page.attribution != null && _current(read)) {
+      setState(() => _attribution = page.attribution);
+    }
+    return page;
+  }
+
   /// Reads the first page, and whether a source is still being indexed: its items only reach the
   /// catalogue at the end of the index, so the section reads the library again then.
   Future<void> _load() async {
@@ -158,6 +172,7 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
       final indexing = await _indexing(sources);
       if (!_current(read)) return;
       setState(() {
+        _attribution = first.attribution;
         _state = switch ((first.total, indexing)) {
           (> 0, _) => _Ready(first),
           (_, final found?) => _Indexing(found),
@@ -261,12 +276,16 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
             ),
             _Ready(:final first) => PosterGrid(
               first: first,
-              load: _list,
+              load: _page,
               icon: kind.icon,
+              headers: widget.client.authHeaders,
               onOpen: widget.onOpen,
             ),
           },
         ),
+        // Under the grid, not at its end: it would only show after the last row.
+        if (_attribution case final notice? when _state is _Ready)
+          Attribution(notice),
       ],
     );
   }

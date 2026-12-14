@@ -7,25 +7,25 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
-- `poster_grid.dart` (`Poster`): the posters of the grids and rows show no image yet, though the
-  daemon serves them (#279; the [detail pages](detail-pages.md) do); every
-  item has the same gradient, without the item colour and the « motif » circle of ui-spec 6.6
-  ([default-theme.md](default-theme.md#known-limits)).
+- `poster_grid.dart` (`Poster`): without an image every item has the same gradient, without the item
+  colour and the « motif » circle of ui-spec 6.6 ([default-theme.md](default-theme.md#known-limits)).
 - `watch_marks.dart` (`WatchState`): the badge says « Started » where ui-spec has « En cours »: in
   English, « In progress » does not fit a poster at the size of the spec. The spoken label says
   « in progress » ([watch-marks.md](watch-marks.md)).
 - `poster_grid.dart` (`_Gradient`): the gradients of a poster are images made at the size of the
   canvas and stretched with the layout, so on a screen at pixel ratio 2 (a 4K TV scaled) they are
   drawn from a half-size image; a gradient that smooth shows no difference, not checked on such a
-  screen. The scrolling of 1000 posters was measured on Windows only, without images
-  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux and with the images of
-  the daemon (#279).
+  screen. The scrolling of 1000 posters was measured on Windows only
+  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux.
 - `series_page.dart`: the page opens on the first season, even when the episode to continue is in
   another one. The runtime of an episode is not in the catalogue ([series-page.md](series-page.md)).
 - `detail_page.dart`: the pages cover the menu of the app shell.
 
 Limits found by reading the code (not marked in the code yet):
 
+- The thumbnails of the daemon are 185 px wide (TMDB `w185`): on a 4K screen a poster is drawn about
+  350 px wide, from an image enlarged twice. The large image (780 px) would be sharp, for about
+  four times the memory.
 - Playback started by a daemon `play` command opens the URL the daemon sent, without the Bearer
   header (only playback started from the library sends it). If the daemon sends its own stream
   route, it will answer 401 until `PlayerPage` gets the headers there too.

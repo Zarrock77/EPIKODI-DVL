@@ -26,8 +26,8 @@ Nobody has to ask for it, and a client never waits for TMDB.
 The TMDB terms require the notice "This product uses the TMDB API but is not endorsed or certified
 by TMDB." (`ATTRIBUTION` in `mediad/library/tmdb.py`) wherever TMDB data is shown. The API returns it
 in an `attribution` field next to the data: on `GET /movies/{id}` and `GET /series/{id}` when the
-item was found on TMDB, and on a page of episodes when one of them carries TMDB data. It is `null`
-otherwise. A screen that shows TMDB data displays this text (see [api.md](api.md)).
+item was found on TMDB, and on a page of `GET /movies`, `GET /series`, `GET /continue-watching` or of
+episodes when one of its items carries TMDB data. It is `null` otherwise. A screen that shows TMDB data displays this text (see [api.md](api.md)).
 
 ## When an item is asked
 

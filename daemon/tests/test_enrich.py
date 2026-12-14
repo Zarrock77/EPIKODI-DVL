@@ -303,3 +303,13 @@ def test_the_attribution_stays_with_tmdb_data_after_a_rename(tmp_path):
         other.execute("UPDATE movie SET match = NULL")
     alien = _movie(client, "Alien", 1979)
     assert (alien["match"], alien["overview"][:8], alien["attribution"]) == (None, "In space", tmdb.ATTRIBUTION)
+
+
+def test_the_lists_carry_the_notice_only_when_the_page_holds_tmdb_data():
+    client, source, _ = _app(FakeTmdb())
+    _index(client, source)
+    # By title: Alien (twice) and Big Buck Bunny are on TMDB, Nothing Like It is not.
+    assert client.get("/movies").json()["attribution"] == tmdb.ATTRIBUTION
+    assert client.get("/movies", params={"offset": 3}).json()["attribution"] is None
+    assert client.get("/series").json()["attribution"] == tmdb.ATTRIBUTION  # Show, then Unknown Show
+    assert client.get("/series", params={"offset": 1}).json()["attribution"] is None

@@ -499,6 +499,7 @@ def test_continue_watching_lists_the_movies_and_episodes_to_resume_last_saved_fi
 
     page = client.get("/continue-watching").json()
     assert (page["total"], page["limit"], page["offset"]) == (2, 50, 0)  # the file to review is left out
+    assert page["attribution"] is None  # no TMDB token here: nothing was found there
     assert page["items"] == [
         {
             "kind": "episode",
@@ -513,6 +514,7 @@ def test_continue_watching_lists_the_movies_and_episodes_to_resume_last_saved_fi
             "stream_url": episode["stream_url"],
             "progress": _resume(60_000),
             "updated_at": "2026-11-26T11:00:00.000+00:00",
+            "poster": None,
         },
         {
             "kind": "movie",
@@ -527,6 +529,7 @@ def test_continue_watching_lists_the_movies_and_episodes_to_resume_last_saved_fi
             "stream_url": movie["stream_url"],
             "progress": _resume(60_000),
             "updated_at": "2026-11-26T10:00:00.000+00:00",
+            "poster": None,
         },
     ]
     second = client.get("/continue-watching", params={"limit": 1, "offset": 1}).json()

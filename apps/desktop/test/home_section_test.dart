@@ -10,6 +10,7 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
 import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/poster_grid.dart' show Poster;
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
@@ -844,4 +845,54 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'every row gives its posters their image and the token, with one TMDB notice, always in view',
+    (tester) async {
+      String image(int id) => 'http://daemon/images/$id?size=thumb';
+      final client = homeClient()
+        ..resumeEntries = [
+          ResumeEntry(
+            title: pilot.title,
+            season: pilot.season,
+            episode: pilot.episode,
+            mediaId: pilot.mediaId,
+            streamUrl: pilot.streamUrl,
+            resumeAt: pilot.resumeAt,
+            poster: image(1),
+          ),
+        ]
+        ..movieItems = [
+          CatalogueItem(id: 2, title: 'Alien', mediaId: 2, poster: image(2)),
+        ]
+        ..seriesItems = [CatalogueItem(id: 3, title: 'Show', poster: image(3))];
+      await openHome(tester, client);
+
+      final posters = tester.widgetList<Poster>(
+        find.byType(Poster, skipOffstage: false),
+      );
+      expect(
+        [for (final poster in posters) (poster.title, poster.image)],
+        [
+          ('Demo Show · S1 E1', image(1)), // Continue watching
+          ('Alien', image(2)), // Recently added
+          ('Show', image(3)),
+          ('Alien', image(2)), // Movies
+          ('Show', image(3)), // Series
+        ],
+      );
+      expect(posters.map((p) => p.headers), everyElement(client.authHeaders));
+      expect(find.text(tmdbNotice), findsOneWidget);
+      expect(
+        tester.getRect(find.text(tmdbNotice)).bottom,
+        lessThanOrEqualTo(1080),
+      );
+    },
+    variant: windows,
+  );
+
+  testWidgets('without TMDB data, Home shows no notice', (tester) async {
+    await openHome(tester, homeClient());
+    expect(find.text(tmdbNotice), findsNothing);
+  }, variant: windows);
 }

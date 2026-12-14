@@ -122,11 +122,13 @@ void main() {
                 'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
                 'added_at': '2026-11-20T10:00:00Z',
                 'progress': unwatched,
+                'poster': '/images/3?size=thumb',
               },
             ],
             'total': 120,
             'limit': 50,
             'offset': 50,
+            'attribution': 'The TMDB notice.',
           }, 200),
           _ => reply({
             'items': [
@@ -159,7 +161,12 @@ void main() {
       'http://d:8000/sources/1/stream?path=/Films/Spring.mp4',
     );
 
-    final series = (await client.series(offset: 0, limit: 50)).items.single;
+    expect(movie.poster, 'http://d:8000/images/3?size=thumb');
+    expect(movies.attribution, 'The TMDB notice.');
+
+    final allSeries = await client.series(offset: 0, limit: 50);
+    final series = allSeries.items.single;
+    expect((series.poster, allSeries.attribution), (null, null));
     expect(
       (series.id, series.title, series.year, series.mediaId),
       (7, 'Demo Show', 2019, null),
@@ -364,16 +371,24 @@ void main() {
                 'watched': false,
               },
               'updated_at': '2026-11-25T20:00:00Z',
+              'poster': '/images/7?size=thumb',
             },
           ],
           'total': 2,
           'limit': 20,
           'offset': 0,
+          'attribution': 'The TMDB notice.',
         }, 200);
       }),
     );
 
-    final [episode, movie] = await client.continueWatching(limit: 20);
+    final resume = await client.continueWatching(limit: 20);
+    final [episode, movie] = resume.items;
+    expect(resume.attribution, 'The TMDB notice.');
+    expect(
+      (episode.poster, movie.poster),
+      (null, 'http://d:8000/images/7?size=thumb'),
+    );
 
     expect(
       (episode.isEpisode, episode.title, episode.season, episode.episode),
