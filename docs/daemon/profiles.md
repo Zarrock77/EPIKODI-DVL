@@ -4,6 +4,9 @@ Part of the [daemon documentation](README.md). User story #130, tasks #299 (prof
 (active profile) and #303 (separation of the data); user story #131 (parental control), tasks #453 (child
 profiles and their code), #454 (what a child profile sees) and #457 (tests through the API).
 
+The page for a parent is [Profiles and parental control](../user/profiles.md); the screens of the TV are in
+[desktop profiles](../desktop/profiles.md).
+
 Each member of the household has a profile. The daemon owns them (ADR 0002, rule 1): resume points,
 favourites and settings are kept per profile (ADR 0005), and clients only show what the API returns.
 

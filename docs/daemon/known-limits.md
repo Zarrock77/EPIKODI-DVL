@@ -50,6 +50,10 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
 - **The count of wrong codes is forgotten at a restart.** The limit of attempts on the code of a child
   profile (and on the pairing code) is in memory (`shortcut:` in `mediad/api/attempts.py`), so restarting
   DVL gives 5 new tries out of 10,000 codes ([profiles.md](profiles.md#child-profiles-and-their-code)).
+- **The parental control stops at the files of the computer.** It filters what the API gives. Someone
+  who can open the folders of the library plays the files with another program, and someone who can
+  open the database, or run `mediad set-child-code`, replaces the code. The answer is an account of the
+  system that cannot open them, not DVL ([user page](../user/profiles.md#what-it-does-not-protect-from)).
 - **A saved progress publishes no event.** A client reads the catalogue or `GET /continue-watching`
   again after `playback.stopped`, and the desktop app saves nothing until it sends a `media_id`
   (#286). See [progress.md](progress.md#known-limits).
