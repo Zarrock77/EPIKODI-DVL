@@ -9,23 +9,25 @@ picture. Each flow says what works today and what is planned.
 
 ## Components
 
-```
-                       local network (HTTP + WebSocket, Bearer tokens)
-  +--------------------+                                   +----------------------+
-  | Mobile app         |  REST commands and reads          | Daemon (mediad)      |
-  | Flutter, Android   | --------------------------------> | Python, FastAPI      |
-  | remote control     | <-------- mDNS announcement ----- | library, profiles,   |
-  +--------------------+                                   | playback state,      |
-                                                           | extensions, API      |
-  +--------------------+  REST reads, /ws/player channel   |                      |
-  | Desktop app        | <-------------------------------> |   SQLite database    |
-  | Flutter            |                                   |   ~/.mediad/         |
-  | UI + media_kit     | <---- media stream (HTTP Range) - |                      |
-  +--------------------+                                   +----------------------+
-                                                              |       |        |
-                                                     WebDAV share   TMDB   extensions
-                                                     (media files)  (API)  (child processes,
-                                                                            planned)
+On the local network, with Bearer tokens: the phone sends REST commands and reads to the daemon,
+which announces itself over mDNS; the desktop app reads over REST, holds the `/ws/player` channel
+and receives the media stream (HTTP `Range`). The daemon alone reaches the WebDAV share, TMDB and,
+later, the extensions.
+
+```mermaid
+flowchart TB
+  accTitle: Components
+  accDescr: The mobile and desktop apps talk to the daemon on the local network. The daemon reaches the WebDAV share, TMDB and, later, the extensions.
+  mobile["Mobile app<br/>Flutter, Android<br/>remote control"]
+  desktop["Desktop app<br/>Flutter<br/>UI + media_kit"]
+  daemon["Daemon (mediad)<br/>Python, FastAPI<br/>library, profiles, playback state,<br/>extensions, API<br/>SQLite database in ~/.mediad/"]
+  mobile -->|REST commands and reads| daemon
+  daemon -->|mDNS announcement| mobile
+  desktop <-->|"REST reads, /ws/player channel"| daemon
+  daemon -->|"media stream (HTTP Range)"| desktop
+  daemon --> share["WebDAV share<br/>media files"]
+  daemon --> tmdb["TMDB<br/>API"]
+  daemon --> ext["Extensions<br/>child processes, planned"]
 ```
 
 | Component | Role | Durable state it holds | Docs |
@@ -48,8 +50,16 @@ Rules that hold for every flow below (ADR 0002):
 
 ### 1. Start and discovery
 
-```
-Desktop app --(start, MEDIAD_LOCAL_TOKEN in env)--> Daemon --(mDNS _mediad._tcp)--> Mobile app
+```mermaid
+sequenceDiagram
+  accTitle: Start and discovery
+  accDescr: The desktop app starts the daemon with a local token, the daemon announces itself and the phone finds it.
+  participant D as Desktop app
+  participant M as Daemon
+  participant P as Mobile app
+  D->>M: GET /health (no answer)
+  D->>M: start, MEDIAD_LOCAL_TOKEN in env
+  M-->>P: mDNS _mediad._tcp
 ```
 
 1. The desktop app calls `GET /health`. With no answer, it generates a local token and starts the
@@ -64,9 +74,17 @@ Today: works on Windows and Linux. Details: [daemon connection](desktop/daemon-c
 
 ### 2. Pairing a phone
 
-```
-Desktop app --POST /pairing--> Daemon --code--> shown on the TV
-Mobile app  --POST /pair {code}--> Daemon --device token--> Mobile app (secure storage)
+```mermaid
+sequenceDiagram
+  accTitle: Pairing a phone
+  accDescr: The desktop app asks for a code and shows it, the phone sends it and receives a device token.
+  participant D as Desktop app
+  participant M as Daemon
+  participant P as Mobile app
+  D->>M: POST /pairing
+  M-->>D: code, shown on the TV
+  P->>M: POST /pair {code}
+  M-->>P: device token (kept in secure storage)
 ```
 
 1. The desktop app asks `POST /pairing` (local token) and shows the 6-digit code, valid 120 s. The
@@ -82,10 +100,19 @@ Details: [authentication](daemon/authentication.md).
 
 ### 3. Adding a source and building the library
 
-```
-Desktop app --POST /sources--> Daemon --PROPFIND--> WebDAV share
-                               Daemon --search----> TMDB
-                               Daemon --rows------> SQLite (media)
+```mermaid
+sequenceDiagram
+  accTitle: Adding a source and building the library
+  accDescr: The desktop app adds a source, the daemon walks the share, asks TMDB and writes the rows to SQLite.
+  participant D as Desktop app
+  participant M as Daemon
+  participant W as WebDAV share
+  participant T as TMDB
+  participant S as SQLite
+  D->>M: POST /sources
+  M->>W: PROPFIND
+  M->>T: search
+  M->>S: rows (media)
 ```
 
 1. The desktop app registers a WebDAV URL and its credentials (`POST /sources`, local token only:
@@ -103,9 +130,17 @@ come with the image cache (ADR 0005). Details: [indexing](daemon/indexing.md), [
 
 ### 4. Playing on the TV
 
-```
-Desktop app (media_kit) --GET /sources/{id}/stream, Range--> Daemon --GET, Range--> WebDAV share
-                        <------------- bytes, chunk by chunk ------------------
+```mermaid
+sequenceDiagram
+  accTitle: Playing on the TV
+  accDescr: The player asks the daemon for a byte range, the daemon asks the share and relays the bytes chunk by chunk.
+  participant D as Desktop app (media_kit)
+  participant M as Daemon
+  participant W as WebDAV share
+  D->>M: GET /sources/{id}/stream, Range
+  M->>W: GET, Range
+  W-->>M: bytes, chunk by chunk
+  M-->>D: bytes, chunk by chunk
 ```
 
 1. The user picks an item on the TV. The desktop app opens the daemon stream URL of that file in
@@ -122,9 +157,18 @@ loopback. Details: [streaming](daemon/streaming.md), [playback](desktop/playback
 
 ### 5. Remote control from the phone
 
-```
-Mobile app --POST /player/pause--> Daemon --{"type":"pause"} on /ws/player--> Desktop app
-Mobile app <--GET /player-------- Daemon <--{"type":"started"}, ...---------- Desktop app
+```mermaid
+sequenceDiagram
+  accTitle: Remote control from the phone
+  accDescr: The phone sends a command to the daemon, which relays it to the desktop app. The desktop app reports back and the phone reads the state.
+  participant P as Mobile app
+  participant M as Daemon
+  participant D as Desktop app
+  P->>M: POST /player/pause
+  M->>D: {"type":"pause"} on /ws/player
+  D->>M: {"type":"paused"}, ...
+  P->>M: GET /player
+  M-->>P: what plays
 ```
 
 1. On start, the desktop app opens `/ws/player` with the local token: this registers it as the only

@@ -1,21 +1,20 @@
 # Diagrams in the documentation
 
-Where the documentation needs a diagram, and how a diagram is written. Asked at the December
-follow-up ([record](december-follow-up.md)), tracked in #493.
-
-**Status: proposed.** The list and the format wait for a confirmation before any drawing is replaced.
+Where the documentation has a diagram, and how a diagram is written. Asked at the December
+follow-up ([record](december-follow-up.md)), done in #493.
 
 ## Format: Mermaid
 
 A diagram is a fenced `mermaid` block in the Markdown page: `flowchart` for components and pipelines,
-`sequenceDiagram` for messages over time.
+`sequenceDiagram` for messages over time, `erDiagram` for tables. GitHub renders it as it is; the
+MkDocs site renders it through the `pymdownx.superfences` setting of `mkdocs.yml` (installed with
+`mkdocs-material`, no other dependency). The `check-yaml` hook skips `mkdocs.yml`, whose
+`!!python/name` tag it cannot read.
 
-- GitHub renders it as it is.
-- The MkDocs site renders it once `mkdocs.yml` declares the fence with `pymdownx.superfences`, which
-  `mkdocs-material` already installs: no new dependency. The strict build and the rendering of a
-  flowchart and a sequence diagram were tried on a throwaway site with that setting (2026-12-14).
-- The `check-yaml` pre-commit hook cannot read the `!!python/name` tag this setting needs, so it has
-  to skip `mkdocs.yml`; the strict build still checks that file.
+The Mermaid version is pinned in `extra_javascript` of `mkdocs.yml` (11.12.2). The unpinned latest
+11.x (11.17.2 on 2026-12-14) leaves the arrow heads of the sequence diagrams unthemed, almost invisible
+in the dark theme. Before raising the version, look at a sequence diagram in both themes. Dependabot
+does not follow this line.
 
 Not chosen: committed SVG images (exported by hand, they drift from their source, and keep a white
 background in the dark theme), and a renderer in the build (`mermaid-cli`, Kroki), which adds a
@@ -34,30 +33,19 @@ Every diagram has both:
 
 No colour or style is set in a diagram: the theme chooses them, and nothing is told by colour alone.
 
-## Pages that need a diagram
+## Pages with a diagram
 
-Text drawings to replace:
+| Page | Diagram |
+|---|---|
+| [`README.md`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/README.md) | Daemon and clients |
+| [Architecture overview](architecture.md) | Components, and the five data flows: discovery, pairing, library, playback, remote control |
+| [ADR 0002](adr/0002-daemon-clients-architecture.md) | Daemon and clients (the drawing only changed, not the decision) |
+| [Control API](daemon/control-api.md) | How a command travels |
+| [Getting started](getting-started.md) | What runs where in the three paths |
+| [Generated Dart client](daemon/api-client.md) | From the FastAPI routes to the Dart code of both apps |
+| [Data model](daemon/data-model.md) | Entities: library, profiles, extensions and devices |
+| [Packages](ci/packaging.md) | From a push to `main` to the three packages |
+| [`CONTRIBUTING.md`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md) | Branches and merge types (read on GitHub only) |
 
-| Page | Drawing | Diagram |
-|---|---|---|
-| [`README.md`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/README.md) | Architecture | flowchart |
-| [Architecture overview](architecture.md) | Components | flowchart |
-| [Architecture overview](architecture.md) | The five data flows: discovery, pairing, library, playback, remote control | five sequence diagrams |
-| [ADR 0002](adr/0002-daemon-clients-architecture.md) | Decision (the drawing only, not the decision) | flowchart |
-| [Control API](daemon/control-api.md) | How a command travels | sequence |
-
-Pages explained mostly by commands, where the commands stay:
-
-| Page | What the diagram shows | Diagram |
-|---|---|---|
-| [Getting started](getting-started.md) | What runs where, and which address reaches the daemon, in the three paths | flowchart |
-| [Generated Dart client](daemon/api-client.md) | From the FastAPI routes to the Dart code of both apps | flowchart |
-| [Packages](ci/packaging.md) | From a merge into `main` to the three packages | flowchart |
-| [`CONTRIBUTING.md`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/CONTRIBUTING.md) | Story branch, `dev`, `main`, and the merge type of each (read on GitHub only) | flowchart |
-
-Already drawn: [data model](daemon/data-model.md) shows three SVG files exported by hand from the
-Mermaid source folded under them. With the fence declared, the source renders by itself, so the SVG
-files and the export step can go.
-
-Left as they are: file trees, HTTP examples, log and event traces, measurement and test procedures
-(commands to type, no parts to relate), and the READMEs of `prototypes/`.
+Drawings that are not diagrams stay as text: file trees, HTTP examples, log and event traces, and the
+READMEs of `prototypes/`. Procedures keep their commands.
