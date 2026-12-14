@@ -200,6 +200,8 @@ Limits found by reading the code:
   its 560 wide box with a padding of 32: the rows take the 496 left. It gives no gap between the
   avatar and the name, nor between the rows: the menu reuses those of the header chip (12) and of
   the menu entries (12).
+- The interface specification draws no code box for screen T02: a box is 68 high (a button) with the
+  radius 14 of an option row of the profile menu, and the gap of 20 between two buttons.
 - The chip is reached with Up from the first menu entry, or with Tab; Up from the top of a section
   does not reach it.
 - « Who is watching? » opened from the profile menu goes back to the app with Back even in the

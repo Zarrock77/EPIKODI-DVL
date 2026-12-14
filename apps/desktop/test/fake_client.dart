@@ -195,6 +195,37 @@ class FakeClient implements DaemonClient {
 
   /// The reasons the daemon gives to refuse an activation, a creation or change, a deletion.
   String? activateError;
+  String? activateErrorCode;
+
+  /// The code of each child profile. Leaving one needs it, as on the daemon.
+  final codes = <int, String>{};
+
+  /// The wait of the daemon after too many wrong codes; null: it still takes one.
+  Duration? codeBlockedFor;
+
+  /// The wrong codes given, in order.
+  final wrongCodes = <String>[];
+
+  void _checkCode(int childId, String? code) {
+    if (code == null) {
+      throw DaemonException(
+        'the code of this child profile is needed',
+        code: 'pin_required',
+      );
+    }
+    if (codeBlockedFor case final wait?) {
+      throw DaemonException(
+        'too many attempts',
+        code: 'too_many_attempts',
+        retryAfter: wait,
+      );
+    }
+    if (code != codes[childId]) {
+      wrongCodes.add(code);
+      throw DaemonException('wrong code', code: 'wrong_pin');
+    }
+  }
+
   String? saveError;
   String? deleteError;
   final activated = <int>[];
@@ -223,8 +254,14 @@ class FakeClient implements DaemonClient {
       household.where((p) => p.id == activeId).firstOrNull;
 
   @override
-  Future<Profile> activateProfile(int id) async {
-    if (activateError != null) throw DaemonException(activateError!);
+  Future<Profile> activateProfile(int id, {String? code}) async {
+    if (activateError != null) {
+      throw DaemonException(activateError!, code: activateErrorCode);
+    }
+    final active = await activeProfile();
+    if (active != null && active.isChild && active.id != id) {
+      _checkCode(active.id, code);
+    }
     activated.add(id);
     activeId = id;
     return household.firstWhere((p) => p.id == id);

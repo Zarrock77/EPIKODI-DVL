@@ -1,7 +1,8 @@
 # Desktop app: profiles (« Who is watching? »)
 
 Part of the [desktop app documentation](README.md). User story #130, tasks #301 (choose a profile at
-startup), #302 (create, rename and delete a profile) and #303 (switch profile from the home screen).
+startup), #302 (create, rename and delete a profile) and #303 (switch profile from the home screen);
+user story #131, task #455 (leave a child profile).
 
 The daemon owns the profiles and knows which one is active ([daemon profiles](../daemon/profiles.md)).
 The app shows them, makes the chosen one active, and lets the household add, change and delete them.
@@ -61,6 +62,50 @@ The data the switch changes is kept per profile by the daemon, never by the app
 - When the profiles cannot be read, the page says so with the reason and a Retry button, which has
   the focus.
 
+## Leaving a child profile
+
+While a child profile is active, choosing another profile asks for the code of the child, at startup
+and from the profile menu. The daemon decides ([daemon profiles](../daemon/profiles.md)): the app
+first asks without a code, and shows the code screen only when the answer is `pin_required`. Choosing
+the child profile that is already active needs no code.
+
+The **code screen** (`ProfileCodePage`, `lib/profile_code.dart`, screen T02 of the
+[interface specification](../design/ui-spec.md)) says whose code it is, then shows the code field,
+« Cancel » and « Confirm ». The focus starts on the first digit. Back and Cancel return to the list:
+the child profile stays active. The right code opens the profile chosen.
+
+The **code field** (`CodeField`) has one box per digit. It works with a keyboard, and with the arrows
+and OK alone, because the remote of the phone sends no digits:
+
+| Key | Effect |
+|---|---|
+| 0 to 9 | Fills the box and goes to the next one. The key is read by its place, so the digit row of a French keyboard needs no Shift |
+| Up, Down | Change the digit, from 9 to 0 and back. An empty box starts at 0 with Up, at 9 with Down |
+| Right, Left | Next and previous box; Right on the last box leaves the field |
+| Enter, OK | Confirms, or goes to the first empty box and says that the code has 4 digits |
+| Backspace | Empties the box, or the one before; with nothing left to empty, goes back |
+
+**The code is a secret**: a typed digit shows as a dot, and neither the screen reader nor the built-in
+speech says it. The digit being chosen with Up and Down is written and read out, otherwise nobody
+could choose it; it turns into a dot when the focus leaves its box.
+
+**Refusals** (E06) are written in an alert, announced at once, the boxes are emptied and the focus
+goes back to the first one:
+
+- a wrong code: « Wrong code. Type the code again. »;
+- too many wrong codes: the time to wait, from the `Retry-After` of the daemon (`retryAfter` of
+  `DaemonException`), in seconds under a minute, then in minutes rounded up;
+- no answer of the daemon: the reason, and the code can be sent again.
+
+A refusal that is not about the code goes back to the list, where it is written as any other.
+
+**Adding and managing the profiles** wait until the child profile is left, as the daemon asks:
+« Add a profile » and « Manage profiles », here and in the profile menu, write and announce « Leave the
+child profile <name> first: choose another profile and type the code. »
+
+`withProfileCode` is the way to send a request that may need the code: it asks the daemon, shows the
+code screen if needed, and gives the answer back.
+
 ## The profile form
 
 - Title « Add a profile » or « Edit the profile ».
@@ -99,6 +144,8 @@ is not read out: the card around it carries the name.
   announced « <name>, avatar » with its selected state.
 - Refusals are announced with `announce` (`lib/speech.dart`), because Orca does not read live
   regions ([accessibility.md](accessibility.md)).
+- A box of the code is an adjustable control announced « Code, digit 2 of 4 » with its value: « empty »,
+  « hidden digit », or the digit while it is being chosen.
 - The profile chip is a button announced « <name>, profile, opens a menu ». The profile menu is a
   route named « <name>, profile menu », the name is a heading, and each option is a button named by
   its label.
@@ -110,8 +157,9 @@ is not read out: the card around it carries the name.
 
 ## Tests
 
-`test/profiles_page_test.dart`, `test/profile_form_test.dart` and `test/profile_menu_test.dart` (the
-chip, the menu and the switch, through the whole app), with the fake client of `fake_client.dart`, on
+`test/profiles_page_test.dart`, `test/profile_form_test.dart`, `test/profile_menu_test.dart` (the
+chip, the menu and the switch, through the whole app) and `test/profile_code_test.dart` (the code
+screen, with the keyboard and with the keys of the phone), with the fake client of `fake_client.dart`, on
 a 1920 × 1080 screen; the profile calls of `HttpDaemonClient` are in
 `test/daemon_client_test.dart`. They are listed in [run-and-test.md](run-and-test.md). The tests
 that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile first, as a

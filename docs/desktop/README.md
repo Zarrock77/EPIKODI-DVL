@@ -60,6 +60,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
+| `lib/profile_code.dart` | `CodeField` (one box per digit) and `ProfileCodePage`, the code asked to leave a child profile; `withProfileCode` sends a request that may need it |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
@@ -90,6 +91,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/resume_dialog_test.dart` | Widget tests of the resume dialog: when it asks, each button, Cancel and Back, names, speech, 150 % text |
 | `test/salon_app_test.dart` | Widget tests of `SalonApp`: play commands, the volume report, the token of a play command |
 | `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
+| `test/profile_code_test.dart` | The code of a child profile: right, wrong, too many attempts, Back, the arrows alone, what is read out |
 | `test/profile_form_test.dart` | The profile form: create, change, delete, and their refusals |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |

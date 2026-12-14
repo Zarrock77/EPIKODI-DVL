@@ -84,6 +84,11 @@ posters are not loaded in them.
   profile focused on a fresh install; the arrows, the focus look and Enter that opens the home screen
   of that profile; Back that asks « Quit DVL? » with Cancel focused; a refused choice written out and
   announced; Retry when the profiles cannot be read; the speech synthesis of the cards.
+- `profile_code_test.dart`: the code asked to leave a child profile, right, wrong, after too many
+  attempts and incomplete; Back, Cancel and Backspace; the name, the value and the focus of each box;
+  what is hidden and what is read out, with the screen reader and the speech synthesis; adding and
+  managing the profiles refused while a child is active; the whole switch with the keys of the phone
+  alone, and Home with the rows of the new profile; 150 % text.
 - `profile_form_test.dart` (9 tests): a creation with the keys (name, avatar chosen with the arrows,
   « Chosen » written, the credit, the new profile focused); a name refused by the daemon, under the
   field and announced; an empty name; Cancel; the manage mode, a rename with a new avatar and Back out
