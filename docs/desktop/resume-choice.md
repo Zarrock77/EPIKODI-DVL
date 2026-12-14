@@ -45,7 +45,7 @@ The dialog follows ui-spec 6.11, over the background at 70 %:
 | Enter on « Resume » | Closes the dialog, plays from the resume point |
 | Enter on « Start over » | Closes the dialog, plays from the beginning |
 | Enter on « Cancel », Back | Closes the dialog without playing; the focus goes back to the poster or the episode |
-| Enter held | Opens the dialog only: its repeats are dropped there, so choosing takes a new press |
+| Enter held | Opens the dialog only: a held Enter acts once in the whole app ([keyboard-navigation.md](keyboard-navigation.md#keys)), so choosing takes a new press |
 
 When the player closes, the focus is back on the poster or the episode it was started from.
 

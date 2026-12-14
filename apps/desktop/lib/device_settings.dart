@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
 
 /// The settings of this device, not of a profile: they are needed before a profile is chosen, and
 /// even before the daemon answers (its error screen is read out too). Kept in a small JSON file of
@@ -114,7 +116,9 @@ class DeviceSettingsScope extends InheritedNotifier<DeviceSettings> {
 }
 
 /// Turns [MediaQuery.disableAnimationsOf] on below it when « Reduce animations » is on, or when the
-/// system asks for it: the whole app reads that one value ([DvlMotion.of]).
+/// system asks for it: the whole app reads that one value ([DvlMotion.of]). The theme follows it too
+/// ([DvlTheme.stillData]), for the page changes and the Material widgets that do not read it, and the
+/// scroll bars are left out: they only fade in and out.
 class ReduceAnimations extends StatelessWidget {
   const ReduceAnimations({super.key, required this.child});
 
@@ -123,13 +127,20 @@ class ReduceAnimations extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
+    final theme = DvlTheme.of(context);
+    final still =
+        media.disableAnimations ||
+        DeviceSettingsScope.of(context).reduceAnimations;
     return MediaQuery(
-      data: media.copyWith(
-        disableAnimations:
-            media.disableAnimations ||
-            DeviceSettingsScope.of(context).reduceAnimations,
+      data: media.copyWith(disableAnimations: still),
+      child: Theme(
+        data: still ? theme.stillData : theme.data,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context)
+              .copyWith(scrollbars: !still),
+          child: child,
+        ),
       ),
-      child: child,
     );
   }
 }

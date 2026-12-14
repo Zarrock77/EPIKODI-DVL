@@ -68,6 +68,7 @@ class _DaemonGateState extends State<DaemonGate> {
     if (stopped != null) return _fail(stopped.message);
     setState(() => _reloads++);
     ScaffoldMessenger.of(context).showSnackBar(
+      snackBarAnimationStyle: DvlMotion.styleOf(context),
       SnackBar(
         duration: const Duration(seconds: 10),
         content: Row(

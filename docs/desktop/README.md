@@ -56,14 +56,14 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
 | `lib/canvas.dart` | `TvCanvas`: lays the app out on the 1920 × 1080 canvas and scales it to the screen (see [default-theme.md](default-theme.md#scale)) |
 | `lib/theme.dart` | `DvlTheme` with its colour roles, text styles, focus ring and motion; the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
-| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`) |
+| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`), `showDvlDialog` and `LoadingSign`, which follow « Reduce animations » |
 | `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
-| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
+| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders, a held Enter or Back that acts once), `BackIntent`, `BackAction` |
 | `lib/focus_style.dart` | The focus look, drawn with the theme's ring: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and `buttonFocus` (the Material buttons) |
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, `PlayerSubtitles` (the subtitles above the controls), the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/track_panel.dart` | `TrackPanel` and `showTrackPanel`: « Subtitles and audio » over the player; `SubtitleTracks`, `SubtitleChoice`, `AudioTracks`, and the words of a track (language names, channels, audio description, subtitle files) |
@@ -105,6 +105,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
 | `test/settings_page_test.dart` | The settings screen with a fake client: the Speech and « Reduce animations » switches, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
 | `test/speech_test.dart` | The built-in speech: what it says for each role and state, an error with its button, a volume from the phone, silence when it is off |
+| `test/reduce_animations_test.dart` | « Reduce animations » over the whole app: nothing moves after a key, the page fade without it, the loading sign, the speech |
 | `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, the other setting kept, an unreadable file, the path of the file |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |

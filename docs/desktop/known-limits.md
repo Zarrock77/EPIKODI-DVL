@@ -153,6 +153,16 @@ Limits found by reading the code (not marked in the code yet):
   ui-spec 6.10, was not measured on screen; Down past the last button scrolls the page without
   moving the focus, so the focused button can be out of view until Up brings it back.
 
+## Animations
+
+With « Reduce animations » ([default-theme.md](default-theme.md#motion)), three things are still not
+instant in a text field, and Flutter has no setting for them: its cursor blinks once per second, its
+edge takes 167 ms to change colour when it gets or loses the focus, and an error message under it fades
+in and slides by a quarter of its height, in 167 ms too.
+
+The setting was checked in the real app on Windows on 2026-12-14 (page changes, the grid, a restart), by
+counting the pictures drawn after a key. Not on Linux, nor on a TV, nor over a film that plays.
+
 ## Home screen
 
 Notes written in the code (`shortcut:`):

@@ -24,7 +24,7 @@ below: the [built-in speech](#built-in-speech-setting) and
   of the list at once and reloads it. The focus goes to the row that takes its place, to « Pair a
   phone » when none is left, or to **Retry** when the reload fails: it is never lost (ui-spec 8).
 - « No phone is paired. » when the list is empty; while it loads, a progress indicator named
-  « Loading the paired phones ».
+  « Loading the paired phones », or these words with « Reduce animations ».
 - A daemon refusal is written in text with an icon: for the list, its message and a **Retry** row; for
   a revocation, « <name> could not be revoked: <reason> », and the phone stays in the list.
 - The result of a revocation (« Pixel 8 was revoked. » or the refusal) is written under the list with
@@ -66,8 +66,9 @@ by themselves. », off by default. It is for a person whom movement makes unwell
 speech, so it applies from « Who is watching? » on, whoever watches.
 
 `ReduceAnimations` (`lib/device_settings.dart`), above every page and dialog (`MaterialApp.builder`),
-sets `MediaQuery.disableAnimations` when the switch or the system asks for it. Every screen reads that
-one value ([default-theme.md](default-theme.md#motion)), so the setting needs nothing else from them.
+sets `MediaQuery.disableAnimations` when the switch or the system asks for it. The screens read that
+one value, and the theme follows it for the page changes and the Material widgets:
+[default-theme.md](default-theme.md#motion) says what each movement uses.
 The switch shows the choice made in DVL: when the system alone asks, the animations are off and the
 switch stays « Off ».
 

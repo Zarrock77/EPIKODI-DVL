@@ -28,12 +28,8 @@ Future<ProfileMenuChoice?> showProfileMenu(
   BuildContext context, {
   required DaemonClient client,
   required Profile profile,
-}) => showDialog<ProfileMenuChoice>(
-  context: context,
-  // The `background` role at 70 % (ui-spec 6.11).
-  barrierColor: DvlTheme.of(context)
-      .color(ColorRole.background)
-      .withValues(alpha: 0.7),
+}) => showDvlDialog<ProfileMenuChoice>(
+  context,
   builder: (_) => ProfileMenu(client: client, profile: profile),
 );
 

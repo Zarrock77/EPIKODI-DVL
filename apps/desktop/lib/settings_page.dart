@@ -247,8 +247,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _pairPhone() async {
-    await showDialog<void>(
-      context: context,
+    await showDvlDialog<void>(
+      context,
       builder: (_) => PairingDialog(client: widget.client),
     );
     await _load(); // the phone paired meanwhile shows up
@@ -285,8 +285,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _revoke(PairedDevice device) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
+    final confirmed = await showDvlDialog<bool>(
+      context,
       builder: (_) => _ConfirmRevoke(device: device),
     );
     if (confirmed != true || !mounted) return;
@@ -701,10 +701,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ] else if (devices == null)
           Align(
             alignment: Alignment.centerLeft,
-            child: Semantics(
-              label: 'Loading the paired phones',
-              child: const CircularProgressIndicator(),
-            ),
+            child: LoadingSign('Loading the paired phones'),
           )
         else if (devices.isEmpty)
           const _Status(icon: Icons.phonelink_off, text: 'No phone is paired.')

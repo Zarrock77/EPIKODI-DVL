@@ -46,6 +46,30 @@ class ScreenTitle extends StatelessWidget {
   }
 }
 
+/// Opens a dialog over the screen, at once with « Reduce animations »: [showDialog] does not read
+/// [MediaQuery.disableAnimationsOf], so every dialog of the app opens with this one.
+Future<T?> showDvlDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) => showDialog<T>(
+  context: context,
+  animationStyle: DvlMotion.styleOf(context),
+  builder: builder,
+);
+
+/// Something is on its way: an indicator that turns, named [label] for the screen reader. With
+/// « Reduce animations », [label] written, and nothing turns.
+class LoadingSign extends StatelessWidget {
+  const LoadingSign(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.disableAnimationsOf(context)
+      ? Text(label)
+      : Semantics(label: label, child: const CircularProgressIndicator());
+}
+
 /// A section title of a panel or a dialog (ui-spec 4, Eyebrow): bold, upper case, letter spacing 3, accent.
 class Eyebrow extends StatelessWidget {
   const Eyebrow(this.text, {super.key});

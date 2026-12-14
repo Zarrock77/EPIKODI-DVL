@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'profile_avatar.dart';
@@ -100,8 +101,8 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   Future<void> _delete() async {
     final profile = widget.profile!;
-    final confirmed = await showDialog<bool>(
-      context: context,
+    final confirmed = await showDvlDialog<bool>(
+      context,
       builder: (_) => _ConfirmDelete(name: profile.name),
     );
     if (confirmed != true) return;

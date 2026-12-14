@@ -139,9 +139,23 @@ card. Veillée: 5 px, 6 px away, 1.05; Repère: 6 px, 6 px away, 1.05.
 ## Motion
 
 `DvlTheme.motion` (`DvlMotion`, ui-spec 11, the same in every theme): 150 ms for a focused element
-growing, 200 ms for a row or a grid scrolling, 150 ms for the player overlay fading, and the
-`easeOutCubic` curve. `DvlMotion.of(context, duration)` gives zero when « Reduce animations » is on
-(`MediaQuery.disableAnimationsOf`); every animation of the app goes through it.
+growing, 200 ms for a row or a grid scrolling, 200 ms for a page fading in or out, 150 ms for the player
+overlay fading, and the `easeOutCubic` curve.
+
+With [« Reduce animations »](settings.md#reduce-animations), or when the system asks for it, all of it
+is instant. `ReduceAnimations` sets `MediaQuery.disableAnimations` for the whole app, and what a new
+screen uses depends on what moves:
+
+| Movement | What stops it |
+|---|---|
+| An animation of ours | `DvlMotion.of(context, duration)`, which gives zero |
+| A page change | Nothing to do: push a `MaterialPageRoute`. Its fade is `DvlPageTransitions`, given by the theme (`pageTransitionsTheme`) |
+| A dialog | `showDvlDialog` (`lib/components.dart`), never `showDialog`, which ignores `MediaQuery` |
+| A loading sign | `LoadingSign('Loading the sources')` (`lib/components.dart`): an indicator that turns, or its label written |
+| A snack bar | `snackBarAnimationStyle: DvlMotion.styleOf(context)` |
+| The Material widgets | Nothing to do: `ReduceAnimations` gives `DvlTheme.stillData`, the same theme without the ripple, the growing edge and the tint of the buttons, and with the label of a text field always above it. It also leaves the scroll bars out, as they only fade in and out |
+
+The text fields keep three small animations: see [known-limits.md](known-limits.md#animations).
 
 ## Logo
 
@@ -160,6 +174,11 @@ The top of the left menu shows the DVL symbol (48 high) and wordmark (36 high), 
   of 24 drawn 48 high in 4K.
 - `test/app_shell_test.dart`: at 150 % text size the menu scrolls and keeps the focus ring in view; the
   logo is read as « DVL ».
+- `test/reduce_animations_test.dart`: with the setting, the picture drawn right after each key is the
+  one of a second later, on every screen but the text fields and the player (its overlay is in
+  `auto_hide_overlay_test.dart`); without it, a page fades in over 200 ms; the loading sign; the speech
+  and the focus when a page or a dialog changes at once; no file of `lib/` calls `showDialog` or a
+  progress indicator of Flutter directly.
 - The contrast tests of the screens (`settings_page_test.dart`, `poster_grid_test.dart`,
   `resume_dialog_test.dart`...) read the roles of the default theme, and the focus tests its ring.
 

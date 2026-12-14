@@ -17,6 +17,11 @@ screen.
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the
 field.
 
+Held down, the arrows repeat. Enter and Back (and their other keys) act once: one press is one action.
+Otherwise the press that opens a dialog also presses its first button, then opens it again, and the
+screen flashes 15 times per second ([accessibility.md](accessibility.md#flashing)). Space and Backspace
+still repeat in a text field.
+
 In the player, the focus starts on Play/Pause. On the seek bar, Left and Right move by 10 seconds;
 Up and Down leave the bar. These keys work wherever the focus is in the player:
 

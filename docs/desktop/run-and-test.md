@@ -131,13 +131,15 @@ posters are not loaded in them.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
-- `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the profile
+- `reduce_animations_test.dart` (8 tests): see [default-theme.md](default-theme.md#tests).
+- `focus_navigation_test.dart` (10 tests): Tab follows the reading order and goes on to the profile
   chip and the menu at the end of the grid; Escape, Browser Back and Backspace close the pairing dialog of Settings and
   give the focus back to its row; Back leaves a player opened by a play command for the poster that
   had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the outline of the ring's width and grows; its growth is instant with
-  animations off. Full screen is not covered (native window, see
+  animations off; a held Enter opens a dialog and stays in it, a held Back goes back once, and in a text field
+  Space and Backspace keep repeating. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
 - `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key
   but Home has a keyboard key; Down and Up move the focus on the home screen as the arrows do; OK opens
