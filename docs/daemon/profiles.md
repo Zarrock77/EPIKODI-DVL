@@ -1,8 +1,8 @@
 # Daemon: profiles
 
 Part of the [daemon documentation](README.md). User story #130, tasks #299 (profiles), #300
-(active profile) and #303 (separation of the data); user story #131 (parental control), task #453 (child
-profiles and their code).
+(active profile) and #303 (separation of the data); user story #131 (parental control), tasks #453 (child
+profiles and their code) and #454 (what a child profile sees).
 
 Each member of the household has a profile. The daemon owns them (ADR 0002, rule 1): resume points,
 favourites and settings are kept per profile (ADR 0005), and clients only show what the API returns.
@@ -94,6 +94,43 @@ uv run python -m mediad set-child-code "Tom"   # from the sources, in daemon/
 
 It opens the database of `MEDIAD_DB` (the default one when unset) and works while the daemon runs. The
 old code is not asked: who can run it can open the database anyway.
+
+## What a child profile sees
+
+Decided by the Product Owner on 2026-12-09, and the same for the TV, a phone and an extension, since the
+daemon filters.
+
+| Content | Child profile |
+|---|---|
+| A movie or a series with an age rating up to the maximum | shown |
+| An episode | as its series: TMDB rates no episode |
+| A movie or a series above the maximum | hidden |
+| A movie or a series **without a rating** (TMDB has none, or was never asked) | hidden |
+| A video that was not recognised (`to_review`), or not in the catalogue yet | hidden: it has no rating at all |
+| Music: tracks, albums and their covers | shown, all of it: music has no age rating |
+
+An adult profile sees everything, and so does every client before the TV chose a profile.
+
+**Hidden means as if it were not in the library**: not in a list, not counted in a `total`, and a `404` by
+its id, with the same answer as an unknown one. Its subtitles, its images and its files are hidden too:
+`GET /sources/{id}/stream` looks its `path` up in the index, so a child profile only gets the files the
+index knows, by their exact path. An image is shown when something the profile may see uses it.
+
+Without a TMDB token nothing has a rating, so a child profile has no movie and no series, only the music.
+
+**The rule is in one place**, `mediad/profiles/parental.py`, as SQL conditions that read the active profile
+themselves:
+
+| Function | For a query on |
+|---|---|
+| `rating_allowed(column)` | movies or series, by their `age_rating` |
+| `media_allowed(column)` | files, by their `media.id` |
+| `image_allowed(column)` | images, by their `image.id` |
+| `path_allowed(db, source, path)` | one file to stream |
+
+**Rule for every new route that gives content** (genres and years #116, search #117, favourites #118, the
+extension API #459): put one of these conditions in its query, and in the query of its `total`. Never
+filter afterwards in Python (the pages and the totals would be wrong) nor in a client.
 
 ## Data kept per profile
 
@@ -198,13 +235,14 @@ The images are SVG: a client draws them with an SVG renderer. The desktop app us
 - Tables: `mediad/migrations/0006_profiles.sql` (`profile`, `profile_setting`, `active_profile`;
   fields in [data-model.md](data-model.md)). `pin_hash` is never exposed.
 - Routes: `mediad/api/profiles.py`. Precise error codes use `ApiError` (`mediad/api/errors.py`). The hash of
-  the code: `mediad/profiles/parental.py`. The `set-child-code` command: `mediad/__main__.py`.
+  the code and the filter: `mediad/profiles/parental.py`. The `set-child-code` command: `mediad/__main__.py`.
 - Tests: `tests/test_profiles.py` (first profile, restart, create, change, name and avatar rules,
   deletion with its data, last profile, avatars, the settings (defaults, change, reset, `422`, the event, deleted with their profile); no active profile at first, a phone answered for
   the profile the TV chose, the active profile kept across a restart and after a deletion; child
   profiles: each protected action with the right code, a wrong one and none, the limit of attempts, the
   last adult profile, the code searched in the answers, the log and the database, the events, the
-  `set-child-code` command), and the
+  `set-child-code` command), `tests/test_age_filter.py` (each rating against each maximum, an episode, a
+  video not recognised, the music, the totals, the images, the streams by path), and the
   permission tables of `tests/test_auth.py`. The separation of the data is tested in
   `tests/test_progress.py` (two profiles, read by the TV and a phone, and a deletion that keeps the
   other's progress) and in `tests/test_profiles.py` (a deletion keeps the other's settings).

@@ -71,7 +71,9 @@ missing folder or a file, `403` for a folder the daemon cannot list.
 Lists (ADR 0003, section 4) answer `{"items", "total", "limit", "offset"}`: `limit` 1 to 200
 (default 50), `offset` from 0, `order` `asc` (default) or `desc`. They only hold files that are
 present (`media.status = 'ok'`). `stream_url` is the daemon route that streams the file: a client
-never builds a path or an id itself. Any token may read them. `progress` is where the active profile
+never builds a path or an id itself. Any token may read them. While a child profile is active, every route
+that gives content leaves out what it may not see: the lists and their `total`, and a `404` for one item, its
+subtitles, its images and its stream ([profiles.md](profiles.md#what-a-child-profile-sees)). `progress` is where the active profile
 stands in the file: `resume_position_ms` (`null`: start from the beginning), `duration_ms` and
 `watched` ([progress.md](progress.md)). A metadata value TMDB did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the TMDB notice to display with the data, `null` when the answer holds no TMDB data ([enrichment.md](enrichment.md)). Images are daemon URLs too (`/images/{id}?size=thumb` for `poster`, `size=large` for `poster_large` and `backdrop`), `null` when TMDB gave none ([image-cache.md](image-cache.md)). Where the rows come from:
 [catalogue.md](catalogue.md).

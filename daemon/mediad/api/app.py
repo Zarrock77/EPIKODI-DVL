@@ -46,6 +46,7 @@ from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
+from ..profiles.parental import path_allowed
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .attempts import TooManyAttempts
@@ -672,6 +673,8 @@ def create_app(
         source = get_source(source_id)
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
+        if not path_allowed(db, source.id, path):  # answered like a file the source does not have
+            raise HTTPException(404, "the source has no such file")
         if source.kind == "local":
             return await asyncio.to_thread(serve_file, source, path)  # disk reads off the event loop
         # The URL is the registered one plus the quoted path: the host can never change (SSRF).

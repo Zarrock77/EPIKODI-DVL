@@ -39,6 +39,8 @@ audio file that could not be read now keeps its rows and is read again at the ne
   artist with neither a track nor an album.
 - `GET /sources/{id}/index` returns `to_review`, the number of files of the source to review.
 - The rows are read through `/movies`, `/series`, `/seasons/{id}/episodes` and `/media` ([api.md](api.md)).
+  Their queries hold the condition of the active profile: a child profile does not see every row
+  ([profiles.md](profiles.md#what-a-child-profile-sees)).
 - A double episode keeps its last number in `episode.last_number`.
 
 ## Tests

@@ -69,7 +69,9 @@ The full entity diagram and the field dictionary are in
 - **Parental control**: `movie`, `series` and `episode` have an `age_rating` (integer age, `NULL`
   when unknown); a profile has `max_age_rating`. The filter is applied in the SQL of every query
   that lists items, not by the clients. Unrated content (`NULL`) is hidden from child profiles by
-  default; the final rule is decided and documented by #131.
+  default; the final rule is decided and documented by #131
+  ([profiles](../daemon/profiles.md#what-a-child-profile-sees)). `episode` has no `age_rating`: it has the one of its
+  series.
 - **Extensions**: `extension` (from the validated manifest) and `extension_permission` (what the
   user granted at install time). Extension code and assets stay in their folder, not in the database.
 - **Identifiers**: `INTEGER PRIMARY KEY` for every table, exposed as is in the API (opaque to
