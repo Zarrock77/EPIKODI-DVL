@@ -54,6 +54,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
     final String headline;
     String? detail;
     String? spoken;
+    String? announced; // without the position: the TV does not know it yet when a media starts
     if (playback != null) {
       headline = playback.title ?? 'Unknown title';
       final word = reconnecting
@@ -65,9 +66,10 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
       final duration = playback.durationMs > 0
           ? _clock(playback.durationMs)
           : null;
+      announced = '$headline, ${word.toLowerCase()}';
       detail = '$word · $position${duration == null ? '' : ' / $duration'}';
       spoken =
-          '$headline, ${word.toLowerCase()}, $position'
+          '$announced, $position'
           '${duration == null ? '' : ' of $duration'}';
     } else if (reconnecting) {
       headline = 'Reconnecting to the media center';
@@ -87,7 +89,7 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
     return Semantics(
       container: true,
       liveRegion: announce,
-      label: spoken,
+      label: announce ? announced ?? spoken : spoken,
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.all(_cardPadding),

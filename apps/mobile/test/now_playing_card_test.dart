@@ -104,7 +104,7 @@ void main() {
     await tv.snapshot(_spring());
     expect(
       tester.getSemantics(_card),
-      isSemantics(label: 'Spring, playing, 6:12 of 14:48', isLiveRegion: true),
+      isSemantics(label: 'Spring, playing', isLiveRegion: true),
     );
 
     await tv.send('playback.position', {
