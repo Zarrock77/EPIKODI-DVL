@@ -39,6 +39,8 @@ def connect(path: str) -> sqlite3.Connection:
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA journal_mode = WAL")  # readers are not blocked by a writing scan (ignored in memory)
     db.execute("PRAGMA busy_timeout = 5000")
+    # SQLite's lower() and LIKE only know ASCII: a title search needs "é" to match "É".
+    db.create_function("casefold", 1, str.casefold, deterministic=True)
     return db
 
 

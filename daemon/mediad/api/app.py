@@ -20,12 +20,12 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal
 from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import FileResponse, JSONResponse, StreamingResponse
@@ -33,6 +33,7 @@ from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 from ..config import Settings
 from ..db import open_database
 from ..extensions.manager import ExtensionError, ExtensionManager
+from ..extensions.methods import daemon_methods
 from ..extensions.runtime import find_deno
 from ..library import extension_videos, images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
@@ -45,7 +46,16 @@ from ..library.recognize import is_video
 from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
-from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
+from ..playback.player import (
+    CommandRefused,
+    Playback,
+    PlayerChannel,
+    Queue,
+    SeekRequest,
+    TrackId,
+    Volume,
+    VolumeRequest,
+)
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
@@ -118,32 +128,6 @@ def checked_location(source: SourceIn) -> str:
 class PlayRequest(BaseModel):
     url: str = Field(min_length=1)  # an http URL or a file path the player can open
     title: str
-
-
-def _exactly_one(body: BaseModel, *fields: str) -> None:
-    if sum(getattr(body, field) is not None for field in fields) != 1:
-        raise ValueError(f"give exactly one of {', '.join(fields)}")  # a 422, like any invalid body
-
-
-class SeekRequest(BaseModel):
-    position_ms: Milliseconds | None = None  # where to go
-    delta_ms: int | None = Field(default=None, ge=-MAX_MS, le=MAX_MS)  # or how far from the last reported position
-
-    @model_validator(mode="after")
-    def _one_target(self) -> Self:
-        _exactly_one(self, "position_ms", "delta_ms")
-        return self
-
-
-class VolumeRequest(BaseModel):
-    level: int | None = Field(default=None, ge=0, le=100)
-    delta: int | None = Field(default=None, ge=-100, le=100)  # from the last reported level
-    muted: bool | None = None
-
-    @model_validator(mode="after")
-    def _one_change(self) -> Self:
-        _exactly_one(self, "level", "delta", "muted")
-        return self
 
 
 class AudioTrackRequest(BaseModel):
@@ -340,12 +324,6 @@ def create_app(
     add_catalogue_routes(app, db, any_token, image_folder)
     events = EventHub(lambda: player.snapshot())
     add_profile_routes(app, db, any_token, local_only, events.publish)
-    # Extensions live in the data folder next to the database; in memory, in a temporary folder.
-    data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
-    extensions = ExtensionManager(
-        db, data_folder, find_deno(deno), events.publish, running=lambda extension_id: first_listing(extension_id)
-    )
-    add_extension_routes(app, extensions, any_token, local_only)
     progress = ProgressRecorder(db, clock)
 
     def publish(type_: str, **fields) -> None:
@@ -354,6 +332,17 @@ def create_app(
         events.publish(type_, **fields)
 
     player = PlayerChannel(publish)
+    # Extensions live in the data folder next to the database; in memory, in a temporary folder.
+    data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
+    extensions = ExtensionManager(
+        db,
+        data_folder,
+        find_deno(deno),
+        events.publish,
+        daemon_methods(db, player),
+        running=lambda extension_id: first_listing(extension_id),
+    )
+    add_extension_routes(app, extensions, any_token, local_only)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
     # Downloads and eviction work on the whole image table, not on one source: one run at a time.

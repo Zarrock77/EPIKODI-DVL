@@ -36,7 +36,7 @@ STOP_GRACE = 2.0  # seconds `shutdown` has before the process is killed
 # The first call includes Deno's start and the transpile of the code; a virus scan of a fresh binary
 # took about 5 s on Windows, the timeout of the other calls.
 INITIALIZE_TIMEOUT = 15.0
-# The daemon methods offered to extensions; the library and player ones come with #139.
+# The methods that need no part of the daemon; `methods.daemon_methods` adds the library and the player.
 METHODS = {"dvl.version": Method(None, lambda params: {"protocol": PROTOCOL_VERSION})}
 
 

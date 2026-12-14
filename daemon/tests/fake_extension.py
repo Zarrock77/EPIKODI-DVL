@@ -3,7 +3,8 @@
 Run as `python fake_extension.py`; it answers the daemon's calls line by line:
 `echo` returns its params, `hang` never answers, `big` writes a line of `size` bytes, `garbage`
 writes a line that is not JSON, `exit` exits with code 4, `stderr` writes `text` to stderr, and
-`ask` calls the daemon `count` times with `method` and returns the answers in order. Hostile ones:
+`ask` calls the daemon `count` times with `method` and `params`, or once per name of `methods`, all
+before it reads an answer, and returns the answers in the order of the calls. Hostile ones:
 `flood` calls the daemon forever and never reads its input again, `stderr_flood` writes `count`
 lines to stderr, `raw` writes `line` as it is to stdout.
 """
@@ -53,10 +54,10 @@ def main() -> None:
             sys.stderr.flush()
         elif method == "ask":
             ids = []
-            for _ in range(params["count"]):
+            for name in params.get("methods") or [params["method"]] * params["count"]:
                 next_id += 1
                 ids.append(next_id)
-                send({"jsonrpc": "2.0", "id": next_id, "method": params["method"], "params": {}})
+                send({"jsonrpc": "2.0", "id": next_id, "method": name, "params": params.get("params", {})})
             answers = {}
             while len(answers) < len(ids):
                 answer = json.loads(sys.stdin.readline())

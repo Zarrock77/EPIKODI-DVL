@@ -11,6 +11,7 @@ removing or changing one is a new version, which the manifest's `api_version` mu
 
 import asyncio
 import contextlib
+import inspect
 import json
 import logging
 import time
@@ -18,6 +19,10 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from ..playback.player import CommandRefused
 
 log = logging.getLogger("mediad.extensions")
 
@@ -30,15 +35,21 @@ STDERR_LINE = 500  # characters of one stderr line kept in the daemon log
 STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others are counted, then dropped
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INTERNAL_ERROR = -32700, -32600, -32601, -32603
-PERMISSION_DENIED, RATE_LIMITED = -32001, -32002
+INVALID_PARAMS = -32602
+PERMISSION_DENIED, RATE_LIMITED, STATE_REFUSED = -32001, -32002, -32003
 
 
 @dataclass(frozen=True)
 class Method:
-    """A method the daemon offers to extensions: the permission it needs (None: any extension) and its code."""
+    """A method the daemon offers to extensions: the permission it needs (None: any extension) and its code.
+
+    `run` gets the parameters, validated by `params` when one is given; it may be `async`. It raises
+    `CommandRefused` when the present state does not allow the call.
+    """
 
     permission: str | None
-    run: Callable[[dict], Any]
+    run: Callable[[Any], Any]
+    params: type[BaseModel] | None = None
 
 
 class RpcError(Exception):
@@ -69,6 +80,7 @@ class Channel:
         self._permissions, self._methods, self._on_failure, self._clock = set(permissions), methods, on_failure, clock
         self._pending: dict[int, asyncio.Future] = {}
         self._next_id = 0
+        self._answering: set[asyncio.Task] = set()  # the calls of the extension an async method still handles
         self._calls: deque[float] = deque()  # times of the extension's last calls, for the rate limit
         self._closing = False
         self.failure: str | None = None
@@ -112,7 +124,7 @@ class Channel:
             stdin.abort()  # what it never read is dropped, not kept until the pipe drains
         for task in self._tasks:
             task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await asyncio.gather(*self._tasks, *self._cancel_answering(), return_exceptions=True)
         self._reject(ExtensionFailed("the extension was stopped"))
 
     async def fail(self, reason: str) -> None:
@@ -123,7 +135,15 @@ class Channel:
         log.warning("extension %s stopped: %s", self.extension_id, reason)
         await self._kill()
         self._reject(ExtensionFailed(reason))
+        self._cancel_answering()
         self._on_failure(reason)
+
+    def _cancel_answering(self) -> list[asyncio.Task]:
+        # Not the current one: it may be the task that found the process broken while answering.
+        tasks = [task for task in self._answering if task is not asyncio.current_task()]
+        for task in tasks:
+            task.cancel()
+        return tasks
 
     async def _kill(self) -> None:
         if self.process.returncode is None:
@@ -215,7 +235,8 @@ class Channel:
             await self.fail("it sent a message that is neither a call nor an answer")
 
     def _dispatch(self, message: dict) -> dict | None:
-        """The answer to a call of the extension: its permission, the rate limit, then the method."""
+        """The answer to a call of the extension: the rate limit, the method, the permission, then the
+        parameters and the method. None when the method is async: its task sends the answer."""
         now = self._clock()
         while self._calls and now - self._calls[0] >= 1.0:
             self._calls.popleft()
@@ -230,11 +251,36 @@ class Channel:
         params = message.get("params", {})
         if not isinstance(params, dict):
             return _error(INVALID_REQUEST, "params must be an object")
+        if method.params is not None:
+            try:
+                params = method.params.model_validate(params)
+            except ValidationError as exc:
+                return _error(INVALID_PARAMS, _reason(exc))
         try:
-            return {"result": method.run(params)}
-        except Exception:
-            log.exception("extension %s: %s failed", self.extension_id, message["method"])
-            return _error(INTERNAL_ERROR, "internal error")
+            result = method.run(params)
+        except Exception as exc:
+            return self._failure(message["method"], exc)
+        if not inspect.isawaitable(result):
+            return {"result": result}
+        task = asyncio.create_task(self._answer_later(message, result))
+        self._answering.add(task)
+        task.add_done_callback(self._answering.discard)
+        return None
+
+    async def _answer_later(self, message: dict, result: Any) -> None:
+        try:
+            answer = {"result": await result}
+        except Exception as exc:
+            answer = self._failure(message["method"], exc)
+        if "id" in message:
+            with contextlib.suppress(ExtensionFailed):  # `_send` already stopped the extension
+                await self._send({"jsonrpc": "2.0", "id": message["id"], **answer})
+
+    def _failure(self, method: str, exc: Exception) -> dict:
+        if isinstance(exc, CommandRefused):
+            return _error(STATE_REFUSED, str(exc), {"code": exc.code})
+        log.error("extension %s: %s failed", self.extension_id, method, exc_info=exc)
+        return _error(INTERNAL_ERROR, "internal error")
 
     async def _read_stderr(self) -> None:
         """Each line of stderr goes to the daemon log with the extension id, cut and escaped (%r).
@@ -279,6 +325,12 @@ class Channel:
 def _valid_id(value: Any) -> bool:
     """JSON-RPC ids are whole numbers or texts here: a list cannot be looked up, `true` is no number."""
     return isinstance(value, str) or (isinstance(value, int) and not isinstance(value, bool))
+
+
+def _reason(error: ValidationError) -> str:
+    """Why parameters are refused, without repeating their values."""
+    reasons = (": ".join([*map(str, e["loc"]), e["msg"]]) for e in error.errors(include_url=False))
+    return "; ".join(reasons)[:500]
 
 
 def _error(code: int, message: str, data: dict | None = None) -> dict:
