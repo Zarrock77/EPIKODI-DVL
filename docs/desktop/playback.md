@@ -90,7 +90,10 @@ the duration ever come, so the page relies on the error and on those two (the de
   a valid address.
 - The cause is a `PlaybackFailure`: a title, what to do, and the `code` reported to the daemon
   (`unsupported_format`, `not_found`, `unauthorized`, `source_unreachable`, `unreachable`, `failed`,
-  `invalid_url`; the daemon's own codes where one matches). The page reports `error` (that code, and
+  `invalid_url`, `site_unreachable`, `site_refused`; the daemon's own codes where one matches). An
+  https URL with no headers is a video on a website (added by an extension): no connection gives
+  `site_unreachable`, which says to check the internet connection, and `401`/`403`/`404`/`410` give
+  `site_refused` (removed or moved); any other error is `failed`. The page reports `error` (that code, and
   libmpv's text as the detail) and `stopped` with the reason `error`.
 - `PlaybackErrorView` then replaces the overlay (ui-spec 6.13, E05, on the alert pattern of E03): a
   box with the error edge, the alert icon and the title in the error colour, what happened and what

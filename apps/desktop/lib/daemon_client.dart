@@ -296,6 +296,9 @@ class MovieDetail extends TitleDetail {
     required this.streamUrl,
     this.runtime,
     this.progress = WatchProgress.none,
+    this.license,
+    this.author,
+    this.extension,
   });
 
   final int mediaId;
@@ -306,6 +309,11 @@ class MovieDetail extends TitleDetail {
   /// From TMDB; null without it.
   final Duration? runtime;
   final WatchProgress progress;
+
+  /// For a video added by an extension: its licence, its author and the name of the extension.
+  final String? license;
+  final String? author;
+  final String? extension;
 }
 
 /// A series with its seasons (`GET /series/{id}`).
@@ -685,6 +693,9 @@ class HttpDaemonClient implements DaemonClient {
       streamUrl: _absolute(m.streamUrl),
       runtime: _milliseconds(m.runtimeMs),
       progress: WatchProgress.from(m.progress),
+      license: m.license,
+      author: m.author,
+      extension: m.extensionValue,
     );
   }
 

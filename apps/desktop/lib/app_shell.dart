@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -11,6 +12,7 @@ import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'home_section.dart';
 import 'library_section.dart';
+import 'main.dart' show headersFor;
 import 'player_link.dart';
 import 'player_page.dart';
 import 'profile_avatar.dart';
@@ -265,17 +267,13 @@ class _AppShellState extends State<AppShell> {
       MaterialPageRoute<void>(
         builder: (_) =>
             widget.playerBuilder?.call(media, url, start) ??
-            PlayerPage(
-              media: media,
-              url: url,
+            playerPageFor(
+              widget.client,
+              media,
+              url,
               start: start,
-              headers: widget.client.authHeaders,
               link: widget.link,
               subtitleStyle: widget.subtitles,
-              subtitleFiles: switch (int.tryParse(media.mediaId ?? '')) {
-                final id? => () => widget.client.subtitles(id),
-                null => null,
-              },
             ),
       ),
     );
@@ -1108,3 +1106,26 @@ class _NotBuilt extends StatelessWidget {
     );
   }
 }
+
+/// The player of a media of the library. The daemon's token goes to the daemon only, never to the
+/// website that holds a video added by an extension.
+@visibleForTesting
+PlayerPage playerPageFor(
+  DaemonClient client,
+  NowPlaying media,
+  String url, {
+  Duration start = Duration.zero,
+  PlayerLink? link,
+  required ValueListenable<SubtitleStyle> subtitleStyle,
+}) => PlayerPage(
+  media: media,
+  url: url,
+  start: start,
+  headers: headersFor(client, url),
+  link: link,
+  subtitleStyle: subtitleStyle,
+  subtitleFiles: switch (int.tryParse(media.mediaId ?? '')) {
+    final id? => () => client.subtitles(id),
+    null => null,
+  },
+);

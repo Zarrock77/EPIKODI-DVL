@@ -303,6 +303,34 @@ void main() {
     variant: windows,
   );
 
+  testWidgets('a film added by an extension shows its author and licence', (
+    tester,
+  ) async {
+    await openMovie(
+      tester,
+      libraryClient()
+        ..movieDetails = {
+          1: const MovieDetail(
+            id: 1,
+            title: 'Big Buck Bunny',
+            mediaId: 1,
+            streamUrl: 'https://videos.example.org/a.mp4',
+            author: 'Blender Foundation',
+            license: 'CC BY 4.0',
+            extension: 'Open films',
+          ),
+        },
+    );
+
+    expect(
+      find.text(
+        'Video by Blender Foundation · Licence: CC BY 4.0 · '
+        'Added by the extension Open films',
+      ),
+      findsOneWidget,
+    );
+  }, variant: windows);
+
   testWidgets('the built-in speech says the title with the first button', (
     tester,
   ) async {

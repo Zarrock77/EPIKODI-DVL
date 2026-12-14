@@ -8,6 +8,7 @@ import httpx
 import pytest
 from authed import LOCAL, authed
 from extension_package import PNG, pack
+from test_progress import _player
 
 from mediad.api.app import create_app
 from mediad.db import connect, migrate, migrations, open_database
@@ -187,6 +188,14 @@ def test_the_videos_of_a_running_extension_are_in_the_library_until_it_is_remove
         assert client.get(detail["poster_large"]).content == PNG
         assert client.get(f"/sources/{source['id']}/stream?path=one").status_code == 404
         assert client.delete(f"/sources/{source['id']}").status_code == 409
+
+        assert client.post("/profiles/1/activate").status_code == 200  # it resumes like any other movie
+        with _player(client) as player:
+            player.start(movies[0]["media_id"], 596_000)
+            player.pause(45_000)
+            assert client.get(f"/movies/{movies[0]['id']}").json()["progress"]["resume_position_ms"] == 45_000
+            player.stop(590_000)
+        assert client.get(f"/movies/{movies[0]['id']}").json()["progress"]["watched"]
 
         assert client.post(f"/sources/{source['id']}/index").status_code == 202
         assert _wait(client, source["id"], "done")["deleted"] == 1
