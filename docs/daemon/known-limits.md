@@ -47,9 +47,9 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
   Each story adds its tables as a migration ([database.md](database.md)). Extensions run, with
   the limits of [extension-runtime.md](extension-runtime.md#known-limits): no CPU or memory cap but
   the heap, and no restart after a failure (#144).
-- **The active profile is not announced yet.** Changing it sends no `profile.changed` event and the
-  `snapshot` has no `profile_id`, until `/ws/events` exists (#261; `shortcut:` in
-  `mediad/api/profiles.py`). A phone reads `GET /profiles/active` instead ([profiles.md](profiles.md)).
+- **The count of wrong codes is forgotten at a restart.** The limit of attempts on the code of a child
+  profile (and on the pairing code) is in memory (`shortcut:` in `mediad/api/attempts.py`), so restarting
+  DVL gives 5 new tries out of 10,000 codes ([profiles.md](profiles.md#child-profiles-and-their-code)).
 - **A saved progress publishes no event.** A client reads the catalogue or `GET /continue-watching`
   again after `playback.stopped`, and the desktop app saves nothing until it sends a `media_id`
   (#286). See [progress.md](progress.md#known-limits).

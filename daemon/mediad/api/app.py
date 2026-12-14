@@ -48,12 +48,13 @@ from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
 from ..profiles.progress import ProgressRecorder
 from . import mdns
-from .auth import CODE_TTL, Auth, PairingBlocked, refuse
+from .attempts import TooManyAttempts
+from .auth import CODE_TTL, Auth, refuse
 from .catalogue import add_catalogue_routes
 from .errors import ApiError, install_error_codes
 from .extensions import add_extension_routes
 from .mdns import Registrar, ZeroconfRegistrar
-from .profiles import add_profile_routes
+from .profiles import add_profile_routes, current_profile_id
 
 # Major version of the API (ADR 0003, section 5): in GET /health, the OpenAPI info and the mDNS TXT record.
 API_VERSION = 1
@@ -337,8 +338,8 @@ def create_app(
         return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=409)
 
     add_catalogue_routes(app, db, any_token, image_folder)
-    events = EventHub(lambda: player.snapshot())
-    add_profile_routes(app, db, any_token, local_only, events.publish)
+    events = EventHub(lambda: {**player.snapshot(), "profile_id": current_profile_id(db)})
+    add_profile_routes(app, db, any_token, local_only, events.publish, clock)
     # Extensions live in the data folder next to the database; in memory, in a temporary folder.
     data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
     extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)
@@ -578,7 +579,7 @@ def create_app(
         ip = conn.client.host if conn.client else "?"
         try:
             paired = auth.pair(request.code, request.device_name, ip)
-        except PairingBlocked as exc:
+        except TooManyAttempts as exc:
             log.warning("pairing blocked for %s: too many wrong codes, retry in %d s", ip, exc.retry_after)
             raise HTTPException(429, str(exc), headers={"Retry-After": str(exc.retry_after)}) from exc
         if paired is None:
