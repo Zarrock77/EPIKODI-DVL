@@ -23,7 +23,7 @@ SAVE_EVERY = 10.0  # seconds between two saves while a media plays; a pause or a
 NO_RESUME_BEFORE_MS = 30_000  # stopped in the first 30 seconds: no resume point
 WATCHED_PERCENT = 90  # past 90 % of the duration: watched, and the resume point is cleared
 
-_LIBRARY_ID = re.compile(r"[1-9][0-9]{0,17}")  # a media id of the library, as the player sends it
+LIBRARY_ID = re.compile(r"[1-9][0-9]{0,17}")  # a media id of the library, as the player sends it
 
 
 class Progress(BaseModel):
@@ -140,7 +140,7 @@ class ProgressRecorder:
 
     def _begin(self, media_id: str | None, duration_ms: int) -> _Session | None:
         """The session of a library media for the active profile, or None when there is nothing to save."""
-        if media_id is None or not _LIBRARY_ID.fullmatch(media_id):
+        if media_id is None or not LIBRARY_ID.fullmatch(media_id):
             return None
         try:
             row = self._db.execute(

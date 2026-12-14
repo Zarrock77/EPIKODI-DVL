@@ -18,15 +18,15 @@ neutral placeholder that nobody sees.
 
 | Folder | Role | Files |
 |---|---|---|
-| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `remote_commands.dart` (`RemoteCommands`, the queue of the [remote](remote.md)), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`) |
+| `lib/connection/` | Everything that talks to the daemon, no widget | `discovery.dart` (`DaemonEndpoint`, `DaemonDiscovery`, `NsdDaemonDiscovery`, `parseAddress`), `token_store.dart` (`TokenStore`, `SecureTokenStore`), `daemon_session.dart` (`DaemonSession`, `DaemonConnector`, `daemonDio`), `remote_commands.dart` (`RemoteCommands`, the queue of the [remote](remote.md)), `app_error.dart` (`AppError`, `AppErrorKind`), `pairing_uri.dart` (`parsePairingUri`, the QR code URI of ADR 0004), `reconnect.dart` (`findLastDaemon`), `player_link.dart` (`PlayerLink`, `PlayerState`, `LinkState`, [player state](player-link.md)) |
 | `lib/screens/` | One file per screen | `launch_screen.dart` (first screen: reconnects to the last daemon), `discovery_screen.dart` (daemons found, QR code scan, address typed by hand), `qr_scan_screen.dart` (camera preview, `cameraScanner` on `mobile_scanner`), `pairing_screen.dart` (stored token or pairing form), `remote_shell.dart` (status line and tabs), `remote_controls.dart` (the [remote](remote.md) tab), `settings_screen.dart` (the media center, Forget, its sources) |
 | `lib/theme/` | The DVL theme: colour roles, text styles, sizes ([theme](theme.md)) | `dvl_theme.dart` (`DvlTheme`, `DvlColors`, `veillee`, `DvlTextStyles`, `DvlSizes`, `dvlTheme()`) |
-| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`) |
+| `lib/widgets/` | Widgets shared by the screens | `dvl_button.dart` (`DvlButton.primary`, `.secondary`), `alert_box.dart` (`AlertBox`), `link_chip.dart` (`LinkChip`, "Connected" or "Reconnecting..."), `now_playing_card.dart` (`NowPlayingCard`, [what is playing](now-playing.md)) |
 | `lib/haptics.dart` | The vibration of the remote and its setting ([accessibility](accessibility.md)) | `Haptics`, `haptics` |
 | `lib/dev/` | Developer tools, hidden in a normal build | `latency_screen.dart`, `latency_stats.dart` ([latency benchmark](latency-benchmark.md)) |
 | `lib/main.dart` | Entry point: `RemoteApp` gets the discovery, the connector and the QR scanner | |
 | `assets/fonts/` | The fonts and their OFL licences ([theme](theme.md#fonts)) | |
-| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, scanner, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
+| `test/` | Offline tests | `fakes.dart` (fake discovery, token store, scanner, event socket `FakeSocket`, `FakeDaemon`, a Dio adapter that answers the daemon routes, and `themed`), one `*_test.dart` per file of `lib/` that has logic or a screen, `accessibility_test.dart` (guidelines and text size on every screen) |
 
 ### The session
 
@@ -36,8 +36,9 @@ for the [reconnection at launch](discovery-and-pairing.md#reconnecting-at-launch
 generated `RestClient` on a `Dio` built by `daemonDio`: base URL `http://host:port`, 5 s timeouts and
 the `Authorization: Bearer` header. Every screen after pairing calls the daemon through
 `session.call((rest) => rest.<group>.<route>())`, never with its own `Dio`. The connector also takes
-an optional `HttpClientAdapter`: the app passes none, tests pass a `FakeDaemon`, so every screen
-runs offline.
+an optional `HttpClientAdapter` and `OpenSocket`: the app passes neither, tests pass a `FakeDaemon`
+and `openFake`, so every screen runs offline. The session also holds `player`, the live state of the
+TV ([player state](player-link.md)).
 
 ### Errors
 
@@ -61,18 +62,21 @@ ADR 0003 error body, or falls back on the status when the body has none:
 ### State
 
 No state management package. Each screen is a `StatefulWidget` that keeps what it shows and calls
-`setState`. The only state shared between screens is the session, passed to each screen, and its
-`unpaired` `ValueNotifier`, which the shell listens to. That is a few lines; a package would add a
-dependency and a concept for nothing yet. To reconsider when two screens must show the same live
-data (the player state of #162, for example).
+`setState`. What screens share is the session, passed to each of them, and its two
+`ValueNotifier`s: `unpaired`, which the shell listens to, and `player`
+([player state](player-link.md)), read with a `ValueListenableBuilder`. The choice was looked at
+again with the live data of #162: one value, written in one place and read where it is shown, is
+what `ValueNotifier` already does, so a package would still add a dependency and a concept for
+nothing.
 
 ### The remote shell
 
-`RemoteShell` follows ui-spec section 9: the status line (media center name, "Connected" chip,
+`RemoteShell` follows ui-spec section 9: the status line (media center name, connection chip,
 Settings button) and the tab bar Remote, Library, Queue, Send. The Remote tab holds the
-[controls](remote.md); each other tab shows an empty state that names the user story that will fill
-it (#163, #163, #164). Settings lists the sources of the
-media center, the proof that the session works, and the developer tools when enabled.
+[now playing card](now-playing.md) above the [controls](remote.md); each other tab shows an empty
+state that names the user story that will fill it (#163, #163, #164). Settings lists the sources of
+the media center, the proof that the session works, and the developer tools when enabled. The shell
+starts `session.player` when it opens and stops it when it closes.
 
 ### Adding a screen
 
@@ -97,6 +101,8 @@ media center, the proof that the session works, and the developer tools when ena
 |---|---|
 | [discovery-and-pairing.md](discovery-and-pairing.md) | How the app finds and pairs with the daemon (list, QR code, manual address) and reconnects to it at launch |
 | [remote.md](remote.md) | The pad and the playback buttons: what each one calls, how the presses are sent |
+| [now-playing.md](now-playing.md) | The card of the Remote tab: what it shows in each state, artwork, TalkBack |
+| [player-link.md](player-link.md) | The live state of the TV over `/ws/events`: what it holds, reconnection, background, tests |
 | [technical-choices.md](technical-choices.md) | Token storage, the QR code scanner, the mDNS package, the Android configuration |
 | [latency-benchmark.md](latency-benchmark.md) | The phone -> player latency benchmark against the 200 ms target, and its limits |
 | [theme.md](theme.md) | The DVL theme: colours, fonts and their licences, text styles, shared buttons and alert |

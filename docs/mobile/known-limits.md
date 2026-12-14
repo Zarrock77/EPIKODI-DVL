@@ -41,5 +41,12 @@ Part of the [mobile app documentation](README.md).
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
 - The Library, Queue and Send tabs are empty states (#163, #164).
 - The limits of the [remote](remote.md#known-limits).
-- shortcut: the "Connected" chip of the status line is static: the token is checked when the remote
-  opens, nothing watches the link afterwards; to upgrade with the player state of #162.
+- shortcut: the [player state](player-link.md) reconnects to the same address only: a daemon whose
+  address changed during an outage is not found until the app is reopened; to upgrade when that
+  happens in use, by looking for the daemon id again while reconnecting.
+- shortcut: the [now playing card](now-playing.md) keeps the position of the last event, it does not
+  count between two (about one per second); to upgrade if the bar looks jerky on a real phone.
+- The now playing card is tested with fake sockets only: **not checked yet** on a real phone against
+  the TV, TalkBack included.
+- The reconnection of the player state is tested against a local server and fake sockets:
+  **not checked yet** on a real phone by turning the Wi-Fi off and on.

@@ -85,7 +85,12 @@ final _screens = <String, Future<void> Function(WidgetTester)>{
     await tester.pumpAndSettle();
   },
   'remote shell': (tester) async {
-    final session = DaemonSession(salon, 'saved', httpAdapter: FakeDaemon());
+    final session = DaemonSession(
+      salon,
+      'saved',
+      httpAdapter: FakeDaemon(),
+      openSocket: openFake,
+    );
     await tester.pumpWidget(
       themed(
         RemoteShell(
