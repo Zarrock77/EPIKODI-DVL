@@ -108,6 +108,9 @@ class _Ready extends _State {
   final CataloguePage first;
 }
 
+/// What the daemon still does to the library.
+typedef _Work = ({int? found, bool enriching});
+
 class _LibrarySectionState extends State<LibrarySection> with RouteAware {
   _State _state = const _Loading();
   Timer? _poll;
@@ -160,8 +163,9 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
     return page;
   }
 
-  /// Reads the first page, and whether a source is still being indexed: its items only reach the
-  /// catalogue at the end of the index, so the section reads the library again then.
+  /// Reads the first page, and what the daemon still does to the library: the items of a source only
+  /// reach the catalogue at the end of its index, and their posters at the end of the enrichment that
+  /// follows, so the section reads the library again at each of these ends.
   Future<void> _load() async {
     final read = ++_reads;
     _poll?.cancel();
@@ -169,17 +173,17 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
     try {
       final first = await _list(offset: 0, limit: gridPageSize);
       final sources = await widget.client.sources();
-      final indexing = await _indexing(sources);
+      final work = await _work(sources);
       if (!_current(read)) return;
       setState(() {
         _attribution = first.attribution;
-        _state = switch ((first.total, indexing)) {
+        _state = switch ((first.total, work.found)) {
           (> 0, _) => _Ready(first),
           (_, final found?) => _Indexing(found),
           _ => _Empty(hasSources: sources.isNotEmpty),
         };
       });
-      if (indexing != null) _poll = Timer(widget.pollEvery, () => _check(read));
+      if (work.found != null || work.enriching) _checkLater(read, work);
     } on DaemonException catch (e) {
       if (_current(read)) setState(() => _state = _Failed(e.message));
     }
@@ -188,26 +192,35 @@ class _LibrarySectionState extends State<LibrarySection> with RouteAware {
   /// Whether [read] is still the latest read of a mounted section.
   bool _current(int read) => mounted && read == _reads;
 
-  /// The files found so far by the indexes that run, or null when none runs.
-  Future<int?> _indexing(List<Source> sources) async {
+  /// The files found so far by the indexes that run, or null when none runs, and whether the
+  /// information of a source is being fetched.
+  Future<_Work> _work(List<Source> sources) async {
     int? found;
+    var enriching = false;
     for (final source in sources) {
       final progress = await widget.client.indexProgress(source.id);
-      if (progress.state == 'running') found = (found ?? 0) + progress.found;
+      if (progress.indexing) found = (found ?? 0) + progress.found;
+      enriching = enriching || progress.enriching;
     }
-    return found;
+    return (found: found, enriching: enriching);
   }
 
-  Future<void> _check(int read) async {
+  void _checkLater(int read, _Work before) =>
+      _poll = Timer(widget.pollEvery, () => _check(read, before));
+
+  Future<void> _check(int read, _Work before) async {
     try {
-      final found = await _indexing(await widget.client.sources());
+      final work = await _work(await widget.client.sources());
       if (!_current(read)) return;
-      if (found == null) {
-        _load(); // the index is over: its items are in the catalogue now
+      final indexed = before.found != null && work.found == null;
+      if (indexed || before.enriching && !work.enriching) {
+        _load(); // the items, or their posters, are in the catalogue now
         return;
       }
-      if (_state is _Indexing) setState(() => _state = _Indexing(found));
-      _poll = Timer(widget.pollEvery, () => _check(read));
+      if ((_state, work.found) case (_Indexing(), final found?)) {
+        setState(() => _state = _Indexing(found));
+      }
+      _checkLater(read, work);
     } on DaemonException catch (e) {
       if (_current(read)) setState(() => _state = _Failed(e.message));
     }

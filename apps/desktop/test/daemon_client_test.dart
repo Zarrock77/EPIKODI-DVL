@@ -635,7 +635,11 @@ void main() {
           }, 200);
         }
         if (request.path.endsWith('/index')) {
-          return reply({'state': 'running', 'found': 4}, 200);
+          return reply({
+            'state': request.method == 'POST' ? 'running' : 'done',
+            'found': 4,
+            'enrichment': {'state': 'no_token', 'left': 3},
+          }, 200);
         }
         return reply([
           {
@@ -652,6 +656,8 @@ void main() {
 
     final source = (await client.sources()).single;
     final list = await client.folders(r'C:\');
+    final started = await client.startIndex('1');
+    final startCall = calls.last;
     final progress = await client.indexProgress('1');
     await client.removeSource('1');
 
@@ -663,7 +669,13 @@ void main() {
       (list.path, list.parent, list.folders.single.path),
       (r'C:\', null, r'C:\Films'),
     );
-    expect((progress.state, progress.found), ('running', 4));
+    expect(startCall, 'POST http://d/sources/1/index');
+    expect((started.state, started.indexing), ('running', true));
+    expect((progress.state, progress.found), ('done', 4));
+    expect(
+      (progress.enrichment.state, progress.enrichment.left),
+      ('no_token', 3),
+    );
     expect(calls.last, 'DELETE http://d/sources/1');
     expect(calls[1], contains('path=C%3A%5C'));
   });

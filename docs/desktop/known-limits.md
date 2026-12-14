@@ -83,9 +83,13 @@ Limits found by reading the code (not marked in the code yet):
   and subtitle tracks.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
   `DaemonException`: a library section only catches that type, so it can stay in its loading state.
-- The grids read the catalogue when their section is first opened, after a source is added or removed
-  in the app, and when an index they saw running ends. An index started elsewhere (from the phone)
-  shows at the next of these; there is no refresh key.
+- The grids read the catalogue when their section is first opened, after a source is added, removed or
+  scanned again in the app, and when an index or an enrichment they saw running ends. An index started
+  elsewhere (with another client of the daemon) shows at the next of these; there is no refresh key.
+- Sources page: nothing says which files were not found on TMDB, and the state of a run that could not
+  reach TMDB is lost when the daemon restarts (a missing token is still told). The TMDB token cannot be
+  typed in the app ([how to set it](../user/film-information.md)). A source is never scanned on a
+  schedule.
 - Automatic hiding of the player overlay:
   - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
     animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
@@ -157,7 +161,7 @@ Limits found by reading the code (not marked in the code yet):
 Notes written in the code (`shortcut:`):
 
 - `home_section.dart`: the daemon publishes no event for the end of an index nor for a profile
-  change, so Home follows the index progress itself (one reading per second while it runs), and
+  change, so Home follows the progress of the index and of the enrichment itself (one reading per second while it runs), and
   only after a source changed in the app: an index running when the app starts is not followed.
 - `resume_dialog.dart`: the buttons of the resume dialog are 68 high, not the 64 of a dialog
   ([resume-choice.md](resume-choice.md)).

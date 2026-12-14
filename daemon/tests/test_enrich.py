@@ -232,6 +232,18 @@ def test_without_a_token_nothing_is_asked_and_the_library_works():
     assert client.get("/movies").json()["total"] == 4
 
 
+@pytest.mark.parametrize(("token", "expected"), [(None, ("no_token", 5)), (TOKEN, ("idle", 0))])
+def test_after_a_restart_only_the_missing_token_is_still_told(tmp_path, token, expected):
+    first = authed(create_app(LOCAL, webdav_transport=flat_share(*FILES), db_path=tmp_path / "mediad.db"))
+    source = first.post("/sources", json=webdav("http://nas/m")).json()["id"]
+
+    restarted = authed(create_app(LOCAL, tmdb_token=token, db_path=tmp_path / "mediad.db"))
+
+    progress = restarted.get(f"/sources/{source}/index").json()
+    assert progress["state"] == "idle"  # no run since
+    assert (progress["enrichment"]["state"], progress["enrichment"]["left"]) == expected
+
+
 def test_tmdb_down_stops_the_run_and_the_next_run_takes_the_rest(caplog):
     fake = FakeTmdb()
     fake.down = True

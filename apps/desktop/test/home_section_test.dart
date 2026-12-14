@@ -748,7 +748,7 @@ void main() {
   );
 
   testWidgets(
-    'when a source changes, the rows are read again, and once more when its index ends',
+    'when a source changes, the rows are read again, then when its index and its enrichment end',
     (tester) async {
       final client = homeClient()
         ..movieItems = []
@@ -756,7 +756,8 @@ void main() {
         ..progress = [
           const IndexProgress('running', found: 1),
           const IndexProgress('running', found: 2),
-          const IndexProgress('done', found: 2),
+          const IndexProgress('done', enrichment: Enrichment('running')),
+          const IndexProgress('done', enrichment: Enrichment('done')),
         ];
       final sourcesChanged = SourcesChanged();
       addTearDown(sourcesChanged.dispose);
@@ -793,8 +794,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // still running
       expect(client.askedNewest, 4);
       await tester.pump(const Duration(seconds: 1)); // done
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(client.askedNewest, 6);
+      await tester.pump(const Duration(seconds: 1)); // the posters are there
+      await tester.pumpAndSettle();
+      expect(client.askedNewest, 8);
       expect(countOf(tester, 'Recently added'), '1 item');
       expect(countOf(tester, 'Movies'), '1 item');
     },

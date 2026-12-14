@@ -178,6 +178,10 @@ class FakeClient implements DaemonClient {
   /// How many times the lists newest first and `continueWatching` were asked (the home screen).
   int askedNewest = 0, askedResume = 0;
 
+  /// The sources scanned again, and the refusal of the next scans.
+  final scanned = <String>[];
+  DaemonException? scanRefusal;
+
   /// Answers of `indexProgress`, one per call; the last one stays.
   List<IndexProgress> progress = [const IndexProgress('done', found: 3)];
 
@@ -480,6 +484,13 @@ class FakeClient implements DaemonClient {
     if (removeError != null) throw DaemonException(removeError!);
     removed.add(id);
     known = [...known.where((s) => s.id != id)];
+  }
+
+  @override
+  Future<IndexProgress> startIndex(String sourceId) async {
+    if (scanRefusal case final refusal?) throw refusal;
+    scanned.add(sourceId);
+    return const IndexProgress('running');
   }
 
   @override

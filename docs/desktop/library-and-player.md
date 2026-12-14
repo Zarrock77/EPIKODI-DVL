@@ -21,9 +21,10 @@ states.
 | Ready | At least one item | The [grid](#the-grid-libposter_griddart) |
 
 - The section reads the first page, then the sources and their index progress. An index adds its
-  items to the catalogue only when it ends, so while one runs the section reads the progress every
-  second (`pollEvery`) and reads the library again once it is over.
-- When a source is added or removed anywhere (« Add a source » here, the sources page from
+  items to the catalogue only when it ends, and their posters are there at the end of the
+  [enrichment](../daemon/enrichment.md#progress) that follows: while one runs, the section reads the
+  progress every second (`pollEvery`), and it reads the library again at each of these ends, in place.
+- When a source is added, removed or scanned again anywhere (« Add a source » here, the sources page from
   Settings or from the error), the app shell notifies every built section (`SourcesChanged`) and
   they read the library again. A section is built the first time it is opened.
 - When a page above the shell closes (a movie page, the player), the Movies section reads the

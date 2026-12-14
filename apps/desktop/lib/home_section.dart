@@ -106,7 +106,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// that are there from the start would take it before the first poster (the initial focus).
   var _read = false;
 
-  /// The next reading of the index progress, while an index runs.
+  /// The next reading of the index progress, while an index or its enrichment runs.
   Timer? _indexWatch;
 
   /// The resume dialog is open: a reading of the rows (an index that ends, a source that changes)
@@ -160,24 +160,31 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     _followIndex();
   }
 
-  /// The items of an index reach the catalogue only when it ends: while one runs, its progress is
-  /// read every second, and the rows are read again once it is over.
+  /// The items of an index reach the catalogue only when it ends, and their posters when the
+  /// enrichment that follows ends: while one runs, its progress is read every second, and the rows
+  /// are read again at each of these ends.
   // shortcut: the daemon publishes no event for the end of an index, nor for a profile change; with
   // `/ws/events`, these readings would go.
-  Future<void> _followIndex({bool wasRunning = false}) async {
+  Future<void> _followIndex({
+    bool wasIndexing = false,
+    bool wasEnriching = false,
+  }) async {
     _indexWatch?.cancel();
     try {
-      var running = false;
+      var indexing = false, enriching = false;
       for (final source in await widget.client.sources()) {
         final progress = await widget.client.indexProgress(source.id);
-        running = running || progress.state == 'running';
+        indexing = indexing || progress.indexing;
+        enriching = enriching || progress.enriching;
       }
       if (!mounted) return;
-      if (running) {
-        _indexWatch = Timer(_indexPoll, () => _followIndex(wasRunning: true));
-      } else if (wasRunning) {
-        _loadAll();
+      if (indexing || enriching) {
+        _indexWatch = Timer(
+          _indexPoll,
+          () => _followIndex(wasIndexing: indexing, wasEnriching: enriching),
+        );
       }
+      if (wasIndexing && !indexing || wasEnriching && !enriching) _loadAll();
     } on DaemonException {
       // The rows say it when they are read; the end of the index is then not followed.
     }

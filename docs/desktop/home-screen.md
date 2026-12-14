@@ -42,8 +42,8 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 | When | What is read again | How the app knows |
 |---|---|---|
 | The active profile changes | Every row | The shell gets another profile from « Who is watching? », opened by the profile menu of the header ([profiles.md](profiles.md#switching-profile-from-the-app)), and gives its id to `HomeSection` |
-| A source is added or removed anywhere in the app | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
-| The index that change started ends | Every row, once more | Its progress (`GET /sources/{id}/index`) is read every second while it runs: the items reach the catalogue only at its end |
+| The sources page closes, or a source is added from a grid | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
+| An index started there ends, then the enrichment that follows it | Every row, once more at each end | Their progress (`GET /sources/{id}/index`) is read every second while they run: the items reach the catalogue at the end of the index, their posters at the end of the enrichment |
 | A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page; not a dialog, which changes no progress | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`), which follows pages only: the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
 | « Retry » | Its row | The alert stays until the answer |
 
@@ -165,7 +165,7 @@ with its total and its entry, and the rows of the sections not built yet; Up and
 and empty rows down to the last one; an entry that opens its section, and Back that returns to it;
 the active profile in the header; another active profile, whose « Continue watching » is read; the
 return from the player, started from Home or by a command of the phone, which reads « Continue
-watching » again; a source changed, read at once and again when its index ends.
+watching » again; a source changed, read at once, then when its index ends and when its enrichment ends.
 
 ## Limits
 

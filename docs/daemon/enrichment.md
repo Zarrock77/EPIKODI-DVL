@@ -81,9 +81,20 @@ progress:
 "enrichment": {"state": "done", "matched": 5, "not_found": 2, "left": 0}
 ```
 
-`state` is `idle`, `running`, `done`, `no_token`, `unavailable` or `failed`. `matched` and
-`not_found` count the lookups of the last run, `left` the lookups still to do. A source indexed
-again while its enrichment runs gets one more run right after it.
+`matched` and `not_found` count the lookups of the last run, `left` the lookups still to do.
+
+| `state` | Meaning |
+|---|---|
+| `idle` | No run since the daemon started |
+| `running` | TMDB is being asked, or the [images](image-cache.md) are being downloaded: the state leaves `running` only once both are over, so a client that reads the library again then finds the posters |
+| `done` | Everything was asked, and the images fetched |
+| `no_token` | No token is set. Also given before any run since the daemon started, with the lookups that wait in `left`: the missing token is known without a run |
+| `unavailable` | TMDB or its image host stopped answering: the next run takes the rest |
+| `failed` | An unexpected error, with its traceback in the log |
+
+A source indexed again while its enrichment runs gets one more run right after it. While an index
+runs, `enrichment` is still the one of the run before. The desktop app writes this state on its
+[sources page](../desktop/sources.md), which can also start a new run.
 
 ## Stored data
 
@@ -107,7 +118,8 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 - `daemon/tests/test_enrich.py`, with the fake TMDB of `daemon/tests/tmdb_mock.py`: several results
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks
-  nothing, a file added later, a locked row, and the metadata in the API.
+  nothing, a file added later, a locked row, the missing token still told after a restart, and the
+  metadata in the API. `test_images.py` checks that the run lasts until its images are there.
 
 ## Known limits
 
@@ -115,4 +127,6 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   other: the next index run asks what is left.
 - shortcut: `none` is never asked again on its own, even if TMDB adds the title later: only a rename
   to another title, or a user correction (#104), asks again.
+- The state is in memory: after a restart, an `unavailable` or `failed` run is `idle` again, and the
+  lookups it left are only asked at the next index run.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.

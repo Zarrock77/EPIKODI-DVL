@@ -517,6 +517,39 @@ void main() {
   );
 
   testWidgets(
+    'the library is read again when the information of a source has been fetched: the posters come',
+    (tester) async {
+      const fetching = IndexProgress(
+        'done',
+        found: 1,
+        enrichment: Enrichment('running'),
+      );
+      final client = _Gated(
+        known: [const Source('s1', 'http://nas/m')],
+        movieItems: [spring],
+      )..progress = [fetching];
+      final changed = SourcesChanged();
+      addTearDown(changed.dispose);
+      await tester.pumpWidget(section(client, changed));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(client.gridPages, hasLength(1)); // nothing new to read yet
+
+      client.progress = [
+        const IndexProgress('done', enrichment: Enrichment('done')),
+      ];
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(client.gridPages, hasLength(2));
+
+      client.progressCalls = 0;
+      await tester.pump(const Duration(seconds: 2));
+      expect(client.progressCalls, 0); // and no more polling
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'a check of the index that a newer read replaced does not start a second poll',
     (tester) async {
       final client = _Gated(known: [const Source('s1', 'http://nas/m')])

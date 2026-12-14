@@ -185,6 +185,25 @@ def test_two_sources_enriched_at_the_same_time_cache_every_image(tmp_path):
     assert not list((tmp_path / "cache" / "images").glob("*.part"))
 
 
+@pytest.mark.parametrize(("broken", "end"), [(False, "done"), (True, "failed")])
+def test_the_enrichment_runs_until_its_images_are_there(tmp_path, monkeypatch, broken, end):
+    """A client reads the library again when the state leaves `running`: the posters must answer then."""
+    seen = []
+    client, source = _app(tmp_path, FakeTmdb())
+    download = images.download
+
+    async def watched(*args):
+        seen.append(client.get(f"/sources/{source}/index").json()["enrichment"]["state"])
+        if broken:
+            raise RuntimeError("unexpected")
+        return await download(*args)
+
+    monkeypatch.setattr(images, "download", watched)
+    client.post(f"/sources/{source}/index")
+    assert seen == ["running"]
+    assert client.get(f"/sources/{source}/index").json()["enrichment"]["state"] == end  # never stuck on `running`
+
+
 def test_a_request_updates_last_used_at(tmp_path):
     client, _ = _app(tmp_path, FakeTmdb())
     with sqlite3.connect(tmp_path / "mediad.db") as other:

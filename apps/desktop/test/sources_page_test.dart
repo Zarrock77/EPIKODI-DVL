@@ -224,6 +224,217 @@ void main() {
     variant: windows,
   );
 
+  group('scan again', () {
+    const films = Source('s1', 'C:\\Films', name: 'Films', kind: 'local');
+    const shows = Source('s2', 'C:\\Shows', name: 'Shows', kind: 'local');
+    const second = Duration(seconds: 1);
+
+    IndexProgress done(String information, {int left = 0}) => IndexProgress(
+      'done',
+      found: 5,
+      enrichment: Enrichment(information, left: left),
+    );
+
+    /// The messages sent to the screen reader.
+    List<String> recordAnnouncements(WidgetTester tester) {
+      final announced = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockDecodedMessageHandler<dynamic>(
+        SystemChannels.accessibility,
+        (m) async {
+          if (m['type'] == 'announce') {
+            announced.add(m['data']['message'] as String);
+          }
+        },
+      );
+      addTearDown(
+        () => messenger.setMockDecodedMessageHandler<dynamic>(
+          SystemChannels.accessibility,
+          null,
+        ),
+      );
+      return announced;
+    }
+
+    testWidgets(
+      'keys only: unavailable while it runs, the focus stays, its start and its ends are announced',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final client = FakeClient(known: [films])
+          ..progress = [const IndexProgress('idle')];
+        await openSources(tester, client);
+        final announced = recordAnnouncements(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        final action = find.bySemanticsLabel('Scan Films again, 1 of 1');
+        expect(
+          tester.getSemantics(action),
+          isSemantics(isButton: true, isFocused: true, isEnabled: true),
+        );
+        expectReadableFocus(tester);
+
+        client.progress = [const IndexProgress('running', found: 2)];
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(client.scanned, ['s1']);
+        expect(announced, ['The scan of Films has started.']);
+        expect(find.text('Scan running: 2 files found so far'), findsOneWidget);
+        expect(
+          tester.getSemantics(action),
+          isSemantics(isButton: true, isFocused: true, isEnabled: false),
+        );
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(client.scanned, ['s1']); // not asked twice
+
+        // The scan is over, its information is not: the page goes on asking.
+        client.progress = [done('running')];
+        await tester.pump(second);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Fetching the information and the posters…'),
+          findsOneWidget,
+        );
+        expect(
+          announced.last,
+          'Films. Scan done: 5 files found. Fetching the information and the posters…',
+        );
+        expect(
+          tester.getSemantics(action),
+          isSemantics(isButton: true, isFocused: true, isEnabled: true),
+        );
+
+        client.progress = [done('done')];
+        await tester.pump(second);
+        await tester.pumpAndSettle();
+        expect(announced, hasLength(3));
+        expect(announced.last, 'Films. Information and posters up to date');
+        expect(focused(tester, find.text('Scan again')), isTrue);
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets('a 409 is written out, and the running scan shows', (
+      tester,
+    ) async {
+      final client = FakeClient(known: [films])
+        ..progress = [const IndexProgress('idle')]
+        ..scanRefusal = DaemonException(
+          'this source is already being indexed',
+          code: 'conflict',
+        );
+      await openSources(tester, client);
+
+      await press(tester, LogicalKeyboardKey.arrowDown);
+      client.progress = [const IndexProgress('running', found: 4)];
+      await press(tester, LogicalKeyboardKey.enter);
+
+      final message = find.text(
+        'Films is already being scanned: wait for the end of this scan.',
+      );
+      expect(message, findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+      expect(find.text('Scan running: 4 files found so far'), findsOneWidget);
+      expect(focused(tester, find.text('Scan again')), isTrue);
+      client.progress = [done('done')];
+      await tester.pump(second);
+      await tester.pumpAndSettle();
+      expect(find.text('Scan done: 5 files found'), findsOneWidget);
+    }, variant: windows);
+
+    for (final (name, progress, icon, text) in [
+      (
+        'no token',
+        done('no_token', left: 3),
+        Icons.key_off_outlined,
+        'no TMDB token is set',
+      ),
+      (
+        'no token, and no scan since the daemon started',
+        const IndexProgress(
+          'idle',
+          enrichment: Enrichment('no_token', left: 3),
+        ),
+        Icons.key_off_outlined,
+        'no TMDB token is set',
+      ),
+      (
+        'TMDB unreachable',
+        done('unavailable', left: 3),
+        Icons.cloud_off_outlined,
+        'could not be fetched from TMDB',
+      ),
+      (
+        'a failure of the daemon',
+        done('failed'),
+        Icons.cloud_off_outlined,
+        'could not be fetched from TMDB',
+      ),
+    ]) {
+      testWidgets('missing information is explained, with an icon: $name', (
+        tester,
+      ) async {
+        await openSources(
+          tester,
+          FakeClient(known: [films])..progress = [progress],
+        );
+
+        expect(find.textContaining(text), findsOneWidget);
+        expect(
+          find.textContaining('Scan again'),
+          findsNWidgets(2),
+        ); // what to do
+        expect(find.byIcon(icon), findsOneWidget);
+      }, variant: windows);
+    }
+
+    testWidgets('the name of the action says which source, and where it is', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await openSources(tester, FakeClient(known: [films, shows]));
+      for (final name in [
+        'Scan Films again, 1 of 2',
+        'Scan Shows again, 2 of 2',
+      ]) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel(name)),
+          isSemantics(isButton: true, isFocused: true),
+        );
+      }
+      semantics.dispose();
+    }, variant: windows);
+
+    testWidgets('nothing is said when no information is missing', (
+      tester,
+    ) async {
+      // While a scan runs, the daemon still gives the state of the information of the one before.
+      for (final progress in [
+        done('no_token'),
+        done('idle'),
+        const IndexProgress(
+          'running',
+          enrichment: Enrichment('unavailable', left: 3),
+        ),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: SourcesPage(
+              key: UniqueKey(),
+              client: FakeClient(known: [films])..progress = [progress],
+              defaultShareUrl: '',
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.textContaining('Scan '), findsWidgets);
+        expect(find.textContaining('nformation'), findsNothing);
+      }
+      await tester.pumpWidget(const SizedBox()); // stops the poll
+    });
+  });
+
   testWidgets(
     'removal confirmation: the focus is on Cancel, and Back returns to the settings',
     (tester) async {
@@ -236,6 +447,10 @@ void main() {
       expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.arrowDown);
+      await press(
+        tester,
+        LogicalKeyboardKey.arrowRight,
+      ); // after « Scan again »
       expect(focused(tester, find.text('Remove')), isTrue);
       // The source is named in the spoken label, not only in the tooltip NVDA does not read.
       expect(
