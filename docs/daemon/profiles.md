@@ -2,7 +2,7 @@
 
 Part of the [daemon documentation](README.md). User story #130, tasks #299 (profiles), #300
 (active profile) and #303 (separation of the data); user story #131 (parental control), tasks #453 (child
-profiles and their code) and #454 (what a child profile sees).
+profiles and their code), #454 (what a child profile sees) and #457 (tests through the API).
 
 Each member of the household has a profile. The daemon owns them (ADR 0002, rule 1): resume points,
 favourites and settings are kept per profile (ADR 0005), and clients only show what the API returns.
@@ -130,7 +130,9 @@ themselves:
 
 **Rule for every new route that gives content** (genres and years #116, search #117, favourites #118, the
 extension API #459): put one of these conditions in its query, and in the query of its `total`. Never
-filter afterwards in Python (the pages and the totals would be wrong) nor in a client.
+filter afterwards in Python (the pages and the totals would be wrong) nor in a client. Then add the route
+to the `CONTENT` table of `tests/test_parental_control.py`, or to `NO_CONTENT` when it gives nothing of the
+library: a `GET` route in neither table fails the tests.
 
 ## Data kept per profile
 
@@ -242,7 +244,10 @@ The images are SVG: a client draws them with an SVG renderer. The desktop app us
   profiles: each protected action with the right code, a wrong one and none, the limit of attempts, the
   last adult profile, the code searched in the answers, the log and the database, the events, the
   `set-child-code` command), `tests/test_age_filter.py` (each rating against each maximum, an episode, a
-  video not recognised, the music, the totals, the images, the streams by path), and the
+  video not recognised, the music, the totals, the images, the streams by path),
+  `tests/test_parental_control.py` (every `GET` route with the token of the TV and of a phone, the ways out
+  without the code, with a wrong one, after too many, after a restart and from a phone, a lowered rating; the
+  filter of each route was removed once by hand, and a test failed each time, on 2026-12-14), and the
   permission tables of `tests/test_auth.py`. The separation of the data is tested in
   `tests/test_progress.py` (two profiles, read by the TV and a phone, and a deletion that keeps the
   other's progress) and in `tests/test_profiles.py` (a deletion keeps the other's settings).
