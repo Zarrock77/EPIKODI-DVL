@@ -92,8 +92,9 @@ Limits found by reading the code (not marked in the code yet):
     when an assistive technology first asks for them and never turns off: another accessibility tool
     (a magnifier, some automation tools) also keeps the overlay from hiding, and it stays so after the
     screen reader quits. With NVDA running it was not checked by hand.
-  - There is no « Reduce animations » setting in the app yet: on Windows the fade always runs and the
-    overlay always hides by itself.
+  - On Windows the animation setting of the system is not followed, for the reason above: only
+    « Reduce animations » of DVL ([settings.md](settings.md#reduce-animations)) stops the fade and the
+    automatic hiding there.
   - « Loading » is libmpv's `buffering`: a stream that buffers again during the playback brings the
     overlay back. The mouse cursor stays visible over a hidden overlay.
   - Checked by the widget tests only, not by hand with a real video.

@@ -8,6 +8,7 @@ import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/main.dart';
+import 'package:salon_desktop/profiles_page.dart';
 import 'package:salon_desktop/settings_page.dart';
 import 'package:salon_desktop/subtitle_style.dart';
 import 'package:salon_desktop/theme.dart';
@@ -25,6 +26,10 @@ import 'semantics_check.dart';
 
 /// The focusable row (or tab) showing [text].
 Finder row(String text) => find.widgetWithText(FocusableActionDetector, text);
+
+/// [text] written in the row named [name].
+Finder inRow(String name, String text) =>
+    find.descendant(of: row(name), matching: find.text(text));
 
 /// Whether the focused node is the one of the widget found, or below it.
 bool focused(WidgetTester tester, Finder finder) {
@@ -428,7 +433,8 @@ void main() {
           isFocused: true,
         ),
       );
-      expect(find.text('Off'), findsOneWidget); // written, not only drawn
+      // Written, not only drawn. Each row has its switch.
+      expect(inRow('Speech', 'Off'), findsOneWidget);
       expectReadableFocus(tester);
 
       await press(tester, LogicalKeyboardKey.enter);
@@ -437,16 +443,100 @@ void main() {
         tester.getSemantics(find.bySemanticsLabel('Speech')),
         isSemantics(hasToggledState: true, isToggled: true),
       );
-      expect(find.text('On'), findsOneWidget);
+      expect(inRow('Speech', 'On'), findsOneWidget);
       expect(announced, ['Setting applied.']);
 
       await press(tester, LogicalKeyboardKey.enter);
       expect(settings.speech, isFalse);
-      expect(find.text('Off'), findsOneWidget);
+      expect(inRow('Speech', 'Off'), findsOneWidget);
       semantics.dispose();
     },
     variant: windows,
   );
+
+  group('Reduce animations', () {
+    /// What every screen reads, here from the Settings page.
+    bool animationsOff(WidgetTester tester) =>
+        MediaQuery.disableAnimationsOf(tester.element(row('Speech')));
+
+    testWidgets(
+      'a switch below Speech, off by default, applies to the whole app at once',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final settings = DeviceSettings();
+        await openSettingsScreen(tester, settings: settings);
+        final announced = recordAnnouncements(tester);
+        expect(animationsOff(tester), isFalse);
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focused(tester, row('Reduce animations')), isTrue);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Reduce animations')),
+          isSemantics(
+            hint:
+                'Nothing moves in the interface: every change is instant. '
+                'The controls of the player stay on screen instead of hiding by themselves.',
+            hasToggledState: true,
+            isToggled: false,
+            isButton: false,
+            isFocused: true,
+          ),
+        );
+        expect(inRow('Reduce animations', 'Off'), findsOneWidget);
+        expectReadableFocus(tester);
+
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(settings.reduceAnimations, isTrue);
+        expect(animationsOff(tester), isTrue);
+        expect(inRow('Reduce animations', 'On'), findsOneWidget);
+        expect(inRow('Speech', 'Off'), findsOneWidget);
+        expect(announced, ['Setting applied.']);
+        expect(focused(tester, row('Reduce animations')), isTrue);
+
+        await press(tester, LogicalKeyboardKey.enter);
+        expect(settings.reduceAnimations, isFalse);
+        expect(animationsOff(tester), isFalse);
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets('on from the last run, it applies from the first screen', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        SalonApp(
+          client: FakeClient(),
+          settings: DeviceSettings(reduceAnimations: true),
+        ),
+      );
+      // « Who is watching? », before a profile is chosen.
+      expect(
+        MediaQuery.disableAnimationsOf(
+          tester.element(find.byType(ProfilesPage)),
+        ),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+    }, variant: windows);
+
+    testWidgets('the setting of the system alone stops the animations too', (
+      tester,
+    ) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      final settings = DeviceSettings();
+      await openSettingsScreen(tester, settings: settings);
+
+      expect(animationsOff(tester), isTrue);
+      // The switch is the choice made in DVL, not the one of the system.
+      expect(settings.reduceAnimations, isFalse);
+      expect(inRow('Reduce animations', 'Off'), findsOneWidget);
+    }, variant: windows);
+  });
 
   testWidgets(
     'turned on, the speech reads the switch at once, and turned off it is silent',

@@ -122,8 +122,8 @@ Every value comes from the theme ([default theme](default-theme.md#focus)): Veil
   colour.
 - `FocusableCard` (the profiles of « Who is watching? », the sources of the sources page): an
   outline of the ring's width in `focus` (1 px in `border` otherwise) and a card grown to the focus
-  scale. The growth lasts 150 ms, and is instant when the system turns animations off
-  (`MediaQuery.disableAnimations`). The card is a button for a screen reader, with its spoken label
+  scale. The growth lasts 150 ms, and is instant when animations are off
+  (`MediaQuery.disableAnimations`, [settings.md](settings.md#reduce-animations)). The card is a button for a screen reader, with its spoken label
   and its focused and selected states (see [accessibility.md](accessibility.md)).
 - Material buttons (dialogs, forms): `buttonFocus`, a side of the ring's width in `focus` on the
   focused button, given by the app theme.

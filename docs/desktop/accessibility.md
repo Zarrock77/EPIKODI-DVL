@@ -18,8 +18,10 @@ Part of the [desktop app documentation](README.md).
 - Menu: a `navigation` region named « Main menu », each entry a link with its focused and selected
   states; the open entry also has a fill, a marker bar and a bold label (not colour alone). The open
   section is the `main` region, named after it.
-- Animations: the growth of the focused poster or tile, the scroll of the grid and the fade of the player overlay are instant when the
-  system turns animations off (reported on Linux only, see [known-limits.md](known-limits.md)).
+- Animations: the growth of the focused poster or tile, the scroll of the grid and the fade of the
+  player overlay are instant with « Reduce animations » ([settings.md](settings.md#reduce-animations)),
+  or when the system turns animations off (reported on Linux only, see
+  [known-limits.md](known-limits.md)).
 - Spoken labels: each tile is a button named with its label and rating (`Semantics`). Its node
   also carries the focused state (a screen reader follows the node flagged as focused) and the
   selected state (the item shown in the details); the loading indicator, the posters and the seek bar have labels; the title of the
@@ -39,7 +41,7 @@ Part of the [desktop app documentation](README.md).
   hidden from the screen reader ([player-overlay.md](player-overlay.md#subtitles)).
 - Time (WCAG 2.2.1): the player overlay hides on a timer only while the video plays, never while a
   screen reader is on (semantics turned on by an assistive technology, or `accessibleNavigation`) or
-  animations are turned off. Hidden by Back, it is read as « Player controls hidden. Press any key to
+  animations are turned off (« Reduce animations », or the system). Hidden by Back, it is read as « Player controls hidden. Press any key to
   show them. », and Play/Pause gets the focus each time it comes back. While it is shown, the arrows
   and Tab only reach its controls, never the node that holds the focus while it is hidden (WCAG
   2.4.7, visible focus).
@@ -129,5 +131,4 @@ the player controls, the track panel and the playback error. The states a screen
 which states apply.
 
 Not done yet: contrast is measured against the 4.5:1 rule only on the startup error screen and the
-playback error view (widget tests), no setting of the app itself to disable
-animations (the system setting is followed). The 48 dp touch target rule applies to the mobile app, not here.
+playback error view (widget tests). The 48 dp touch target rule applies to the mobile app, not here.

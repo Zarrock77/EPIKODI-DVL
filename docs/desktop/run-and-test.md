@@ -107,8 +107,8 @@ posters are not loaded in them.
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `theme_test.dart`: see [themes.md](themes.md#tests); its text styles and `canvas_test.dart`: see
   [default-theme.md](default-theme.md#tests).
-- `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
-- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (4 tests): see
+- `settings_page_test.dart` (37 tests): see [settings.md](settings.md#tests).
+- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (7 tests): see
   [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
   [settings.md](settings.md#built-in-speech-setting).
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
