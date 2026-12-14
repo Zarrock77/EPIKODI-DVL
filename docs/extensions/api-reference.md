@@ -1,0 +1,308 @@
+# API reference
+
+Part of the [extension developer guide](README.md). Every method an extension can call, every message
+the daemon sends it, the limits and the errors, as the daemon implements them today. The package and
+the permissions are in [package-format.md](package-format.md); how the daemon runs the process is in
+the [extension runtime page](../daemon/extension-runtime.md). The methods and permissions of the
+[note of 2026-12-14 of ADR 0006](../adr/0006-extension-runtime-and-isolation.md#note-of-2026-12-14-methods-and-permissions-of-the-api-458)
+are a **proposal the group has not validated yet**: they may still change.
+
+The TypeScript examples are run by the daemon's tests
+([`tests/extensions/reference/main.ts`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/daemon/tests/extensions/reference/main.ts)).
+
+## Start and stop
+
+The daemon starts an extension when it is installed, when the user starts it, and when the daemon
+starts again while it was running. It sends `initialize` first, and `shutdown` to stop it. A process
+that breaks is not restarted: it stays `failed` until the user starts it
+([lifecycle](../daemon/extension-runtime.md#lifecycle)).
+
+## The SDK
+
+[`extensions/sdk/dvl.ts`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/extensions/sdk/dvl.ts)
+speaks the protocol. Copy it into the package next to the entry file.
+
+```ts
+import { call, context, on, serve } from "./dvl.ts";
+```
+
+| Name | What it does |
+|---|---|
+| `on(method, handler)` | Answers a message of the daemon. `handler(params)` returns the result, or a promise of it; nothing becomes `null`. A second `on` for the same method replaces the first |
+| `call(method, params)` | Calls a method of the daemon. Resolves to its result, rejects with an `Error` holding `code`, `message` and sometimes `data` ([errors](#errors)) |
+| `serve()` | Reads the daemon's messages until stdin closes. Call it once, after the `on` calls, as the last line |
+| `context` | What `initialize` gave: `protocol`, `permissions` and `settings` |
+
+The entry file ends with:
+
+```ts
+await serve();
+```
+
+- Answers are read by `serve()`: use `call` inside a handler. An `await call(...)` at the top level,
+  before `serve()`, never gets its answer and the extension does not start.
+- A handler that throws answers `-32603` with the message of the exception. For a message that expects
+  no answer (the playback events), the exception is silently dropped: catch and log it yourself.
+- A method with no handler answers `-32601`.
+- `console.log` goes to stderr, hence to the daemon log. Never write to stdout.
+
+## Calls of the extension
+
+| Method | Parameters | Result | Permission |
+|---|---|---|---|
+| [`dvl.version`](#dvlversion) | none | `{protocol}` | none |
+| [`library.search`](#librarysearch) | `{query, kind?, limit?, offset?}` | `{items: [{kind, id, title, year}], total}` | `library.read` |
+| [`library.get`](#libraryget) | `{kind, id}` | the details of one movie or series | `library.read` |
+| [`player.pause`, `player.resume`, `player.stop`](#playerpause-playerresume-playerstop) | none | `{status: "sent"}` | `player.control` |
+| [`player.seek`](#playerseek) | `{position_ms}` or `{delta_ms}` | `{status: "sent"}` | `player.control` |
+| [`player.volume`](#playervolume) | `{level}`, `{delta}` or `{muted}` | `{status: "sent"}` | `player.control` |
+
+The daemon checks, in this order: the [rate limit](#limits), the method, the permission, then the
+parameters. So any call can fail with `-32002`, `-32601`, `-32001`, `-32600` or `-32603`
+([errors](#errors)); each method below only names what is specific to it. Unknown parameters are
+ignored.
+
+### dvl.version
+
+No parameters. `protocol` is the text `"1"`.
+
+```ts
+async function protocolVersion() {
+  const { protocol } = (await call("dvl.version")) as { protocol: string };
+  return protocol;
+}
+```
+
+### library.search
+
+| Parameter | Value |
+|---|---|
+| `query` | Required, 1 to 100 characters: a part of a title, any case |
+| `kind` | `movie` or `series`; both without it |
+| `limit` | 1 to 50, 20 by default |
+| `offset` | 0 or more, 0 by default |
+
+`items` are ordered by title, `year` may be `null`, and `total` counts every match, not only the page.
+Only movies and series whose file is present are found (no music). The child profile does not filter
+the results yet (#454). Errors: `-32602`.
+
+```ts
+async function findSeries() {
+  const { items, total } = (await call("library.search", { query: "office", kind: "series", limit: 10 })) as {
+    items: { kind: "movie" | "series"; id: number; title: string; year: number | null }[];
+    total: number;
+  };
+  return { titles: items.map((item) => item.title), total };
+}
+```
+
+### library.get
+
+`kind` (`movie` or `series`) and `id` (a whole number, as `library.search` gives it), both required.
+The result is `{kind, id, title, year, overview, age_rating, rating, genres, cast: [{name, character}],
+attribution}`, plus `runtime_ms` for a movie, or `seasons: [{number, episode_count}]` for a series.
+Values the library does not know are `null`, and lists are empty. **Show `attribution` next to the
+metadata when it is not null**: the data source asks for it.
+
+Errors: `-32602`; `-32003` with `data.code` `not_found` for an unknown item or a missing file.
+
+```ts
+async function describeFirst() {
+  const { items } = (await call("library.search", { query: "alien" })) as {
+    items: { kind: "movie" | "series"; id: number }[];
+  };
+  if (items.length === 0) return null;
+  const { title, year, genres, attribution } = (await call("library.get", {
+    kind: items[0].kind,
+    id: items[0].id,
+  })) as { title: string; year: number | null; genres: string[]; attribution: string | null };
+  return { title, year, genres, attribution };
+}
+```
+
+No result of the library holds a file path, a stream address, a resume point or a watched mark.
+
+### player.pause, player.resume, player.stop
+
+No parameters. `sent` means the command was given to the TV, not that it was applied; it is sent even
+when nothing plays. Errors: `-32003` with `data.code` `player_not_connected`.
+
+```ts
+async function pauseResumeStop() {
+  await call("player.pause");
+  await call("player.resume");
+  await call("player.stop");
+}
+```
+
+### player.seek
+
+Exactly one of `position_ms` (0 or more) and `delta_ms` (from the last position the TV reported). The
+target is kept within the media. Errors: `-32602`; `-32003` with `data.code` `player_not_connected` or
+`nothing_playing`.
+
+```ts
+async function goBack() {
+  await call("player.seek", { delta_ms: -30_000 }); // or { position_ms: 60_000 }
+}
+```
+
+### player.volume
+
+Exactly one of `level` (0 to 100), `delta` (-100 to 100) and `muted` (`true` or `false`). A `level` or
+a `delta` unmutes. Errors: `-32602`; `-32003` with `data.code` `player_not_connected` or
+`volume_unknown` (the TV has not reported its volume yet).
+
+```ts
+async function quieter() {
+  await call("player.volume", { delta: -10 }); // or { level: 30 }, or { muted: true }
+}
+```
+
+No method plays an item (#163), and an extension never gives the player an address (#219).
+
+## Calls of the daemon
+
+The daemon waits for the answer. Too slow, and the process is killed ([limits](#limits)).
+
+| Method | Parameters | Result | Asked to |
+|---|---|---|---|
+| [`initialize`](#initialize) | `{protocol, permissions, settings}` | `{}` | every extension, first |
+| [`shutdown`](#shutdown) | none | `{}` | every extension |
+| [`source.list`](#sourcelist) | `{cursor}` | `{videos, next_cursor}` | type `source` with `library.add` |
+
+### initialize
+
+The SDK answers it and fills `context`: **do not register your own `initialize` handler**, it would
+replace that one and leave `context` empty. `settings` holds the default of every setting of the
+manifest (of a `choice` without one, its first choice); what the user sets is not stored yet (#461).
+
+```ts
+function greeting() {
+  const allowed = context.permissions.includes("library.read");
+  return { protocol: context.protocol, allowed, text: String(context.settings.greeting) };
+}
+```
+
+### shutdown
+
+The SDK answers it, then exits. Register a handler only to save something first: you have 2 s, then the
+process is killed. An error changes nothing, the process is stopped anyway. This one needs `storage`.
+
+```ts
+on("shutdown", async () => {
+  await Deno.writeTextFile("last-stop.txt", new Date().toISOString());
+  return {};
+});
+```
+
+### source.list
+
+Asked page by page to list the videos of the extension: when it starts, as long as no listing has
+succeeded, then each time its source is indexed again. `cursor` is `null` for the first page, then the `next_cursor` of the previous
+one; `next_cursor` is `null` on the last page. Both fields of the answer are required.
+
+```ts
+on("source.list", ({ cursor }) => {
+  const start = Number(cursor ?? 0);
+  const next = start + 100; // at most 100 videos in a page
+  return {
+    videos: CATALOGUE.slice(start, next),
+    next_cursor: next < CATALOGUE.length ? String(next) : null,
+  };
+});
+```
+
+| Video field | Value |
+|---|---|
+| `id` | Required, at most 128 characters, the same from one listing to the next |
+| `title` | Required, at most 200 characters |
+| `url` | Required, an address the extension may reach (below) |
+| `license` | Required, at most 100 characters |
+| `author` | Required, at most 200 characters |
+| `year` | 1870 to 2100 |
+| `duration_ms` | More than 0 |
+| `synopsis` | At most 2000 characters, line breaks allowed |
+| `age_rating` | 0, 10, 12, 16 or 18; without it a child profile does not see the video |
+| `rating` | 0 to 10 |
+| `poster` | An address, as `url` |
+
+`url` and `poster` are `https` addresses of at most 2000 ASCII characters, on a host the extension holds
+as `network:<host>`, port 443, without login, space or backslash. Texts follow the rules of the
+[manifest](package-format.md#the-manifest) (no control or invisible characters). Unknown fields are
+refused.
+
+Errors: an invalid video is skipped, logged with the names of its wrong fields, and the others are
+kept. An error answer, an extension that is not running, or an answer that is not a page makes the
+whole run `failed`: nothing is added or removed. What the library does with the videos is in
+[indexing.md](../daemon/indexing.md#videos-of-an-extension).
+
+## Messages without an answer
+
+Sent to the running extensions that hold `playback.read`. The handler's result is dropped.
+
+| Method | Parameters |
+|---|---|
+| `playback.started` | `{media_id, title, kind, duration_ms}`: `media_id` may be `null`, `duration_ms` 0 while unknown |
+| `playback.paused` | `{position_ms}` |
+| `playback.resumed` | `{position_ms}` |
+| `playback.stopped` | `{reason, position_ms}`: `reason` is `stopped`, `ended` or `error` |
+
+```ts
+on("playback.started", ({ title, kind, duration_ms }) => console.log("started", title, kind, duration_ms));
+on("playback.paused", ({ position_ms }) => console.log("paused at", position_ms));
+on("playback.resumed", ({ position_ms }) => console.log("resumed at", position_ms));
+on("playback.stopped", ({ reason, position_ms }) => console.log("stopped:", reason, position_ms));
+```
+
+The position every second, the tracks, the volume and the player errors are not sent. An extension that
+starts while something plays receives `playback.started`, then `playback.paused` if it is paused.
+
+## Limits
+
+| What | Limit | Beyond it |
+|---|---|---|
+| Answer to a call of the daemon | 5 s (`initialize` 15 s, `shutdown` 2 s) | The process is killed, `failed` |
+| Calls of the extension | 20 within one second | The call answers `-32002` |
+| One message (one line) | 1 MiB | The process is killed, `failed` |
+| JavaScript heap | 128 MB | Deno stops the process, `failed` |
+| `source.list` | 100 videos a page, 200 pages | The run is `failed` |
+| `source.list` | 10 000 videos | The next ones are not read |
+| `next_cursor` | 1000 characters | The run is `failed` |
+
+The other bounds that kill a process (stdout that is not JSON, input not read) and the stderr limits are
+in the [runtime page](../daemon/extension-runtime.md#protocol).
+
+## Errors
+
+| Code | Meaning | `data` | What to do |
+|---|---|---|---|
+| `-32001` | Permission denied | `{permission}` | Declare it in the manifest, then remove and install the extension again |
+| `-32002` | Rate limited | | Wait a second, and group or space the calls |
+| `-32003` | Refused in the present state | `{code}`: `not_found`, `player_not_connected`, `nothing_playing`, `volume_unknown` | Not a bug: skip the action, or try again when the state changes |
+| `-32601` | Method not found | | Check the name against this page |
+| `-32602` | Wrong parameters; the message says why | | Fix the parameters |
+| `-32600` | `params` is not an object | | Send an object, or nothing |
+| `-32603` | The daemon method failed (logged by the daemon), or your handler threw | | Read the daemon log; do not retry in a loop |
+
+```ts
+async function pauseIfPossible() {
+  try {
+    await call("player.pause");
+    return "paused";
+  } catch (e) {
+    const { code, data } = e as { code: number; data?: { code?: string; permission?: string } };
+    if (code === -32001) return `missing permission ${data?.permission}`;
+    if (code === -32003) return `not now: ${data?.code}`;
+    throw e;
+  }
+}
+```
+
+## Not implemented yet
+
+The daemon does not send or support these yet; this page will describe them when they exist.
+
+- Settings the user changes (#461): an extension only receives the defaults.
+- Metadata providers (#465).
+- Home-screen widgets (#466).

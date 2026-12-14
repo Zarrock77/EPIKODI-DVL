@@ -326,7 +326,8 @@ receives `playback.started`, then `playback.paused` if it is paused.
 | `-32603` | The daemon method failed | |
 
 A call of the daemon that gets an error or an invalid result is logged and changes nothing; when a
-request of a client needed it, the answer is `502` `source_unreachable` (section 3).
+request of a client needed it, the answer is `502` `source_unreachable` (section 3). A listing runs in
+the background: there, the index run is marked `failed`.
 
 ### What an extension never gets
 

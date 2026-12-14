@@ -73,38 +73,11 @@ JSON-RPC 2.0, one JSON object per line on the child's stdin and stdout, in both 
   the answer to a later call, so match answers by `id`. Pending ones are cancelled when the process
   stops or breaks.
 
-| Code | Meaning |
-|---|---|
-| `-32001` | Permission denied; `data` is `{"permission": "<the missing one>"}` |
-| `-32002` | Rate limited: more than 20 calls within one second |
-| `-32601` | Method not found |
-| `-32003` | Refused in the present state; `data` is `{"code": "..."}`: `not_found`, `player_not_connected`, `nothing_playing`, `volume_unknown` |
-| `-32600` | `params` is not an object |
-| `-32602` | Wrong parameters; the message says why |
-| `-32603` | The daemon method failed (logged) |
-
-## Methods of the daemon
-
-| Method | Parameters | Result | Permission |
-|---|---|---|---|
-| `dvl.version` | none | `{protocol}` | none |
-| `library.search` | `{query, kind?, limit?, offset?}`: `query` of 1 to 100 characters, part of a title, any case; `kind` is `movie` or `series`; `limit` 20 by default, at most 50 | `{items: [{kind, id, title, year}], total}`, by title | `library.read` |
-| `library.get` | `{kind, id}` | `{kind, id, title, year, overview, age_rating, rating, genres, cast: [{name, character}], attribution}`, plus `runtime_ms` for a movie, `seasons: [{number, episode_count}]` for a series | `library.read` |
-| `player.pause`, `player.resume`, `player.stop` | none | `{status: "sent"}` | `player.control` |
-| `player.seek` | `{position_ms}` or `{delta_ms}`, exactly one | `{status: "sent"}` | `player.control` |
-| `player.volume` | `{level}` (0 to 100), `{delta}` or `{muted}`, exactly one | `{status: "sent"}` | `player.control` |
-
-The library methods see what the API shows, through the same queries (`mediad/library/queries.py`):
-the items whose file is present. No result holds a file path, a stream URL, a resume point or a
-watched mark. Show `attribution` next to the metadata when it is not null.
-
-The player methods do what the `POST /player/...` routes do ([player-channel.md](player-channel.md)):
-same parameters and bounds; unknown fields are ignored. As with the routes, pause, resume and stop are
-sent even when nothing plays. No method plays an item: it waits for #163, and an extension never gives
-the player an address (#219).
-
-The daemon asks a `source` extension for its videos with `source.list`
-([indexing.md](indexing.md#videos-of-an-extension)).
+Every method, message and error code is in the
+[API reference](../extensions/api-reference.md). The library methods see what the API shows, through the
+same queries (`mediad/library/queries.py`); the player methods do what the `POST /player/...` routes do
+([player-channel.md](player-channel.md)). The daemon asks a `source` extension for its videos with
+`source.list` ([indexing.md](indexing.md#videos-of-an-extension)).
 
 **Playback events** (#460). A running extension that holds `playback.read` receives
 `playback.started`, `playback.paused`, `playback.resumed` and `playback.stopped`, with the fields of
@@ -184,7 +157,7 @@ absolute first: with a relative `MEDIAD_DB`, the process runs in another working
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_videos.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_videos.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -199,6 +172,8 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   extension without `playback.read`, one that does not read, one that is stopped, one started during
   a playback or while an event is published.
 - `test_extension_videos.py`: the videos of a `source` extension ([indexing.md](indexing.md#videos-of-an-extension)).
+- `test_extension_reference.py`: the examples of the [API reference](../extensions/api-reference.md), under
+  Deno.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).

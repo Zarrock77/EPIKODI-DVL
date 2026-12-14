@@ -13,6 +13,7 @@ folder of the repository, not here.
 | Page | What is in it |
 |---|---|
 | [package-format.md](package-format.md) | The `.dvlx` package, its limits, every manifest field, the permissions, the validation errors and how to fix them, a complete example |
+| [api-reference.md](api-reference.md) | The SDK, every method and message with its parameters, permission and errors, the limits and the error codes |
 
 The [JSON Schema of the manifest](manifest.schema.json) is generated from the daemon's models
 (`uv run python scripts/export_manifest_schema.py` from `daemon/`). The design is decided in
