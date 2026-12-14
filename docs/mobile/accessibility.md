@@ -40,6 +40,9 @@ the look is in [theme.md](theme.md).
   kept on the phone (`flutter_secure_storage`); if the storage fails, the app goes on and the choice
   lasts until it is closed. `test/haptics_test.dart` covers it. **Not checked on a real phone.**
 
+- **Track lists**: each row is at least 48 dp; the current track has a check mark and the selected
+  state; why there is nothing to choose is a live region; "Close" is a button.
+
 ## Not done yet
 
 - A TalkBack pass on a real phone (#165).

@@ -8,6 +8,7 @@ import '../connection/remote_commands.dart';
 import '../haptics.dart';
 import '../theme/dvl_theme.dart';
 import '../widgets/alert_box.dart';
+import 'track_sheet.dart';
 
 /// The controls of the "Remote" tab (ui-spec section 9): every press is a call to the daemon.
 class RemoteControls extends StatefulWidget {
@@ -44,13 +45,21 @@ class _RemoteControlsState extends State<RemoteControls> {
 
   // The steps of the TV (`seekStep` and `volumeStep` of the desktop player).
   // shortcut: the daemon moves from the last report of the TV, so two presses close together can
-  // count for one; send the final value once the phone follows the state (#482).
+  // count for one; send the final value from the player state if this is felt in use.
   void _seek(int deltaMs) => _commands.send(
     (rest) => rest.player.seek(body: api.SeekRequest(deltaMs: deltaMs)),
   );
 
   void _volume(int delta) => _commands.send(
     (rest) => rest.player.setVolume(body: api.VolumeRequest(delta: delta)),
+  );
+
+  void _openTracks(TrackKind kind) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) =>
+        TrackSheet(kind: kind, session: widget.session, commands: _commands),
   );
 
   @override
@@ -77,31 +86,10 @@ class _RemoteControlsState extends State<RemoteControls> {
             ),
           ]),
           const SizedBox(height: DvlSizes.gridGap),
-          _row([
-            _GridButton(
-              icon: Icons.replay_10,
-              label: 'Back 10 s',
-              semanticLabel: 'Back 10 seconds',
-              width: DvlSizes.gridWidth,
-              onPressed: () => _pressed(() => _seek(-10000)),
-            ),
-            _GridButton(
-              icon: Icons.play_arrow,
-              label: 'Play/Pause',
-              semanticLabel: 'Play or pause',
-              width: DvlSizes.playWidth,
-              primary: true,
-              onPressed: () =>
-                  _pressed(() => _key(api.KeyRequestKey.playPause)),
-            ),
-            _GridButton(
-              icon: Icons.forward_10,
-              label: 'Forward 10 s',
-              semanticLabel: 'Forward 10 seconds',
-              width: DvlSizes.gridWidth,
-              onPressed: () => _pressed(() => _seek(10000)),
-            ),
-          ]),
+          ValueListenableBuilder(
+            valueListenable: widget.session.player,
+            builder: (context, state, _) => _playback(state.playback?.playing),
+          ),
           const SizedBox(height: DvlSizes.gridGap),
           _row([
             _GridButton(
@@ -119,6 +107,21 @@ class _RemoteControlsState extends State<RemoteControls> {
               onPressed: () => _pressed(() => _volume(5)),
             ),
           ]),
+          const SizedBox(height: DvlSizes.gridGap),
+          _row([
+            _GridButton(
+              icon: Icons.subtitles_outlined,
+              label: 'Subtitles',
+              width: DvlSizes.gridWidth,
+              onPressed: () => _pressed(() => _openTracks(TrackKind.subtitles)),
+            ),
+            _GridButton(
+              icon: Icons.audiotrack,
+              label: 'Audio',
+              width: DvlSizes.gridWidth,
+              onPressed: () => _pressed(() => _openTracks(TrackKind.audio)),
+            ),
+          ]),
           // Under the buttons, so that it never moves one under the finger.
           ValueListenableBuilder(
             valueListenable: _commands.error,
@@ -132,6 +135,39 @@ class _RemoteControlsState extends State<RemoteControls> {
         ],
       ),
     );
+  }
+
+  /// "Play/Pause" until the phone knows what the TV does.
+  Widget _playback(bool? playing) {
+    final (icon, label, spoken) = switch (playing) {
+      true => (Icons.pause, 'Pause', 'Pause'),
+      false => (Icons.play_arrow, 'Play', 'Play'),
+      null => (Icons.play_arrow, 'Play/Pause', 'Play or pause'),
+    };
+    return _row([
+      _GridButton(
+        icon: Icons.replay_10,
+        label: 'Back 10 s',
+        semanticLabel: 'Back 10 seconds',
+        width: DvlSizes.gridWidth,
+        onPressed: () => _pressed(() => _seek(-10000)),
+      ),
+      _GridButton(
+        icon: icon,
+        label: label,
+        semanticLabel: spoken,
+        width: DvlSizes.playWidth,
+        primary: true,
+        onPressed: () => _pressed(() => _key(api.KeyRequestKey.playPause)),
+      ),
+      _GridButton(
+        icon: Icons.forward_10,
+        label: 'Forward 10 s',
+        semanticLabel: 'Forward 10 seconds',
+        width: DvlSizes.gridWidth,
+        onPressed: () => _pressed(() => _seek(10000)),
+      ),
+    ]);
   }
 
   /// Buttons side by side at their width of ui-spec 9, narrower on a small phone; one per line

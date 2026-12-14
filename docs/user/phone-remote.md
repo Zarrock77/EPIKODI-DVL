@@ -26,7 +26,9 @@ The « Remote » tab holds:
 - the **pad**: arrows to move, « OK » to choose. Hold an arrow to move several steps;
 - « Back » and « Home »;
 - « Play/Pause », « Back 10 s », « Forward 10 s »;
-- « Volume - » and « Volume + ».
+- « Volume - » and « Volume + »;
+- « Subtitles » and « Audio »: the list of the film, the current one checked. Choose « None » to
+  turn the subtitles off.
 
 If a press does nothing, a message under the buttons says why: DVL is closed on the TV, nothing is
 playing, or the phone cannot reach the PC. Presses made while the phone is cut off are not sent

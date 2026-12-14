@@ -191,6 +191,8 @@ void main() {
       'Forward 10 seconds',
       'Volume down',
       'Volume up',
+      'Subtitles',
+      'Audio',
     ]) {
       final button = find.bySemanticsLabel(name);
       expect(button, findsOneWidget, reason: name);
