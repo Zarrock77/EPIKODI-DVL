@@ -330,6 +330,7 @@ def create_app(
         # Saved first: a client that reads the progress when it hears `playback.stopped` finds it.
         progress.listen(type_, fields)
         events.publish(type_, **fields)
+        extensions.listen(type_, fields)  # queued, never waited for
 
     player = PlayerChannel(publish)
     # Extensions live in the data folder next to the database; in memory, in a temporary folder.
@@ -340,6 +341,7 @@ def create_app(
         find_deno(deno),
         events.publish,
         daemon_methods(db, player),
+        playing=lambda: player.playback,
         running=lambda extension_id: first_listing(extension_id),
     )
     add_extension_routes(app, extensions, any_token, local_only)

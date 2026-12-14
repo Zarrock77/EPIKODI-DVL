@@ -5,12 +5,14 @@ Run as `python fake_extension.py`; it answers the daemon's calls line by line:
 writes a line that is not JSON, `exit` exits with code 4, `stderr` writes `text` to stderr, and
 `ask` calls the daemon `count` times with `method` and `params`, or once per name of `methods`, all
 before it reads an answer, and returns the answers in the order of the calls. Hostile ones:
-`flood` calls the daemon forever and never reads its input again, `stderr_flood` writes `count`
-lines to stderr, `raw` writes `line` as it is to stdout.
+`flood` calls the daemon forever and never reads its input again, `deaf` answers then stops reading,
+`stderr_flood` writes `count` lines to stderr, `raw` writes `line` as it is to stdout.
+`notified` returns the messages received without an `id`, in order.
 """
 
 import json
 import sys
+import time
 
 
 def send(message: dict) -> None:
@@ -22,9 +24,13 @@ def main() -> None:
     for stream in (sys.stdin, sys.stdout, sys.stderr):  # the protocol is UTF-8 whatever the locale
         stream.reconfigure(encoding="utf-8")
     next_id = 0
+    notified = []
     for line in sys.stdin:
         request = json.loads(line)
         method, params = request.get("method"), request.get("params", {})
+        if "id" not in request:  # a notification: no answer
+            notified.append([method, params])
+            continue
         if method == "hang":
             continue
         if method == "big":
@@ -48,7 +54,7 @@ def main() -> None:
             sys.stdout.write(params["line"] + "\n")
             sys.stdout.flush()
             continue
-        result = params
+        result = notified if method == "notified" else params
         if method == "stderr":
             sys.stderr.write(params["text"] + "\n")
             sys.stderr.flush()
@@ -64,6 +70,8 @@ def main() -> None:
                 answers[answer["id"]] = answer.get("result", answer.get("error"))
             result = [answers[i] for i in ids]
         send({"jsonrpc": "2.0", "id": request["id"], "result": result})
+        if method == "deaf":
+            time.sleep(60)  # killed by the daemon long before
 
 
 if __name__ == "__main__":

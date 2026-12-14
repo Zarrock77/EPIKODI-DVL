@@ -1,9 +1,10 @@
 """JSON-RPC 2.0 between the daemon and one extension process (ADR 0006, section 3).
 
 One JSON object per line on the child's stdin and stdout, in both directions. The daemon calls the
-extension (`initialize`, `shutdown`...) with `Channel.call`; the extension calls the daemon, and every
-such call is checked against the extension's permissions before its method runs. The protocol and its
-bounds are explained in docs/daemon/extension-runtime.md.
+extension (`initialize`, `shutdown`...) with `Channel.call` and tells it things that expect no answer
+with `Channel.notify`; the extension calls the daemon, and every such call is checked against the
+extension's permissions before its method runs. The protocol and its bounds are explained in
+docs/daemon/extension-runtime.md.
 
 Versioning: `PROTOCOL_VERSION` is sent in `initialize`. Adding a method or an optional field keeps it;
 removing or changing one is a new version, which the manifest's `api_version` must ask for.
@@ -30,6 +31,7 @@ PROTOCOL_VERSION = "1"
 MAX_LINE = 1024 * 1024  # bytes of one message; a longer line kills the process
 CALL_TIMEOUT = 5.0  # seconds a call of the daemon waits for its answer; then the process is killed
 SEND_TIMEOUT = 5.0  # seconds a message waits for room in the input of the process; then it is killed
+NOTIFY_QUEUE = 32  # notifications waiting to be written; one more and the process is killed
 RATE = 20  # calls per second an extension may make; the next ones are refused
 STDERR_LINE = 500  # characters of one stderr line kept in the daemon log
 STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others are counted, then dropped
@@ -84,7 +86,9 @@ class Channel:
         self._calls: deque[float] = deque()  # times of the extension's last calls, for the rate limit
         self._closing = False
         self.failure: str | None = None
-        self._tasks = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr())]
+        self._notifications: asyncio.Queue[dict] = asyncio.Queue(NOTIFY_QUEUE)
+        self._writer = asyncio.create_task(self._write_notifications())
+        self._tasks = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr()), self._writer]
 
     async def call(self, method: str, params: dict | None = None, timeout: float | None = None) -> Any:
         """The result of `method`, RpcError for an error answer, ExtensionFailed when the process broke."""
@@ -103,6 +107,16 @@ class Channel:
             raise ExtensionFailed(self.failure) from None
         finally:
             self._pending.pop(call_id, None)
+
+    def notify(self, method: str, params: dict, permission: str) -> None:
+        """Queue a message without an answer for an extension that holds `permission`; never waits."""
+        if permission not in self._permissions or self.failure or self._closing:
+            return
+        try:
+            self._notifications.put_nowait({"jsonrpc": "2.0", "method": method, "params": params})
+        except asyncio.QueueFull:
+            reason = f"it does not read its input ({NOTIFY_QUEUE} messages waiting)"
+            self._tasks.append(asyncio.create_task(self.fail(reason)))
 
     async def stop(self, grace: float) -> None:
         """`shutdown`, then kill after `grace` seconds in all if the process is still there, whatever it does
@@ -136,6 +150,8 @@ class Channel:
         await self._kill()
         self._reject(ExtensionFailed(reason))
         self._cancel_answering()
+        if self._writer is not asyncio.current_task():  # it waits on its queue for ever otherwise
+            self._writer.cancel()
         self._on_failure(reason)
 
     def _cancel_answering(self) -> list[asyncio.Task]:
@@ -177,6 +193,12 @@ class Channel:
         except (ConnectionError, RuntimeError) as exc:  # the process is gone
             await self.fail(f"its input is closed ({type(exc).__name__})")
             raise ExtensionFailed(self.failure or "its input is closed") from None
+
+    async def _write_notifications(self) -> None:
+        """Write the queued notifications one by one, in order, until the process stops taking them."""
+        with contextlib.suppress(ExtensionFailed):  # `_send` already killed it
+            while True:
+                await self._send(await self._notifications.get())
 
     async def _read_stdout(self) -> None:
         """Read the messages until the process exits; any error of the reader kills the process, so an

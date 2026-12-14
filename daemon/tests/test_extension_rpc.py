@@ -130,6 +130,21 @@ def test_an_extension_that_never_reads_its_input_cannot_hold_a_call_or_a_stop(mo
     _run(body)
 
 
+def test_notifications_past_the_queue_kill_the_process_without_waiting():
+    async def body(channel, failures):
+        for _ in range(rpc.NOTIFY_QUEUE + 1):  # no await: nothing is written meanwhile
+            channel.notify("playback.paused", {"position_ms": 1}, "playback.read")
+        async with asyncio.timeout(5):  # the failure runs on its own task
+            while not failures:
+                await asyncio.sleep(0.01)
+        assert channel.process.returncode is not None
+        assert failures == ["it does not read its input (32 messages waiting)"]
+        await asyncio.sleep(0)
+        assert channel._writer.done()
+
+    _run(body, permissions=["playback.read"])
+
+
 def test_a_stop_ends_within_its_grace_whatever_the_extension_does(monkeypatch):
     async def body(channel, failures):
         flood = asyncio.create_task(channel.call("flood", timeout=30))
