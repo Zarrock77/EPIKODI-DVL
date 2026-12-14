@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
 import 'package:salon_mobile/haptics.dart';
 import 'package:salon_mobile/screens/remote_controls.dart';
+import 'package:salon_mobile/widgets/alert_box.dart';
 
 import 'fakes.dart';
 
@@ -204,6 +205,29 @@ void main() {
     };
     expect(tops, hasLength(1));
     expect(tester.takeException(), isNull);
+    handle.dispose();
+  });
+
+  testWidgets('a failure is seen without scrolling and moves no button', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(360, 640)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    daemon.routes['POST /remote/key'] = (_) =>
+        failure(409, 'player_not_connected');
+    await _pump(tester, daemon);
+    final before = tester.getCenter(_button('OK'));
+
+    await _tap(tester, 'OK');
+
+    final alert = tester.getRect(find.byType(AlertBox));
+    expect(alert.top, greaterThanOrEqualTo(0));
+    expect(alert.bottom, lessThanOrEqualTo(640));
+    expect(tester.getCenter(_button('OK')), before);
     handle.dispose();
   });
 

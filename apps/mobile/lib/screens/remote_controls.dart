@@ -64,76 +64,99 @@ class _RemoteControlsState extends State<RemoteControls> {
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(DvlSizes.sideMargin),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(child: _pad(context)),
-          const SizedBox(height: DvlSizes.gridGap),
-          _row([
-            _GridButton(
-              icon: Icons.arrow_back,
-              label: 'Back',
-              width: DvlSizes.gridWidth,
-              onPressed: () => _pressed(() => _key(api.KeyRequestKey.back)),
+    // The message is pinned under the scrolled controls: seen without scrolling, and no button
+    // moves under the finger.
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(DvlSizes.sideMargin),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(child: _pad(context)),
+                const SizedBox(height: DvlSizes.gridGap),
+                _row([
+                  _GridButton(
+                    icon: Icons.arrow_back,
+                    label: 'Back',
+                    width: DvlSizes.gridWidth,
+                    onPressed: () =>
+                        _pressed(() => _key(api.KeyRequestKey.back)),
+                  ),
+                  _GridButton(
+                    icon: Icons.home_outlined,
+                    label: 'Home',
+                    width: DvlSizes.gridWidth,
+                    onPressed: () =>
+                        _pressed(() => _key(api.KeyRequestKey.home)),
+                  ),
+                ]),
+                const SizedBox(height: DvlSizes.gridGap),
+                ValueListenableBuilder(
+                  valueListenable: widget.session.player,
+                  builder: (context, state, _) =>
+                      _playback(state.playback?.playing),
+                ),
+                const SizedBox(height: DvlSizes.gridGap),
+                _row([
+                  _GridButton(
+                    icon: Icons.volume_down,
+                    label: 'Volume -',
+                    semanticLabel: 'Volume down',
+                    width: DvlSizes.smallGridWidth,
+                    onPressed: () => _pressed(() => _volume(-5)),
+                  ),
+                  _GridButton(
+                    icon: Icons.volume_up,
+                    label: 'Volume +',
+                    semanticLabel: 'Volume up',
+                    width: DvlSizes.smallGridWidth,
+                    onPressed: () => _pressed(() => _volume(5)),
+                  ),
+                ]),
+                const SizedBox(height: DvlSizes.gridGap),
+                _row([
+                  _GridButton(
+                    icon: Icons.subtitles_outlined,
+                    label: 'Subtitles',
+                    width: DvlSizes.gridWidth,
+                    onPressed: () =>
+                        _pressed(() => _openTracks(TrackKind.subtitles)),
+                  ),
+                  _GridButton(
+                    icon: Icons.audiotrack,
+                    label: 'Audio',
+                    width: DvlSizes.gridWidth,
+                    onPressed: () =>
+                        _pressed(() => _openTracks(TrackKind.audio)),
+                  ),
+                ]),
+              ],
             ),
-            _GridButton(
-              icon: Icons.home_outlined,
-              label: 'Home',
-              width: DvlSizes.gridWidth,
-              onPressed: () => _pressed(() => _key(api.KeyRequestKey.home)),
-            ),
-          ]),
-          const SizedBox(height: DvlSizes.gridGap),
-          ValueListenableBuilder(
-            valueListenable: widget.session.player,
-            builder: (context, state, _) => _playback(state.playback?.playing),
           ),
-          const SizedBox(height: DvlSizes.gridGap),
-          _row([
-            _GridButton(
-              icon: Icons.volume_down,
-              label: 'Volume -',
-              semanticLabel: 'Volume down',
-              width: DvlSizes.smallGridWidth,
-              onPressed: () => _pressed(() => _volume(-5)),
-            ),
-            _GridButton(
-              icon: Icons.volume_up,
-              label: 'Volume +',
-              semanticLabel: 'Volume up',
-              width: DvlSizes.smallGridWidth,
-              onPressed: () => _pressed(() => _volume(5)),
-            ),
-          ]),
-          const SizedBox(height: DvlSizes.gridGap),
-          _row([
-            _GridButton(
-              icon: Icons.subtitles_outlined,
-              label: 'Subtitles',
-              width: DvlSizes.gridWidth,
-              onPressed: () => _pressed(() => _openTracks(TrackKind.subtitles)),
-            ),
-            _GridButton(
-              icon: Icons.audiotrack,
-              label: 'Audio',
-              width: DvlSizes.gridWidth,
-              onPressed: () => _pressed(() => _openTracks(TrackKind.audio)),
-            ),
-          ]),
-          // Under the buttons, so that it never moves one under the finger.
-          ValueListenableBuilder(
-            valueListenable: _commands.error,
-            builder: (context, error, _) => error == null
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: DvlSizes.gridGap),
+        ),
+        ValueListenableBuilder(
+          valueListenable: _commands.error,
+          builder: (context, error, _) => error == null
+              ? const SizedBox.shrink()
+              // A third of the screen at most, for a large text.
+              : ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height / 3,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      DvlSizes.sideMargin,
+                      DvlSizes.targetGap,
+                      DvlSizes.sideMargin,
+                      DvlSizes.targetGap,
+                    ),
                     child: AlertBox(title: error.title, message: error.message),
                   ),
-          ),
-        ],
-      ),
+                ),
+        ),
+      ],
     );
   }
 

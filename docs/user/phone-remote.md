@@ -30,7 +30,7 @@ The « Remote » tab holds:
 - « Subtitles » and « Audio »: the list of the film, the current one checked. Choose « None » to
   turn the subtitles off.
 
-If a press does nothing, a message under the buttons says why: DVL is closed on the TV, nothing is
+If a press does nothing, a message at the bottom of the screen says why: DVL is closed on the TV, nothing is
 playing, or the phone cannot reach the PC. Presses made while the phone is cut off are not sent
 later.
 

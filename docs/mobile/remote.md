@@ -55,7 +55,8 @@ they were made:
 - when a call fails, the presses made meanwhile are dropped: nothing acts on the TV after an outage;
 - a held arrow skips its turn while the previous press is on its way, so releasing it stops at once.
 
-A failure shows one `AlertBox` under the buttons (and in the track list), replaced by the next failure and removed by the
+A failure shows one `AlertBox` pinned under the scrolled controls, so it is seen without scrolling
+and moves no button (and in the track list), replaced by the next failure and removed by the
 next press that succeeds. The messages are those of `AppError` ([errors](README.md#errors)).
 
 ## Tests
