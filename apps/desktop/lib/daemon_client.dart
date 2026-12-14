@@ -391,6 +391,7 @@ class Profile {
     this.avatar,
     this.avatarUrl,
     this.isChild = false,
+    this.maxAgeRating,
   });
 
   factory Profile.from(api.Profile p) => Profile(
@@ -399,6 +400,7 @@ class Profile {
     avatar: p.avatar,
     avatarUrl: p.avatarUrl,
     isChild: p.isChild,
+    maxAgeRating: p.maxAgeRating,
   );
 
   final int id;
@@ -412,6 +414,19 @@ class Profile {
 
   /// A child profile: the daemon hides content from it, and leaving it needs its code.
   final bool isChild;
+
+  /// The age of the highest rating a child sees, one of [ageRatings]; null for an adult.
+  final int? maxAgeRating;
+
+  /// The maximum ratings of a child profile, in years; 0 is « All ages ».
+  static const ageRatings = [0, 10, 12, 16];
+
+  /// Who uses the profile, in words: « Adult », « Child, all ages », « Child, up to 12 ».
+  String get role => !isChild
+      ? 'Adult'
+      : maxAgeRating == 0
+      ? 'Child, all ages'
+      : 'Child, up to $maxAgeRating';
 }
 
 /// A subtitle file next to a video in the library (`GET /media/{id}/subtitles`).
@@ -535,13 +550,31 @@ abstract class DaemonClient {
   Future<Profile> activateProfile(int id, {String? code});
 
   /// [avatar] is the name of an [AvatarChoice], or null for the initial of the name.
-  Future<Profile> createProfile(String name, {String? avatar});
+  /// A child profile ([isChild]) needs its [maxAgeRating] and its code, [newCode].
+  Future<Profile> createProfile(
+    String name, {
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+  });
 
-  /// What the profile should be: both fields are sent, a null [avatar] goes back to the initial.
-  Future<Profile> changeProfile(int id, {required String name, String? avatar});
+  /// What the profile should be: every field is sent, a null [avatar] goes back to the initial. A
+  /// null [newCode] keeps the code of a child profile. Changing a child profile needs its present
+  /// [code], refused as in [activateProfile].
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+    String? code,
+  });
 
-  /// Its history, progress and settings are deleted with it. The last profile is refused.
-  Future<void> deleteProfile(int id);
+  /// Its history, progress and settings are deleted with it. The last profile and the last adult one
+  /// are refused. A child profile needs its [code], refused as in [activateProfile].
+  Future<void> deleteProfile(int id, {String? code});
   Future<List<AvatarChoice>> avatars();
 
   /// The subtitle files next to the video of library media [mediaId].
@@ -892,32 +925,55 @@ class HttpDaemonClient implements DaemonClient {
   );
 
   @override
-  Future<Profile> createProfile(String name, {String? avatar}) async =>
-      Profile.from(
-        await _send(
-          () => _api.profiles.createProfile(
-            body: api.ProfileIn(name: name, avatar: avatar),
-          ),
+  Future<Profile> createProfile(
+    String name, {
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+  }) async => Profile.from(
+    await _send(
+      () => _api.profiles.createProfile(
+        body: api.ProfileIn(
+          name: name,
+          avatar: avatar,
+          isChild: isChild,
+          maxAgeRating: maxAgeRating,
+          pin: newCode,
         ),
-      );
+      ),
+    ),
+  );
 
   @override
   Future<Profile> changeProfile(
     int id, {
     required String name,
     String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+    String? code,
   }) async => Profile.from(
     await _send(
       () => _api.profiles.changeProfile(
         profileId: id,
-        body: api.ProfileIn(name: name, avatar: avatar),
+        xProfilePin: code,
+        body: api.ProfileIn(
+          name: name,
+          avatar: avatar,
+          isChild: isChild,
+          maxAgeRating: maxAgeRating,
+          pin: newCode,
+        ),
       ),
     ),
   );
 
   @override
-  Future<void> deleteProfile(int id) =>
-      _send(() => _api.profiles.deleteProfile(profileId: id));
+  Future<void> deleteProfile(int id, {String? code}) => _send(
+    () => _api.profiles.deleteProfile(profileId: id, xProfilePin: code),
+  );
 
   @override
   Future<List<AvatarChoice>> avatars() async => [

@@ -122,11 +122,10 @@ class _ProfilesPageState extends State<ProfilesPage> {
       final profiles = await widget.client.profiles();
       final active = _active = await widget.client.activeProfile();
       if (!mounted) return;
-      final refused = _managing && active != null && active.isChild;
-      if (refused) _managing = false;
+      final child = _childStopsManaging();
       _show(profiles, focus: active?.id ?? profiles.firstOrNull?.id);
       _announce(_title);
-      if (refused) _refuse(_leaveFirst(active));
+      if (child != null) _refuse(_leaveFirst(child));
     } on DaemonException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     }
@@ -137,11 +136,16 @@ class _ProfilesPageState extends State<ProfilesPage> {
   Future<void> _reload({int? focus}) async {
     try {
       final profiles = await widget.client.profiles();
+      _active = await widget.client.activeProfile();
       if (!mounted) return;
       final kept = profiles.any((p) => p.id == focus)
           ? focus
           : profiles.firstOrNull?.id;
+      final child = _childStopsManaging();
       _show(profiles, focus: focus == null ? null : kept);
+      if (child == null) return;
+      _announce(_title);
+      _refuse(_leaveFirst(child));
     } on DaemonException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     }
@@ -160,6 +164,15 @@ class _ProfilesPageState extends State<ProfilesPage> {
     });
     // A card built in this frame takes the focus as soon as it is in the tree.
     if (focus != null) _card(focus).requestFocus();
+  }
+
+  /// Leaves the manage mode when a child profile is active: opened from its profile menu, or the
+  /// active profile just became a child, or was deleted and a child took over. Gives that child.
+  Profile? _childStopsManaging() {
+    final active = _active;
+    if (!_managing || active == null || !active.isChild) return null;
+    _managing = false;
+    return active;
   }
 
   void _refuse(String reason) {
@@ -299,9 +312,16 @@ class _ProfilesPageState extends State<ProfilesPage> {
                   focusNode: _card(profile.id),
                   name: profile.name,
                   imageUrl: profile.avatarUrl,
-                  label: _managing
-                      ? '${profile.name}, edit the profile, ${i + 1} of ${profiles.length}'
-                      : '${profile.name}, profile, ${i + 1} of ${profiles.length}',
+                  isChild: profile.isChild,
+                  label: [
+                    profile.name,
+                    if (profile.isChild)
+                      'child profile'
+                    else if (!_managing)
+                      'profile',
+                    if (_managing) 'edit the profile',
+                    '${i + 1} of ${profiles.length}',
+                  ].join(', '),
                   managing: _managing,
                   onPressed: () =>
                       _managing ? _openForm(profile) : _choose(profile),
@@ -345,6 +365,7 @@ class _ProfileCard extends StatelessWidget {
     required this.focusNode,
     required this.name,
     required this.imageUrl,
+    required this.isChild,
     required this.label,
     required this.managing,
     required this.onPressed,
@@ -354,6 +375,9 @@ class _ProfileCard extends StatelessWidget {
   final FocusNode focusNode;
   final String name;
   final String? imageUrl;
+
+  /// Shows an icon and « Child » under the name.
+  final bool isChild;
   final String label;
 
   /// Shows « Edit » under the name, so the mode is not told by the title alone.
@@ -384,19 +408,33 @@ class _ProfileCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            if (managing) ...[
-              const SizedBox(height: 8),
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.edit_outlined, size: 24),
-                  SizedBox(width: 8),
-                  Text('Edit'),
-                ],
-              ),
-            ],
+            if (isChild) const _CardLine(icon: Icons.child_care, text: 'Child'),
+            if (managing)
+              const _CardLine(icon: Icons.edit_outlined, text: 'Edit'),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A line under the name of a card: an icon and a word, so it is never told by the icon alone.
+class _CardLine extends StatelessWidget {
+  const _CardLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      // Wraps under the icon with a big text size, as the avatar choices.
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [Icon(icon, size: 24), Text(text)],
       ),
     );
   }

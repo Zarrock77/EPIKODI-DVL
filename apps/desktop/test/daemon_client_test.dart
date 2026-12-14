@@ -895,6 +895,59 @@ void main() {
     expect(pins, [null, '0258']);
   });
 
+  test('a child profile is saved with its rating and its new code, and changed or deleted with the present one', () async {
+    final sent = <(String, Object?, Object?)>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        sent.add((
+          request.method,
+          request.headers['X-Profile-Pin'],
+          request.data,
+        ));
+        if (request.method == 'DELETE') return ResponseBody.fromString('', 204);
+        return reply({
+          'id': 3,
+          'name': 'Léa',
+          'avatar': null,
+          'avatar_url': null,
+          'is_child': true,
+          'max_age_rating': 12,
+          'created_at': '2026-12-14T10:00:00+00:00',
+        }, 200);
+      }),
+    );
+
+    final created = await client.createProfile(
+      'Léa',
+      isChild: true,
+      maxAgeRating: 12,
+      newCode: '0258',
+    );
+    expect([created.maxAgeRating, created.role], [12, 'Child, up to 12']);
+    await client.changeProfile(
+      3,
+      name: 'Léa',
+      isChild: true,
+      maxAgeRating: 0,
+      code: '0258',
+    );
+    await client.deleteProfile(3, code: '0258');
+
+    Map<String, Object?> child(int rating, String? pin) => {
+      'name': 'Léa',
+      'avatar': null,
+      'is_child': true,
+      'max_age_rating': rating,
+      'pin': pin,
+    };
+    expect(sent.map((request) => request.$1), ['POST', 'PATCH', 'DELETE']);
+    expect(sent.map((request) => request.$2), [null, '0258', '0258']);
+    expect(sent[0].$3, child(12, '0258'));
+    expect(sent[1].$3, child(0, null)); // null keeps the present code
+  });
+
   test(
     'saving a theme sends the theme only, so the other settings keep theirs',
     () async {

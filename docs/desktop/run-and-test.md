@@ -94,6 +94,11 @@ posters are not loaded in them.
   field and announced; an empty name; Cancel; the manage mode, a rename with a new avatar and Back out
   of the manage mode; a refused change; a deletion confirmed after a first Cancel; the last profile
   refused; the form without the avatar list.
+- `child_profile_form_test.dart`: a child profile created with the arrows and OK (the name typed); two
+  codes that differ, or missing; a change and a deletion that ask the present code; a new code, and a
+  child that becomes an adult; each refusal next to its row; the manage mode that stops when the
+  active profile becomes a child; the role in the menu; the Series grid read again for the child;
+  150 % text.
 - The tests that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile on
   « Who is watching? » first. A profile of the fake client has an avatar: its image request goes to
   the test binding, which answers 400 without any network, so the initial is drawn and Flutter

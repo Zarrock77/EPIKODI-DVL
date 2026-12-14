@@ -259,6 +259,7 @@ class CodeField extends StatefulWidget {
     required this.onConfirm,
     this.onLeave,
     this.autofocus = false,
+    this.optional = false,
   });
 
   /// The name of the code, spoken with the place of the digit (« Code, digit 1 of 4 »).
@@ -266,6 +267,9 @@ class CodeField extends StatefulWidget {
 
   /// Enter with every box filled, and [CodeFieldState.confirm].
   final ValueChanged<String> onConfirm;
+
+  /// Enter with no digit at all goes on too, with an empty code: the present code is kept.
+  final bool optional;
 
   /// Left on the first box. Null: the focus stays there.
   final VoidCallback? onLeave;
@@ -305,6 +309,9 @@ class CodeFieldState extends State<CodeField> {
   /// No digit was given at all.
   bool get isEmpty => _digits.every((digit) => digit == null);
 
+  /// Puts the focus on the first box.
+  void focus() => _boxes.first.requestFocus();
+
   /// Empties the boxes and puts the focus back on the first one.
   void restart() {
     setState(() {
@@ -317,6 +324,7 @@ class CodeFieldState extends State<CodeField> {
   /// Gives the code to [CodeField.onConfirm], or says what is missing and goes to the first empty box.
   void confirm() {
     if (code case final code?) return widget.onConfirm(code);
+    if (widget.optional && isEmpty) return widget.onConfirm('');
     _boxes[_digits.indexOf(null)].requestFocus();
     announce(context, 'The code has $codeLength digits.');
   }
