@@ -45,7 +45,10 @@ Part of the [mobile app documentation](README.md).
   happens in use, by looking for the daemon id again while reconnecting.
 - shortcut: the [now playing card](now-playing.md) keeps the position of the last event, it does not
   count between two (about one per second); to upgrade if the bar looks jerky on a real phone.
-- The now playing card is tested with fake sockets only: **not checked yet** on a real phone against
-  the TV, TalkBack included.
-- The reconnection of the player state is tested against a local server and fake sockets:
-  **not checked yet** on a real phone by turning the Wi-Fi off and on.
+- Checked on 2026-12-14 on an emulator (API 37, manual address `10.0.2.2:8000`) against the Windows
+  desktop app: the now playing card followed a film started, paused, moved and stopped, with its
+  poster; after Wi-Fi and data off then on, the right state came back in about 5 s; TalkBack said a
+  new title and the connection changes, not the position; nothing was cut at 200 % text. **Not
+  checked yet** on a real phone.
+- The reconnection of the player state is **not checked yet** on a real phone by turning the Wi-Fi
+  off and on (checked on an emulator, see below).

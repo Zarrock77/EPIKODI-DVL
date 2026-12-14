@@ -34,7 +34,9 @@ of this story.
 - TalkBack reads the card as one sentence ("Spring, playing, 6:12 of 14:48"). The picture and the
   bar add nothing to it.
 - The card is a live region only when its title (or its state without a media) changes, so a new
-  title is announced and the position, which changes every second, is not.
+  title is announced with its state ("Spring, playing") and the position, which changes every second,
+  is not. The announcement leaves the position out: when a media starts, the TV has not reported its
+  resume point or duration yet.
 - States are written in words, never shown by colour alone.
 - The title wraps, it is never cut. The card takes at most a third of the screen, then scrolls, so a
   large system text does not push the rest of the tab away.
