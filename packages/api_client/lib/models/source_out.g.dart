@@ -27,6 +27,7 @@ Map<String, dynamic> _$SourceOutToJson(SourceOut instance) => <String, dynamic>{
 const _$SourceOutKindEnumMap = {
   SourceOutKind.local: 'local',
   SourceOutKind.webdav: 'webdav',
+  SourceOutKind.valueExtension: 'extension',
   SourceOutKind.$unknown: r'$unknown',
 };
 

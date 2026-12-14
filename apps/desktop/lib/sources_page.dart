@@ -262,7 +262,16 @@ class _SourceRow extends StatelessWidget {
     final text = DvlTheme.of(context).text;
     final (icon, scan) = _scanState;
     final last = source.lastScanAt;
-    final kind = source.kind == 'local' ? 'Local folder' : 'Network share';
+    // The videos of an extension have no address to show and are removed with it (#463).
+    final fromExtension = source.kind == 'extension';
+    final (kindIcon, about) = switch (source.kind) {
+      'local' => (Icons.folder_outlined, 'Local folder · ${source.url}'),
+      'extension' => (
+        Icons.extension,
+        'Videos of an extension · removed with the extension',
+      ),
+      _ => (Icons.lan, 'Network share · ${source.url}'),
+    };
     final lastScan = last == null
         ? 'Never scanned completely'
         : 'Last scan: ${last.toLocal().toString().substring(0, 16)}';
@@ -270,14 +279,14 @@ class _SourceRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          Icon(source.kind == 'local' ? Icons.folder_outlined : Icons.lan),
+          Icon(kindIcon),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(source.name, style: text.label),
-                Text('$kind · ${source.url}'),
+                Text(about),
                 Row(
                   children: [
                     Icon(icon),
@@ -289,21 +298,23 @@ class _SourceRow extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          // The name of the source is in the spoken label, not only in the tooltip: NVDA on Windows
-          // does not read a tooltip.
-          Tooltip(
-            message: 'Remove ${source.name}',
-            excludeFromSemantics: true,
-            child: OutlinedButton.icon(
-              onPressed: onRemove,
-              icon: const Icon(Icons.delete_outline),
-              label: Text(
-                'Remove',
-                semanticsLabel: 'Remove ${source.name}, $position',
+          if (!fromExtension) ...[
+            const SizedBox(width: 12),
+            // The name of the source is in the spoken label, not only in the tooltip: NVDA on Windows
+            // does not read a tooltip.
+            Tooltip(
+              message: 'Remove ${source.name}',
+              excludeFromSemantics: true,
+              child: OutlinedButton.icon(
+                onPressed: onRemove,
+                icon: const Icon(Icons.delete_outline),
+                label: Text(
+                  'Remove',
+                  semanticsLabel: 'Remove ${source.name}, $position',
+                ),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );

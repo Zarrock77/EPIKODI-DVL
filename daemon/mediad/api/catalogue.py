@@ -62,6 +62,9 @@ class Metadata(BaseModel):
 
 class MovieDetail(Movie, Metadata):
     runtime_ms: int | None
+    license: str | None = None  # of a video given by an extension (#463), as are the two next ones
+    author: str | None = None
+    extension: str | None = None  # its name
 
 
 class MoviePage(BaseModel):
@@ -174,8 +177,9 @@ class ResumePage(BaseModel):
     offset: int
 
 
-def stream_url(source_id: int | str, path: str) -> str:
-    return f"/sources/{quote(str(source_id), safe='')}/stream?path={quote(path, safe='/')}"
+def stream_url(source_id: int | str, path: str, url: str | None = None) -> str:
+    """What the player opens: the daemon route of a file, or the address a video of an extension has."""
+    return url or f"/sources/{quote(str(source_id), safe='')}/stream?path={quote(path, safe='/')}"
 
 
 def image_url(image_id: int | None, size: images.Size) -> str | None:
@@ -200,7 +204,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     def list_movies(limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc") -> MoviePage:
         rows, total = page(
             "SELECT * FROM (SELECT v.id, v.title, v.year, m.id AS media_id, m.source_id, m.path, m.added_at, "
-            "v.poster_image_id, v.sort_title FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok')",
+            "v.poster_image_id, v.sort_title, m.url FROM movie v JOIN media m ON m.id = v.media_id "
+            "WHERE m.status = 'ok')",
             "SELECT count(*) FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok'",
             (),
             _order_by(sort, order, {"title": "sort_title", "year": "year", "added_at": "added_at"}),
@@ -208,20 +213,29 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             offset,
         )
         progress = progress_of(db, [r[3] for r in rows])
-        return {"items": [_movie(r, progress) for r in rows], "total": total, "limit": limit, "offset": offset}
+        return {"items": [_movie(r, progress, r[9]) for r in rows], "total": total, "limit": limit, "offset": offset}
 
     @app.get("/movies/{movie_id}", **read)
     def get_movie(movie_id: int) -> MovieDetail:
         row = db.execute(
             "SELECT v.id, v.title, v.year, m.id, m.source_id, m.path, m.added_at, v.poster_image_id, v.runtime_ms, "
-            "v.overview, v.age_rating, v.rating, v.match, v.backdrop_image_id, v.tmdb_id FROM movie v "
-            "JOIN media m ON m.id = v.media_id WHERE v.id = ? AND m.status = 'ok'",
+            "v.overview, v.age_rating, v.rating, v.match, v.backdrop_image_id, v.tmdb_id, m.url, m.license, m.author, "
+            "x.name FROM movie v JOIN media m ON m.id = v.media_id LEFT JOIN source s ON s.id = m.source_id "
+            "LEFT JOIN extension x ON x.id = s.extension_id WHERE v.id = ? AND m.status = 'ok'",
             (movie_id,),
         ).fetchone()
         if row is None:
             raise HTTPException(404, "no such movie")
-        movie = _movie(row, progress_of(db, [row[3]]))
-        return {**movie, "runtime_ms": row[8], **_metadata(db, "movie", movie_id, row[7], *row[9:])}
+        *about, url, license_, author, extension = row
+        movie = _movie(row, progress_of(db, [row[3]]), url)
+        return {
+            **movie,
+            "runtime_ms": row[8],
+            **_metadata(db, "movie", movie_id, row[7], *about[9:]),
+            "license": license_,
+            "author": author,
+            "extension": extension,
+        }
 
     # A series is listed while one of its episode files is present.
     series_select = (
@@ -344,7 +358,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         where = "status = 'ok'" + ("" if to_review is None else " AND to_review = ?")
         params = () if to_review is None else (int(to_review),)
         rows, total = page(
-            f"SELECT id, source_id, path, to_review FROM media WHERE {where}",
+            f"SELECT id, source_id, path, to_review, url FROM media WHERE {where}",
             f"SELECT count(*) FROM media WHERE {where}",
             params,
             _order_by("path", order, {"path": "path"}),
@@ -352,7 +366,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             offset,
         )
         items = [
-            {"media_id": i, "path": p, "stream_url": stream_url(src, p), "to_review": bool(r)} for i, src, p, r in rows
+            {"media_id": i, "path": p, "stream_url": stream_url(src, p, u), "to_review": bool(r)}
+            for i, src, p, r, u in rows
         ]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
@@ -382,7 +397,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         "SELECT * FROM (SELECT v.id AS movie_id, e.id AS episode_id, coalesce(v.title, s.title) AS title, "
         "coalesce(v.year, s.year) AS year, s.id AS series_id, n.number AS season_number, "
         "e.number AS episode_number, e.title AS episode_title, m.id AS media_id, m.source_id, m.path, "
-        "p.position_ms, p.duration_ms, p.watched, p.updated_at FROM progress p "
+        "p.position_ms, p.duration_ms, p.watched, p.updated_at, m.url FROM progress p "
         "JOIN media m ON m.id = p.media_id AND m.status = 'ok' "
         "LEFT JOIN movie v ON v.media_id = m.id LEFT JOIN episode e ON e.media_id = m.id "
         "LEFT JOIN season n ON n.id = e.season_id LEFT JOIN series s ON s.id = n.series_id "
@@ -403,14 +418,14 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": [_resume_item(r) for r in rows], "total": total, "limit": limit, "offset": offset}
 
 
-def _movie(row: tuple, progress: dict[int, Progress]) -> dict:
+def _movie(row: tuple, progress: dict[int, Progress], url: str | None) -> dict:
     movie_id, title, year, media_id, source_id, path, added_at, poster, *_ = row
     return {
         "id": movie_id,
         "title": title,
         "year": year,
         "media_id": media_id,
-        "stream_url": stream_url(source_id, path),
+        "stream_url": stream_url(source_id, path, url),
         "added_at": added_at,
         "progress": progress.get(media_id, Progress()),
         "poster": image_url(poster, "thumb"),
@@ -419,7 +434,7 @@ def _movie(row: tuple, progress: dict[int, Progress]) -> dict:
 
 def _resume_item(row: tuple) -> dict:
     movie_id, episode_id, title, year, series_id, season_number, episode_number, episode_title, *file = row
-    media_id, source_id, path, position_ms, duration_ms, watched, updated_at = file
+    media_id, source_id, path, position_ms, duration_ms, watched, updated_at, url = file
     return {
         "kind": "movie" if movie_id is not None else "episode",
         "id": movie_id if movie_id is not None else episode_id,
@@ -430,7 +445,7 @@ def _resume_item(row: tuple) -> dict:
         "episode_number": episode_number,
         "episode_title": episode_title,
         "media_id": media_id,
-        "stream_url": stream_url(source_id, path),
+        "stream_url": stream_url(source_id, path, url),
         "progress": as_progress(position_ms, duration_ms, watched),
         "updated_at": updated_at,
     }

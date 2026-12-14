@@ -78,7 +78,8 @@ JSON-RPC 2.0, one JSON object per line on the child's stdin and stdout, in both 
 | `-32603` | The daemon method failed (logged) |
 
 The daemon offers one method for now, `dvl.version` (no permission). The library, player and widget
-methods come with #139.
+methods come with #139. The daemon asks a `source` extension for its videos with `source.list`
+([indexing.md](indexing.md#videos-of-an-extension)).
 
 **Bounds.** Each of these kills the process, and the extension becomes `failed`:
 

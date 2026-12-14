@@ -79,7 +79,7 @@ def _visible(c: str) -> bool:
     return unicodedata.category(c)[0] not in "CZ" and c not in _BLANK
 
 
-def _text(limit: int, multiline: bool = False, empty: bool = False):
+def shown_text(limit: int, multiline: bool = False, empty: bool = False):
     """A text of at most `limit` characters with something visible in it (or empty, if `empty`), without
     control characters (a line break only if `multiline`), direction marks, line separators or tag
     characters."""
@@ -218,7 +218,7 @@ def _id(value: str) -> str:
 
 Finite = Annotated[float, Field(allow_inf_nan=False)]  # Infinity and NaN: not JSON, and no usable bound
 Id = Annotated[str, Field(json_schema_extra={"pattern": ID_PATTERN, "maxLength": 64}), AfterValidator(_id)]
-Label = Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 40}), _text(40)]
+Label = Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 40}), shown_text(40)]
 SettingId = Annotated[str, Field(json_schema_extra={"pattern": SETTING_ID_PATTERN}), AfterValidator(_setting_id)]
 
 
@@ -231,7 +231,7 @@ class TextSetting(_Strict):
     type: Literal["text"]
     id: SettingId
     label: Label
-    default: Annotated[str, Field(json_schema_extra={"maxLength": 200}), _text(200, empty=True)] = ""
+    default: Annotated[str, Field(json_schema_extra={"maxLength": 200}), shown_text(200, empty=True)] = ""
 
 
 class NumberSetting(_Strict):
@@ -254,7 +254,7 @@ class NumberSetting(_Strict):
 
 
 class Choice(_Strict):
-    value: Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 32}), _text(32)]
+    value: Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 32}), shown_text(32)]
     label: Label
 
 
@@ -283,11 +283,11 @@ class Manifest(_Strict):
     version: Annotated[
         str,
         Field(json_schema_extra={"pattern": SEMVER_PATTERN, "maxLength": 32}),
-        _text(32),
+        shown_text(32),
         AfterValidator(_version),
     ]
-    author: Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 64}), _text(64)]
-    description: Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 280}), _text(280, True)]
+    author: Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 64}), shown_text(64)]
+    description: Annotated[str, Field(json_schema_extra={"minLength": 1, "maxLength": 280}), shown_text(280, True)]
     type: ExtensionType
     permissions: Annotated[
         list[Annotated[str, AfterValidator(_permission)]], Field(max_length=16), _unique("permission", str)

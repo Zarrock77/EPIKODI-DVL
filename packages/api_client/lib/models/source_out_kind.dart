@@ -11,6 +11,10 @@ enum SourceOutKind {
   @JsonValue('webdav')
   webdav('webdav'),
 
+  /// The name has been replaced because it contains a keyword. Original name: `extension`.
+  @JsonValue('extension')
+  valueExtension('extension'),
+
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);
 

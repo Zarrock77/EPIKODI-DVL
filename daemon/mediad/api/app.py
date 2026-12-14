@@ -32,9 +32,9 @@ from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..extensions.manager import ExtensionManager
+from ..extensions.manager import ExtensionError, ExtensionManager
 from ..extensions.runtime import find_deno
-from ..library import images, local, music, tmdb
+from ..library import extension_videos, images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
@@ -191,7 +191,7 @@ class DeviceOut(BaseModel):
 
 class SourceOut(BaseModel):
     id: str
-    kind: SourceKind
+    kind: Literal["local", "webdav", "extension"]  # "extension": created and removed with a `source` extension
     url: str
     name: str
     content: SourceContent
@@ -312,8 +312,9 @@ def create_app(
         finally:
             if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
-            starting.cancel()
-            await asyncio.gather(starting, return_exceptions=True)
+            for task in [starting, *listings]:
+                task.cancel()
+            await asyncio.gather(starting, *listings, return_exceptions=True)
             await extensions.shutdown()
             db.close()
             if not db_path:  # in memory: the extension folders were temporary too
@@ -341,7 +342,9 @@ def create_app(
     add_profile_routes(app, db, any_token, local_only, events.publish)
     # Extensions live in the data folder next to the database; in memory, in a temporary folder.
     data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
-    extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)
+    extensions = ExtensionManager(
+        db, data_folder, find_deno(deno), events.publish, running=lambda extension_id: first_listing(extension_id)
+    )
     add_extension_routes(app, extensions, any_token, local_only)
     progress = ProgressRecorder(db, clock)
 
@@ -355,6 +358,57 @@ def create_app(
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
     # Downloads and eviction work on the whole image table, not on one source: one run at a time.
     image_lock = asyncio.Lock()
+    listings: set[asyncio.Task] = set()  # the first listings of source extensions, outside any request
+
+    def first_listing(extension_id: str) -> None:
+        """Index the source of an extension that starts, if it was never listed completely (#463)."""
+        row = db.execute(
+            "SELECT CAST(id AS TEXT) FROM source WHERE extension_id = ? AND last_scan_at IS NULL", (extension_id,)
+        ).fetchone()
+        if row is None or indexing.get(row[0], IndexProgress()).state == "running":
+            return
+        indexing[row[0]] = IndexProgress(state="running")
+        task = asyncio.create_task(run_index(get_source(row[0])))
+        listings.add(task)
+        task.add_done_callback(listings.discard)
+
+    async def list_videos(source_id: str, progress: IndexProgress) -> None:
+        """The index run of an extension source: its videos from `source.list`, then their posters.
+
+        TMDB is not asked: the extension gives the details, and the licence is its own.
+        """
+        (extension_id,) = db.execute("SELECT extension_id FROM source WHERE id = ?", (source_id,)).fetchone()
+        try:
+            videos = await extension_videos.listing(
+                partial(extensions.call, extension_id, "source.list"),
+                extension_id,
+                extensions.get(extension_id)["permissions"],
+                lambda found: setattr(progress, "found", found),
+            )
+            # Written after an await: the extension may be gone, and its source id given to another one.
+            if not db.execute(
+                "SELECT 1 FROM source WHERE id = ? AND extension_id = ?", (source_id, extension_id)
+            ).fetchone():
+                progress.state, progress.error = "failed", "the extension was removed"
+                return
+            changes = extension_videos.save(db, source_id, videos)
+        except (ExtensionError, extension_videos.BadListing) as exc:  # nothing is added or removed
+            log.warning("index %s: %s", source_id, exc)
+            progress.state, progress.error = "failed", str(exc)
+            return
+        except Exception:
+            log.exception("index %s failed", source_id)
+            progress.state, progress.error = "failed", "internal error"
+            return
+        db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (datetime.now(UTC).isoformat(), source_id))
+        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+        progress.state = "done"
+        log.info("index %s: %d videos, %s", source_id, len(videos), changes)
+        if image_folder:
+            with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as http:
+                async with image_lock:
+                    await images.download(db, http, image_folder, image_cache_bytes)
+                    images.evict(db, image_folder, image_cache_bytes)
 
     async def run_enrichment(source_id: str) -> None:
         """Ask TMDB for what the index run found; a run that is already going takes it in turn."""
@@ -461,6 +515,9 @@ def create_app(
     async def run_index(source: SourceOut) -> None:
         source_id = source.id
         progress = indexing[source_id]
+        if source.kind == "extension":
+            await list_videos(source_id, progress)
+            return
         entries, errors = [], []
         audio: dict[str, AudioRead] = {}  # tags read by this run, by path
         subtitles: list[str] = []
@@ -630,6 +687,8 @@ def create_app(
     @app.delete("/sources/{source_id}", status_code=204, dependencies=[Depends(local_only)], tags=["sources"])
     async def delete_source(source_id: str) -> Response:
         source = get_source(source_id)
+        if source.kind == "extension":
+            raise HTTPException(409, "this source belongs to an extension: remove the extension")
         if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is being indexed: remove it once the index is done")
         # Its media go too (ON DELETE CASCADE), and its encrypted login with the row.
@@ -669,6 +728,8 @@ def create_app(
     @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> Response:
         source = get_source(source_id)
+        if source.kind == "extension":  # the player opens the address of the video itself
+            raise HTTPException(404, "this source has no file to stream")
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
         if source.kind == "local":

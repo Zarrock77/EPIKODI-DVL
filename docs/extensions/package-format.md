@@ -86,7 +86,7 @@ extension uses.
 
 | Permission | What the extension may do |
 |---|---|
-| `network:<host>` | Call `https://<host>` (port 443 only). One permission per host. Never the local network: `localhost`, IP addresses (also written in hexadecimal, such as `0x8.0x8.0x8.0x8`: a name must end with a label that starts with a letter), `.local` names and names without a dot are refused, and a name that resolves to a private address is blocked by the runtime (ADR 0006, section 2) |
+| `network:<host>` | Call `https://<host>` (port 443 only), and give addresses of that host for videos and posters. One permission per host. Never the local network: `localhost`, IP addresses (also written in hexadecimal, such as `0x8.0x8.0x8.0x8`: a name must end with a label that starts with a letter), `.local` names and names without a dot are refused, and a name that resolves to a private address is blocked by the runtime (ADR 0006, section 2) |
 | `storage` | Read and write files in its own data folder, and nowhere else |
 | `library.read` | Read the library: movies, series, music |
 | `library.write` | Change the metadata of the library (a metadata provider) |
