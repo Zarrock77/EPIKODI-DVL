@@ -3,7 +3,7 @@
 Part of the [daemon documentation](README.md). The design is
 [ADR 0006](../adr/0006-extension-runtime-and-isolation.md); what an author ships is in the
 [package format guide](../extensions/package-format.md). Code: `mediad/extensions/` (`runtime.py`,
-`rpc.py`, `manager.py`), routes in `mediad/api/extensions.py`.
+`rpc.py`, `manager.py`, `methods.py`), routes in `mediad/api/extensions.py`.
 
 ## Launching Deno
 
@@ -32,7 +32,7 @@ Without a binary, everything else works and installing or starting an extension 
 |---|---|
 | `network:<host>` | `--allow-net=<host>:443` (all the hosts in one flag) |
 | `storage` | `--allow-read=. --allow-write=.`: the data folder, which is the working folder of the process. Deno splits a flag value on commas, so the path itself (`.../Doe, John/...`) would grant its pieces |
-| `library.read`, `library.write`, `player.control`, `widget` | none: checked by the daemon on each call |
+| `library.read`, `library.write`, `library.add`, `playback.read`, `player.control`, `widget` | none: checked by the daemon |
 
 Never `-A`, `-P`, `--allow-run`, `--allow-ffi`, `--allow-sys`, `--allow-env`, nor an unscoped read or
 write (a test lists them). The environment holds only `PATH`, `SystemRoot` on Windows, `DENO_DIR` and
@@ -67,18 +67,30 @@ JSON-RPC 2.0, one JSON object per line on the child's stdin and stdout, in both 
   the manifest's `api_version` must ask for (an unknown one is refused at install, #135).
 - **Stop**: `shutdown`; the extension answers and exits. The whole stop takes at most 2 s, whatever
   the extension does: then it is killed.
-- **Calls of the extension** are checked in this order: the rate limit, the method, the permission.
+- **Messages without an answer** (`Channel.notify`, no `id`): the playback events below.
+- **Calls of the extension** are checked in this order: the rate limit, the method, the permission,
+  then the parameters. An `async` method does not hold the next messages: its answer may come after
+  the answer to a later call, so match answers by `id`. Pending ones are cancelled when the process
+  stops or breaks.
 
-| Code | Meaning |
-|---|---|
-| `-32001` | Permission denied; `data` is `{"permission": "<the missing one>"}` |
-| `-32002` | Rate limited: more than 20 calls within one second |
-| `-32601` | Method not found |
-| `-32600` | `params` is not an object |
-| `-32603` | The daemon method failed (logged) |
+Every method, message and error code is in the
+[API reference](../extensions/api-reference.md). The library methods see what the API shows, through the
+same queries (`mediad/library/queries.py`); the player methods do what the `POST /player/...` routes do
+([player-channel.md](player-channel.md)). The daemon asks a `source` extension for its videos with
+`source.list` ([indexing.md](indexing.md#videos-of-an-extension)).
 
-The daemon offers one method for now, `dvl.version` (no permission). The library, player and widget
-methods come with #139.
+**Playback events** (#460). A running extension that holds `playback.read` receives
+`playback.started`, `playback.paused`, `playback.resumed` and `playback.stopped`, with the fields of
+[`/ws/events`](events.md#events) and no `seq`. Not the position, the tracks, the volume nor the player
+errors. With the SDK: `on("playback.started", ({ title }) => ...)`; what the handler returns is dropped.
+
+- `publish()` in `api/app.py` never waits: each extension has its own queue of 32 messages
+  (`NOTIFY_QUEUE`), written in order by its own task. A stop or a failure ends that task.
+- An extension that starts while something plays (install, start, daemon restart) receives
+  `playback.started`, then `playback.paused` if it is paused, once it has answered `initialize`. What
+  is published while it initializes is not sent apart: those two messages tell the state it left.
+- Nothing is sent about a media the player never described (a position without `started`), but its
+  `playback.stopped` still is.
 
 **Bounds.** Each of these kills the process, and the extension becomes `failed`:
 
@@ -91,7 +103,8 @@ methods come with #139.
   reading a message kills the process too: an extension is never left running with nobody reading it;
 - an extension that does not read its input for 5 s while the daemon writes to it (an answer or a
   call): without this, one that calls the daemon in a loop and never reads would hold its stop, the
-  other extensions and the daemon's own stop;
+  other extensions and the daemon's own stop. The same goes for the playback events, and for an
+  extension with 32 of them waiting;
 - the process exiting by itself.
 
 The empty lines of stdout are skipped, and the reader yields to the other requests after each line.
@@ -144,7 +157,7 @@ absolute first: with a relative `MEDIAD_DB`, the process runs in another working
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_videos.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -153,7 +166,16 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   without Deno: round trip, timeout, oversized line, invalid output, exit, permissions, rate limit,
   stderr and a stderr flood, an extension that never reads its input (a call and a stop), ids the
   reader cannot handle.
-- `test_extension_api.py`: the routes, and an upload refused before its body is read (no token, or
+- `test_extension_methods.py`: each library and player method against the same fake child, with and
+  without its permission, wrong parameters, no TV, nothing playing, `async` methods.
+- `test_extension_events.py`: the playback events, with the same fake child: their order, an
+  extension without `playback.read`, one that does not read, one that is stopped, one started during
+  a playback or while an event is published.
+- `test_extension_videos.py`: the videos of a `source` extension ([indexing.md](indexing.md#videos-of-an-extension)).
+- `test_extension_reference.py`: the examples of the [API reference](../extensions/api-reference.md), under
+  Deno.
+- `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
+  and an upload refused before its body is read (no token, or
   past the limit without a length).
 - `test_extension_lifecycle.py` and the last test of `test_extension_api.py` run the extensions of
   `tests/extensions/` (a good one, one that never answers `initialize`, one that exits at once, and a
@@ -177,5 +199,7 @@ From the consequences of ADR 0006 and what is left to later stories:
   needs DNS, so it is checked by the prototype, not by the offline tests.
 - shortcut: the accepted permissions must be exactly the declared ones until the permission screen
   of #142 (`manager.py`).
+- The child profile does not filter the library methods yet: #454 adds its condition in
+  `mediad/library/queries.py`.
 - The settings of an extension are sent with their defaults; storing what the user sets is #139.
 - Installing a new version over an installed one is refused: remove it first.

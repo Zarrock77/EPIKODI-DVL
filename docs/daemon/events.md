@@ -91,6 +91,12 @@ queue               seq 9   empty
 The other event types of the ADR (`library.changed`, `scan.progress`,
 `profile.changed`, `extension.changed`) are added by the stories that produce them.
 
+## Extensions
+
+An extension that holds `playback.read` is told `playback.started`, `playback.paused`,
+`playback.resumed` and `playback.stopped` over its own pipe, not over `/ws/events`: see
+[extension-runtime.md](extension-runtime.md#protocol).
+
 ## A slow client
 
 Each client has its own queue of 256 events. Publishing never waits for a client: one whose queue is

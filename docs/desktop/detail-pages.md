@@ -63,6 +63,10 @@ The TMDB notice ends the page when the item carries TMDB data, with the text the
 - An episode, or an item of « Continue watching » on Home, asks the same choice in a dialog
   ([resume-choice.md](resume-choice.md)).
 
+A video added by an extension also shows « Video by … · Licence: … · Added by the extension … »
+under the header, as plain text a screen reader reads, and plays from its website
+([streaming](../daemon/streaming.md#videos-added-by-an-extension)).
+
 ## States
 
 - While the details load: « Loading the details… », read once by the screen reader (live region).

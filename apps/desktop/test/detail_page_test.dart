@@ -303,6 +303,44 @@ void main() {
     variant: windows,
   );
 
+  testWidgets(
+    'a film added by an extension shows its author and licence, and plays its address',
+    (tester) async {
+      final opened = <String>[];
+      await openMovie(
+        tester,
+        playerBuilder: (media, url, start) {
+          opened.add(url);
+          return const SizedBox();
+        },
+        libraryClient()
+          ..movieDetails = {
+            1: const MovieDetail(
+              id: 1,
+              title: 'Big Buck Bunny',
+              mediaId: 1,
+              streamUrl: 'https://videos.example.org/a.mp4',
+              author: 'Blender Foundation',
+              license: 'CC BY 4.0',
+              extension: 'Open films',
+            ),
+          },
+      );
+
+      expect(
+        find.text(
+          'Video by Blender Foundation · Licence: CC BY 4.0 · '
+          'Added by the extension Open films',
+        ),
+        findsOneWidget,
+      );
+
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(opened, ['https://videos.example.org/a.mp4']);
+    },
+    variant: windows,
+  );
+
   testWidgets('the built-in speech says the title with the first button', (
     tester,
   ) async {

@@ -2756,6 +2756,39 @@
               }
             ],
             "title": "Runtime Ms"
+          },
+          "license": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License"
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
+          "extension": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension"
           }
         },
         "type": "object",
@@ -3842,7 +3875,8 @@
             "type": "string",
             "enum": [
               "local",
-              "webdav"
+              "webdav",
+              "extension"
             ],
             "title": "Kind"
           },

@@ -4,7 +4,7 @@ Part of the [daemon documentation](README.md). Why it is built this way: [ADR 00
 
 This is the target model shared by the scan, enrichment, profiles and extension stories. Each story
 adds its tables as a numbered migration (`daemon/mediad/migrations/`); a table is only created by the
-story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)), `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)), `subtitle` (`0011_subtitle.sql`, see [subtitles.md](subtitles.md)) `artist`, `album`, `track` and `album_genre` (`0012_music.sql`, see [music.md](music.md)), and `extension` and `extension_permission` (`0013_extensions.sql`, see [extension-runtime.md](extension-runtime.md)) exist. `0005_source.sql` dropped the `media` rows written before
+story that uses it. Today `devices` (`0001_init.sql`), `source` and a reduced `media` (`0002_media.sql`, `0003_media_fingerprint.sql`, `0005_source.sql`, see [indexing.md](indexing.md)), the identity columns of `movie`, `series`, `season` and `episode` (`0004_catalogue.sql`, see [catalogue.md](catalogue.md)), and `profile`, `profile_setting` and `active_profile` (`0006_profiles.sql`, see [profiles.md](profiles.md)), the metadata columns with the genres and the cast (`0007_metadata.sql`, see [enrichment.md](enrichment.md)), `progress` (`0008_progress.sql`, see [progress.md](progress.md)), `image` (`0009_images.sql`, see [image-cache.md](image-cache.md)), `daemon` (`0010_daemon.sql`, see [discovery.md](discovery.md)), `subtitle` (`0011_subtitle.sql`, see [subtitles.md](subtitles.md)) `artist`, `album`, `track` and `album_genre` (`0012_music.sql`, see [music.md](music.md)), and `extension` and `extension_permission` (`0013_extensions.sql`, see [extension-runtime.md](extension-runtime.md)), and the videos of source extensions (`0014_extension_sources.sql`, see [indexing.md](indexing.md#videos-of-an-extension)) exist. `0005_source.sql` dropped the `media` rows written before
 it (their source ids were in memory) and the `movie`, `series`, `season` and `episode` rows
 recognised from them: adding the sources again rebuilds the index and the catalogue. How migrations
 run: [database.md](database.md).
@@ -217,14 +217,16 @@ erDiagram
 
 | Table | Field | Meaning |
 |---|---|---|
-| `source` | `kind` | `local` (folder) or `webdav` |
+| `source` | `kind` | `local` (folder), `webdav`, or `extension` (the videos of a `source` extension) |
+| | `extension_id` | For `extension` only (unique): the source is created with the extension and deleted with it; its `url` is empty |
 | | `url` | Folder path or share URL, never with a login inside |
 | | `name` | Label shown to the user |
 | | `content` | What the user says the source holds: `movies`, `series` or `mixed`. A hint only: video and audio files are indexed whatever it says, so a music folder is `mixed` (#98, [music.md](music.md)) |
 | | `credential_ref` | The encrypted login, `fernet:<token>` ([credentials.md](credentials.md), ADR 0008); `NULL` without login |
 | | `last_scan_at` | End of the last complete scan (index without a skipped folder) |
 | `media` | `source_id` | Source holding the file; `NULL` for a remote podcast episode |
-| | `path` | Path inside the source, as a scan returns it (unique with `source_id`) |
+| | `path` | Path inside the source, as a scan returns it (unique with `source_id`); for a video of an extension, the id the extension gives it |
+| | `url`, `license`, `author` | A video of an extension only: the `https` address the player opens, its licence and author. `NULL` for a file |
 | | `remote_url` | Media URL when there is no source (podcast enclosure) |
 | | `kind` | `video` or `audio` |
 | | `size`, `mtime` | Size and modification date reported by the source |

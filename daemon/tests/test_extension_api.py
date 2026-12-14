@@ -1,9 +1,11 @@
 """The extension routes (#384): list, install, start, stop and remove through the HTTP API."""
 
 import asyncio
+import logging
+import time
 
 from authed import LOCAL, LOCAL_HEADERS, authed
-from extension_package import build, manifest, pack
+from extension_package import SDK, build, manifest, pack
 
 from mediad.api import extensions as routes
 from mediad.api.app import create_app
@@ -84,6 +86,23 @@ def test_the_whole_lifecycle_through_the_api_with_its_events(tmp_path, deno):
             ("extension.changed", GOOD, s) for s in ("installed", "running", "stopped", "running", "removed")
         ]
         assert [e["seq"] for e in states] == sorted(e["seq"] for e in states)
+
+
+def test_a_report_of_the_player_reaches_the_sdk_handler_of_an_extension(tmp_path, deno, caplog):
+    main = 'import { on, serve } from "./dvl.ts";\n'
+    main += 'on("playback.started", (p) => console.log("started", p.title, p.duration_ms));\nawait serve();\n'
+    package = build(tmp_path, manifest(permissions=["playback.read"]),
+                    {"main.ts": main.encode(), "dvl.ts": SDK.read_bytes()})  # fmt: skip
+    app = create_app(LOCAL, db_path=tmp_path / "data" / "mediad.db", deno=deno)
+    with caplog.at_level(logging.INFO, logger="mediad.extensions"), authed(app) as client:
+        assert _install(client, package, ["playback.read"]).status_code == 201
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+            player.send_json({"type": "started", "title": "Spring", "kind": "movie", "duration_ms": 464000})
+            for _ in range(100):
+                if "started Spring 464000" in caplog.text:
+                    break
+                time.sleep(0.05)
+    assert "extension org.dvl.hello: 'started Spring 464000'" in caplog.text
 
 
 def _post_raw(app, headers: list[tuple[bytes, bytes]], chunks: int, chunk: bytes = b"x" * 1024 * 1024) -> tuple:

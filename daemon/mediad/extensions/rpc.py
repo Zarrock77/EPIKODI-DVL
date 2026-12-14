@@ -1,9 +1,10 @@
 """JSON-RPC 2.0 between the daemon and one extension process (ADR 0006, section 3).
 
 One JSON object per line on the child's stdin and stdout, in both directions. The daemon calls the
-extension (`initialize`, `shutdown`...) with `Channel.call`; the extension calls the daemon, and every
-such call is checked against the extension's permissions before its method runs. The protocol and its
-bounds are explained in docs/daemon/extension-runtime.md.
+extension (`initialize`, `shutdown`...) with `Channel.call` and tells it things that expect no answer
+with `Channel.notify`; the extension calls the daemon, and every such call is checked against the
+extension's permissions before its method runs. The protocol and its bounds are explained in
+docs/daemon/extension-runtime.md.
 
 Versioning: `PROTOCOL_VERSION` is sent in `initialize`. Adding a method or an optional field keeps it;
 removing or changing one is a new version, which the manifest's `api_version` must ask for.
@@ -11,6 +12,7 @@ removing or changing one is a new version, which the manifest's `api_version` mu
 
 import asyncio
 import contextlib
+import inspect
 import json
 import logging
 import time
@@ -19,26 +21,37 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel, ValidationError
+
+from ..playback.player import CommandRefused
+
 log = logging.getLogger("mediad.extensions")
 
 PROTOCOL_VERSION = "1"
 MAX_LINE = 1024 * 1024  # bytes of one message; a longer line kills the process
 CALL_TIMEOUT = 5.0  # seconds a call of the daemon waits for its answer; then the process is killed
 SEND_TIMEOUT = 5.0  # seconds a message waits for room in the input of the process; then it is killed
+NOTIFY_QUEUE = 32  # notifications waiting to be written; one more and the process is killed
 RATE = 20  # calls per second an extension may make; the next ones are refused
 STDERR_LINE = 500  # characters of one stderr line kept in the daemon log
 STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others are counted, then dropped
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INTERNAL_ERROR = -32700, -32600, -32601, -32603
-PERMISSION_DENIED, RATE_LIMITED = -32001, -32002
+INVALID_PARAMS = -32602
+PERMISSION_DENIED, RATE_LIMITED, STATE_REFUSED = -32001, -32002, -32003
 
 
 @dataclass(frozen=True)
 class Method:
-    """A method the daemon offers to extensions: the permission it needs (None: any extension) and its code."""
+    """A method the daemon offers to extensions: the permission it needs (None: any extension) and its code.
+
+    `run` gets the parameters, validated by `params` when one is given; it may be `async`. It raises
+    `CommandRefused` when the present state does not allow the call.
+    """
 
     permission: str | None
-    run: Callable[[dict], Any]
+    run: Callable[[Any], Any]
+    params: type[BaseModel] | None = None
 
 
 class RpcError(Exception):
@@ -69,10 +82,13 @@ class Channel:
         self._permissions, self._methods, self._on_failure, self._clock = set(permissions), methods, on_failure, clock
         self._pending: dict[int, asyncio.Future] = {}
         self._next_id = 0
+        self._answering: set[asyncio.Task] = set()  # the calls of the extension an async method still handles
         self._calls: deque[float] = deque()  # times of the extension's last calls, for the rate limit
         self._closing = False
         self.failure: str | None = None
-        self._tasks = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr())]
+        self._notifications: asyncio.Queue[dict] = asyncio.Queue(NOTIFY_QUEUE)
+        self._writer = asyncio.create_task(self._write_notifications())
+        self._tasks = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr()), self._writer]
 
     async def call(self, method: str, params: dict | None = None, timeout: float | None = None) -> Any:
         """The result of `method`, RpcError for an error answer, ExtensionFailed when the process broke."""
@@ -91,6 +107,16 @@ class Channel:
             raise ExtensionFailed(self.failure) from None
         finally:
             self._pending.pop(call_id, None)
+
+    def notify(self, method: str, params: dict, permission: str) -> None:
+        """Queue a message without an answer for an extension that holds `permission`; never waits."""
+        if permission not in self._permissions or self.failure or self._closing:
+            return
+        try:
+            self._notifications.put_nowait({"jsonrpc": "2.0", "method": method, "params": params})
+        except asyncio.QueueFull:
+            reason = f"it does not read its input ({NOTIFY_QUEUE} messages waiting)"
+            self._tasks.append(asyncio.create_task(self.fail(reason)))
 
     async def stop(self, grace: float) -> None:
         """`shutdown`, then kill after `grace` seconds in all if the process is still there, whatever it does
@@ -112,7 +138,7 @@ class Channel:
             stdin.abort()  # what it never read is dropped, not kept until the pipe drains
         for task in self._tasks:
             task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+        await asyncio.gather(*self._tasks, *self._cancel_answering(), return_exceptions=True)
         self._reject(ExtensionFailed("the extension was stopped"))
 
     async def fail(self, reason: str) -> None:
@@ -123,7 +149,17 @@ class Channel:
         log.warning("extension %s stopped: %s", self.extension_id, reason)
         await self._kill()
         self._reject(ExtensionFailed(reason))
+        self._cancel_answering()
+        if self._writer is not asyncio.current_task():  # it waits on its queue for ever otherwise
+            self._writer.cancel()
         self._on_failure(reason)
+
+    def _cancel_answering(self) -> list[asyncio.Task]:
+        # Not the current one: it may be the task that found the process broken while answering.
+        tasks = [task for task in self._answering if task is not asyncio.current_task()]
+        for task in tasks:
+            task.cancel()
+        return tasks
 
     async def _kill(self) -> None:
         if self.process.returncode is None:
@@ -157,6 +193,12 @@ class Channel:
         except (ConnectionError, RuntimeError) as exc:  # the process is gone
             await self.fail(f"its input is closed ({type(exc).__name__})")
             raise ExtensionFailed(self.failure or "its input is closed") from None
+
+    async def _write_notifications(self) -> None:
+        """Write the queued notifications one by one, in order, until the process stops taking them."""
+        with contextlib.suppress(ExtensionFailed):  # `_send` already killed it
+            while True:
+                await self._send(await self._notifications.get())
 
     async def _read_stdout(self) -> None:
         """Read the messages until the process exits; any error of the reader kills the process, so an
@@ -215,7 +257,8 @@ class Channel:
             await self.fail("it sent a message that is neither a call nor an answer")
 
     def _dispatch(self, message: dict) -> dict | None:
-        """The answer to a call of the extension: its permission, the rate limit, then the method."""
+        """The answer to a call of the extension: the rate limit, the method, the permission, then the
+        parameters and the method. None when the method is async: its task sends the answer."""
         now = self._clock()
         while self._calls and now - self._calls[0] >= 1.0:
             self._calls.popleft()
@@ -230,11 +273,36 @@ class Channel:
         params = message.get("params", {})
         if not isinstance(params, dict):
             return _error(INVALID_REQUEST, "params must be an object")
+        if method.params is not None:
+            try:
+                params = method.params.model_validate(params)
+            except ValidationError as exc:
+                return _error(INVALID_PARAMS, _reason(exc))
         try:
-            return {"result": method.run(params)}
-        except Exception:
-            log.exception("extension %s: %s failed", self.extension_id, message["method"])
-            return _error(INTERNAL_ERROR, "internal error")
+            result = method.run(params)
+        except Exception as exc:
+            return self._failure(message["method"], exc)
+        if not inspect.isawaitable(result):
+            return {"result": result}
+        task = asyncio.create_task(self._answer_later(message, result))
+        self._answering.add(task)
+        task.add_done_callback(self._answering.discard)
+        return None
+
+    async def _answer_later(self, message: dict, result: Any) -> None:
+        try:
+            answer = {"result": await result}
+        except Exception as exc:
+            answer = self._failure(message["method"], exc)
+        if "id" in message:
+            with contextlib.suppress(ExtensionFailed):  # `_send` already stopped the extension
+                await self._send({"jsonrpc": "2.0", "id": message["id"], **answer})
+
+    def _failure(self, method: str, exc: Exception) -> dict:
+        if isinstance(exc, CommandRefused):
+            return _error(STATE_REFUSED, str(exc), {"code": exc.code})
+        log.error("extension %s: %s failed", self.extension_id, method, exc_info=exc)
+        return _error(INTERNAL_ERROR, "internal error")
 
     async def _read_stderr(self) -> None:
         """Each line of stderr goes to the daemon log with the extension id, cut and escaped (%r).
@@ -279,6 +347,12 @@ class Channel:
 def _valid_id(value: Any) -> bool:
     """JSON-RPC ids are whole numbers or texts here: a list cannot be looked up, `true` is no number."""
     return isinstance(value, str) or (isinstance(value, int) and not isinstance(value, bool))
+
+
+def _reason(error: ValidationError) -> str:
+    """Why parameters are refused, without repeating their values."""
+    reasons = (": ".join([*map(str, e["loc"]), e["msg"]]) for e in error.errors(include_url=False))
+    return "; ".join(reasons)[:500]
 
 
 def _error(code: int, message: str, data: dict | None = None) -> dict:

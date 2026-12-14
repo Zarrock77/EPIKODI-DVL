@@ -31,7 +31,8 @@ their story (see [known-limits.md](known-limits.md)).
 ## How it works
 
 - **List**: one row per source with its name, kind ("Local folder" or "Network share") and
-  location, the state of its scan written out with an icon ("Scan running: 12 files found so
+  location (the source of an extension reads "Videos of an extension · removed with the
+  extension", with no address and no "Remove" button), the state of its scan written out with an icon ("Scan running: 12 files found so
   far", "Scan done", "Scan failed: reason", "No scan running") and the time of its last
   complete scan. While a source is being indexed the page asks the daemon again every second
   (`SourcesPage(pollEvery:)`) and stops once no index runs.

@@ -143,3 +143,4 @@ nav:
   - Extensions:
       - extensions/README.md
       - extensions/package-format.md
+      - extensions/api-reference.md

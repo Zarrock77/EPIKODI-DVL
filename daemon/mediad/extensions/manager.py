@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
+from ..playback.player import Playback
 from .manifest import MANIFEST, Manifest
 from .package import validate_package
 from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, RpcError
@@ -36,8 +37,11 @@ STOP_GRACE = 2.0  # seconds `shutdown` has before the process is killed
 # The first call includes Deno's start and the transpile of the code; a virus scan of a fresh binary
 # took about 5 s on Windows, the timeout of the other calls.
 INITIALIZE_TIMEOUT = 15.0
-# The daemon methods offered to extensions; the library and player ones come with #139.
+# The methods that need no part of the daemon; `methods.daemon_methods` adds the library and the player.
 METHODS = {"dvl.version": Method(None, lambda params: {"protocol": PROTOCOL_VERSION})}
+# The events of /ws/events an extension is told about, and the permission for it (ADR 0006, note of #458).
+PLAYBACK_EVENTS = {"playback.started", "playback.paused", "playback.resumed", "playback.stopped"}
+PLAYBACK_READ = "playback.read"
 
 
 class ExtensionError(Exception):
@@ -56,9 +60,13 @@ class ExtensionManager:
         deno: Path | None,
         publish: Callable[..., None],
         methods: dict[str, Method] = METHODS,
+        running: Callable[[str], None] = lambda extension_id: None,  # told once an extension runs
+        playing: Callable[[], Playback | None] = lambda: None,
     ) -> None:
         """`folder` is the daemon data folder; `deno` None means no runtime: nothing can start."""
         self._db, self._deno, self._publish, self._methods = db, deno, publish, methods
+        self._on_running = running
+        self._playing = playing  # what plays now, told to an extension that starts
         folder = folder.resolve()  # a relative MEDIAD_DB: the process runs in another working folder
         self.code_root, self.data_root, self.deno_dir = (
             folder / "extensions",
@@ -153,6 +161,12 @@ class ExtensionManager:
         except (ExtensionFailed, RpcError) as exc:
             raise ExtensionError(502, "source_unreachable", f"{extension_id} did not answer {method}: {exc}") from None
 
+    def listen(self, type_: str, fields: dict) -> None:
+        """Pass a playback event on to the running extensions; never waits for one."""
+        if type_ in PLAYBACK_EVENTS:
+            for channel in self._running.values():
+                channel.notify(type_, fields, PLAYBACK_READ)
+
     async def startup(self) -> None:
         """At daemon start, start again the extensions that were running, all at once; a failure of any
         kind stops only that one. The app lifespan runs it in the background: the API never waits for it."""
@@ -200,6 +214,13 @@ class ExtensionManager:
                 "INSERT INTO extension_permission (extension_id, permission, granted_at) VALUES (?, ?, ?)",
                 [(manifest.id, p, now) for p in manifest.permissions],
             )
+            if manifest.type == "source" and "library.add" in manifest.permissions:
+                # Its videos are a source of the library (#463), deleted with it by cascade.
+                self._db.execute(
+                    "INSERT INTO source (kind, url, name, content, extension_id) "
+                    "VALUES ('extension', '', ?, 'movies', ?)",
+                    (manifest.name, manifest.id),
+                )
             self._db.execute("COMMIT")
         except BaseException:
             self._db.execute("ROLLBACK")
@@ -255,9 +276,22 @@ class ExtensionManager:
         except BaseException:  # cancelled while it starts (the daemon stops): no process is left behind
             await channel.close()
             raise
+        # No await between these lines: an event published while it initialized is in what plays now,
+        # and every later one is queued behind it.
         self._running[extension_id] = channel
+        self._tell_what_plays(channel)
         self._set_state(extension_id, "running")
         log.info("extension started: %s", extension_id)
+        self._on_running(extension_id)
+
+    def _tell_what_plays(self, channel: Channel) -> None:
+        playback = self._playing()
+        if playback is None or playback.kind is None:  # idle, or a player that only reports a position
+            return
+        started = playback.model_dump(include={"media_id", "title", "kind", "duration_ms"})
+        channel.notify("playback.started", started, PLAYBACK_READ)
+        if not playback.playing:
+            channel.notify("playback.paused", {"position_ms": playback.position_ms}, PLAYBACK_READ)
 
     async def _check_imports(self, extension_id: str, code: Path, entry: Path) -> None:
         """Refuse a start whose code imports a file outside `code`: Deno loads a module without asking for

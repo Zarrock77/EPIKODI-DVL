@@ -21,6 +21,21 @@ from the disk, see [Local sources](#local-sources).
 - The upstream response is closed when the body ends, fails, or the client leaves. The path, the
   source login and the tokens are never logged (a `502` logs the source id and the error class).
 
+## Videos added by an extension
+
+They do not go through this route: their `stream_url` is the https address of the website, which the
+player opens itself (this route answers `404` for them). Consequences:
+
+- The daemon's token is never sent to that website: the desktop app adds it only for a URL of the
+  daemon (`headersFor` in `apps/desktop/lib/main.dart`).
+- Resume point and watched mark work as for any movie, they are kept by media id
+  ([progress.md](progress.md)).
+- The film page shows the author, the licence and the extension that added it.
+- A **stopped** extension keeps its films, shown and playable: the player needs only the address. Only
+  the refresh of the list fails. Removing the extension removes them.
+- Without internet the player says the website does not answer
+  ([desktop playback](../desktop/playback.md)); the rest of the library keeps working.
+
 ## Local sources
 
 The same route serves the files of a local source, from the disk (Starlette `FileResponse`).

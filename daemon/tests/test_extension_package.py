@@ -49,7 +49,7 @@ def test_a_valid_minimal_package_gives_its_manifest_and_writes_nothing(tmp_path)
 
 def test_a_complete_package_is_valid(tmp_path):
     fields = manifest(
-        permissions=["widget", "storage", "network:api.open-meteo.com"],
+        permissions=["widget", "storage", "library.add", "playback.read", "network:api.open-meteo.com"],
         icon="assets/icon.png",
         settings=[{"type": "text", "id": "city", "label": "City", "default": "Lyon"}],
     )

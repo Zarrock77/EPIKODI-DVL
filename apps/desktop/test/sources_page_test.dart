@@ -268,6 +268,23 @@ void main() {
     variant: windows,
   );
 
+  testWidgets('the source of an extension has no address and no Remove', (
+    tester,
+  ) async {
+    await openSources(
+      tester,
+      FakeClient(
+        known: [const Source('s1', '', name: 'Films', kind: 'extension')],
+      ),
+    );
+
+    expect(
+      find.text('Videos of an extension · removed with the extension'),
+      findsOneWidget,
+    );
+    expect(find.text('Remove'), findsNothing);
+  }, variant: windows);
+
   testWidgets('a removal refused by the daemon is written out', (tester) async {
     final client =
         FakeClient(

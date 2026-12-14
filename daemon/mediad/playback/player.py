@@ -14,10 +14,10 @@ reports the first one give the same value.
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from fastapi import WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter, model_validator
 
 log = logging.getLogger("mediad.playback")
 
@@ -79,6 +79,35 @@ class QueueItem(BaseModel):
 class Queue(BaseModel):
     items: list[QueueItem] = []
     index: int | None = None  # null when the queue is empty
+
+
+# The commands that need checking, sent by a client (/player/*) or an extension (extensions/methods.py).
+
+
+def _exactly_one(body: BaseModel, *fields: str) -> None:
+    if sum(getattr(body, field) is not None for field in fields) != 1:
+        raise ValueError(f"give exactly one of {', '.join(fields)}")  # a 422, like any invalid body
+
+
+class SeekRequest(BaseModel):
+    position_ms: Milliseconds | None = None  # where to go
+    delta_ms: int | None = Field(default=None, ge=-MAX_MS, le=MAX_MS)  # or how far from the last reported position
+
+    @model_validator(mode="after")
+    def _one_target(self) -> Self:
+        _exactly_one(self, "position_ms", "delta_ms")
+        return self
+
+
+class VolumeRequest(BaseModel):
+    level: int | None = Field(default=None, ge=0, le=100)
+    delta: int | None = Field(default=None, ge=-100, le=100)  # from the last reported level
+    muted: bool | None = None
+
+    @model_validator(mode="after")
+    def _one_change(self) -> Self:
+        _exactly_one(self, "level", "delta", "muted")
+        return self
 
 
 # What the player sends back over /ws/player.
