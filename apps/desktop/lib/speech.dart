@@ -11,49 +11,196 @@ import 'package:flutter/widgets.dart';
 /// Reads a text aloud, cutting the sentence read before.
 typedef Speak = Future<void> Function(String text);
 
-/// The speech synthesis of the system, for a person with no screen reader: speech-dispatcher on
-/// Linux, the Windows voice (SAPI) on Windows. Null elsewhere.
-Speak? systemSpeak() => Platform.isLinux
-    ? _speakWithSpeechDispatcher
-    : Platform.isWindows
-    ? WindowsVoice().speak
-    : null;
+/// A speed of the built-in speech: the same levels on both systems, with the rate each one is given.
+/// Normal gives no rate, so it is the speed the voice had before this setting existed.
+///
+/// `System.Speech` takes a `Rate` from -10 to 10 (10 is about three times as fast); `spd-say` a
+/// `--rate` from -100 to 100. The two columns sound close with the default voices (Zira, espeak-ng).
+enum SpeechSpeed {
+  verySlow('Very slow', windowsRate: -5, speechDispatcherRate: -60),
+  slow('Slow', windowsRate: -2, speechDispatcherRate: -30),
+  normal('Normal', windowsRate: 0, speechDispatcherRate: 0),
+  fast('Fast', windowsRate: 3, speechDispatcherRate: 30),
+  veryFast('Very fast', windowsRate: 6, speechDispatcherRate: 60);
 
-// shortcut: needs the speech-dispatcher package on the system and starts one process per sentence;
-// replace it by a binding if the built-in speech is kept.
-Future<void> _speakWithSpeechDispatcher(String text) async {
-  try {
-    await Process.run('spd-say', ['--cancel']); // the previous sentence is cut
-    await Process.run('spd-say', speechDispatcherArguments(text));
-  } on ProcessException catch (e) {
-    debugPrint('Speech synthesis unavailable: ${e.message}');
-  }
+  const SpeechSpeed(
+    this.label, {
+    required this.windowsRate,
+    required this.speechDispatcherRate,
+  });
+
+  final String label;
+  final int windowsRate;
+  final int speechDispatcherRate;
 }
 
-/// The `spd-say` arguments that read [text]. The app is in English: an English voice when one is
-/// installed, else the default one.
+/// The volumes of the built-in speech, in percent of the volume of the voice. Never 0: the speech
+/// would be on and silent, the « Speech » switch is there for that. The volume of the films is
+/// another one.
+const speechVolumes = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+/// A voice installed on the system: [name] selects it, [label] is shown (« Zira »).
+typedef SpeechVoice = ({String name, String label});
+
+/// How the built-in speech sounds: [voice] is the [SpeechVoice.name] of the chosen voice, or null
+/// for the automatic choice (an English voice when there is one, #446).
+@immutable
+class VoiceOptions {
+  const VoiceOptions({
+    this.voice,
+    this.speed = SpeechSpeed.normal,
+    this.volume = 100,
+  }) : assert(volume > 0 && volume <= 100);
+
+  final String? voice;
+  final SpeechSpeed speed;
+
+  /// One of [speechVolumes].
+  final int volume;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VoiceOptions &&
+      other.voice == voice &&
+      other.speed == speed &&
+      other.volume == volume;
+
+  @override
+  int get hashCode => Object.hash(voice, speed, volume);
+}
+
+/// The speech synthesis of the system, for a person with no screen reader.
+abstract interface class SystemVoice {
+  /// Reads [text] with the voice, speed and volume of the options at that time.
+  Future<void> speak(String text);
+
+  /// The English voices installed, to choose from. Empty when there is none, or when the system
+  /// cannot tell: the automatic choice is then the only one.
+  Future<List<SpeechVoice>> englishVoices();
+}
+
+/// speech-dispatcher on Linux, the Windows voice (SAPI) on Windows, null elsewhere. [options] is read
+/// at each sentence, so a change applies to the next one.
+SystemVoice? systemVoice(VoiceOptions Function() options) => Platform.isLinux
+    ? SpeechDispatcherVoice(options)
+    : Platform.isWindows
+    ? WindowsVoice(options)
+    : null;
+
+/// The voice of speech-dispatcher, through `spd-say`.
+///
+/// `shortcut:` needs the speech-dispatcher package on the system and starts one process per sentence;
+/// replace it by a binding if the built-in speech is kept.
 @visibleForTesting
-List<String> speechDispatcherArguments(String text) => [
-  '--language',
-  'en',
-  '--',
-  text,
-];
+class SpeechDispatcherVoice implements SystemVoice {
+  SpeechDispatcherVoice(this.options);
+
+  final VoiceOptions Function() options;
+
+  /// Read once, to know whether the chosen voice is still installed; read again by [englishVoices].
+  Future<List<SpeechVoice>>? _voices;
+
+  @override
+  Future<void> speak(String text) async {
+    final options = this.options();
+    final installed = options.voice == null
+        ? const <SpeechVoice>[]
+        : await (_voices ??= englishVoices());
+    try {
+      await Process.run('spd-say', [
+        '--cancel',
+      ]); // the previous sentence is cut
+      await Process.run(
+        'spd-say',
+        speechDispatcherArguments(text, options, installed),
+      );
+    } on ProcessException catch (e) {
+      debugPrint('Speech synthesis unavailable: ${e.message}');
+    }
+  }
+
+  @override
+  Future<List<SpeechVoice>> englishVoices() => _voices = () async {
+    try {
+      final result = await Process.run('spd-say', ['--list-synthesis-voices']);
+      if (result.exitCode == 0) {
+        return speechDispatcherVoices(result.stdout as String);
+      }
+      debugPrint('Speech synthesis: no list of voices: ${result.stderr}');
+    } on ProcessException catch (e) {
+      debugPrint('Speech synthesis unavailable: ${e.message}');
+    }
+    return const <SpeechVoice>[];
+  }();
+}
+
+/// The `spd-say` arguments that read [text] with [options]. A voice that is not in [installed] gives
+/// the automatic choice: an English voice when one is installed, else the default one. Normal speed
+/// and 100 % give no option, so they keep the speed and the volume of the system.
+@visibleForTesting
+List<String> speechDispatcherArguments(
+  String text,
+  VoiceOptions options,
+  List<SpeechVoice> installed,
+) {
+  final voice = options.voice;
+  return [
+    if (voice != null && installed.any((v) => v.name == voice)) ...[
+      '--synthesis-voice',
+      voice,
+    ] else ...[
+      '--language',
+      'en',
+    ],
+    if (options.speed != SpeechSpeed.normal) ...[
+      '--rate',
+      '${options.speed.speechDispatcherRate}',
+    ],
+    // From -100 to 100: 100 % is 100, the default volume of speech-dispatcher, 50 % is 0.
+    if (options.volume < 100) ...['--volume', '${options.volume * 2 - 100}'],
+    '--',
+    text,
+  ];
+}
+
+/// The English voices in the output of `spd-say --list-synthesis-voices`: a « NAME LANGUAGE
+/// VARIANT » header, then one voice per line in columns. A name may hold spaces (« English
+/// (America) »), the language and the variant never do.
+@visibleForTesting
+List<SpeechVoice> speechDispatcherVoices(String output) {
+  final line = RegExp(r'^\s*(.+?)\s+(\S+)\s+(\S+)\s*$');
+  final names = <String>{};
+  for (final match in output.split('\n').map(line.firstMatch).nonNulls) {
+    final [name!, language!] = match.groups([1, 2]);
+    if (name == 'NAME' && language == 'LANGUAGE') continue;
+    if (RegExp(r'^en($|[-_])', caseSensitive: false).hasMatch(language)) {
+      names.add(name); // the variants of a voice share its name
+    }
+  }
+  return [for (final name in names) (name: name, label: name)];
+}
 
 /// The Windows voice, through `System.Speech` in one PowerShell process that lives as long as the
 /// app: it reads one sentence per line of its input, and each line cuts the one before. It stops by
 /// itself when the app closes its input (when the app quits).
+///
+/// Each line is a JSON object: the text, the voice, the rate and the volume to read it with. A voice
+/// name is therefore data, never PowerShell code, and a change applies to the next sentence without
+/// a restart. For each line, the process writes the voice, rate and volume it used on its output
+/// ([used]).
 ///
 /// Dart opens that input as an overlapped (asynchronous) pipe. `[Console]::In` reads it synchronously
 /// and never gets a line written while it waits: the voice stopped after one sentence. The script
 /// therefore reads the same handle through an asynchronous pipe stream. .NET Framework has no public
 /// way to get the handle, hence the reflection.
 @visibleForTesting
-class WindowsVoice {
-  WindowsVoice({this.volume = 100});
+class WindowsVoice implements SystemVoice {
+  WindowsVoice(this.options, {this.silent = false});
 
-  /// From 0 (silent, for the tests) to 100.
-  final int volume;
+  final VoiceOptions Function() options;
+
+  /// Volume 0 whatever the options: the tests stay silent.
+  final bool silent;
 
   /// The PowerShell lines that make `$voice`. The app is in English: an English voice when one is
   /// installed, else the default one stays.
@@ -64,6 +211,7 @@ $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $voice.SelectVoiceByHints('NotSet', 'NotSet', 0, [Globalization.CultureInfo]'en-US')
 ''';
 
+  // A voice no longer installed (or disabled) makes SelectVoice fail: the automatic one is used.
   static const _script =
       r'''
 $handle = [Console].GetProperty('ConsoleInputHandle', [System.Reflection.BindingFlags]'NonPublic,Static').GetValue($null, $null)
@@ -73,24 +221,81 @@ $reader = New-Object System.IO.StreamReader($pipe, [System.Text.Encoding]::UTF8)
 ''' +
       voiceSetup +
       r'''
-$voice.Volume = [int]$env:DVL_VOICE_VOLUME
+$automatic = $voice.Voice.Name
+$chosen = ''
 while ($null -ne ($line = $reader.ReadLine())) {
   $voice.SpeakAsyncCancelAll()
-  if ($line) { [void]$voice.SpeakAsync($line) }
+  $sentence = ConvertFrom-Json $line
+  if ($sentence.voice -ne $chosen) {
+    $chosen = $sentence.voice
+    try { $voice.SelectVoice($(if ($chosen) { $chosen } else { $automatic })) }
+    catch { $voice.SelectVoice($automatic) }
+  }
+  $voice.Rate = $sentence.rate
+  $voice.Volume = $sentence.volume
+  [Console]::Out.WriteLine("$($voice.Voice.Name)|$($voice.Rate)|$($voice.Volume)")
+  if ($sentence.text) { [void]$voice.SpeakAsync($sentence.text) }
 }
 ''';
 
-  Future<Process>? _process;
+  /// The installed voices whose language is English, one name per line.
+  static const _listScript = r'''
+Add-Type -AssemblyName System.Speech
+(New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() |
+  Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en' } |
+  ForEach-Object { $_.VoiceInfo.Name }
+''';
 
+  Future<Process>? _process;
+  final _used = StreamController<String>.broadcast();
+
+  /// What the process used for each sentence: « Microsoft Zira Desktop|3|80 » (voice, rate, volume).
+  @visibleForTesting
+  Stream<String> get used => _used.stream;
+
+  @override
   Future<void> speak(String text) async {
+    final options = this.options();
     try {
       final process = await (_process ??= _start());
-      // One sentence per line: the line breaks of the text become spaces.
-      process.stdin.writeln(text.replaceAll(RegExp(r'\s+'), ' '));
+      process.stdin.writeln(
+        jsonEncode({
+          // One sentence per line: the line breaks of the text become spaces.
+          'text': text.replaceAll(RegExp(r'\s+'), ' '),
+          'voice': options.voice ?? '',
+          'rate': options.speed.windowsRate,
+          'volume': silent ? 0 : options.volume,
+        }),
+      );
     } on ProcessException catch (e) {
       _process = null;
       debugPrint('Speech synthesis unavailable: ${e.message}');
     }
+  }
+
+  @override
+  Future<List<SpeechVoice>> englishVoices() async {
+    try {
+      final result = await Process.run('powershell', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        _listScript,
+      ]);
+      if (result.exitCode == 0) {
+        return [
+          for (final name in const LineSplitter().convert(
+            result.stdout as String,
+          ))
+            if (name.trim().isNotEmpty)
+              (name: name.trim(), label: windowsVoiceLabel(name.trim())),
+        ];
+      }
+      debugPrint('Speech synthesis: no list of voices: ${result.stderr}');
+    } on ProcessException catch (e) {
+      debugPrint('Speech synthesis unavailable: ${e.message}');
+    }
+    return const [];
   }
 
   /// Closes the input of the voice, as when the app quits, and waits for its end.
@@ -102,13 +307,17 @@ while ($null -ne ($line = $reader.ReadLine())) {
   }
 
   Future<Process> _start() async {
-    final process = await Process.start(
-      'powershell',
-      ['-NoProfile', '-NonInteractive', '-Command', _script],
-      environment: {'DVL_VOICE_VOLUME': '$volume'},
-    );
+    final process = await Process.start('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      _script,
+    ]);
     process.stdin.encoding = utf8;
-    unawaited(process.stdout.drain<void>());
+    process.stdout
+        .transform(const SystemEncoding().decoder)
+        .transform(const LineSplitter())
+        .listen(_used.add);
     process.stderr
         .transform(const SystemEncoding().decoder)
         .listen((error) => debugPrint('Speech synthesis: $error'));
@@ -118,6 +327,12 @@ while ($null -ne ($line = $reader.ReadLine())) {
     return process;
   }
 }
+
+/// The name of a Windows voice as it is shown: « Microsoft Zira Desktop » is « Zira ».
+@visibleForTesting
+String windowsVoiceLabel(String name) => name
+    .replaceFirst(RegExp(r'^Microsoft\s+'), '')
+    .replaceFirst(RegExp(r'\s+Desktop$'), '');
 
 /// Announces [text] to the screen reader and to the built-in speech synthesis, for a change the
 /// focus does not show (an error, a value, a command from the phone).

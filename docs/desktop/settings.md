@@ -48,12 +48,20 @@ colour alone. The row is read « Speech, switch, off » with its description as 
 
 The setting belongs to **this device**, not to a profile and not to the daemon (`DeviceSettings`,
 `lib/device_settings.dart`): a blind person needs it before choosing a profile, and on the startup
-error screen, before the daemon answers. It is a small JSON file, `{"speech": true}`, in the user's
+error screen, before the daemon answers. It is a small JSON file in the user's
 configuration folder: `%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json`
 (by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
 unreadable file gives the defaults. A file that cannot be written leaves the setting on until the
 app quits, and says so under the row, with an icon, announced (« The setting could not be saved:
 … »).
+
+The same file keeps the voice, the speed and the volume of the speech (#450, `VoiceOptions`):
+`{"speech": true, "voice": "Microsoft Zira Desktop", "speed": "fast", "volume": 80}`. No `voice` is
+the automatic choice; `speed` is Very slow to Very fast (`verySlow`, `slow`, `normal`, `fast`,
+`veryFast`), `normal` by default; `volume` is 10 to 100 by 10, 100 by default. Each value missing or
+unknown gives its default and leaves the others, so the file of an older version (`{"speech": true}`)
+still works. Every change writes the four values: turning the speech off keeps the voice. How they
+are applied is in [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis).
 
 ## Subtitles
 

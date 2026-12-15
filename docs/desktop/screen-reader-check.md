@@ -122,11 +122,29 @@ How it works (`lib/speech.dart`):
   #399).
 - The language: the app is in English, so both voices ask for English (`--language en` for
   `spd-say`, `SelectVoiceByHints` with `en-US` for `System.Speech`) and keep the default voice of
-  the system when no English one is installed (#446).
+  the system when no English one is installed (#446). This is the « Automatic » voice.
+- The voice, the speed and the volume (#450) are device settings
+  ([settings.md](settings.md#built-in-speech-setting)), read at each sentence (`VoiceOptions`), so a
+  change applies to the next one without a restart. `SystemVoice` is the voice of the system:
+  `WindowsVoice` or `SpeechDispatcherVoice`, each with the list of the English voices installed.
+  - Speeds (`SpeechSpeed`): Very slow, Slow, Normal, Fast, Very fast. Each one gives a `Rate` to
+    `System.Speech` (-5, -2, 0, 3, 6, on a scale of -10 to 10) and a `--rate` to `spd-say` (-60,
+    -30, 0, 30, 60, on -100 to 100). Normal gives no `--rate`: the speed of the system.
+  - Volume: 10 % to 100 % by 10, the volume of the voice alone (the films keep theirs); never 0,
+    the « Speech » switch makes it silent. `System.Speech` takes the percentage; `spd-say` gets
+    `--volume` from -80 (10 %) to 80 (90 %), and none at 100 %.
+  - Windows: each line sent to the PowerShell process is a JSON object (text, voice, rate, volume),
+    so a voice name is data, never code. A voice that is no longer installed makes `SelectVoice`
+    fail: the process takes the automatic voice and goes on. The list comes from
+    `GetInstalledVoices()`, English and enabled only, shown by their short name (« Microsoft Zira
+    Desktop » is « Zira »).
+  - Linux: `--synthesis-voice <name>` in place of `--language en` when the voice is in the list of
+    `spd-say --list-synthesis-voices` (English ones only), read once; else the automatic choice.
 - The switch's description says not to use it with a screen reader: both would speak.
 
-Tests: `test/speech_test.dart` (on Windows, the real voice process, silent, over several sentences;
-what is said for each role and state, the startup error with its button, a volume from the phone, a
+Tests: `test/speech_test.dart` (on Windows, the real voice process, silent, over several sentences,
+then with a change of voice and speed between two sentences and a voice that is not installed; the
+`spd-say` arguments of each option and its list of voices; what is said for each role and state, the startup error with its button, a volume from the phone, a
 result after its panel closed, nothing with the switch off), `test/settings_page_test.dart` (the
 switch) and, in the test of each screen, the sentences heard on that screen with a fake voice.
 

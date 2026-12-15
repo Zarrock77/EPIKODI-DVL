@@ -75,7 +75,7 @@ Future<void> main() async {
         return stopped;
       }),
       settings: settings,
-      speak: systemSpeak(),
+      speak: systemVoice(() => settings.voiceOptions)?.speak,
     ),
   );
   // After the first frame: the window is only shown then (Windows and Linux runners).
