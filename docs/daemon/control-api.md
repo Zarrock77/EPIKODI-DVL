@@ -14,10 +14,22 @@ daemon's address (`http://192.168.1.20:8000`) and `$TOKEN` a device token
 
 ## How a command travels
 
-```text
-phone ── POST /player/seek {"delta_ms": -10000} ──> daemon ── {"type":"seek","position_ms":110000} ──> TV app
-phone <── 200 {"status": "sent"} ─────────────────── daemon
-phone <── /ws/events playback.position ──────────── daemon <── {"type":"position",...} ───────────── TV app
+A seek of -10 s: the phone calls `POST /player/seek`, the daemon sends the TV app the absolute
+position (`110000` ms here) and answers the phone; the position the player then reports reaches the
+phone as an event.
+
+```mermaid
+sequenceDiagram
+  accTitle: How a command travels
+  accDescr: A seek of minus 10 seconds goes from the phone to the daemon, then to the TV app as an absolute position. The new position comes back as an event.
+  participant P as Phone
+  participant M as Daemon
+  participant T as TV app
+  P->>M: POST /player/seek {"delta_ms": -10000}
+  M->>T: {"type":"seek","position_ms":110000}
+  M-->>P: 200 {"status": "sent"}
+  T->>M: {"type":"position",...}
+  M-->>P: /ws/events playback.position
 ```
 
 - The answer is `200` `{"status": "sent"}` as soon as the daemon has sent the message to the player.

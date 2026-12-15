@@ -25,6 +25,15 @@ git switch -c feat/72-pair-a-phone origin/dev
 Keep the branch up to date by merging `dev` into it (`git merge origin/dev`), not by rebasing a branch
 someone else may have pulled. Never force-push `dev` or `main`.
 
+```mermaid
+flowchart LR
+  accTitle: Branches and merge types
+  accDescr: A story branch starts from dev and goes back into it by a squashed pull request. dev goes into main by a merge commit, at a milestone.
+  dev["dev<br/>integration"] -->|starts| story["story branch<br/>type/issue-slug"]
+  story -->|"pull request, squash"| dev
+  dev -->|"pull request, merge commit"| main["main<br/>delivered"]
+```
+
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org/), in English, one change per commit:

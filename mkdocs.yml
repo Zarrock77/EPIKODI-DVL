@@ -27,8 +27,18 @@ theme:
 
 markdown_extensions:
   - tables
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
   - toc:
       permalink: true
+
+# The script Material loads for the diagrams, pinned: from a later 11.x the arrow heads of the sequence
+# diagrams are not themed and vanish in the dark theme. See docs/diagrams.md before changing it.
+extra_javascript:
+  - https://unpkg.com/mermaid@11.12.2/dist/mermaid.min.js
 
 nav:
   - Home: README.md
@@ -40,6 +50,7 @@ nav:
       - user/profiles.md
   - Technical:
       - Architecture overview: architecture.md
+      - Diagrams: diagrams.md
       - Daemon:
           - daemon/README.md
           - daemon/api.md
