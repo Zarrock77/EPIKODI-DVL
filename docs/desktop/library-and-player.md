@@ -71,8 +71,8 @@ states.
 - **Image**: the thumbnail the daemon gives (`poster`, a daemon URL asked with the token), cropped to
   the poster (`cover`). Under it are the gradient and the type icon (a film, a series, at the top
   left): they show while the image loads, when there is none and when it cannot be loaded. An
-  image that failed is asked again when the library is read again, or when a new page of the grid
-  comes.
+  image that failed is asked again when the library is read again, when a new page of the grid
+  comes, or when its poster is scrolled away and back.
 - **Memory**: the image is decoded at the size it has on the screen, never above its own
   (`cacheWidth`, from the pixel ratio [`TvCanvas`](default-theme.md#scale) gives). Flutter keeps at
   most 100 MB of decoded images, about 560 posters at 1080p; the others are asked again to the daemon,

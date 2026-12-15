@@ -567,8 +567,8 @@ class Poster extends StatelessWidget {
 
 /// The image of a poster, decoded at the size it is shown (never above its own): nothing is drawn
 /// until it is there, nor when it cannot be loaded, so what is under it shows. An image that failed
-/// is asked again when the poster is built again (the library was read again: the daemon may have
-/// downloaded it meanwhile).
+/// is asked again when the poster is built again: the library was read again (the daemon may have
+/// downloaded it meanwhile), or the poster was scrolled away and back.
 class _PosterImage extends StatefulWidget {
   const _PosterImage({
     required this.url,
