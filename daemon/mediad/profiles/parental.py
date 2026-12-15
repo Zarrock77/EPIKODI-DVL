@@ -10,6 +10,8 @@ The code is never stored nor logged: only its hash is.
 import hashlib
 import secrets
 import sqlite3
+from pathlib import Path
+from urllib.parse import unquote
 
 # The maximum ratings a child profile can have: the ones of the catalogue below 18 (library/tmdb.py).
 MAX_AGE_RATINGS = (0, 10, 12, 16)
@@ -71,8 +73,32 @@ def path_allowed(db: sqlite3.Connection, source_id: str, path: str) -> bool:
     return bool(allowed)
 
 
+def location_allowed(db: sqlite3.Connection, url: str) -> bool:
+    """Whether the active profile may play `url`, what a play command gives the player: any URL or file path for an
+    adult. A child profile only gets the files `path_allowed` gives it, by their real location: the folder or the
+    address of a source, then the path of the index. Any other spelling, scheme or host is refused."""
+    if db.execute(f"SELECT {_MAXIMUM} IS NULL").fetchone()[0]:
+        return True
+    for source_id, kind, root in db.execute("SELECT id, kind, url FROM source").fetchall():
+        if kind == "local":
+            try:
+                path = "/" + Path(url).relative_to(root).as_posix()
+            except ValueError:  # not in this folder
+                continue
+        else:
+            base = root.rstrip("/")
+            rest = url.removeprefix(base)
+            # The path must start here, or the host is another one; a query or a fragment is not in the path.
+            if rest == url or not rest.startswith("/") or "?" in rest or "#" in rest:
+                continue
+            path = unquote(rest)
+        if path_allowed(db, source_id, path):
+            return True
+    return False
+
+
 def _scrypt(pin: str, salt: bytes) -> bytes:
-    # About 16 MB and 50 ms per try: slow on purpose, a code of 4 digits has only 10,000 values.
+    # About 16 MB and 50 to 200 ms per try: slow on purpose, a code of 4 digits has only 10,000 values.
     return hashlib.scrypt(pin.encode(), salt=salt, n=2**14, r=8, p=1, dklen=32)
 
 

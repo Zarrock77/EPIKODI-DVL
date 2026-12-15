@@ -437,6 +437,8 @@ def test_five_wrong_codes_block_the_code_of_that_profile_for_five_minutes():
         client.delete(f"/profiles/{tom}", headers=code("0000"))
     assert client.delete(f"/profiles/{tom}", headers=code(PIN)).status_code == 429
     assert client.delete(f"/profiles/{lea}", headers=code(PIN)).status_code == 204
+    now += 300
+    assert client.delete(f"/profiles/{tom}", headers=code(PIN)).status_code == 204
 
 
 def test_a_request_without_a_code_is_not_a_wrong_code(client):
@@ -490,7 +492,7 @@ def test_a_change_of_the_active_profile_is_published_and_in_the_snapshot():
 
         client.post(f"/profiles/{tom}/activate")
         assert ws.receive_json() == event(tom)
-        client.post(f"/profiles/{tom}/activate")  # already active
+        client.post(f"/profiles/{tom}/activate")  # already active: nothing changed, so no event
         client.post("/profiles/1/activate")  # refused
         client.post("/profiles/1/activate", headers=code(PIN))
         assert ws.receive_json() == event(1)

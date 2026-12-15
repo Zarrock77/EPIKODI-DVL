@@ -170,6 +170,10 @@ Body: `{"url": "...", "title": "..."}`, a URL or a file path the player can open
 The player gets `{"type": "play", "url": ..., "title": ...}` and plays it full screen, in place of what
 played. A library item is played from the TV itself for now; a body with a `media_id` comes with #163.
 
+While a child profile is active, only the real location of a file it may see is played
+([profiles.md](profiles.md#what-a-child-profile-sees)); anything else answers `404` `not_found`, and nothing
+reaches the player.
+
 Dart: `api.player.play(body: const PlayRequest(url: url, title: 'Spring'))`.
 
 Events: `playback.started` and `queue` once the player plays it.
@@ -227,7 +231,7 @@ The codes of the whole API, the precise ones first:
 | 403 | `wrong_pin` | The same, with a wrong code |
 | 403 | `child_profile_active` | Creating, changing or deleting a profile while a child profile is active: leave it first |
 | 403 | `forbidden` | A device token on a route for the local token only; a local folder the daemon cannot read |
-| 404 | `not_found` | An unknown source, media, profile or image, or an unknown route |
+| 404 | `not_found` | An unknown source, media, profile or image, or one hidden from the active child profile (a play command included), or an unknown route |
 | 405 | `method_not_allowed` | A method the route does not take |
 | 409 | `conflict` | Any other `409` |
 | 413, 415 | `too_large`, `unsupported_format` | Not returned by any route yet: kept for the uploads of later stories (ADR 0003, section 3) |

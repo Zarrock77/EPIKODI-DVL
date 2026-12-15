@@ -119,6 +119,18 @@ its id, with the same answer as an unknown one. Its subtitles, its images and it
 `GET /sources/{id}/stream` looks its `path` up in the index, so a child profile only gets the files the
 index knows, by their exact path. An image is shown when something the profile may see uses it.
 
+**A play command** (`POST /player/play`) carries a free URL or file path, so it is checked too. A child
+profile only plays a file of the index it may see, named by its real location: the folder or the address
+of its source, then its path. Everything else is the `404` of an unknown media: a file above the rating,
+another spelling, another server. The stream URL of the daemon is refused as well, as the daemon cannot tell
+which addresses lead to itself; the `media_id` of #163 will be the way to play an item from a phone. An
+adult profile plays any URL, as before.
+
+**What stays open to any token** under a child profile, on purpose, as it gives no content:
+`GET /sources` (names and addresses), `POST` and `GET /sources/{id}/index` (start an index, counts of files),
+`GET /player` (what plays now) and the other playback commands and keys, which act on what the TV
+shows. The `GET` ones are listed in `NO_CONTENT` of `tests/test_parental_control.py`.
+
 Without a TMDB token nothing has a rating, so a child profile has no movie and no series, only the music.
 
 **The rule is in one place**, `mediad/profiles/parental.py`, as SQL conditions that read the active profile
@@ -130,6 +142,7 @@ themselves:
 | `media_allowed(column)` | files, by their `media.id` |
 | `image_allowed(column)` | images, by their `image.id` |
 | `path_allowed(db, source, path)` | one file to stream |
+| `location_allowed(db, url)` | one play command, by the real location of the file |
 
 **Rule for every new route that gives content** (genres and years #116, search #117, favourites #118, the
 extension API #459): put one of these conditions in its query, and in the query of its `total`. Never
@@ -249,7 +262,8 @@ The images are SVG: a client draws them with an SVG renderer. The desktop app us
   `set-child-code` command), `tests/test_age_filter.py` (each rating against each maximum, an episode, a
   video not recognised, the music, the totals, the images, the streams by path),
   `tests/test_parental_control.py` (every `GET` route with the token of the TV and of a phone, the ways out
-  without the code, with a wrong one, after too many, after a restart and from a phone, a lowered rating; the
+  without the code, with a wrong one, after too many, after a restart and from a phone, a lowered rating, the
+  play commands for each file of a folder and of a share, and other names for a hidden file; the
   filter of each route was removed once by hand, and a test failed each time, on 2026-12-14), and the
   permission tables of `tests/test_auth.py`. The separation of the data is tested in
   `tests/test_progress.py` (two profiles, read by the TV and a phone, and a deletion that keeps the

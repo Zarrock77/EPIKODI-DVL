@@ -210,7 +210,12 @@ def add_profile_routes(
         return db.execute("SELECT pin_hash FROM profile WHERE id = ?", (profile_id,)).fetchone()[0]
 
     def check_pin(child: Profile, pin: str | None) -> None:
-        """Refuse the request unless `pin` is the code of `child`."""
+        """Refuse the request unless `pin` is the code of `child`.
+
+        shortcut: the hash runs on the event loop and holds the daemon for 50 to 200 ms. A blocked code is not
+        hashed, so wrong codes cost at most 5 hashes per profile every 5 minutes, and only the TV can send them. In a
+        thread, two requests would mix here: count the try before the `await`, and read the profiles again after.
+        """
         if not pin:
             raise ApiError(403, "the code of this child profile is needed", "pin_required")
         try:
@@ -247,7 +252,7 @@ def add_profile_routes(
         """Make a profile active for every client. Leaving a child profile needs its code."""
         chosen = profile(profile_id)
         active_id = current_profile_id(db)
-        if active_id == profile_id:
+        if active_id == profile_id:  # nothing is left, so no code; nothing changed, so no event
             return chosen
         if active_id is not None and (active := profile(active_id)).is_child:
             check_pin(active, pin)

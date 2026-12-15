@@ -21,7 +21,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | POST | `/sources/{source_id}/index` | Start indexing the source in the background: `202` with the progress, `409` if already running. See [indexing.md](indexing.md). |
 | GET | `/sources/{source_id}/index` | Progress: `state` (`idle`, `running`, `done`, `failed`), `found`, `added`, `modified`, `deleted`, `renamed`, `to_review` (files of the source no rule recognised), `error`, and `enrichment` (`state`, `matched`, `not_found`, `left`), the TMDB run that follows: see [enrichment.md](enrichment.md). |
 | GET | `/sources/{source_id}/stream?path=...` | Stream one file of the source, with `Range` support. Details in [streaming.md](streaming.md). |
-| POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`. |
+| POST | `/player/play` | Forward a play command to the registered player. Body: `url`, `title`. Answers `200` with `{"status": "sent"}`, or `404` for what the active child profile may not see ([control-api.md](control-api.md#post-playerplay)). |
 | POST | `/player/pause`, `/player/resume`, `/player/stop` | Pause, resume or stop the media of the registered player. No body. Answers `200` with `{"status": "sent"}`. |
 | POST | `/player/seek` | Body: exactly one of `{"position_ms": 60000}` or `{"delta_ms": -10000}`. `409` `nothing_playing` while nothing plays. How a delta is computed: [control-api.md](control-api.md#post-playerseek). |
 | POST | `/player/volume` | Body: exactly one of `{"level": 40}` (0 to 100), `{"delta": -5}` (-100 to 100) or `{"muted": true}`. `409` `volume_unknown` before the player reported its volume. |

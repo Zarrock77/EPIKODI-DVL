@@ -50,6 +50,16 @@ Each limit below is either a `shortcut:` note in the code, stated in `daemon/REA
 - **The count of wrong codes is forgotten at a restart.** The limit of attempts on the code of a child
   profile (and on the pairing code) is in memory (`shortcut:` in `mediad/api/attempts.py`), so restarting
   DVL gives 5 new tries out of 10,000 codes ([profiles.md](profiles.md#child-profiles-and-their-code)).
+- **Five wrong codes also block the parent.** The count is per child profile, not per person: whoever types
+  5 wrong codes on the TV (the child, for example) keeps everyone in that profile for 5 minutes, the right
+  code included. Accepted for a family: the block ends by itself, and a restart of DVL ends it at once.
+- **The code of a child profile is sent in clear text** (the header `X-Profile-Pin`, or `pin` in the body), over
+  HTTP like the tokens. The routes that take it need the local token, so it stays on the loopback of the
+  computer while the TV app runs next to the daemon. To revisit with HTTPS if a phone may send it one
+  day, or if the app and the daemon run on two machines.
+- **Checking a code holds the daemon for 50 to 200 ms** (`shortcut:` in `mediad/api/profiles.py`): the hash is slow
+  on purpose and runs on the event loop. A blocked code is not hashed, so wrong codes cost 5 hashes per profile
+  every 5 minutes at most.
 - **The parental control stops at the files of the computer.** It filters what the API gives. Someone
   who can open the folders of the library plays the files with another program, and someone who can
   open the database, or run `mediad set-child-code`, replaces the code. The answer is an account of the

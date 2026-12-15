@@ -7,11 +7,13 @@ of a child profile without its code.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import pytest
-from authed import LOCAL, authed, bearer
+from authed import LOCAL, LOCAL_HEADERS, authed, bearer
 from fastapi.testclient import TestClient
 from rated_library import (
+    NOTES,
     PIN,
     RATINGS,
     SONG,
@@ -22,6 +24,7 @@ from rated_library import (
     build,
     change,
     ids,
+    movie_path,
     subtitle_path,
     watch_as_child,
 )
@@ -176,6 +179,74 @@ def test_every_get_route_is_in_one_of_the_tables(client):
     routes = {route.path for route in client.app.routes if "GET" in (getattr(route, "methods", None) or ())}
     assert routes == CONTENT.keys() | NO_CONTENT, "list a new route in CONTENT or in NO_CONTENT"
     assert not CONTENT.keys() & NO_CONTENT
+
+
+SHARE = "http://nas/media"
+
+
+@pytest.fixture(params=["local folder", "share"])
+def location(request, client, tmp_path) -> Callable[[str], str]:
+    """Where the file at a path of the index really is, as a play command names it."""
+    if request.param == "local folder":
+        return lambda path: str(tmp_path / "library" / path[1:])
+    change(tmp_path, "UPDATE source SET kind = 'webdav', url = ?", SHARE)  # the same index, on a share
+    return lambda path: SHARE + quote(path)
+
+
+@pytest.mark.parametrize("who", ["tv", "phone"])
+def test_a_play_command_only_plays_what_a_child_may_see(client, location, who):
+    caller = with_token(client, who)
+    files = [*VIDEOS, SONG]
+
+    def played() -> set[str]:
+        """The files the player was asked to play, each one being sent by its real location."""
+        done = set()
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+            for path in files:
+                answer = caller.post("/player/play", json={"url": location(path), "title": "Film"})
+                assert answer.status_code in (200, 404), answer.text
+                if answer.status_code == 200:
+                    assert player.receive_json() == {"type": "play", "url": location(path), "title": "Film"}
+                    done.add(path)
+        return done
+
+    assert played() == set(files)
+    watch_as_child(client, MAXIMUM)
+    assert played() == {path for path in files if may_see(path, MAXIMUM)}
+    client.post("/profiles/1/activate", headers={"X-Profile-Pin": PIN})
+    assert played() == set(files)
+
+
+def test_a_child_plays_nothing_by_another_name(client, location):
+    """Everything but the location of a file it may see has one answer, the one of an unknown file."""
+    allowed, hidden = location(movie_path("Meadow")), location(movie_path("Abyss"))
+    urls = [
+        hidden,
+        hidden.lower(),
+        hidden.replace("Films", "Films/../Films"),
+        hidden.replace("Films", "Films/%2E%2E/Films"),
+        f"{allowed}/../Abyss (2001).mkv",
+        f"{allowed}?other",
+        f"{allowed}#other",
+        f"file:///{hidden}",
+        f"edl://{hidden}",
+        location(NOTES),  # on the disk, not in the index
+        location("/Films/Nothing.mkv"),
+        "http://elsewhere/film.mkv",
+        f"http://elsewhere/sources/1/stream?path={quote(movie_path('Meadow'))}",
+        f"http://nas.elsewhere/media{quote(movie_path('Meadow'))}",
+        f"{SHARE}%2FFilms/Meadow (2001).mkv",
+        "/Films/Meadow (2001).mkv",
+        " ",
+    ]
+    watch_as_child(client, MAXIMUM)
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+        for url in urls:
+            answer = client.post("/player/play", json={"url": url, "title": "Film"})
+            assert (answer.status_code, answer.json()["code"]) == (404, "not_found"), url
+            assert answer.json()["detail"] == "the library has no such media", url
+        assert client.post("/player/play", json={"url": allowed, "title": "Film"}).status_code == 200
+        assert player.receive_json()["url"] == allowed  # the first message: none of the others was sent
 
 
 def test_a_lowered_rating_applies_to_the_next_request(client):

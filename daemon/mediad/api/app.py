@@ -46,7 +46,7 @@ from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
-from ..profiles.parental import path_allowed
+from ..profiles.parental import location_allowed, path_allowed
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .attempts import TooManyAttempts
@@ -755,6 +755,8 @@ def create_app(
 
     @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
     async def play(request: PlayRequest) -> Sent:
+        if not location_allowed(db, request.url):  # one answer, for a hidden file as for an unknown one
+            raise HTTPException(404, "the library has no such media")
         return await player.send({"type": "play", "url": request.url, "title": request.title})
 
     @app.post("/player/pause", dependencies=[Depends(any_token)], tags=["player"])
