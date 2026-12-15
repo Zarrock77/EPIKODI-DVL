@@ -38,7 +38,8 @@ walk of the source, which runs in a worker thread). A second connection for read
 step if that wait ever shows.
 
 `tests/test_concurrent_reads.py` sends the requests of the home screen at the same time during an
-index run, and checks that every route of the catalogue is `async`.
+index run (with resume points saved for profile 1, so `/continue-watching` has rows to count), and checks
+that every route of the catalogue is `async`.
 
 ## Migrations
 
