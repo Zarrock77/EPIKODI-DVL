@@ -172,4 +172,43 @@ void main() {
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     handle.dispose();
   });
+
+  testWidgets('a poster that failed is asked again after a reconnection', (
+    tester,
+  ) async {
+    final sockets = <FakeSocket>[];
+    final session = DaemonSession(
+      salon,
+      'saved',
+      httpAdapter: FakeDaemon(),
+      openSocket: (_, _) async {
+        sockets.add(
+          FakeSocket()..send({
+            'type': 'snapshot',
+            'seq': 0,
+            'player_connected': true,
+            'playback': _spring(artwork: '/images/7?size=thumb'),
+            'volume': null,
+          }),
+        );
+        return sockets.last;
+      },
+    );
+    await tester.pumpWidget(
+      themed(Scaffold(body: NowPlayingCard(session: session))),
+    );
+    session.player.start();
+    addTearDown(session.player.stop);
+    await tester.pump();
+    await tester.pump();
+    final first = tester.widget<Image>(find.byType(Image)).key;
+
+    await sockets.single.close(); // a cut: the link retries after 500 ms
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+
+    expect(sockets, hasLength(2));
+    expect(tester.widget<Image>(find.byType(Image)).key, isNot(first));
+  });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
@@ -214,6 +215,50 @@ void main() {
     await until(
       () => sockets.length == 2 && slow.value.link == LinkState.connected,
     );
+  });
+
+  test('a silent outage is caught by the ping of the socket', () async {
+    final socket = FakeSocket()..send(snapshot());
+    final quick = PlayerLink(
+      session,
+      'secret',
+      pingInterval: const Duration(seconds: 3),
+      openSocket: (url, headers) async => socket,
+    );
+    addTearDown(quick.stop);
+    quick.start();
+    await until(() => quick.value.link == LinkState.connected);
+
+    expect(socket.pingInterval, const Duration(seconds: 3));
+  });
+
+  test('an opening that never answers is given up and retried', () async {
+    final late = Completer<WebSocket>();
+    final late2 = FakeSocket();
+    var openings = 0;
+    final waiting = PlayerLink(
+      session,
+      'secret',
+      connectTimeout: const Duration(milliseconds: 50),
+      firstDelay: const Duration(milliseconds: 10),
+      openSocket: (url, headers) {
+        openings++;
+        return openings == 1
+            ? late.future
+            : Future.value(FakeSocket()..send(snapshot()));
+      },
+    );
+    addTearDown(waiting.stop);
+    waiting.start();
+
+    await until(() => waiting.value.link == LinkState.connected);
+    expect(openings, 2);
+
+    // The socket that opens after the timeout is closed, not leaked.
+    var closed = false;
+    late2.listen(null, onDone: () => closed = true);
+    late.complete(late2);
+    await until(() => closed);
   });
 
   test('a phone removed on the TV (1008) stops and unpairs', () async {

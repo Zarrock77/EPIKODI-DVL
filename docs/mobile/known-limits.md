@@ -52,4 +52,4 @@ Part of the [mobile app documentation](README.md).
   new title and the connection changes, not the position; nothing was cut at 200 % text. **Not
   checked yet** on a real phone.
 - The reconnection of the player state is **not checked yet** on a real phone by turning the Wi-Fi
-  off and on (checked on an emulator, see below).
+  off and on (checked on an emulator, see above).
