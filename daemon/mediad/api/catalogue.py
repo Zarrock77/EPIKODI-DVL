@@ -193,6 +193,8 @@ def _order_by(sort: str, order: str, columns: dict[str, str]) -> str:
 
 
 def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callable, image_folder: Path | None) -> None:
+    # Every route is async, with nothing to await: `db` is one connection, used on the event loop thread only
+    # (docs/daemon/database.md).
     read = {"dependencies": [Depends(any_token)], "tags": ["catalogue"]}
     shown_movies = (
         f"FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok' AND {rating_allowed('v.age_rating')}"
@@ -204,7 +206,9 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return rows, total
 
     @app.get("/movies", **read)
-    def list_movies(limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc") -> MoviePage:
+    async def list_movies(
+        limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc"
+    ) -> MoviePage:
         rows, total = page(
             "SELECT * FROM (SELECT v.id, v.title, v.year, m.id AS media_id, m.source_id, m.path, m.added_at, "
             f"v.poster_image_id, v.sort_title {shown_movies})",
@@ -218,7 +222,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": [_movie(r, progress) for r in rows], "total": total, "limit": limit, "offset": offset}
 
     @app.get("/movies/{movie_id}", **read)
-    def get_movie(movie_id: int) -> MovieDetail:
+    async def get_movie(movie_id: int) -> MovieDetail:
         row = db.execute(
             "SELECT v.id, v.title, v.year, m.id, m.source_id, m.path, m.added_at, v.poster_image_id, v.runtime_ms, "
             f"v.overview, v.age_rating, v.rating, v.match, v.backdrop_image_id, v.tmdb_id {shown_movies} AND v.id = ?",
@@ -239,7 +243,9 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     )
 
     @app.get("/series", **read)
-    def list_series(limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc") -> SeriesPage:
+    async def list_series(
+        limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc"
+    ) -> SeriesPage:
         rows, total = page(
             series_select,
             f"SELECT count(*) FROM ({series_select})",
@@ -263,7 +269,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     @app.get("/series/{series_id}", **read)
-    def get_series(series_id: int) -> SeriesDetail:
+    async def get_series(series_id: int) -> SeriesDetail:
         row = db.execute(
             f"SELECT s.id, s.title, s.year, s.poster_image_id, s.overview, s.age_rating, s.rating, s.match, "
             f"s.backdrop_image_id, s.tmdb_id FROM ({series_select}) "
@@ -292,7 +298,9 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         }
 
     @app.get("/seasons/{season_id}/episodes", **read)
-    def list_episodes(season_id: int, limit: int = Limit, offset: int = Offset, order: Order = "asc") -> EpisodePage:
+    async def list_episodes(
+        season_id: int, limit: int = Limit, offset: int = Offset, order: Order = "asc"
+    ) -> EpisodePage:
         present = db.execute(
             "SELECT 1 FROM episode e JOIN media m ON m.id = e.media_id AND m.status = 'ok' "
             "JOIN season n ON n.id = e.season_id JOIN series s ON s.id = n.series_id "
@@ -337,7 +345,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         responses={200: {"content": {"image/*": {}}, "description": "The image file"}},
         **read,
     )
-    async def get_image(image_id: int, size: images.Size) -> FileResponse:  # async: it writes last_used_at
+    async def get_image(image_id: int, size: images.Size) -> FileResponse:
         """One cached image; 404 when it was never downloaded or was evicted (the UI shows a placeholder)."""
         shown = db.execute(f"SELECT 1 FROM image i WHERE i.id = ? AND {image_allowed('i.id')}", (image_id,)).fetchone()
         path = images.file_for(db, image_folder, image_id, size) if image_folder and shown else None
@@ -347,7 +355,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     @app.get("/media", **read)
-    def list_media(
+    async def list_media(
         to_review: bool | None = None, limit: int = Limit, offset: int = Offset, order: Order = "asc"
     ) -> MediaPage:
         """The present files; `to_review=true` keeps the ones no recognition rule knew (#104)."""
@@ -367,7 +375,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     @app.get("/media/{media_id}/subtitles", **read)
-    def list_subtitles(media_id: int) -> list[ExternalSubtitle]:
+    async def list_subtitles(media_id: int) -> list[ExternalSubtitle]:
         """The subtitle files next to a present video, by language (none last), then by file name."""
         video = db.execute(
             f"SELECT source_id, path FROM media WHERE id = ? AND status = 'ok' AND {media_allowed('media.id')}",
@@ -404,7 +412,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     )
 
     @app.get("/continue-watching", **read)
-    def continue_watching(limit: int = Limit, offset: int = Offset) -> ResumePage:
+    async def continue_watching(limit: int = Limit, offset: int = Offset) -> ResumePage:
         """What the active profile stopped in the middle of, last saved first; `409` without an active profile."""
         rows, total = page(
             resume_select,
