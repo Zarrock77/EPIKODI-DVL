@@ -289,11 +289,11 @@ class PlayerChannel:
         }
 
     def snapshot(self) -> dict:
+        """The player part of the snapshot of /ws/events."""
         status = self.status()
         return {
             "player_connected": status["connected"],
             "playback": status["state"],
             "volume": status["volume"],
             "queue": status["queue"],
-            "profile_id": None,  # shortcut: profiles come with #130
         }

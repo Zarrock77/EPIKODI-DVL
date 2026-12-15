@@ -12,6 +12,8 @@ Profile _$ProfileFromJson(Map<String, dynamic> json) => Profile(
   avatar: json['avatar'] as String?,
   avatarUrl: json['avatar_url'] as String?,
   createdAt: json['created_at'] as String,
+  maxAgeRating: (json['max_age_rating'] as num?)?.toInt(),
+  isChild: json['is_child'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$ProfileToJson(Profile instance) => <String, dynamic>{
@@ -20,4 +22,6 @@ Map<String, dynamic> _$ProfileToJson(Profile instance) => <String, dynamic>{
   'avatar': instance.avatar,
   'avatar_url': instance.avatarUrl,
   'created_at': instance.createdAt,
+  'is_child': instance.isChild,
+  'max_age_rating': instance.maxAgeRating,
 };

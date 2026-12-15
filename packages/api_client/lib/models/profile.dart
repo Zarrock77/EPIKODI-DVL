@@ -14,6 +14,8 @@ class Profile {
     required this.avatar,
     required this.avatarUrl,
     required this.createdAt,
+    this.maxAgeRating,
+    this.isChild = false,
   });
 
   factory Profile.fromJson(Map<String, Object?> json) =>
@@ -26,6 +28,10 @@ class Profile {
   final String? avatarUrl;
   @JsonKey(name: 'created_at')
   final String createdAt;
+  @JsonKey(name: 'is_child')
+  final bool isChild;
+  @JsonKey(name: 'max_age_rating')
+  final int? maxAgeRating;
 
   Map<String, Object?> toJson() => _$ProfileToJson(this);
 }

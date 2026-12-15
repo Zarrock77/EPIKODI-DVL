@@ -189,13 +189,14 @@ class _DvlButtonState extends State<DvlButton> {
 
 /// Something could not be done (ui-spec 6.13, E03): a box with an error edge, an icon and a title (never
 /// the colour alone), a [message] that says what happened and what to do, and its [actions]. The
-/// title and the message are announced at once; the first action should take the focus.
+/// title and the message are announced at once; the first action should take the focus. Without
+/// [actions], what fixes it is elsewhere on the screen and takes the focus (E06, a wrong code).
 class ErrorAlert extends StatelessWidget {
   const ErrorAlert({
     super.key,
     required this.title,
     required this.message,
-    required this.actions,
+    this.actions = const [],
   });
 
   final String title;
@@ -246,12 +247,14 @@ class ErrorAlert extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: ScreenMeasures.alertGap),
-          Wrap(
-            spacing: ScreenMeasures.alertGap,
-            runSpacing: ScreenMeasures.alertGap,
-            children: actions,
-          ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: ScreenMeasures.alertGap),
+            Wrap(
+              spacing: ScreenMeasures.alertGap,
+              runSpacing: ScreenMeasures.alertGap,
+              children: actions,
+            ),
+          ],
         ],
       ),
     );

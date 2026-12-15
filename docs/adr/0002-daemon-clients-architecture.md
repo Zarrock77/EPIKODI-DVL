@@ -27,12 +27,14 @@ whereas a daemon has no window.
 
 **Daemon + clients**, with playback on the desktop app side.
 
-```
-Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + media_kit player
-  library, SQLite                              \--> Mobile app (Flutter): remote control
-  profiles, resume, parental control
-  extensions (child processes)
-  mDNS announcement
+Both apps talk to the daemon over HTTP and WebSocket; they never talk to each other.
+
+```mermaid
+flowchart LR
+  accTitle: Daemon and clients
+  accDescr: The desktop app and the mobile app both talk to the daemon over HTTP and WebSocket. The daemon holds the library in SQLite, profiles, resume, parental control, the extensions as child processes and the mDNS announcement.
+  desktop["Desktop app (Flutter)<br/>UI + media_kit player"] <-->|HTTP + WebSocket| daemon["Daemon<br/>Python, FastAPI<br/>library, SQLite<br/>profiles, resume, parental control<br/>extensions (child processes)<br/>mDNS announcement"]
+  mobile["Mobile app (Flutter)<br/>remote control"] <-->|HTTP + WebSocket| daemon
 ```
 
 Architecture rules:

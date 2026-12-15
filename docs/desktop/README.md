@@ -60,7 +60,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
-| `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
+| `lib/profile_code.dart` | `CodeField` (one box per digit) and `ProfileCodePage`, the code asked to leave a child profile; `withProfileCode` sends a request that may need it |
+| `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, child profile (maximum rating, code), save, delete after a confirmation |
+| `lib/setting_row.dart` | `SettingRow` and `SettingSwitch` (ui-spec 6.8): the rows of the settings and of the profile form |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders, a held Enter or Back that acts once), `BackIntent`, `BackAction` |
@@ -90,7 +92,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/resume_dialog_test.dart` | Widget tests of the resume dialog: when it asks, each button, Cancel and Back, names, speech, 150 % text |
 | `test/salon_app_test.dart` | Widget tests of `SalonApp`: play commands, the volume report, the token of a play command |
 | `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
+| `test/profile_code_test.dart` | The code of a child profile: right, wrong, too many attempts, Back, the arrows alone, what is read out |
 | `test/profile_form_test.dart` | The profile form: create, change, delete, and their refusals |
+| `test/child_profile_form_test.dart` | A child profile: create, change, delete, its codes, each refusal, the card and the role, the Series grid after a switch |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
 | `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
