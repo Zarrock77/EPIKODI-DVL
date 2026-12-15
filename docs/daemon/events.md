@@ -31,7 +31,8 @@ what it knew with it.
                "position_ms": 120000, "duration_ms": 464000, "playing": true,
                "tracks": {"audio": [{"id": "1", "language": "eng", "title": null}],
                           "subtitles": [{"id": "3", "language": "fra", "title": null}],
-                          "audio_id": "1", "subtitle_id": null}},
+                          "audio_id": "1", "subtitle_id": null},
+               "artwork": "/images/7?size=thumb"},
   "volume": {"level": 70, "muted": false},
   "queue": {"items": [{"media_id": "42", "title": "Spring"}], "index": 0},
   "profile_id": null
@@ -41,6 +42,11 @@ what it knew with it.
 - `playback` is `null` when nothing plays. `media_id`, `title` and `kind` are `null` while the player
   only reports a position (it has not said what it plays). `tracks` is `null` until the player reports
   them for this media (the same fields as `playback.tracks` below).
+- `artwork` is the small poster of what plays (`/images/{id}?size=thumb`, opened with any token): the
+  poster of the film, or of the series for an episode. It is found when the media starts and is `null`
+  without a poster, outside the library, or if the database cannot be read. `playback.started` carries
+  the same value. No music covers yet (#125). The image may answer 404 when it is not in the cache: show
+  a placeholder.
 - `volume` is `null` until the player reports one; the last value is kept when the player leaves.
 - `queue` holds the item that plays, or nothing (`"items": [], "index": null`).
 - `profile_id` stays `null` until profiles exist (#130).
@@ -54,7 +60,7 @@ what it knew with it.
 |---|---|---|
 | `player.connected` | The desktop app registers on `/ws/player` | `{"type": "player.connected", "seq": 1}` |
 | `player.disconnected` | It leaves | `{"type": "player.disconnected", "seq": 9}` |
-| `playback.started` | A media starts. When it replaces one that played, `playback.stopped` (reason `stopped`) comes first | `{"type": "playback.started", "seq": 2, "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000}` |
+| `playback.started` | A media starts. When it replaces one that played, `playback.stopped` (reason `stopped`) comes first | `{"type": "playback.started", "seq": 2, "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000, "artwork": "/images/7?size=thumb"}` |
 | `playback.paused`, `playback.resumed` | Pause or resume | `{"type": "playback.paused", "seq": 4, "position_ms": 1500}` |
 | `playback.position` | About once per second while playing, and after a seek | `{"type": "playback.position", "seq": 3, "position_ms": 1000, "duration_ms": 464000}` |
 | `playback.stopped` | Stopped by the user, end of the media, or an error | `{"type": "playback.stopped", "seq": 7, "reason": "ended", "position_ms": 464000}` |

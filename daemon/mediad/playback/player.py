@@ -64,6 +64,7 @@ class Playback(BaseModel):
     duration_ms: int = 0  # 0 until known
     playing: bool = False
     tracks: Tracks | None = None  # null until the player reports them
+    artwork: str | None = None  # daemon URL of the small poster, null without one (music covers: #125)
 
 
 class Volume(BaseModel):
@@ -141,11 +142,16 @@ def _dump(model: BaseModel | None) -> dict | None:
 
 
 class PlayerChannel:
-    def __init__(self, publish: Publish = lambda *_, **__: None) -> None:
+    def __init__(
+        self,
+        publish: Publish = lambda *_, **__: None,
+        artwork: Callable[[str | None], str | None] = lambda _: None,  # media_id -> Playback.artwork
+    ) -> None:
         self.player: WebSocket | None = None  # the desktop app, once it registered
         self.playback: Playback | None = None  # what it plays, from its reports
         self.volume: Volume | None = None  # its last reported volume, kept when it leaves
         self._publish = publish
+        self._artwork = artwork
         self._told_what_plays = False  # the registered player sent `started` at least once
 
     async def serve(self, ws: WebSocket) -> None:
@@ -187,8 +193,9 @@ class PlayerChannel:
                 self._told_what_plays = True
                 if playback is not None:  # a new media replaces the one that played: it is over
                     self._publish("playback.stopped", reason="stopped", position_ms=playback.position_ms)
-                self.playback = Playback(**report.model_dump(exclude={"type"}), playing=True)
-                self._publish("playback.started", **report.model_dump(exclude={"type"}))
+                started = {**report.model_dump(exclude={"type"}), "artwork": self._artwork(report.media_id)}
+                self.playback = Playback(**started, playing=True)
+                self._publish("playback.started", **started)
                 self._publish_queue()
             case Paused() | Resumed() if playback is not None:
                 playback.playing, playback.position_ms = isinstance(report, Resumed), report.position_ms

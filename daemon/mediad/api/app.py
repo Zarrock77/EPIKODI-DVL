@@ -49,7 +49,7 @@ from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, Pl
 from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .auth import CODE_TTL, Auth, PairingBlocked, refuse
-from .catalogue import add_catalogue_routes
+from .catalogue import add_catalogue_routes, artwork_of
 from .errors import ApiError, install_error_codes
 from .extensions import add_extension_routes
 from .mdns import Registrar, ZeroconfRegistrar
@@ -350,7 +350,7 @@ def create_app(
         progress.listen(type_, fields)
         events.publish(type_, **fields)
 
-    player = PlayerChannel(publish)
+    player = PlayerChannel(publish, partial(artwork_of, db))
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
     # Downloads and eviction work on the whole image table, not on one source: one run at a time.
