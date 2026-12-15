@@ -27,6 +27,12 @@ const englishFile = SubtitleFile(
   url: 'http://192.168.1.10:8000/sources/s1/stream?path=a.en.srt',
   language: 'en',
 );
+const frenchFile = SubtitleFile(
+  id: 10,
+  fileName: 'Tears of Steel (2012).fr.srt',
+  url: 'http://192.168.1.10:8000/sources/s1/stream?path=a.fr.srt',
+  language: 'fr',
+);
 const forcedFile = SubtitleFile(
   id: 8,
   fileName: 'Tears of Steel (2012).fr.forced.srt',
@@ -186,13 +192,10 @@ void main() {
         'Track 3',
       );
       expect(describeSubtitleFile(englishFile), (
-        written: 'English · External file',
-        spoken: 'English, External file',
+        written: 'English',
+        spoken: 'English',
       ));
-      expect(
-        describeSubtitleFile(forcedFile).written,
-        'French · External file · Forced',
-      );
+      expect(describeSubtitleFile(forcedFile).written, 'French · Forced');
       expect(
         describeSubtitleFile(
           const SubtitleFile(
@@ -202,7 +205,33 @@ void main() {
             hearingImpaired: true,
           ),
         ).written,
-        'Tears of Steel (2012).srt · External file · Hearing impaired',
+        'Tears of Steel (2012).srt · Hearing impaired',
+      );
+    });
+
+    test('« External file » only tells a file from a track of the media that reads the same', () {
+      expect(describeSubtitleFile(englishFile, inTheMedia: {'English'}), (
+        written: 'English · External file',
+        spoken: 'English, External file',
+      ));
+      expect(
+        describeSubtitleFile(
+          forcedFile,
+          inTheMedia: {'French · Forced'},
+        ).written,
+        'French · External file · Forced',
+      );
+      // A forced file and a full track of the same language already differ.
+      expect(
+        describeSubtitleFile(forcedFile, inTheMedia: {'French'}).written,
+        'French · Forced',
+      );
+      expect(
+        describeSubtitleFile(
+          englishFile,
+          inTheMedia: {'English · Signs'},
+        ).written,
+        'English',
       );
     });
 
@@ -256,8 +285,8 @@ void main() {
           'Off',
           'French',
           'English · Signs',
-          'English · External file',
-          'French · External file · Forced',
+          'English',
+          'French · Forced',
         ];
         final tops = [for (final text in rows) tester.getTopLeft(row(text)).dy];
         expect(tops, [...tops]..sort()); // in this order, top to bottom
@@ -278,13 +307,45 @@ void main() {
           isSemantics(label: 'Off, 1 of 5', isSelected: false),
         );
         expect(
-          tester.getSemantics(row('French · External file · Forced')),
-          isSemantics(
-            label: 'French, External file, Forced, 5 of 5',
-            isSelected: false,
-          ),
+          tester.getSemantics(row('French · Forced')),
+          isSemantics(label: 'French, Forced, 5 of 5', isSelected: false),
         );
         expectReadableFocus(tester); // and « This media has no audio track. »
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'a file in the language of a track of the media says « External file », on screen and spoken',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final announced = listenToAnnouncements(tester);
+        await open(
+          tester,
+          subtitles: ValueNotifier(
+            const SubtitleTracks(
+              embedded: [frenchSubtitles, signs],
+              files: [englishFile, frenchFile],
+            ),
+          ),
+        );
+
+        // English · Signs and English already differ; French and French do not.
+        for (final text in [
+          'French',
+          'English · Signs',
+          'English',
+          'French · External file',
+        ]) {
+          expect(row(text), findsOneWidget, reason: text);
+        }
+        expect(
+          tester.getSemantics(row('French · External file')),
+          isSemantics(label: 'French, External file, 5 of 5', isButton: true),
+        );
+        await tester.tap(row('French · External file'));
+        await tester.pump();
+        expect(announced, ['Subtitles: French, External file']);
         semantics.dispose();
       },
     );
@@ -324,7 +385,7 @@ void main() {
 
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.arrowDown);
-      expect(hasFocus(tester, row('English · External file')), isTrue);
+      expect(hasFocus(tester, row('English')), isTrue);
       await press(tester, LogicalKeyboardKey.enter);
       await tester.tap(row('French'));
       await tester.tap(row('Off'));
@@ -332,7 +393,7 @@ void main() {
 
       expect(chosen, ['file 7', 'track 1', 'off']);
       expect(announced, [
-        'Subtitles: English, External file',
+        'Subtitles: English',
         'Subtitles: French',
         'Subtitles off',
       ]);
@@ -359,7 +420,7 @@ void main() {
           answer: () => loading.future,
         );
 
-        await tester.tap(row('English · External file'));
+        await tester.tap(row('English'));
         await tester.pump();
         expect(announced, isEmpty); // nothing is claimed before the answer
 
@@ -372,16 +433,14 @@ void main() {
         loading.complete(false);
         await tester.pump();
 
-        expect(announced, [
-          'Subtitles could not be loaded: English, External file',
-        ]);
+        expect(announced, ['Subtitles could not be loaded: English']);
         expect(checked('French'), isTrue);
-        const failed = 'English · External file · Could not be loaded';
+        const failed = 'English · Could not be loaded';
         expect(checked(failed), isFalse);
         expect(
           tester.getSemantics(row(failed)),
           isSemantics(
-            label: 'English, External file, Could not be loaded, 3 of 3',
+            label: 'English, Could not be loaded, 3 of 3',
             isButton: true,
             isSelected: false,
           ),
@@ -418,7 +477,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(checked('English · External file'), isTrue);
+      expect(checked('English'), isTrue);
       expect(checked('Off'), isFalse);
     });
   });

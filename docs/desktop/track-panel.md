@@ -33,8 +33,10 @@ The column lists, in this order:
    `no`): their language, and their title when it is not the language again (« English · Signs »);
    with no language, « Track 2 »;
 3. the subtitle files next to the video, from the daemon (`GET /media/{id}/subtitles`, #375): their
-   language (else their file name), « External file », then « Forced » and « Hearing impaired » when
-   their name says so (« French · External file · Forced »).
+   language (else their file name), then « Forced » and « Hearing impaired » when their name says so
+   (« French · Forced »). « External file » follows the language only when a track inside the media
+   would read the same (« French » and « French · External file »): it tells the two apart, and
+   otherwise it is a second of speech on every row for nothing (#452).
 
 How a choice is applied (`SubtitleLoader`, `lib/subtitle_loader.dart`), one after the other:
 
@@ -99,9 +101,9 @@ delay shows the subtitles later. Down from either column reaches it, Up goes bac
 - What plays has a check icon and the other rows keep its room, so it is not shown by colour alone.
 - Each row is one button node named with its words and its place in its column (« French,
   Commentary, 5.1, 2 of 3 », « Off, 1 of 4 »), with the `selected` state.
-- A choice is announced politely: « Subtitles: English, External file », « Subtitles off »,
+- A choice is announced politely: « Subtitles: English », « Subtitles off »,
   « Audio: English, Stereo, Audio description ». The panel stays open. Subtitles are announced once
-  they are applied; a file that failed says « Subtitles could not be loaded: English, External file »,
+  they are applied; a file that failed says « Subtitles could not be loaded: English »,
   and its row keeps « Could not be loaded » in its text and its name.
 - The title of the panel names the dialog and is read first; each column has a section title. The
   focus is the ring of ui-spec 6.1, and the colours and text styles are those of the current theme

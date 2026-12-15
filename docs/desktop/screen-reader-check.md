@@ -217,6 +217,16 @@ same name, role, state and position, in their own words and order.
 | | Pair the phone, then Back | « Settings. Pair a phone, button… » |
 | | Down | « Revoke <phone>, 1 of 1, button, ID … » |
 
+**Review of the sentences (#452, 2026-12-15).** The expected sentences above were read by the
+product owner, and timed with Zira (Windows 10, `System.Speech`, Normal speed) by the length of
+their recording: the longest are the Speech switch with its description (12.2 s), the address of a
+network share (11.3 s, the value typed), the pairing code (7.4 s, its digits apart on purpose) and a
+Home poster (7.3 s). One change was made: « External file » is said after a subtitle file only when
+a track inside the media has the same name ([track-panel.md](track-panel.md#subtitles)). The
+position (« 1 of 3 ») is kept: it gives the size of a list and tells its end from a key that did
+nothing. Not done: listening to the whole walkthrough again by ear, with the built-in speech and with
+NVDA, after the change.
+
 Preparing it found three defects, fixed with widget tests: the dialogs were named « Alert » instead of
 their title; the title of the player was read with the times and the volume; the built-in speech said
 nothing when a dialog or a page closed.
