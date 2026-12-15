@@ -145,6 +145,8 @@ Limits found by reading the code (not marked in the code yet):
   reads an element when the focus reaches it, not when its state changes under the focus: Enter on
   a chip (« Show the password », what a share holds) is silent, where a screen reader may say the
   new state. Heard through the app on Windows only, not on Linux (#399).
+- At 150 % text, the tab list of Settings overflows its bottom by 69 px in the widget tests, whose
+  font draws each letter as a square; not checked on a screen (found by #451, already on `dev`).
 - Voice, speed and volume of the built-in speech (#450): on Windows, only the voices `System.Speech`
   lists (not the newer ones such as Mark); the speeds and volumes were checked by the silent test of
   the voice process, not by ear on each voice. On Linux, **nothing was run**: the `spd-say` options,

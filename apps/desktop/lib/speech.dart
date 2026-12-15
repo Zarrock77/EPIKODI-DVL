@@ -370,13 +370,17 @@ void Function(String text, {Assertiveness assertiveness}) announcerOf(
 /// section of the app shell, the title of it is read first (ui-spec 10: the screen name, then the
 /// focused element). The texts of two frames in a row are read together, the announcements first.
 class BuiltInSpeech {
-  BuiltInSpeech({required this.speak, required this.enabled}) {
+  BuiltInSpeech({required this.speak, required this.enabled, this.voices}) {
     enabled.addListener(_switch);
     _switch();
   }
 
   final Speak speak;
   final ValueListenable<bool> enabled;
+
+  /// The voices to choose from in Settings ([SystemVoice.englishVoices]). Null: the automatic voice
+  /// alone.
+  final Future<List<SpeechVoice>> Function()? voices;
 
   SemanticsHandle? _semantics;
   final _pending = <String>[];

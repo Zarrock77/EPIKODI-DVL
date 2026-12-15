@@ -66,12 +66,12 @@ enum _Section {
 }
 
 /// The settings screen (ui-spec 6.8, T20 to T27): the list of sections on the left, the open one on
-/// the right. « Accessibility » (T20): the built-in speech, a setting of the device
-/// ([DeviceSettings]); « Subtitles » (T21): size, colour, background and delay of the subtitles, with
-/// a preview; « Display and themes » (T22): the themes, the one of the profile marked; « Devices and
-/// remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004); « Sources »: the row that
-/// opens the sources page. What is chosen applies at once; the subtitles and the theme are saved for
-/// the profile.
+/// the right. « Accessibility » (T20): the built-in speech and its voice, speed and volume, settings
+/// of the device ([DeviceSettings]); « Subtitles » (T21): size, colour, background and delay of the
+/// subtitles, with a preview; « Display and themes » (T22): the themes, the one of the profile
+/// marked; « Devices and remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004);
+/// « Sources »: the row that opens the sources page. What is chosen applies at once; the subtitles
+/// and the theme are saved for the profile.
 ///
 /// The focus starts on the first row of the panel. Enter on a tab opens its panel, on its first row.
 /// Left and Back go from the panel to the open tab, then (through the app shell) to the menu.
@@ -149,6 +149,17 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Why the last change of the speech setting could not be saved.
   String? _speechError;
 
+  /// The rows under « Speech », in order: voice, speed, volume.
+  final _speechRows = [
+    for (final name in ['voice', 'speed', 'volume'])
+      FocusNode(debugLabel: 'Speech $name'),
+  ];
+
+  /// The English voices of the system, asked for when the rows under « Speech » first show; null
+  /// until they come.
+  List<SpeechVoice>? _voices;
+  var _voicesAsked = false;
+
   /// The result of the last revocation, and whether it failed.
   String? _notice;
   var _refused = false;
@@ -170,6 +181,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ..._rows.values,
       ..._themeRows.values,
       ..._subtitleRows,
+      ..._speechRows,
     ]) {
       node.dispose();
     }
@@ -325,19 +337,48 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// Turns the built-in speech on or off, at once and for this device. Turned on, it reads the row.
-  Future<void> _setSpeech(bool on) async {
+  Future<void> _setSpeech(bool on) =>
+      _changeSpeech((settings) => settings.setSpeech(on));
+
+  /// Changes the voice, the speed or the volume of the speech, named [what] (« Speed: Fast »). The
+  /// announcement is read with the new value.
+  Future<void> _setVoiceOptions(VoiceOptions options, String what) =>
+      _changeSpeech((settings) => settings.setVoiceOptions(options), what);
+
+  /// Applies [change] at once, then announces it, or why it could not be saved: it still applies
+  /// until the app quits.
+  Future<void> _changeSpeech(
+    Future<void> Function(DeviceSettings settings) change, [
+    String? what,
+  ]) async {
     final settings = DeviceSettingsScope.of(context);
+    final named = what == null ? '' : '$what. ';
     setState(() => _speechError = null);
     try {
-      await settings.setSpeech(on);
-      if (mounted) announce(context, 'Setting applied.');
+      await change(settings);
+      if (mounted) announce(context, '${named}Setting applied.');
     } on FileSystemException catch (e) {
       if (!mounted) return;
       final text =
           'The setting could not be saved: ${e.message}. It applies until DVL quits.';
       setState(() => _speechError = text);
-      announce(context, text);
+      announce(context, '$named$text');
     }
+  }
+
+  /// Asks the system for its English voices, once: the rows show at once, the list comes later and
+  /// the focus stays where it is.
+  void _askVoices() {
+    if (_voicesAsked) return;
+    _voicesAsked = true;
+    final voices = SpeechScope.maybeOf(context)?.voices;
+    if (voices == null) {
+      _voices = const [];
+      return;
+    }
+    voices().then((list) {
+      if (mounted) setState(() => _voices = list);
+    });
   }
 
   /// Writes [text] under the list and reads it out: the focus stays on a row, so a live region alone
@@ -434,9 +475,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// The panel of « Accessibility » (T20): the built-in speech synthesis, for a person with no screen
-  /// reader. Off by default: with a screen reader on, both would speak.
+  /// reader. Off by default: with a screen reader on, both would speak. While it is on, its voice,
+  /// speed and volume follow the switch; turned off, they are hidden (product owner, 2026-12-09) and
+  /// kept.
   Widget _accessibilityPanel() {
-    final on = DeviceSettingsScope.of(context).speech;
+    final settings = DeviceSettingsScope.of(context);
+    final on = settings.speech;
     final error = _speechError;
     return ListView(
       // Room for the focus ring around the rows.
@@ -453,12 +497,99 @@ class _SettingsPageState extends State<SettingsPage> {
           trailing: _Switch(on: on),
           onPressed: () => _setSpeech(!on),
         ),
+        if (on) ..._voiceOptionRows(settings.voiceOptions),
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
           _Status(icon: Icons.error_outline, text: error),
         ],
       ],
     );
+  }
+
+  /// The value pickers of the voice, the speed and the volume of the speech, with [current].
+  List<Widget> _voiceOptionRows(VoiceOptions current) {
+    _askVoices();
+    final voices = _voices;
+    // Until the list comes, the saved voice is shown by its name. Once it is there, a voice that is
+    // no longer installed shows as « Automatic », the voice heard; it stays saved.
+    final listed =
+        voices ??
+        [if (current.voice case final name?) (name: name, label: name)];
+    Widget row<T>({
+      required int index,
+      required String name,
+      required IconData icon,
+      String? description,
+      required List<T> options,
+      required T value,
+      required String Function(T) describe,
+      required VoiceOptions Function(T) apply,
+    }) => Padding(
+      padding: const EdgeInsets.only(top: _Measures.rowGap),
+      child: _SettingRow(
+        node: _speechRows[index],
+        label: name,
+        icon: icon,
+        name: name,
+        description: description,
+        picker: PickerChoices<T>(
+          options: options,
+          value: value,
+          describe: describe,
+          onChanged: (choice) =>
+              _setVoiceOptions(apply(choice), '$name: ${describe(choice)}'),
+        ),
+      ),
+    );
+
+    return [
+      // The automatic choice is the empty name: a null choice is the end of the list for the picker.
+      row<String>(
+        index: 0,
+        name: 'Voice',
+        icon: Icons.record_voice_over_outlined,
+        description: voices != null && voices.isEmpty
+            ? 'No English voice is installed: one can be added in the settings of the system.'
+            : null,
+        options: ['', for (final voice in listed) voice.name],
+        value: listed.any((v) => v.name == current.voice) ? current.voice! : '',
+        describe: (name) => name.isEmpty
+            ? 'Automatic'
+            : listed.firstWhere((v) => v.name == name).label,
+        apply: (name) => VoiceOptions(
+          voice: name.isEmpty ? null : name,
+          speed: current.speed,
+          volume: current.volume,
+        ),
+      ),
+      row<SpeechSpeed>(
+        index: 1,
+        name: 'Speed',
+        icon: Icons.speed,
+        options: SpeechSpeed.values,
+        value: current.speed,
+        describe: (speed) => speed.label,
+        apply: (speed) => VoiceOptions(
+          voice: current.voice,
+          speed: speed,
+          volume: current.volume,
+        ),
+      ),
+      row<int>(
+        index: 2,
+        name: 'Volume',
+        icon: Icons.volume_up_outlined,
+        description: 'The volume of the speech alone: the films keep theirs.',
+        options: speechVolumes,
+        value: current.volume,
+        describe: (volume) => '$volume %',
+        apply: (volume) => VoiceOptions(
+          voice: current.voice,
+          speed: current.speed,
+          volume: volume,
+        ),
+      ),
+    ];
   }
 
   /// The panel of « Display and themes » (T22): one row per theme, by name. Enter switches the whole
@@ -880,38 +1011,47 @@ class _SettingRowState extends State<_SettingRow> {
                 color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(_Measures.rowRadius),
               ),
-              child: Row(
-                children: [
-                  if (widget.icon case final icon?) ...[
-                    Icon(
-                      icon,
-                      size: _Measures.rowIconSize,
-                      color: color(ColorRole.text),
-                    ),
-                    const SizedBox(width: _Measures.rowIconGap),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.name, style: text.label),
-                        if (description != null) ...[
-                          const SizedBox(height: _Measures.descriptionGap),
-                          Text(
-                            description,
-                            style: text.bodySmall.copyWith(
-                              color: color(ColorRole.textSecondary),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    if (widget.icon case final icon?) ...[
+                      Icon(
+                        icon,
+                        size: _Measures.rowIconSize,
+                        color: color(ColorRole.text),
+                      ),
+                      const SizedBox(width: _Measures.rowIconGap),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.name, style: text.label),
+                          if (description != null) ...[
+                            const SizedBox(height: _Measures.descriptionGap),
+                            Text(
+                              description,
+                              style: text.bodySmall.copyWith(
+                                color: color(ColorRole.textSecondary),
+                              ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  if (trailing != null) ...[
-                    const SizedBox(width: _Measures.rowIconGap),
-                    trailing,
+                    if (trailing != null) ...[
+                      const SizedBox(width: _Measures.rowIconGap),
+                      // At most half of the row: a long value (a voice name) wraps, the name keeps
+                      // its room.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth / 2,
+                        ),
+                        child: trailing,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
