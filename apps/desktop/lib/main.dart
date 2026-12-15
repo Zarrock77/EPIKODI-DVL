@@ -137,7 +137,8 @@ class SalonApp extends StatefulWidget {
   /// [DaemonLauncher.events], for the notice after a restart and the error when the daemon stopped.
   final Stream<DaemonException?>? events;
 
-  /// The settings of this device (the built-in speech). Null: the defaults, kept in memory.
+  /// The settings of this device (the built-in speech, « Reduce animations »). Null: the defaults, kept
+  /// in memory.
   final DeviceSettings? settings;
 
   /// The voice of the built-in speech synthesis, used while [DeviceSettings.speech] is on. Null: none
@@ -281,14 +282,16 @@ class _SalonAppState extends State<SalonApp> {
       // away already, so only the system text size is added on top. FocusNavigation wraps the
       // navigator, so its keys work on every page and dialog; the volume scope too, so every player
       // page shares one volume; the settings of the device and the built-in speech too, so every
-      // screen reaches them.
+      // screen reaches them, and « Reduce animations » applies to all of them.
       builder: (context, child) => DeviceSettingsScope(
         settings: _settings,
-        child: SpeechScope(
-          speech: _speech,
-          child: TvCanvas(
-            child: FocusNavigation(
-              child: PlayerVolumeScope(volume: _volume, child: child!),
+        child: ReduceAnimations(
+          child: SpeechScope(
+            speech: _speech,
+            child: TvCanvas(
+              child: FocusNavigation(
+                child: PlayerVolumeScope(volume: _volume, child: child!),
+              ),
             ),
           ),
         ),

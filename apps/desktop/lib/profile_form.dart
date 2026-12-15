@@ -213,8 +213,8 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   Future<void> _delete() async {
     final profile = widget.profile!;
-    final confirmed = await showDialog<bool>(
-      context: context,
+    final confirmed = await showDvlDialog<bool>(
+      context,
       builder: (_) => _ConfirmDelete(name: profile.name),
     );
     if (confirmed != true || !mounted) return;

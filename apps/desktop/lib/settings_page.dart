@@ -52,8 +52,8 @@ enum _Section {
 }
 
 /// The settings screen (ui-spec 6.8, T20 to T27): the list of sections on the left, the open one on
-/// the right. « Accessibility » (T20): the built-in speech, a setting of the device
-/// ([DeviceSettings]); « Subtitles » (T21): size, colour, background and delay of the subtitles, with
+/// the right. « Accessibility » (T20): the built-in speech and « Reduce animations », settings of the
+/// device ([DeviceSettings]); « Subtitles » (T21): size, colour, background and delay of the subtitles, with
 /// a preview; « Display and themes » (T22): the themes, the one of the profile marked; « Devices and
 /// remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004); « Sources »: the row that
 /// opens the sources page. What is chosen applies at once; the subtitles and the theme are saved for
@@ -100,6 +100,7 @@ class _SettingsPageState extends State<SettingsPage> {
   };
   var _open = _Section.accessibility;
   final _speech = FocusNode(debugLabel: 'Speech');
+  final _reduceAnimations = FocusNode(debugLabel: 'Reduce animations');
   final _pair = FocusNode(debugLabel: 'Pair a phone');
   final _sources = FocusNode(debugLabel: 'Manage the sources');
   final _retryNode = FocusNode(debugLabel: 'Retry');
@@ -132,8 +133,8 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Why the list could not be loaded.
   String? _loadError;
 
-  /// Why the last change of the speech setting could not be saved.
-  String? _speechError;
+  /// Why the last change of a setting of the device could not be saved.
+  String? _deviceError;
 
   /// The result of the last revocation, and whether it failed.
   String? _notice;
@@ -150,6 +151,7 @@ class _SettingsPageState extends State<SettingsPage> {
     for (final node in [
       ..._tabs.values,
       _speech,
+      _reduceAnimations,
       _pair,
       _sources,
       _retryNode,
@@ -231,8 +233,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _pairPhone() async {
-    await showDialog<void>(
-      context: context,
+    await showDvlDialog<void>(
+      context,
       builder: (_) => PairingDialog(client: widget.client),
     );
     await _load(); // the phone paired meanwhile shows up
@@ -269,8 +271,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _revoke(PairedDevice device) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
+    final confirmed = await showDvlDialog<bool>(
+      context,
       builder: (_) => _ConfirmRevoke(device: device),
     );
     if (confirmed != true || !mounted) return;
@@ -310,18 +312,17 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  /// Turns the built-in speech on or off, at once and for this device. Turned on, it reads the row.
-  Future<void> _setSpeech(bool on) async {
-    final settings = DeviceSettingsScope.of(context);
-    setState(() => _speechError = null);
+  /// Runs [change], which applies a setting of this device at once and saves it. The built-in speech,
+  /// turned on, reads the row.
+  void _changeDevice(VoidCallback change) {
+    setState(() => _deviceError = null);
     try {
-      await settings.setSpeech(on);
-      if (mounted) announce(context, 'Setting applied.');
+      change();
+      announce(context, 'Setting applied.');
     } on FileSystemException catch (e) {
-      if (!mounted) return;
       final text =
           'The setting could not be saved: ${e.message}. It applies until DVL quits.';
-      setState(() => _speechError = text);
+      setState(() => _deviceError = text);
       announce(context, text);
     }
   }
@@ -420,10 +421,12 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// The panel of « Accessibility » (T20): the built-in speech synthesis, for a person with no screen
-  /// reader. Off by default: with a screen reader on, both would speak.
+  /// reader (off by default: with a screen reader on, both would speak), and « Reduce animations », for
+  /// a person whom movement makes unwell.
   Widget _accessibilityPanel() {
-    final on = DeviceSettingsScope.of(context).speech;
-    final error = _speechError;
+    final settings = DeviceSettingsScope.of(context);
+    final DeviceSettings(:speech, :reduceAnimations) = settings;
+    final error = _deviceError;
     return ListView(
       // Room for the focus ring around the rows.
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
@@ -433,11 +436,23 @@ class _SettingsPageState extends State<SettingsPage> {
         SettingRow(
           node: _speech,
           label: 'Speech',
-          toggled: on,
+          toggled: speech,
           name: 'Speech',
           description: 'Reads aloud the element that gets the focus. Not with a screen reader (NVDA, Orca): both would speak.',
-          trailing: SettingSwitch(on: on),
-          onPressed: () => _setSpeech(!on),
+          trailing: SettingSwitch(on: speech),
+          onPressed: () => _changeDevice(() => settings.setSpeech(!speech)),
+        ),
+        const SizedBox(height: SettingRow.gap),
+        SettingRow(
+          node: _reduceAnimations,
+          label: 'Reduce animations',
+          toggled: reduceAnimations,
+          name: 'Reduce animations',
+          description: 'Nothing moves in the interface: every change is instant. The controls of the player stay on screen instead of hiding by themselves.',
+          trailing: SettingSwitch(on: reduceAnimations),
+          onPressed: () => _changeDevice(
+            () => settings.setReduceAnimations(!reduceAnimations),
+          ),
         ),
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
@@ -672,10 +687,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ] else if (devices == null)
           Align(
             alignment: Alignment.centerLeft,
-            child: Semantics(
-              label: 'Loading the paired phones',
-              child: const CircularProgressIndicator(),
-            ),
+            child: LoadingSign('Loading the paired phones'),
           )
         else if (devices.isEmpty)
           const _Status(icon: Icons.phonelink_off, text: 'No phone is paired.')

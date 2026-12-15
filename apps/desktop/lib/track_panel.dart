@@ -267,14 +267,7 @@ class SubtitleTracks {
 /// Opens the track panel over the player (T15): [builder] builds it, so it follows the tracks while it
 /// is open. Back closes it, and the focus goes back to the button that opened it.
 Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
-    showDialog<void>(
-      context: context,
-      // The `background` role at 70 % (ui-spec 6.11).
-      barrierColor: DvlTheme.of(context)
-          .color(ColorRole.background)
-          .withValues(alpha: 0.7),
-      builder: builder,
-    );
+    showDvlDialog<void>(context, builder: builder);
 
 /// « Subtitles and audio » (T15), in two columns. Subtitles: « Off », the tracks inside the media, then
 /// the files next to the video. Audio: the audio tracks of the media. What plays is marked with a check.

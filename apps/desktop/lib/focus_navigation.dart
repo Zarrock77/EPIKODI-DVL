@@ -9,6 +9,19 @@ final backKeys = {
   LogicalKeyboardKey.backspace,
 };
 
+/// The keys Flutter maps to activate the focused element.
+final _activateKeys = {
+  LogicalKeyboardKey.enter,
+  LogicalKeyboardKey.numpadEnter,
+  LogicalKeyboardKey.space,
+  LogicalKeyboardKey.select,
+  LogicalKeyboardKey.gameButtonA,
+};
+
+/// Whether the focus is in a text field.
+bool _typing(BuildContext? focused) =>
+    focused?.findAncestorWidgetOfExactType<EditableText>() != null;
+
 /// Goes back to the previous screen: closes the dialog or the page on top. Nothing on the first one.
 class BackIntent extends Intent {
   const BackIntent({this.whileTyping = true});
@@ -28,8 +41,7 @@ class BackAction extends ContextAction<BackIntent> {
 
   @override
   bool isEnabled(BackIntent intent, [BuildContext? context]) =>
-      intent.whileTyping ||
-      context?.findAncestorWidgetOfExactType<EditableText>() == null;
+      intent.whileTyping || !_typing(context);
 
   @override
   Object? invoke(BackIntent intent, [BuildContext? context]) {
@@ -102,10 +114,26 @@ void _restoreParkedFocus() {
 /// - a text field keeps Left and Right for the cursor, but Up and Down leave it;
 /// - the directional navigation mode makes a slider keep only Left and Right too (it takes the four
 ///   arrows otherwise), and lets a disabled control get the focus, so it can still be read out.
+///
+/// Held down, the arrows repeat, but Enter and Back act once ([_dropRepeats]).
 class FocusNavigation extends StatelessWidget {
   const FocusNavigation({super.key, required this.child});
 
   final Widget child;
+
+  /// Drops the repeats of a held Enter or Back. Otherwise the press that opens a dialog also answers it,
+  /// then opens it again: the screen flashes 15 times per second (WCAG 2.3.1 allows 3). In a text field,
+  /// Space and Backspace keep writing and deleting.
+  static KeyEventResult _dropRepeats(FocusNode _, KeyEvent event) {
+    final key = event.logicalKey;
+    final edits =
+        key == LogicalKeyboardKey.space || key == LogicalKeyboardKey.backspace;
+    return event is KeyRepeatEvent &&
+            (_activateKeys.contains(key) || backKeys.contains(key)) &&
+            !(edits && _typing(primaryFocus?.context))
+        ? KeyEventResult.handled
+        : KeyEventResult.ignored;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +159,15 @@ class FocusNavigation extends StatelessWidget {
             ignoreTextFields: false,
           ),
         },
-        child: Actions(actions: {BackIntent: BackAction()}, child: child),
+        child: Actions(
+          actions: {BackIntent: BackAction()},
+          child: Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onKeyEvent: _dropRepeats,
+            child: child,
+          ),
+        ),
       ),
     );
   }

@@ -92,8 +92,9 @@ Limits found by reading the code (not marked in the code yet):
     when an assistive technology first asks for them and never turns off: another accessibility tool
     (a magnifier, some automation tools) also keeps the overlay from hiding, and it stays so after the
     screen reader quits. With NVDA running it was not checked by hand.
-  - There is no « Reduce animations » setting in the app yet: on Windows the fade always runs and the
-    overlay always hides by itself.
+  - On Windows the animation setting of the system is not followed, for the reason above: only
+    « Reduce animations » of DVL ([settings.md](settings.md#reduce-animations)) stops the fade and the
+    automatic hiding there.
   - « Loading » is libmpv's `buffering`: a stream that buffers again during the playback brings the
     overlay back. The mouse cursor stays visible over a hidden overlay.
   - Checked by the widget tests only, not by hand with a real video.
@@ -151,6 +152,23 @@ Limits found by reading the code (not marked in the code yet):
   ui-spec gives no size for it; the contrast of the text over a bright backdrop, under the veils of
   ui-spec 6.10, was not measured on screen; Down past the last button scrolls the page without
   moving the focus, so the focused button can be out of view until Up brings it back.
+
+## Device settings
+
+- `device_settings.dart` (`shortcut:`): `device.json` is written in place, not through a temporary file:
+  a crash in the middle of a save loses the settings of the device, and the app starts with the defaults
+  ([settings.md](settings.md)).
+
+## Animations
+
+With « Reduce animations » ([default-theme.md](default-theme.md#motion)), a few things are still not
+instant, and Flutter has no setting for them. A tooltip fades in over 150 ms and out over 75 ms, without
+moving; it only opens with the mouse or a long press, never with the keys. In a text field, the cursor
+blinks once per second, the edge takes 167 ms to change colour when the field gets or loses the focus,
+and an error message under it fades in and slides by a quarter of its height, in 167 ms too.
+
+The setting was checked in the real app on Windows on 2026-12-14 (page changes, the grid, a restart), by
+counting the pictures drawn after a key. Not on Linux, nor on a TV, nor over a film that plays.
 
 ## Home screen
 

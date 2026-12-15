@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'daemon_gate.dart' show quitApp;
 import 'focus_style.dart';
@@ -251,8 +252,8 @@ class _ProfilesPageState extends State<ProfilesPage> {
   Future<void> _back() async {
     if (widget.onClose case final close?) return close();
     if (_managing) return _setManaging(false);
-    final quit = await showDialog<bool>(
-      context: context,
+    final quit = await showDvlDialog<bool>(
+      context,
       builder: (_) => const _ConfirmQuit(),
     );
     if (quit == true) widget.onQuit();
@@ -273,10 +274,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
             child: loadError != null
                 ? _LoadError(text: loadError, onRetry: _start)
                 : profiles == null
-                ? Semantics(
-                    label: 'Loading the profiles',
-                    child: const CircularProgressIndicator(),
-                  )
+                ? const LoadingSign('Loading the profiles')
                 : _content(context, profiles),
           ),
         ),

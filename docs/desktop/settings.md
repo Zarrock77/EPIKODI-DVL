@@ -11,7 +11,8 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 There are five sections, in the order of ui-spec 7: Accessibility, Subtitles, Display and themes,
 Devices and remote, then Sources. **Accessibility** (T20) is open when the screen opens, see
-[below](#built-in-speech-setting). **Devices and remote** (T26) holds:
+below: the [built-in speech](#built-in-speech-setting) and
+[Reduce animations](#reduce-animations). **Devices and remote** (T26) holds:
 
 - **Pair a phone**: a row that opens `PairingDialog` ([pairing.md](pairing.md)). The list of phones
   is reloaded when the dialog closes, so a phone paired meanwhile shows up.
@@ -23,7 +24,7 @@ Devices and remote, then Sources. **Accessibility** (T20) is open when the scree
   of the list at once and reloads it. The focus goes to the row that takes its place, to « Pair a
   phone » when none is left, or to **Retry** when the reload fails: it is never lost (ui-spec 8).
 - « No phone is paired. » when the list is empty; while it loads, a progress indicator named
-  « Loading the paired phones ».
+  « Loading the paired phones », or these words with « Reduce animations ».
 - A daemon refusal is written in text with an icon: for the list, its message and a **Retry** row; for
   a revocation, « <name> could not be revoked: <reason> », and the phone stays in the list.
 - The result of a revocation (« Pixel 8 was revoked. » or the refusal) is written under the list with
@@ -48,12 +49,28 @@ colour alone. The row is read « Speech, switch, off » with its description as 
 
 The setting belongs to **this device**, not to a profile and not to the daemon (`DeviceSettings`,
 `lib/device_settings.dart`): a blind person needs it before choosing a profile, and on the startup
-error screen, before the daemon answers. It is a small JSON file, `{"speech": true}`, in the user's
-configuration folder: `%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json`
-(by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
-unreadable file gives the defaults. A file that cannot be written leaves the setting on until the
-app quits, and says so under the row, with an icon, announced (« The setting could not be saved:
+error screen, before the daemon answers. It is a small JSON file,
+`{"speech": true, "reduceAnimations": false}`, in the user's configuration folder:
+`%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json` (by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
+unreadable file gives the defaults, and so does a key that is not in it. Each change writes the whole
+file, with the other setting as it is. A file that cannot be written leaves the change on until the
+app quits, and says so under the rows, with an icon, announced (« The setting could not be saved:
 … »).
+
+## Reduce animations
+
+Below Speech, a second switch row (user story #181, task #484): **Reduce animations**, « Nothing moves
+in the interface: every change is instant. The controls of the player stay on screen instead of hiding
+by themselves. », off by default. It is for a person whom movement makes unwell (WCAG 2.2, criterion
+2.3.3). It applies at once, « Setting applied. » is announced, and it is saved on this device with the
+speech, so it applies from « Who is watching? » on, whoever watches.
+
+`ReduceAnimations` (`lib/device_settings.dart`), above every page and dialog (`MaterialApp.builder`),
+sets `MediaQuery.disableAnimations` when the switch or the system asks for it. The screens read that
+one value, and the theme follows it for the page changes and the Material widgets:
+[default-theme.md](default-theme.md#motion) says what each movement uses.
+The switch shows the choice made in DVL: when the system alone asks, the animations are off and the
+switch stays « Off ».
 
 ## Subtitles
 
@@ -164,7 +181,7 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
   (read in normal case, « Devices and remote »).
 - Each row is one button whose name says what Enter does: « Pair a phone » (with its description as
   hint), « Revoke Pixel 8, 1 of 2 » (a phone row says its place in the list), « Retry », « Manage
-  the sources »; « Speech » is a switch with its toggled state. Each tab is a button, selected when its panel
+  the sources »; « Speech » and « Reduce animations » are switches with their toggled state. Each tab is a button, selected when its panel
   is open.
 - The result of a revocation is announced (`announce`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
@@ -184,8 +201,13 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
 
 - « Accessibility » opens first, its Speech switch off, read « Speech » with its toggled state and
   its hint, « Off » written; Enter turns it on (« On », announced « Setting applied. ») and off;
+- « Reduce animations »: a switch below Speech, off by default, that stops the animations of the app
+  at once and allows them again; on from the last run, it applies on « Who is watching? »; the setting
+  of the system alone stops them too. `device_settings_test.dart` checks the file: read again after a
+  restart, the other setting kept, a file of an older version;
 - turned on, the speech reads the switch at once; turned off, it is silent;
-- a setting that cannot be saved is written and announced, and still applies;
+- a setting that cannot be saved (Speech, « Reduce animations ») is written and announced, and still
+  applies;
 - the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » once
   its tab is open;
 - the empty list;
