@@ -72,6 +72,9 @@ class DeviceSettings extends ChangeNotifier {
 
   /// Applies a change, then writes every setting: the file is replaced whole. Written in one go, so two
   /// quick changes never mix in it.
+  // shortcut: the write holds the interface and is not atomic: fine for a file this small, but a crash
+  // in the middle of it loses the settings ([load] then gives the defaults). If the file grows, write a
+  // temporary file and rename it.
   void _changed() {
     notifyListeners();
     final file = this.file;

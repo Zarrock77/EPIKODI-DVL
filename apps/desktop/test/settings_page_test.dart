@@ -583,9 +583,9 @@ void main() {
     variant: windows,
   );
 
-  testWidgets(
-    'a setting that cannot be saved is written and announced, and still applies',
-    (tester) async {
+  for (final name in ['Speech', 'Reduce animations']) {
+    testWidgets('« $name » that cannot be saved is written and announced, and '
+        'still applies', (tester) async {
       // A file where the folder of the settings should be: it cannot be created.
       final dir = await tester.runAsync(
         () => Directory.systemTemp.createTemp('dvl_settings'),
@@ -597,6 +597,10 @@ void main() {
         file: File('${blocker.path}${Platform.pathSeparator}device.json'),
       );
       await openSettingsScreen(tester, settings: settings);
+      if (name == 'Reduce animations') {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      expect(focused(tester, row(name)), isTrue);
       final announced = recordAnnouncements(tester);
 
       await tester.runAsync(() async {
@@ -605,13 +609,18 @@ void main() {
       });
       await tester.pumpAndSettle();
 
-      expect(settings.speech, isTrue);
+      expect(settings.speech, name == 'Speech');
+      expect(settings.reduceAnimations, name == 'Reduce animations');
+      expect(
+        MediaQuery.disableAnimationsOf(tester.element(row(name))),
+        settings.reduceAnimations,
+      );
+      expect(inRow(name, 'On'), findsOneWidget);
       expect(find.textContaining('could not be saved'), findsOneWidget);
       expect(find.byIcon(Icons.error_outline), findsOneWidget);
       expect(announced.single, startsWith('The setting could not be saved'));
-    },
-    variant: windows,
-  );
+    }, variant: windows);
+  }
 
   testWidgets('the text of the screen has a contrast of 4.5:1 at least', (
     tester,

@@ -155,7 +155,7 @@ screen uses depends on what moves:
 | A snack bar | `snackBarAnimationStyle: DvlMotion.styleOf(context)` |
 | The Material widgets | Nothing to do: `ReduceAnimations` gives `DvlTheme.stillData`, the same theme without the ripple, the growing edge and the tint of the buttons, and with the label of a text field always above it. It also leaves the scroll bars out, as they only fade in and out |
 
-The text fields keep three small animations: see [known-limits.md](known-limits.md#animations).
+The text fields and the tooltips keep a few small animations: see [known-limits.md](known-limits.md#animations).
 
 ## Logo
 

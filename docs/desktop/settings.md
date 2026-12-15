@@ -204,7 +204,8 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
   of the system alone stops them too. `device_settings_test.dart` checks the file: read again after a
   restart, the other setting kept, a file of an older version;
 - turned on, the speech reads the switch at once; turned off, it is silent;
-- a setting that cannot be saved is written and announced, and still applies;
+- a setting that cannot be saved (Speech, « Reduce animations ») is written and announced, and still
+  applies;
 - the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » once
   its tab is open;
 - the empty list;
