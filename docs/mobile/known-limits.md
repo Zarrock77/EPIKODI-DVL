@@ -39,7 +39,8 @@ Part of the [mobile app documentation](README.md).
   shows the address it connected to (the PC's LAN address); the "Pair a phone" dialog of the desktop
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
-- The four tabs of the remote are empty states: no playback command yet (#161 to #164).
+- The Remote tab shows what plays (the now playing card) but has no playback command yet (#161); the
+  Library, Queue and Send tabs are empty states (#163, #164).
 - shortcut: the [player state](player-link.md) reconnects to the same address only: a daemon whose
   address changed during an outage is not found until the app is reopened; to upgrade when that
   happens in use, by looking for the daemon id again while reconnecting.
@@ -51,4 +52,4 @@ Part of the [mobile app documentation](README.md).
   new title and the connection changes, not the position; nothing was cut at 200 % text. **Not
   checked yet** on a real phone.
 - The reconnection of the player state is **not checked yet** on a real phone by turning the Wi-Fi
-  off and on (checked on an emulator, see below).
+  off and on (checked on an emulator, see above).

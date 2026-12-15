@@ -26,6 +26,10 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
   /// The title or state said last, to announce only when it changes, never the position.
   String? _headline;
 
+  /// Counts the returns of the connection: a poster that failed is asked again after each one.
+  int _returns = 0;
+  bool _wasReconnecting = true;
+
   @override
   Widget build(BuildContext context) {
     // A third of the screen at most, then it scrolls: a large text must not push the tab away.
@@ -80,6 +84,9 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
       headline = 'Nothing playing';
     }
     spoken ??= detail == null ? headline : '$headline. $detail';
+
+    if (_wasReconnecting && !reconnecting) _returns++;
+    _wasReconnecting = reconnecting;
 
     final announce = _headline != null && _headline != headline;
     _headline = headline;
@@ -147,9 +154,9 @@ class _NowPlayingCardState extends State<NowPlayingCard> {
         child: path == null
             ? icon
             : Image(
+                key: ValueKey('$path#$_returns'),
                 image: widget.session.image(path),
                 fit: BoxFit.cover,
-                gaplessPlayback: true,
                 errorBuilder: (_, _, _) => icon,
               ),
       ),

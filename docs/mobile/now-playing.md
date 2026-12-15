@@ -24,7 +24,9 @@ the phone reconnects. From one hour, times read `1:02:03`.
 The artwork is the `artwork` of the playback state ([daemon events](../daemon/events.md)), 64 dp.
 `DaemonSession.image(path)` reads it from the paired daemon with the device token; only the path and
 the query of the value are used, so the token never goes to another host. Without artwork, or if the
-image cannot be read, an icon takes its place.
+image cannot be read, an icon takes its place. The image is replaced, not kept, when the title
+changes (no `gaplessPlayback`: the previous poster must not stay next to the new title), and it is
+asked again after each return of the connection, so a poster that failed once is retried.
 
 The card does not open anything yet: the full "Now playing" screen of the mockup is out of the scope
 of this story.
@@ -45,4 +47,4 @@ of this story.
 ## Tests
 
 `test/now_playing_card_test.dart`: each state, one sentence and what is announced, artwork read with
-the token and its fallback, no duration, a long title at 200 % on a small phone.
+the token and its fallback, asked again after a reconnection, no duration, a long title at 200 % on a small phone.
