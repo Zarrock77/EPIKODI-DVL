@@ -8,8 +8,8 @@ follow-up ([record](december-follow-up.md)), done in #493.
 A diagram is a fenced `mermaid` block in the Markdown page: `flowchart` for components and pipelines,
 `sequenceDiagram` for messages over time, `erDiagram` for tables. GitHub renders it as it is; the
 MkDocs site renders it through the `pymdownx.superfences` setting of `mkdocs.yml` (installed with
-`mkdocs-material`, no other dependency). The `check-yaml` hook skips `mkdocs.yml`, whose
-`!!python/name` tag it cannot read.
+`mkdocs-material`, no other dependency). The `check-yaml` hook runs with `--unsafe` (syntax check only), because
+it cannot load the `!!python/name` tag of `mkdocs.yml`.
 
 The Mermaid version is pinned in `extra_javascript` of `mkdocs.yml` (11.12.2). The unpinned latest
 11.x (11.17.2 on 2026-12-14) leaves the arrow heads of the sequence diagrams unthemed, almost invisible

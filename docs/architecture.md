@@ -11,13 +11,13 @@ picture. Each flow says what works today and what is planned.
 
 On the local network, with Bearer tokens: the phone sends REST commands and reads to the daemon,
 which announces itself over mDNS; the desktop app reads over REST, holds the `/ws/player` channel
-and receives the media stream (HTTP `Range`). The daemon alone reaches the WebDAV share, TMDB and,
-later, the extensions.
+and receives the media stream (HTTP `Range`). The daemon alone reaches the WebDAV share, TMDB and
+the extensions (child processes it starts).
 
 ```mermaid
 flowchart TB
   accTitle: Components
-  accDescr: The mobile and desktop apps talk to the daemon on the local network. The daemon reaches the WebDAV share, TMDB and, later, the extensions.
+  accDescr: The mobile and desktop apps talk to the daemon on the local network. The daemon reaches the WebDAV share, TMDB and the extensions.
   mobile["Mobile app<br/>Flutter, Android<br/>remote control"]
   desktop["Desktop app<br/>Flutter<br/>UI + media_kit"]
   daemon["Daemon (mediad)<br/>Python, FastAPI<br/>library, profiles, playback state,<br/>extensions, API<br/>SQLite database in ~/.mediad/"]
@@ -27,7 +27,7 @@ flowchart TB
   daemon -->|"media stream (HTTP Range)"| desktop
   daemon --> share["WebDAV share<br/>media files"]
   daemon --> tmdb["TMDB<br/>API"]
-  daemon --> ext["Extensions<br/>child processes, planned"]
+  daemon --> ext["Extensions<br/>child processes"]
 ```
 
 | Component | Role | Durable state it holds | Docs |
@@ -103,7 +103,7 @@ Details: [authentication](daemon/authentication.md).
 ```mermaid
 sequenceDiagram
   accTitle: Adding a source and building the library
-  accDescr: The desktop app adds a source, the daemon walks the share, asks TMDB and writes the rows to SQLite.
+  accDescr: The desktop app adds a source, the daemon walks the share, writes the rows to SQLite, then asks TMDB and writes the metadata.
   participant D as Desktop app
   participant M as Daemon
   participant W as WebDAV share
@@ -111,8 +111,9 @@ sequenceDiagram
   participant S as SQLite
   D->>M: POST /sources
   M->>W: PROPFIND
-  M->>T: search
   M->>S: rows (media)
+  M->>T: search
+  M->>S: metadata
 ```
 
 1. The desktop app registers a WebDAV URL and its credentials (`POST /sources`, local token only:
