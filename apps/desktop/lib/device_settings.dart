@@ -84,13 +84,14 @@ class DeviceSettings extends ChangeNotifier {
     await _changed();
   }
 
-  /// Tells the screens, then writes every setting: a save never loses the others.
+  /// Tells the screens, then writes every setting: a save never loses the others. Written in one go
+  /// (synchronously): two quick changes never mix in the file, and the last one stays.
   Future<void> _changed() async {
     notifyListeners();
     final file = this.file;
     if (file == null) return;
-    await file.parent.create(recursive: true);
-    await file.writeAsString(
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
       jsonEncode({
         'speech': _speech,
         'voice': ?_voiceOptions.voice,

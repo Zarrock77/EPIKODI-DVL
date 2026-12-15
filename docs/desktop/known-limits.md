@@ -108,6 +108,8 @@ Limits found by reading the code (not marked in the code yet):
     file with that flag was played by hand: that mark is checked by widget tests only. The rest of the
     panel was checked by hand on Windows on 2026-12-05, with `test5.mkv` (audio and embedded subtitle
     tracks, delay) and Tears of Steel (its two `.srt` files).
+  - « External file » compares the words of the rows (#452): a subtitle file whose language is unknown
+    is written with its file name, so it never gets it, even when a track of the media is the same.
   - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
     of the media, under its file name.
   - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws

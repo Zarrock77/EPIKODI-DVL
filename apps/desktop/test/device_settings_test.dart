@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -65,6 +66,26 @@ void main() {
       expect(notified, 2);
     },
   );
+
+  test('quick changes are saved in order, and none of them fails', () async {
+    final settings = DeviceSettings(speech: true, file: file);
+    final saves = <Future<void>>[];
+    // Left held on « Volume », without waiting for the saves.
+    for (final volume in speechVolumes.reversed.skip(1)) {
+      final options = VoiceOptions(
+        voice: volume % 20 == 0 ? 'Microsoft Zira Desktop' : null,
+        volume: volume,
+      );
+      saves.add(settings.setVoiceOptions(options));
+      // Already whole in the file: the next change cannot mix with it.
+      final saved = jsonDecode(file.readAsStringSync()) as Map;
+      expect((saved['voice'], saved['volume']), (options.voice, volume));
+    }
+    await Future.wait(saves);
+    final read = await DeviceSettings.load(file);
+    expect(read.speech, isTrue);
+    expect(read.voiceOptions, const VoiceOptions(volume: 10));
+  });
 
   test(
     'switching the speech keeps the voice, the speed and the volume',

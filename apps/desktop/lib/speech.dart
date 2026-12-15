@@ -93,9 +93,13 @@ SystemVoice? systemVoice(VoiceOptions Function() options) => Platform.isLinux
 /// replace it by a binding if the built-in speech is kept.
 @visibleForTesting
 class SpeechDispatcherVoice implements SystemVoice {
-  SpeechDispatcherVoice(this.options);
+  SpeechDispatcherVoice(this.options, {this.run = Process.run});
 
   final VoiceOptions Function() options;
+
+  /// Runs `spd-say`; the tests replace it.
+  final Future<ProcessResult> Function(String command, List<String> arguments)
+  run;
 
   /// Read once, to know whether the chosen voice is still installed; read again by [englishVoices].
   Future<List<SpeechVoice>>? _voices;
@@ -107,13 +111,8 @@ class SpeechDispatcherVoice implements SystemVoice {
         ? const <SpeechVoice>[]
         : await (_voices ??= englishVoices());
     try {
-      await Process.run('spd-say', [
-        '--cancel',
-      ]); // the previous sentence is cut
-      await Process.run(
-        'spd-say',
-        speechDispatcherArguments(text, options, installed),
-      );
+      await run('spd-say', ['--cancel']); // the previous sentence is cut
+      await run('spd-say', speechDispatcherArguments(text, options, installed));
     } on ProcessException catch (e) {
       debugPrint('Speech synthesis unavailable: ${e.message}');
     }
@@ -122,13 +121,16 @@ class SpeechDispatcherVoice implements SystemVoice {
   @override
   Future<List<SpeechVoice>> englishVoices() => _voices = () async {
     try {
-      final result = await Process.run('spd-say', ['--list-synthesis-voices']);
+      final result = await run('spd-say', ['--list-synthesis-voices']);
       if (result.exitCode == 0) {
         return speechDispatcherVoices(result.stdout as String);
       }
       debugPrint('Speech synthesis: no list of voices: ${result.stderr}');
     } on ProcessException catch (e) {
       debugPrint('Speech synthesis unavailable: ${e.message}');
+    } on FormatException catch (e) {
+      // A name that is not UTF-8: the speech goes on with the automatic choice.
+      debugPrint('Speech synthesis: unreadable list of voices: ${e.message}');
     }
     return const <SpeechVoice>[];
   }();
@@ -202,6 +204,15 @@ class WindowsVoice implements SystemVoice {
   /// Volume 0 whatever the options: the tests stay silent.
   final bool silent;
 
+  /// The PowerShell lines that make `$out`, the output of the process in UTF-8. By default it has the
+  /// code page of the console, which is not the one Dart reads: the « é » of a voice name was lost, and
+  /// the voice could not be selected by that name.
+  @visibleForTesting
+  static const utf8Output = r'''
+$out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object System.Text.UTF8Encoding $false))
+$out.AutoFlush = $true
+''';
+
   /// The PowerShell lines that make `$voice`. The app is in English: an English voice when one is
   /// installed, else the default one stays.
   @visibleForTesting
@@ -211,8 +222,10 @@ $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $voice.SelectVoiceByHints('NotSet', 'NotSet', 0, [Globalization.CultureInfo]'en-US')
 ''';
 
-  // A voice no longer installed (or disabled) makes SelectVoice fail: the automatic one is used.
+  // A voice no longer installed (or disabled) makes SelectVoice fail: the automatic one is used. Only
+  // [speak] writes the lines it reads, so each one is valid JSON.
   static const _script =
+      utf8Output +
       r'''
 $handle = [Console].GetProperty('ConsoleInputHandle', [System.Reflection.BindingFlags]'NonPublic,Static').GetValue($null, $null)
 $safe = New-Object Microsoft.Win32.SafeHandles.SafePipeHandle($handle, $false)
@@ -233,17 +246,19 @@ while ($null -ne ($line = $reader.ReadLine())) {
   }
   $voice.Rate = $sentence.rate
   $voice.Volume = $sentence.volume
-  [Console]::Out.WriteLine("$($voice.Voice.Name)|$($voice.Rate)|$($voice.Volume)")
+  $out.WriteLine("$($voice.Voice.Name)|$($voice.Rate)|$($voice.Volume)")
   if ($sentence.text) { [void]$voice.SpeakAsync($sentence.text) }
 }
 ''';
 
   /// The installed voices whose language is English, one name per line.
-  static const _listScript = r'''
+  static const _listScript =
+      utf8Output +
+      r'''
 Add-Type -AssemblyName System.Speech
 (New-Object System.Speech.Synthesis.SpeechSynthesizer).GetInstalledVoices() |
   Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en' } |
-  ForEach-Object { $_.VoiceInfo.Name }
+  ForEach-Object { $out.WriteLine($_.VoiceInfo.Name) }
 ''';
 
   Future<Process>? _process;
@@ -281,7 +296,7 @@ Add-Type -AssemblyName System.Speech
         '-NonInteractive',
         '-Command',
         _listScript,
-      ]);
+      ], stdoutEncoding: utf8);
       if (result.exitCode == 0) {
         return [
           for (final name in const LineSplitter().convert(
@@ -315,7 +330,7 @@ Add-Type -AssemblyName System.Speech
     ]);
     process.stdin.encoding = utf8;
     process.stdout
-        .transform(const SystemEncoding().decoder)
+        .transform(utf8.decoder)
         .transform(const LineSplitter())
         .listen(_used.add);
     process.stderr

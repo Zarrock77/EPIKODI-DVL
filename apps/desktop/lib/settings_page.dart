@@ -155,8 +155,7 @@ class _SettingsPageState extends State<SettingsPage> {
       FocusNode(debugLabel: 'Speech $name'),
   ];
 
-  /// The English voices of the system, asked for when the rows under « Speech » first show; null
-  /// until they come.
+  /// The English voices of the system, asked for once the speech is on; null until they come.
   List<SpeechVoice>? _voices;
   var _voicesAsked = false;
 
@@ -168,6 +167,12 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (DeviceSettingsScope.of(context).speech) _askVoices();
   }
 
   @override
@@ -367,8 +372,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// Asks the system for its English voices, once: the rows show at once, the list comes later and
-  /// the focus stays where it is.
-  void _askVoices() {
+  /// the focus stays where it is. A list that cannot be read is an empty one.
+  Future<void> _askVoices() async {
     if (_voicesAsked) return;
     _voicesAsked = true;
     final voices = SpeechScope.maybeOf(context)?.voices;
@@ -376,9 +381,13 @@ class _SettingsPageState extends State<SettingsPage> {
       _voices = const [];
       return;
     }
-    voices().then((list) {
-      if (mounted) setState(() => _voices = list);
-    });
+    var list = const <SpeechVoice>[];
+    try {
+      list = await voices();
+    } on Exception catch (e) {
+      debugPrint('Speech synthesis: no list of voices: $e');
+    }
+    if (mounted) setState(() => _voices = list);
   }
 
   /// Writes [text] under the list and reads it out: the focus stays on a row, so a live region alone
@@ -508,7 +517,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// The value pickers of the voice, the speed and the volume of the speech, with [current].
   List<Widget> _voiceOptionRows(VoiceOptions current) {
-    _askVoices();
     final voices = _voices;
     // Until the list comes, the saved voice is shown by its name. Once it is there, a voice that is
     // no longer installed shows as « Automatic », the voice heard; it stays saved.

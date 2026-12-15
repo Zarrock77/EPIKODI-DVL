@@ -68,8 +68,9 @@ switch (#451):
   below; a file that cannot be written leaves the value applied until the app quits, and says so
   under the rows, announced after the value.
 - The list of voices is asked from the system (`SystemVoice.englishVoices`, through
-  `BuiltInSpeech.voices`) the first time the rows show: they do not wait for it, and the focus does
-  not move when it comes. Until then, a saved voice is shown by its full name. Once the list is
+  `BuiltInSpeech.voices`) once, when the page opens with the speech on or when it is turned on: the
+  rows do not wait for it, and the focus does not move when it comes. A list that cannot be read is
+  an empty one. Until then, a saved voice is shown by its full name. Once the list is
   there, a saved voice that is no longer installed shows as « Automatic », the voice heard; it
   stays saved, in case it comes back.
 - Each row is a slider for a screen reader: « Voice, Zira, slider », with the values Left and Right
@@ -90,7 +91,8 @@ The same file keeps the voice, the speed and the volume of the speech (#450, `Vo
 the automatic choice; `speed` is Very slow to Very fast (`verySlow`, `slow`, `normal`, `fast`,
 `veryFast`), `normal` by default; `volume` is 10 to 100 by 10, 100 by default. Each value missing or
 unknown gives its default and leaves the others, so the file of an older version (`{"speech": true}`)
-still works. Every change writes the four values: turning the speech off keeps the voice. How they
+still works. Every change writes the four values: turning the speech off keeps the voice. Each save is
+written in one go, so quick changes (Left held on a picker) are saved in order and never mix. How they
 are applied is in [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis).
 
 ## Subtitles
@@ -224,7 +226,7 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
 - the voice, the speed and the volume, with a fake list of voices: shown only while the speech is
   on, hidden and shown again with their values, the focus kept on the switch; Left and Right change
   each one, saved, and the sentence heard with the new values; an empty list; a list that comes
-  late; a saved voice no longer installed; a save that fails; a long voice name at 150 % text;
+  late or that cannot be read; a saved voice no longer installed; a save that fails; a long voice name at 150 % text;
 - a setting that cannot be saved is written and announced, and still applies;
 - the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » once
   its tab is open;

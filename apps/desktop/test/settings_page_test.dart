@@ -708,6 +708,24 @@ void main() {
       variant: windows,
     );
 
+    testWidgets('a list that cannot be read gives Automatic alone', (
+      tester,
+    ) async {
+      final settings = DeviceSettings(
+        speech: true,
+        voiceOptions: VoiceOptions(voice: david.name),
+      );
+      await openSettingsScreen(
+        tester,
+        settings: settings,
+        spoken: [],
+        voices: () async => throw const FormatException('not UTF-8'),
+      );
+      expect(find.text('Automatic'), findsOneWidget);
+      expect(find.text(david.name), findsNothing);
+      expect(settings.voiceOptions.voice, david.name); // stays saved
+    }, variant: windows);
+
     testWidgets(
       'the rows do not wait for the list, and the focus stays when it comes',
       (tester) async {

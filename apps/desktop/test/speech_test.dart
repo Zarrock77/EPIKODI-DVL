@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -93,6 +94,18 @@ void main() {
     skip: Platform.isWindows ? false : 'the Windows voice only',
   );
 
+  test('the Windows voice names keep their accents', () async {
+    final result = await Process.run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '${WindowsVoice.utf8Output}\n'
+          r'$out.WriteLine("Andr$([char]0xE9)")',
+    ], stdoutEncoding: utf8);
+    expect(result.stderr, isEmpty);
+    expect((result.stdout as String).trim(), 'André');
+  }, skip: Platform.isWindows ? false : 'the Windows voice only');
+
   test('a Windows voice is shown by its short name', () {
     expect(windowsVoiceLabel('Microsoft Zira Desktop'), 'Zira');
     expect(windowsVoiceLabel('Microsoft David'), 'David');
@@ -166,6 +179,68 @@ void main() {
         'Englishvoicenamelongerthan25characters',
       ]);
       expect(speechDispatcherVoices(''), isEmpty);
+    });
+
+    // The voices of the Pico module, in the columns `spd-say` prints for every module (25 characters
+    // each): both come from the sources of speech-dispatcher.
+    final pico =
+        [
+              ('NAME', 'LANGUAGE', 'VARIANT'),
+              ('samantha', 'en-US', 'none'),
+              ('serena', 'en-GB', 'none'),
+              ('sabrina', 'de-DE', 'none'),
+              ('virginie', 'fr-FR', 'none'),
+            ]
+            .map(
+              (v) =>
+                  '${v.$1.padLeft(25)}${v.$2.padLeft(25)}${v.$3.padLeft(25)}\n',
+            )
+            .join();
+
+    test('lists the English voices of another engine', () {
+      expect(speechDispatcherVoices(pico).map((v) => v.name), [
+        'samantha',
+        'serena',
+      ]);
+      expect(speechDispatcherVoices('Failed to get voice list.\n'), isEmpty);
+    });
+
+    /// What `spd-say` is run with to read « Home » with [voice], when it answers [list] for its voices.
+    Future<List<String>> runs(String voice, String Function() list) async {
+      final commands = <String>[];
+      await SpeechDispatcherVoice(
+        () => VoiceOptions(voice: voice),
+        run: (command, arguments) async {
+          commands.add([command, ...arguments].join(' '));
+          final asked = arguments.first == '--list-synthesis-voices';
+          return ProcessResult(0, 0, asked ? list() : '', '');
+        },
+      ).speak('Home');
+      return commands;
+    }
+
+    test('reads with the voice chosen, or the automatic one when it is not in the list', () async {
+      expect(await runs('serena', () => pico), [
+        'spd-say --list-synthesis-voices',
+        'spd-say --cancel',
+        'spd-say --synthesis-voice serena -- Home',
+      ]);
+      expect(await runs('English (America)', () => pico), [
+        'spd-say --list-synthesis-voices',
+        'spd-say --cancel',
+        'spd-say --language en -- Home',
+      ]);
+    });
+
+    test('still reads when the list cannot be read', () async {
+      expect(
+        await runs('serena', () => throw const FormatException('not UTF-8')),
+        [
+          'spd-say --list-synthesis-voices',
+          'spd-say --cancel',
+          'spd-say --language en -- Home',
+        ],
+      );
     });
   });
 

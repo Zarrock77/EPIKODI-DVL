@@ -137,14 +137,15 @@ How it works (`lib/speech.dart`):
     so a voice name is data, never code. A voice that is no longer installed makes `SelectVoice`
     fail: the process takes the automatic voice and goes on. The list comes from
     `GetInstalledVoices()`, English and enabled only, shown by their short name (« Microsoft Zira
-    Desktop » is « Zira »).
+    Desktop » is « Zira »). Both scripts write in UTF-8 (`utf8Output`), so a name keeps its accents.
   - Linux: `--synthesis-voice <name>` in place of `--language en` when the voice is in the list of
     `spd-say --list-synthesis-voices` (English ones only), read once; else the automatic choice.
 - The switch's description says not to use it with a screen reader: both would speak.
 
 Tests: `test/speech_test.dart` (on Windows, the real voice process, silent, over several sentences,
 then with a change of voice and speed between two sentences and a voice that is not installed; the
-`spd-say` arguments of each option and its list of voices; what is said for each role and state, the startup error with its button, a volume from the phone, a
+`spd-say` arguments of each option, its list of voices for two engines, and what is run when the voice
+is not in it or when it cannot be read; what is said for each role and state, the startup error with its button, a volume from the phone, a
 result after its panel closed, nothing with the switch off), `test/settings_page_test.dart` (the
 switch) and, in the test of each screen, the sentences heard on that screen with a fake voice.
 
