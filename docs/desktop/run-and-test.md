@@ -84,11 +84,21 @@ posters are not loaded in them.
   profile focused on a fresh install; the arrows, the focus look and Enter that opens the home screen
   of that profile; Back that asks « Quit DVL? » with Cancel focused; a refused choice written out and
   announced; Retry when the profiles cannot be read; the speech synthesis of the cards.
+- `profile_code_test.dart`: the code asked to leave a child profile, right, wrong, after too many
+  attempts and incomplete; Back, Cancel and Backspace; the name, the value and the focus of each box;
+  what is hidden and what is read out, with the screen reader and the speech synthesis; adding and
+  managing the profiles refused while a child is active; the whole switch with the keys of the phone
+  alone, and Home with the rows of the new profile; 150 % text.
 - `profile_form_test.dart` (9 tests): a creation with the keys (name, avatar chosen with the arrows,
   « Chosen » written, the credit, the new profile focused); a name refused by the daemon, under the
   field and announced; an empty name; Cancel; the manage mode, a rename with a new avatar and Back out
   of the manage mode; a refused change; a deletion confirmed after a first Cancel; the last profile
   refused; the form without the avatar list.
+- `child_profile_form_test.dart`: a child profile created with the arrows and OK (the name typed); two
+  codes that differ, or missing; a change and a deletion that ask the present code; a new code, and a
+  child that becomes an adult; each refusal next to its row; the manage mode that stops when the
+  active profile becomes a child; the role in the menu; the Series grid read again for the child;
+  150 % text.
 - The tests that open the whole app (`pumpApp` in `fake_client.dart`) choose the active profile on
   « Who is watching? » first. A profile of the fake client has an avatar: its image request goes to
   the test binding, which answers 400 without any network, so the initial is drawn and Flutter
@@ -107,8 +117,8 @@ posters are not loaded in them.
   and `DELETE /devices/{id}` with the token; the reason of a refused revocation.
 - `theme_test.dart`: see [themes.md](themes.md#tests); its text styles and `canvas_test.dart`: see
   [default-theme.md](default-theme.md#tests).
-- `settings_page_test.dart` (34 tests): see [settings.md](settings.md#tests).
-- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (4 tests): see
+- `settings_page_test.dart` (37 tests): see [settings.md](settings.md#tests).
+- `speech_test.dart` (6 tests, one on Windows only) and `device_settings_test.dart` (7 tests): see
   [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis) and
   [settings.md](settings.md#built-in-speech-setting).
 - `daemon_client_test.dart` also covers the profiles (1 more test): the list, no active profile at
@@ -131,13 +141,15 @@ posters are not loaded in them.
 - `daemon_launcher_test.dart` (11 tests): reuse of a running daemon (and its token from the
   environment); start with the port and a 64-hex token, wait and stop; a new token on each start; no start for a remote daemon; early exit; no answer in time; missing executable;
   and the three ways to resolve the command.
-- `focus_navigation_test.dart` (7 tests): Tab follows the reading order and goes on to the profile
+- `reduce_animations_test.dart` (8 tests): see [default-theme.md](default-theme.md#tests).
+- `focus_navigation_test.dart` (10 tests): Tab follows the reading order and goes on to the profile
   chip and the menu at the end of the grid; Escape, Browser Back and Backspace close the pairing dialog of Settings and
   give the focus back to its row; Back leaves a player opened by a play command for the poster that
   had the focus, then goes from the grid to the menu;
   in a text field Backspace deletes, Up and Down leave, Escape still goes back; in the player Up goes from
   Play/Pause to the seek bar, Right there seeks 10 seconds, Down goes back; the focused card has the outline of the ring's width and grows; its growth is instant with
-  animations off. Full screen is not covered (native window, see
+  animations off; a held Enter opens a dialog and stays in it, a held Back goes back once, and in a text field
+  Space and Backspace keep repeating. Full screen is not covered (native window, see
   [keyboard-navigation.md](keyboard-navigation.md)).
 - `remote_keys_test.dart` (6 tests): the keys of the phone's remote, through a fake link: every key
   but Home has a keyboard key; Down and Up move the focus on the home screen as the arrows do; OK opens

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/detail_page.dart';
 import 'package:salon_desktop/focus_navigation.dart';
 import 'package:salon_desktop/focus_style.dart';
 import 'package:salon_desktop/main.dart';
@@ -105,6 +106,78 @@ void main() {
     },
     variant: windows,
   );
+
+  group('a key held down', () {
+    /// Holds [key] as Windows does: 30 repeats in a second.
+    Future<void> hold(
+      WidgetTester tester,
+      LogicalKeyboardKey key, {
+      VoidCallback? onRepeat,
+    }) async {
+      await tester.sendKeyDownEvent(key);
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 33));
+        await tester.sendKeyRepeatEvent(key);
+        onRepeat?.call();
+      }
+      await tester.sendKeyUpEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'Enter opens a dialog and stays in it: it does not close and open again, which flashes',
+      (tester) async {
+        await openLibrary(tester, ShellSection.settings);
+        await openSettingsTab(tester, 'Devices and remote');
+        await press(tester, LogicalKeyboardKey.arrowDown);
+
+        // Cancel has the focus in the dialog: a repeat would press it.
+        await hold(
+          tester,
+          LogicalKeyboardKey.enter,
+          onRepeat: () => expect(find.text('Revoke Pixel 8?'), findsOneWidget),
+        );
+        expect(find.text('Revoke Pixel 8?'), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.enter); // a new press chooses
+        expect(find.text('Revoke Pixel 8?'), findsNothing);
+      },
+      variant: windows,
+    );
+
+    testWidgets('Back goes back once', (tester) async {
+      await openLibrary(tester);
+      await press(tester, LogicalKeyboardKey.enter);
+      expect(find.byType(MoviePage), findsOneWidget);
+
+      await hold(tester, LogicalKeyboardKey.escape);
+      expect(find.byType(MoviePage), findsNothing);
+      expect(focused(tester, tile('Big Buck Bunny')), isTrue); // not the menu
+    }, variant: windows);
+
+    testWidgets(
+      'in a text field, Space and Backspace keep writing and deleting, Enter submits once',
+      (tester) async {
+        final text = TextEditingController(text: 'Camille');
+        addTearDown(text.dispose);
+        await openPushed(tester, TextField(controller: text, autofocus: true));
+
+        /// Whether the app takes the repeat of [key]. Otherwise the system writes its character.
+        Future<bool> takes(LogicalKeyboardKey key) async {
+          await tester.sendKeyDownEvent(key);
+          final taken = await tester.sendKeyRepeatEvent(key);
+          await tester.sendKeyUpEvent(key);
+          return taken;
+        }
+
+        expect(await takes(LogicalKeyboardKey.space), isFalse);
+        expect(await takes(LogicalKeyboardKey.enter), isTrue);
+        await hold(tester, LogicalKeyboardKey.backspace);
+        expect(text.text, isEmpty);
+        expect(find.byType(TextField), findsOneWidget); // still on the page
+      },
+      variant: windows,
+    );
+  });
 
   testWidgets('Back closes a dialog and gives the focus back to its row', (
     tester,

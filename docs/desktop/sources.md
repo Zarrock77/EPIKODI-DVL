@@ -103,7 +103,8 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 - The scan state is text with an icon, never a colour; "Use this folder" is disabled on the drive
   list (nothing to save there) and stays focusable so it can be read.
 - No animation is added; the focus ring and the card growth are those of
-  [focus_style.dart](keyboard-navigation.md), which follow the system setting to disable animations.
+  [focus_style.dart](keyboard-navigation.md), which follow « Reduce animations »
+  ([settings.md](settings.md#reduce-animations)).
 
 ## Tests
 

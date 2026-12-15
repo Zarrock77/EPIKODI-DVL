@@ -35,7 +35,7 @@ what it knew with it.
                "artwork": "/images/7?size=thumb"},
   "volume": {"level": 70, "muted": false},
   "queue": {"items": [{"media_id": "42", "title": "Spring"}], "index": 0},
-  "profile_id": null
+  "profile_id": 1
 }
 ```
 
@@ -49,7 +49,7 @@ what it knew with it.
   a placeholder.
 - `volume` is `null` until the player reports one; the last value is kept when the player leaves.
 - `queue` holds the item that plays, or nothing (`"items": [], "index": null`).
-- `profile_id` stays `null` until profiles exist (#130).
+- `profile_id` is the active profile ([profiles.md](profiles.md#active-profile)), `null` before the TV chose one.
 
 `GET /player` gives the same state: `connected`, `state` (the `playback` above), `volume` and `queue`
 (see [api.md](api.md)).
@@ -68,6 +68,7 @@ what it knew with it.
 | `playback.error` | The player cannot open or decode the media | `{"type": "playback.error", "seq": 6, "code": "decode", "detail": "the audio track cannot be read"}` |
 | `volume` | Volume or mute changed | `{"type": "volume", "seq": 5, "level": 40, "muted": false}` |
 | `queue` | The queue changed (a media starts or stops) | `{"type": "queue", "seq": 8, "items": [], "index": null}` |
+| `profile.changed` | The active profile is another one (activated, or the previous one was deleted), or was itself changed (renamed, or made a child). The client reads `GET /profiles/active` and what it shows of the library again | `{"type": "profile.changed", "seq": 11, "profile_id": 2}` |
 | `profile.settings_changed` | `PATCH /profiles/{profile_id}/settings` changed at least one key of a profile. The client reads `GET /profiles/{profile_id}/settings` again (the TV applies the theme of the active profile) | `{"type": "profile.settings_changed", "seq": 10, "profile_id": 1}` |
 
 `reason` is `stopped`, `ended` or `error`. The reason `error` also covers a player that disconnects,
@@ -94,8 +95,7 @@ playback.stopped    seq 8   reason "stopped"
 queue               seq 9   empty
 ```
 
-The other event types of the ADR (`library.changed`, `scan.progress`,
-`profile.changed`, `extension.changed`) are added by the stories that produce them.
+The other event types of the ADR (`library.changed`, `scan.progress`, `extension.changed`) are added by the stories that produce them.
 
 ## A slow client
 
@@ -115,8 +115,8 @@ handshake (see [authentication](authentication.md#revocation)).
 - `mediad.playback.events.EventHub`: numbers the events, holds one queue per client and serves
   `/ws/events`.
 - `mediad.playback.player.PlayerChannel`: turns the player reports into the state and the events.
-- `profile.settings_changed` is published by the settings route (`mediad/api/profiles.py`), tested in
-  `daemon/tests/test_profiles.py`.
+- `profile.changed` and `profile.settings_changed` are published by the profile routes
+  (`mediad/api/profiles.py`), tested in `daemon/tests/test_profiles.py`.
 - `daemon/tests/test_events.py`: the handshake, the snapshot in each state, a whole playback (order
   and `seq` without a gap), several clients, a reconnection during a playback, a client that does not
   read, a revoked device closed with `1008` while the others stay, and messages from a client ignored.

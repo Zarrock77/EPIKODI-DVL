@@ -56,14 +56,16 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
 | `lib/canvas.dart` | `TvCanvas`: lays the app out on the 1920 × 1080 canvas and scales it to the screen (see [default-theme.md](default-theme.md#scale)) |
 | `lib/theme.dart` | `DvlTheme` with its colour roles, text styles, focus ring and motion; the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
-| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`) |
+| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`), `showDvlDialog` and `LoadingSign`, which follow « Reduce animations » |
 | `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
-| `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, save, delete after a confirmation |
+| `lib/profile_code.dart` | `CodeField` (one box per digit) and `ProfileCodePage`, the code asked to leave a child profile; `withProfileCode` sends a request that may need it |
+| `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, child profile (maximum rating, code), save, delete after a confirmation |
+| `lib/setting_row.dart` | `SettingRow` and `SettingSwitch` (ui-spec 6.8): the rows of the settings and of the profile form |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
-| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders), `BackIntent`, `BackAction` |
+| `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders, a held Enter or Back that acts once), `BackIntent`, `BackAction` |
 | `lib/focus_style.dart` | The focus look, drawn with the theme's ring: `FocusRing` (the ring of the specification), `FocusableCard` (outline and growth) and `buttonFocus` (the Material buttons) |
 | `lib/player_page.dart` | Full-screen player, the `PlayerOverlay` widget and `AutoHideOverlay` which hides it, `PlayerSubtitles` (the subtitles above the controls), the `PlaybackErrorView` shown when a media cannot be played, and the volume kept between videos (`PlayerVolume`, `PlayerVolumeScope`) |
 | `lib/track_panel.dart` | `TrackPanel` and `showTrackPanel`: « Subtitles and audio » over the player; `SubtitleTracks`, `SubtitleChoice`, `AudioTracks`, and the words of a track (language names, channels, audio description, subtitle files) |
@@ -71,8 +73,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/playback_failure.dart` | `cannotOpen` (whether a libmpv error means the media cannot be opened), `PlaybackFailure` (why: message and code) and `diagnosePlaybackFailure`, which finds the cause |
 | `lib/pairing_dialog.dart` | `PairingDialog`: asks `POST /pairing` and shows the code with its countdown, its QR code and the daemon address |
 | `lib/speech.dart` | `BuiltInSpeech`: the built-in speech synthesis that reads the focus and the announcements on every screen; `announce`; the voices of Linux and Windows (see [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)) |
-| `lib/device_settings.dart` | `DeviceSettings`: the settings of this device (the speech), in a file of the user's configuration folder, and `DeviceSettingsScope` |
-| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); « Accessibility » turns the built-in speech on or off; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme; « Devices and remote » pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; « Sources » opens the sources page |
+| `lib/device_settings.dart` | `DeviceSettings`: the settings of this device (the speech, « Reduce animations »), in a file of the user's configuration folder, `DeviceSettingsScope`, and `ReduceAnimations` that applies the second one to the app |
+| `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); « Accessibility » turns the built-in speech and « Reduce animations » on or off; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme; « Devices and remote » pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; « Sources » opens the sources page |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
@@ -90,7 +92,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/resume_dialog_test.dart` | Widget tests of the resume dialog: when it asks, each button, Cancel and Back, names, speech, 150 % text |
 | `test/salon_app_test.dart` | Widget tests of `SalonApp`: play commands, the volume report, the token of a play command |
 | `test/profiles_page_test.dart` | « Who is watching? » with the same fake client |
+| `test/profile_code_test.dart` | The code of a child profile: right, wrong, too many attempts, Back, the arrows alone, what is read out |
 | `test/profile_form_test.dart` | The profile form: create, change, delete, and their refusals |
+| `test/child_profile_form_test.dart` | A child profile: create, change, delete, its codes, each refusal, the card and the role, the Series grid after a switch |
 | `test/sources_page_test.dart` | Widget tests of the sources page and the folder picker |
 | `test/player_overlay_test.dart` | Widget tests of the overlay (controls, keys, focus, announcements) and of `PlayerVolume` |
 | `test/auto_hide_overlay_test.dart` | Widget tests of the automatic hiding of the overlay, on the fake clock of the tests |
@@ -103,9 +107,10 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
 | `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
-| `test/settings_page_test.dart` | The settings screen with a fake client: the Speech switch, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
+| `test/settings_page_test.dart` | The settings screen with a fake client: the Speech and « Reduce animations » switches, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
 | `test/speech_test.dart` | The built-in speech: what it says for each role and state, an error with its button, a volume from the phone, silence when it is off |
-| `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, an unreadable file, the path of the file |
+| `test/reduce_animations_test.dart` | « Reduce animations » over the whole app: nothing moves after a key, the page fade without it, the loading sign, the speech |
+| `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, the other setting kept, an unreadable file, the path of the file |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 | `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles, the focus ring given to the buttons |
@@ -166,7 +171,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | [player-channel.md](player-channel.md) | The desktop side of `/ws/player`: connection, commands, playback reports |
 | [sources.md](sources.md) | The sources page: adding a local folder or a share, the folder picker, removing a source |
 | [pairing.md](pairing.md) | The pairing dialog: code, countdown, QR code |
-| [settings.md](settings.md) | The settings screen: « Devices and remote » (pair, list and revoke phones), « Sources », « Subtitles » (size, colour, background, delay per profile), « Display and themes » |
+| [settings.md](settings.md) | The settings screen: « Accessibility » (speech, « Reduce animations »), « Devices and remote » (pair, list and revoke phones), « Sources », « Subtitles » (size, colour, background, delay per profile), « Display and themes » |
 | [themes.md](themes.md) | The themes: `DvlTheme`, the `ThemeData` mapping, the loader, the theme of each profile, the contrast check |
 | [default-theme.md](default-theme.md) | The look of the TV: the bundled fonts, the text styles, the scale of the interface, the text size, the colour roles, the focus ring, the motion and the logo |
 | [keyboard-navigation.md](keyboard-navigation.md) | Keys, the shared focus manager, the focus look, full screen |

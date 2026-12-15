@@ -34,7 +34,8 @@ def migrations(folder: Path = MIGRATIONS) -> list[Path]:
 
 def connect(path: str) -> sqlite3.Connection:
     """Open `path` (or ":memory:") with the settings of ADR 0005, in autocommit mode."""
-    # Only used from the event loop thread; the check would refuse uvicorn's thread.
+    # One connection, only used from the event loop thread (docs/daemon/database.md); SQLite's own check is off
+    # because the thread that opens it is not the one that runs the loop (tests).
     db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA journal_mode = WAL")  # readers are not blocked by a writing scan (ignored in memory)

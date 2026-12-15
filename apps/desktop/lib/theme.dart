@@ -232,6 +232,9 @@ class DvlMotion {
   /// A row or a grid scrolling to keep the focus in view.
   final scroll = const Duration(milliseconds: 200);
 
+  /// A page appearing over another one, or leaving it (a fade).
+  final pageFade = const Duration(milliseconds: 200);
+
   /// The player overlay appearing or hiding (linear).
   final overlayFade = const Duration(milliseconds: 150);
 
@@ -241,6 +244,34 @@ class DvlMotion {
   /// [duration], or zero when the system or the user asks for no animation.
   static Duration of(BuildContext context, Duration duration) =>
       MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
+
+  /// For the Material calls that ignore [MediaQuery] and take a style instead (a dialog, a snack bar):
+  /// no animation when the system or the user asks for none, else null, their own animation.
+  static AnimationStyle? styleOf(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? AnimationStyle.noAnimation
+      : null;
+}
+
+/// The page change of the whole app (ui-spec 11): the page on top fades in, and out when it closes.
+/// Given by the theme, so every [MaterialPageRoute] uses it.
+class DvlPageTransitions extends PageTransitionsBuilder {
+  const DvlPageTransitions(this.transitionDuration);
+
+  @override
+  final Duration transitionDuration;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => FadeTransition(
+    opacity: animation.drive(CurveTween(curve: const DvlMotion().curve)),
+    child: child,
+  );
 }
 
 /// A theme of the app, loaded from a theme file (`docs/design/theme-format.md`): colour roles, fonts,
@@ -398,9 +429,13 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
   }
 
   /// The Material theme: the roles mapped as ui-spec 2.3 says, and this extension.
-  late final ThemeData data = _data();
+  late final ThemeData data = _data(still: false);
 
-  ThemeData _data() {
+  /// [data] for « Reduce animations »: the page changes and the Material widgets that ignore
+  /// [MediaQuery.disableAnimationsOf] are instant too.
+  late final ThemeData stillData = _data(still: true);
+
+  ThemeData _data({required bool still}) {
     final colorScheme = ColorScheme(
       brightness: Brightness.dark,
       primary: color(ColorRole.accent),
@@ -421,9 +456,24 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
     // dialog) gets them too: headlines are dialog titles, labels are button labels.
     final styles = text;
     // Every Material button shows the focus on its edge, in the colour and width of the ring.
-    final buttons = buttonFocus(color(ColorRole.focus), focus.width);
+    final edge = buttonFocus(color(ColorRole.focus), focus.width);
+    // Still: the edge appears at once, and no tint, which always fades in; the edge shows the focus.
+    final buttons = still
+        ? edge.copyWith(
+            animationDuration: Duration.zero,
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+          )
+        : edge;
+    final pages = DvlPageTransitions(still ? Duration.zero : motion.pageFade);
     return ThemeData(
       useMaterial3: true,
+      pageTransitionsTheme: PageTransitionsTheme(
+        builders: {
+          for (final platform in TargetPlatform.values) platform: pages,
+        },
+      ),
+      // No ripple from the point pressed.
+      splashFactory: still ? NoSplash.splashFactory : null,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: color(ColorRole.background),
       fontFamily: textFont,
@@ -451,8 +501,12 @@ class DvlTheme extends ThemeExtension<DvlTheme> {
       iconButtonTheme: IconButtonThemeData(style: buttons),
       // Material draws the label above a filled field at 75 % of its size: 32 gives the 24 of the
       // smallest text (ui-spec 4).
-      inputDecorationTheme: const InputDecorationThemeData(
-        floatingLabelStyle: TextStyle(fontSize: 24 / 0.75),
+      inputDecorationTheme: InputDecorationThemeData(
+        floatingLabelStyle: const TextStyle(fontSize: 24 / 0.75),
+        // Always above the field, so it does not move there when the field gets the focus.
+        floatingLabelBehavior: still
+            ? FloatingLabelBehavior.always
+            : FloatingLabelBehavior.auto,
       ),
       // ui-spec 6.11: a `surface` box with a `border` edge, over the `background` at 70 %.
       dialogTheme: DialogThemeData(

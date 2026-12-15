@@ -46,14 +46,16 @@ from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
 from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
+from ..profiles.parental import location_allowed, path_allowed
 from ..profiles.progress import ProgressRecorder
 from . import mdns
-from .auth import CODE_TTL, Auth, PairingBlocked, refuse
+from .attempts import TooManyAttempts
+from .auth import CODE_TTL, Auth, refuse
 from .catalogue import add_catalogue_routes, artwork_of
 from .errors import ApiError, install_error_codes
 from .extensions import add_extension_routes
 from .mdns import Registrar, ZeroconfRegistrar
-from .profiles import add_profile_routes
+from .profiles import add_profile_routes, current_profile_id
 
 # Major version of the API (ADR 0003, section 5): in GET /health, the OpenAPI info and the mDNS TXT record.
 API_VERSION = 1
@@ -337,8 +339,8 @@ def create_app(
         return JSONResponse({"detail": str(exc), "code": exc.code}, status_code=409)
 
     add_catalogue_routes(app, db, any_token, image_folder)
-    events = EventHub(lambda: player.snapshot())
-    add_profile_routes(app, db, any_token, local_only, events.publish)
+    events = EventHub(lambda: {**player.snapshot(), "profile_id": current_profile_id(db)})
+    add_profile_routes(app, db, any_token, local_only, events.publish, clock)
     # Extensions live in the data folder next to the database; in memory, in a temporary folder.
     data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
     extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)
@@ -578,7 +580,7 @@ def create_app(
         ip = conn.client.host if conn.client else "?"
         try:
             paired = auth.pair(request.code, request.device_name, ip)
-        except PairingBlocked as exc:
+        except TooManyAttempts as exc:
             log.warning("pairing blocked for %s: too many wrong codes, retry in %d s", ip, exc.retry_after)
             raise HTTPException(429, str(exc), headers={"Retry-After": str(exc.retry_after)}) from exc
         if paired is None:
@@ -671,6 +673,8 @@ def create_app(
         source = get_source(source_id)
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
+        if not path_allowed(db, source.id, path):  # answered like a file the source does not have
+            raise HTTPException(404, "the source has no such file")
         if source.kind == "local":
             return await asyncio.to_thread(serve_file, source, path)  # disk reads off the event loop
         # The URL is the registered one plus the quoted path: the host can never change (SSRF).
@@ -751,6 +755,8 @@ def create_app(
 
     @app.post("/player/play", dependencies=[Depends(any_token)], tags=["player"])
     async def play(request: PlayRequest) -> Sent:
+        if not location_allowed(db, request.url):  # one answer, for a hidden file as for an unknown one
+            raise HTTPException(404, "the library has no such media")
         return await player.send({"type": "play", "url": request.url, "title": request.title})
 
     @app.post("/player/pause", dependencies=[Depends(any_token)], tags=["player"])

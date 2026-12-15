@@ -14,10 +14,22 @@ daemon's address (`http://192.168.1.20:8000`) and `$TOKEN` a device token
 
 ## How a command travels
 
-```text
-phone ── POST /player/seek {"delta_ms": -10000} ──> daemon ── {"type":"seek","position_ms":110000} ──> TV app
-phone <── 200 {"status": "sent"} ─────────────────── daemon
-phone <── /ws/events playback.position ──────────── daemon <── {"type":"position",...} ───────────── TV app
+A seek of -10 s: the phone calls `POST /player/seek`, the daemon sends the TV app the absolute
+position (`110000` ms here) and answers the phone; the position the player then reports reaches the
+phone as an event.
+
+```mermaid
+sequenceDiagram
+  accTitle: How a command travels
+  accDescr: A seek of minus 10 seconds goes from the phone to the daemon, then to the TV app as an absolute position. The new position comes back as an event.
+  participant P as Phone
+  participant M as Daemon
+  participant T as TV app
+  P->>M: POST /player/seek {"delta_ms": -10000}
+  M->>T: {"type":"seek","position_ms":110000}
+  M-->>P: 200 {"status": "sent"}
+  T->>M: {"type":"position",...}
+  M-->>P: /ws/events playback.position
 ```
 
 - The answer is `200` `{"status": "sent"}` as soon as the daemon has sent the message to the player.
@@ -173,6 +185,10 @@ Body: `{"url": "...", "title": "..."}`, a URL or a file path the player can open
 The player gets `{"type": "play", "url": ..., "title": ...}` and plays it full screen, in place of what
 played. A library item is played from the TV itself for now; a body with a `media_id` comes with #163.
 
+While a child profile is active, only the real location of a file it may see is played
+([profiles.md](profiles.md#what-a-child-profile-sees)); anything else answers `404` `not_found`, and nothing
+reaches the player.
+
 Dart: `api.player.play(body: const PlayRequest(url: url, title: 'Spring'))`.
 
 Events: `playback.started` and `queue` once the player plays it.
@@ -219,20 +235,24 @@ The codes of the whole API, the precise ones first:
 | 409 | `volume_unknown` | A volume change before the player reported its volume |
 | 409 | `name_taken` | A profile created or renamed with the name of another one ([profiles.md](profiles.md)) |
 | 409 | `last_profile` | Deleting the last profile |
+| 409 | `last_adult_profile` | Deleting the last adult profile, or making it a child profile ([profiles.md](profiles.md#child-profiles-and-their-code)) |
 | 409 | `no_active_profile` | A route that needs the active profile before the TV chose one |
 | 502 | `share_login_refused` | `POST /sources/check` or `POST /sources`: the share answered `401` or `403` to the login given (none, wrong, or without access to the folder) |
 | 502 | `not_a_share` | `POST /sources/check` or `POST /sources`: the server answered, but not as a WebDAV folder (another status, or a body that is not XML) |
 | 400 | `unknown_avatar` | A profile with an avatar not listed by `GET /avatars` |
 | 400 | `bad_request` | Any other `400`: a folder path that is not absolute, a stream path that is not one a scan returned |
 | 401 | `unauthorized` | No token, a wrong one, or the token of a revoked phone ([authentication.md](authentication.md)) |
+| 403 | `pin_required` | Leaving, changing or deleting a child profile without its code: send it in the header `X-Profile-Pin` |
+| 403 | `wrong_pin` | The same, with a wrong code |
+| 403 | `child_profile_active` | Creating, changing or deleting a profile while a child profile is active: leave it first |
 | 403 | `forbidden` | A device token on a route for the local token only; a local folder the daemon cannot read |
-| 404 | `not_found` | An unknown source, media, profile or image, or an unknown route |
+| 404 | `not_found` | An unknown source, media, profile or image, or one hidden from the active child profile (a play command included), or an unknown route |
 | 405 | `method_not_allowed` | A method the route does not take |
 | 409 | `conflict` | Any other `409` |
 | 413, 415 | `too_large`, `unsupported_format` | Not returned by any route yet: kept for the uploads of later stories (ADR 0003, section 3) |
 | 416 | `range_not_satisfiable` | A `Range` outside the streamed file ([streaming.md](streaming.md)) |
 | 422 | `invalid_body` | A body or query that does not match the route: a missing field, a wrong type, a value out of range |
-| 429 | `too_many_attempts` | Pairing from an address blocked after wrong codes |
+| 429 | `too_many_attempts` | Pairing from an address blocked after wrong codes, or the code of a child profile after 5 wrong ones. `Retry-After` gives the seconds left |
 | 502 | `source_unreachable` | A share that cannot be reached (unknown host, connection refused, timeout, TLS failure such as a self-signed certificate), or that answers something other than expected while streaming |
 | 500 | `internal` | A bug in the daemon: the detail is only in its log |
 | other | `error` | Any other status |

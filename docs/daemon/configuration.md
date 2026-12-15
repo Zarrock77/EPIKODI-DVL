@@ -56,6 +56,7 @@ Only the generated local token goes to the standard output (see
 | Code cancelled | WARNING | `pairing code cancelled after 30 wrong attempts` |
 | Stream failed | WARNING | `stream a17c95f3: share answered 500` |
 | Share login unreadable | WARNING | `index 3: the stored login cannot be decrypted` ([credentials.md](credentials.md)) |
+| Wrong code of a child profile | WARNING | `wrong code for the child profile 3` |
 | Request refused | WARNING | `refused GET '/sources' from 192.168.0.50 (401)` |
 | Device revoked | INFO | `device revoked: 3f9a1c2b 'Pixel'` |
 | Player connected or gone | INFO | `player connected` |
@@ -66,7 +67,7 @@ Only the generated local token goes to the standard output (see
 | Database too new | ERROR | `cannot start: the database is at schema version 3, this daemon only knows up to 1: ...` |
 | Damaged key file | ERROR | `cannot start: /home/me/.mediad/secret.key holds no valid key: delete it ...` |
 
-Rules: a log line never holds a token, a pairing code, a source login (user name or password) or a media path (tests
+Rules: a log line never holds a token, a pairing code, the code of a child profile, a source login (user name or password) or a media path (tests
 check it), and
 user-supplied text such as a device name is logged escaped (`%r`), so a line break cannot forge a
 line. Nothing is written to a file: redirect the error output (`2> mediad.log`) or read `docker logs`.
