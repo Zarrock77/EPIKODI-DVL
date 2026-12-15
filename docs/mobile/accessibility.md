@@ -38,7 +38,8 @@ the look is in [theme.md](theme.md).
   switch of Settings, on by default, turns it off: TalkBack gets its name, its state and the
   sentence under it, saying that Android can turn off touch vibration for all apps. The choice is
   kept on the phone (`flutter_secure_storage`); if the storage fails, the app goes on and the choice
-  lasts until it is closed. `test/haptics_test.dart` covers it. **Not checked on a real phone.**
+  lasts until it is closed. `test/haptics_test.dart` covers it. Checked on a Galaxy S8 that the setting is
+  there and the buttons work; **how it feels is not checked**, Android gives no count of its vibrations.
 
 - **Track lists**: each row is at least 48 dp; the current track has a check mark and the selected
   state; why there is nothing to choose is a live region; "Close" is a button.

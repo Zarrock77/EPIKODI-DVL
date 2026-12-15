@@ -68,8 +68,14 @@ the 200 % text size.
 
 ## Known limits
 
-- **Not checked on a real phone**, and the time from a press to the TV is not measured yet (target:
-  under 200 ms, [latency benchmark](latency-benchmark.md)).
+- Checked on 2026-12-15 on a Samsung Galaxy S8 (Android 8.0, release build) over Wi-Fi against the
+  Windows desktop app: every key, a held arrow (7 calls in 1.5 s, none after the release), play,
+  pause, 10 s both ways, volume, audio track, subtitles off, and the message of "Nothing playing".
+  **Not checked**: how the vibration feels, and TalkBack by ear.
+- On this phone (740 dp high) the playback, volume and track buttons are below the pad: one scroll
+  reaches them. Their names are not seen at a glance.
+- The time from a press to the TV is measured with the [latency benchmark](latency-benchmark.md)
+  (pause and resume), not with the pad keys: they go through the same daemon and player channel.
 - TalkBack gets a single press from an arrow: a long press from a screen reader would have no release
   to stop the repetition.
 - shortcut: the daemon computes a seek or a volume step from the last report of the TV, so two
