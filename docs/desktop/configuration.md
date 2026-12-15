@@ -13,6 +13,7 @@ Part of the [desktop app documentation](README.md).
 
 The app reads no other environment variable and no file, but the daemon it starts **inherits the whole
 environment of the app**: `MEDIAD_HOST`, `MEDIAD_MDNS`, `TMDB_READ_TOKEN`... set before `flutter run`
-reach the daemon. To let a phone reach it, set `MEDIAD_HOST=0.0.0.0` (not a LAN address: the app asks
+reach the daemon. How a user sets the TMDB token is in
+[the user guide](../user/film-information.md). To let a phone reach it, set `MEDIAD_HOST=0.0.0.0` (not a LAN address: the app asks
 `127.0.0.1`, see [the daemon configuration](../daemon/configuration.md)). The token it generates is never logged
 or put in a URL.

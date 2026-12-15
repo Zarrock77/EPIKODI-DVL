@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
 import httpx
 import pytest
@@ -53,6 +54,29 @@ def test_two_sizes_are_stored_and_the_bytes_served_are_the_bytes_downloaded(tmp_
     show = client.get(f"/series/{client.get('/series').json()['items'][0]['id']}").json()
     assert client.get(show["seasons"][0]["poster"]).content == image_bytes("/t/p/w185/s1.jpg")
     assert show["backdrop"] is None  # TMDB gave none
+
+
+def test_continue_watching_shows_the_poster_of_the_movie_and_of_the_series_of_the_episode(tmp_path):
+    client, _ = _app(tmp_path, FakeTmdb())
+    movie, _ = _alien(client)
+    show = client.get("/series").json()["items"][0]
+    season = client.get(f"/series/{show['id']}").json()["seasons"][0]["id"]
+    episode = client.get(f"/seasons/{season}/episodes").json()["items"][0]
+    client.post("/profiles/1/activate")
+    with closing(sqlite3.connect(tmp_path / "mediad.db", isolation_level=None)) as conn:
+        for media_id, at in ((movie["media_id"], "2026-12-14T10"), (episode["media_id"], "2026-12-14T11")):
+            conn.execute(
+                "INSERT INTO progress (profile_id, media_id, position_ms, duration_ms, watched, updated_at) "
+                "VALUES (1, ?, 60000, 600000, 0, ?)",
+                (media_id, at),
+            )
+    page = client.get("/continue-watching").json()
+    assert [(item["kind"], item["poster"]) for item in page["items"]] == [
+        ("episode", show["poster"]),
+        ("movie", movie["poster"]),
+    ]
+    assert client.get(page["items"][0]["poster"]).content == image_bytes("/t/p/w185/show.jpg")
+    assert page["attribution"] == tmdb.ATTRIBUTION
 
 
 def test_the_same_url_is_stored_once_and_never_downloaded_again(tmp_path):
@@ -159,6 +183,25 @@ def test_two_sources_enriched_at_the_same_time_cache_every_image(tmp_path):
             "SELECT count(*) FROM image WHERE thumb_file IS NULL OR large_file IS NULL"
         ).fetchone() == (0,)
     assert not list((tmp_path / "cache" / "images").glob("*.part"))
+
+
+@pytest.mark.parametrize(("broken", "end"), [(False, "done"), (True, "failed")])
+def test_the_enrichment_runs_until_its_images_are_there(tmp_path, monkeypatch, broken, end):
+    """A client reads the library again when the state leaves `running`: the posters must answer then."""
+    seen = []
+    client, source = _app(tmp_path, FakeTmdb())
+    download = images.download
+
+    async def watched(*args):
+        seen.append(client.get(f"/sources/{source}/index").json()["enrichment"]["state"])
+        if broken:
+            raise RuntimeError("unexpected")
+        return await download(*args)
+
+    monkeypatch.setattr(images, "download", watched)
+    client.post(f"/sources/{source}/index")
+    assert seen == ["running"]
+    assert client.get(f"/sources/{source}/index").json()["enrichment"]["state"] == end  # never stuck on `running`
 
 
 def test_a_request_updates_last_used_at(tmp_path):

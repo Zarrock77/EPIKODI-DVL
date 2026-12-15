@@ -5,11 +5,12 @@ Lists are paginated (`items`, `total`, `limit`, `offset`) and only hold files th
 (`media.status = 'ok'`). Every playable item carries its `media_id` and the daemon URL that streams
 it, so a client never builds a path or an id itself, and the `progress` of the active profile in it
 (docs/daemon/progress.md). Images come the same way, as daemon URLs (`/images/{id}?size=thumb` in
-lists, `size=large` for the detail screens), null when the item has none.
+lists, `size=large` for the detail screens), null when the item has none. An answer that holds TMDB
+data carries the notice to show with it (`attribution`).
 """
 
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import quote
@@ -69,6 +70,7 @@ class MoviePage(BaseModel):
     total: int
     limit: int
     offset: int
+    attribution: str | None  # the TMDB notice, set when an item of this page was found on TMDB
 
 
 class Series(BaseModel):
@@ -86,6 +88,7 @@ class SeriesPage(BaseModel):
     total: int
     limit: int
     offset: int
+    attribution: str | None  # the TMDB notice, set when an item of this page was found on TMDB
 
 
 class Season(BaseModel):
@@ -165,6 +168,7 @@ class ResumeItem(BaseModel):
     stream_url: str
     progress: Progress  # its resume_position_ms is never null here
     updated_at: str  # last save, ISO 8601 UTC
+    poster: str | None  # thumbnail; for an episode, the one of its series
 
 
 class ResumePage(BaseModel):
@@ -172,6 +176,7 @@ class ResumePage(BaseModel):
     total: int
     limit: int
     offset: int
+    attribution: str | None  # the TMDB notice, set when an item of this page was found on TMDB
 
 
 def stream_url(source_id: int | str, path: str) -> str:
@@ -180,6 +185,11 @@ def stream_url(source_id: int | str, path: str) -> str:
 
 def image_url(image_id: int | None, size: images.Size) -> str | None:
     return None if image_id is None else f"/images/{image_id}?size={size}"
+
+
+def _notice(tmdb_ids: Iterable[int | None]) -> str | None:
+    """The TMDB notice of an answer, when one of its items carries TMDB data."""
+    return ATTRIBUTION if any(i is not None for i in tmdb_ids) else None
 
 
 def _order_by(sort: str, order: str, columns: dict[str, str]) -> str:
@@ -200,7 +210,8 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     def list_movies(limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc") -> MoviePage:
         rows, total = page(
             "SELECT * FROM (SELECT v.id, v.title, v.year, m.id AS media_id, m.source_id, m.path, m.added_at, "
-            "v.poster_image_id, v.sort_title FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok')",
+            "v.poster_image_id, v.tmdb_id, v.sort_title FROM movie v "
+            "JOIN media m ON m.id = v.media_id WHERE m.status = 'ok')",
             "SELECT count(*) FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok'",
             (),
             _order_by(sort, order, {"title": "sort_title", "year": "year", "added_at": "added_at"}),
@@ -208,7 +219,13 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             offset,
         )
         progress = progress_of(db, [r[3] for r in rows])
-        return {"items": [_movie(r, progress) for r in rows], "total": total, "limit": limit, "offset": offset}
+        return {
+            "items": [_movie(r, progress) for r in rows],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "attribution": _notice(r[8] for r in rows),
+        }
 
     @app.get("/movies/{movie_id}", **read)
     def get_movie(movie_id: int) -> MovieDetail:
@@ -226,7 +243,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
     # A series is listed while one of its episode files is present.
     series_select = (
         "SELECT * FROM (SELECT s.id, s.title, s.year, count(DISTINCT n.id) AS seasons, count(e.id) AS episodes, "
-        "max(m.added_at) AS added_at, s.poster_image_id, s.sort_title FROM series s "
+        "max(m.added_at) AS added_at, s.poster_image_id, s.tmdb_id, s.sort_title FROM series s "
         "JOIN season n ON n.series_id = s.id JOIN episode e ON e.season_id = n.id "
         "JOIN media m ON m.id = e.media_id AND m.status = 'ok' "
         "GROUP BY s.id)"
@@ -252,9 +269,10 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
                 "added_at": a,
                 "poster": image_url(p, "thumb"),
             }
-            for i, t, y, n, e, a, p, _ in rows
+            for i, t, y, n, e, a, p, _, _ in rows
         ]
-        return {"items": items, "total": total, "limit": limit, "offset": offset}
+        attribution = _notice(r[7] for r in rows)
+        return {"items": items, "total": total, "limit": limit, "offset": offset, "attribution": attribution}
 
     @app.get("/series/{series_id}", **read)
     def get_series(series_id: int) -> SeriesDetail:
@@ -318,8 +336,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             }
             for i, n, t, o, a, _, mid, src, p in rows
         ]
-        from_tmdb = any(tmdb_id is not None for *_, tmdb_id, _, _, _ in rows)
-        attribution = ATTRIBUTION if from_tmdb else None
+        attribution = _notice(tmdb_id for *_, tmdb_id, _, _, _ in rows)
         return {"items": items, "total": total, "limit": limit, "offset": offset, "attribution": attribution}
 
     @app.get(
@@ -382,7 +399,9 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         "SELECT * FROM (SELECT v.id AS movie_id, e.id AS episode_id, coalesce(v.title, s.title) AS title, "
         "coalesce(v.year, s.year) AS year, s.id AS series_id, n.number AS season_number, "
         "e.number AS episode_number, e.title AS episode_title, m.id AS media_id, m.source_id, m.path, "
-        "p.position_ms, p.duration_ms, p.watched, p.updated_at FROM progress p "
+        "p.position_ms, p.duration_ms, p.watched, p.updated_at, "
+        "coalesce(v.poster_image_id, s.poster_image_id) AS poster_image_id, "
+        "coalesce(v.tmdb_id, s.tmdb_id, e.tmdb_id) AS tmdb_id FROM progress p "
         "JOIN media m ON m.id = p.media_id AND m.status = 'ok' "
         "LEFT JOIN movie v ON v.media_id = m.id LEFT JOIN episode e ON e.media_id = m.id "
         "LEFT JOIN season n ON n.id = e.season_id LEFT JOIN series s ON s.id = n.series_id "
@@ -400,7 +419,13 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             limit,
             offset,
         )
-        return {"items": [_resume_item(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+        return {
+            "items": [_resume_item(r) for r in rows],
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "attribution": _notice(r[-1] for r in rows),
+        }
 
 
 def _movie(row: tuple, progress: dict[int, Progress]) -> dict:
@@ -419,7 +444,7 @@ def _movie(row: tuple, progress: dict[int, Progress]) -> dict:
 
 def _resume_item(row: tuple) -> dict:
     movie_id, episode_id, title, year, series_id, season_number, episode_number, episode_title, *file = row
-    media_id, source_id, path, position_ms, duration_ms, watched, updated_at = file
+    media_id, source_id, path, position_ms, duration_ms, watched, updated_at, poster, _ = file
     return {
         "kind": "movie" if movie_id is not None else "episode",
         "id": movie_id if movie_id is not None else episode_id,
@@ -433,6 +458,7 @@ def _resume_item(row: tuple) -> dict:
         "stream_url": stream_url(source_id, path),
         "progress": as_progress(position_ms, duration_ms, watched),
         "updated_at": updated_at,
+        "poster": image_url(poster, "thumb"),
     }
 
 
@@ -456,7 +482,7 @@ def _metadata(db: sqlite3.Connection, kind: Literal["movie", "series"], item_id:
         "cast": [{"name": name, "character": character} for name, character in cast],
         "match": match,
         # TMDB data stays shown after a rename (match back to NULL): so does its notice
-        "attribution": ATTRIBUTION if tmdb_id is not None else None,
+        "attribution": _notice([tmdb_id]),
         "poster_large": image_url(poster, "large"),
         "backdrop": image_url(backdrop, "large"),
     }

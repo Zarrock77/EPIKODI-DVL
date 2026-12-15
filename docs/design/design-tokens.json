@@ -40,6 +40,7 @@
         "heroVeilLeft": { "direction": "toRight", "stops": [["#12141CEB", 0], ["#12141C00", 1]], "width": 1300 },
         "heroVeilBottom": { "direction": "toBottom", "stops": [["#12141C00", 0], ["#12141CF5", 1]], "top": 560 },
         "posterVeil": { "direction": "toBottom", "stops": [["#00000000", 0], ["#000000D1", 1]], "heightRatio": 0.55 },
+        "posterVeilOverImage": { "direction": "toBottom", "stops": [["#00000000", 0], ["#000000D1", 0.3333], ["#000000D1", 1]], "heightRatio": 0.55 },
         "playerVeilTop": { "direction": "toBottom", "stops": [["#000000CC", 0], ["#00000000", 1]], "height": 220 },
         "playerVeilBottom": { "direction": "toBottom", "stops": [["#00000000", 0], ["#000000EB", 1]], "height": 460 },
         "placeholderBackdrop": { "direction": "toBottomRight", "stops": [["#B9693A", 0], ["#3A2216", 1]] }

@@ -77,7 +77,9 @@ The specification draws the interface on a 1920 × 1080 canvas and scales it to 
 - it lays its child out 1080 high, as wide as the window allows at that height (1920 on a 16:9
   screen), then scales it to the window: 720p shrinks it by a third, 4K doubles it;
 - `MaterialApp.builder` puts it around the navigator, so every page, dialog and the player get it;
-- inside, `MediaQuery` gives the canvas size, so no widget mixes canvas and screen pixels;
+- inside, `MediaQuery` gives the canvas size, so no widget mixes canvas and screen pixels, and a pixel
+  ratio that is the screen pixels of one canvas pixel (2 in 4K), so a poster image is decoded at the
+  size it is shown;
 - a window 0 high or wide (minimised) has no scale: the child is laid out on the 1920 × 1080 canvas and
   not drawn. It stays mounted, so the open page and the player are kept.
 
@@ -155,7 +157,7 @@ The top of the left menu shows the DVL symbol (48 high) and wordmark (36 high), 
   ring of each theme given to every Material button, the dialog and SnackBar colours; a theme refused
   without `focus`, with a width of 1 or a scale under 1; the label above a filled text field, drawn at
   24.
-- `test/canvas_test.dart`: the canvas size seen inside and the size on the screen at 1080p, 720p, 4K
+- `test/canvas_test.dart`: the canvas size and the pixel ratio seen inside and the size on the screen at 1080p, 720p, 4K
   and in a square window; a window 0 high or wide, which throws nothing and keeps the open page; a text
   of 24 drawn 48 high in 4K.
 - `test/app_shell_test.dart`: at 150 % text size the menu scrolls and keeps the focus ring in view; the

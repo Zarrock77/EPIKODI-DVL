@@ -18,7 +18,7 @@ unless a block says otherwise. For the details of each component, see the
 | Docker | optional | 29.9.2 | only to run the daemon in a container |
 
 No account and no API key is needed to run the prototype. A free TMDB token adds posters and
-ratings: see [the daemon configuration](daemon/configuration.md). Never put it in the repository.
+ratings: see [posters and film information](user/film-information.md). Never put it in the repository.
 
 ### Android toolchain (mobile app only)
 

@@ -369,24 +369,29 @@ def create_app(
             api = tmdb.Tmdb(http, tmdb_token, tmdb_language)
             while (current := indexing.get(source_id)) is not None:  # None: the source was removed
                 progress = current.enrichment = EnrichmentProgress(state="running")
+                outcome = "failed"  # published once the images are there too: a client then reads the library again
                 try:
                     await enrich_source(db, source_id, api, progress)
-                    progress.state = "done"
+                    outcome = "done"
                 except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
-                    progress.state = "unavailable"
+                    outcome = "unavailable"
                     log.warning("enrichment %s stopped: %s", source_id, exc)
                 except Exception:
                     log.exception("enrichment %s failed", source_id)
-                    progress.state = "failed"
-                if image_folder:
-                    # Images are asked only from a provider that answered; a failed download fails nothing.
-                    # A second source waits here, then finds the files the first one fetched.
-                    async with image_lock:
-                        if progress.state == "done" and not await images.download(
-                            db, http, image_folder, image_cache_bytes
-                        ):
-                            progress.state = "unavailable"
-                        images.evict(db, image_folder, image_cache_bytes)
+                try:
+                    if image_folder:
+                        # Images are asked only from a provider that answered; a failed download fails nothing.
+                        # A second source waits here, then finds the files the first one fetched.
+                        async with image_lock:
+                            if outcome == "done" and not await images.download(
+                                db, http, image_folder, image_cache_bytes
+                            ):
+                                outcome = "unavailable"
+                            images.evict(db, image_folder, image_cache_bytes)
+                except Exception:
+                    log.exception("images of the enrichment %s failed", source_id)
+                    outcome = "failed"
+                progress.state = outcome
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",
                     source_id, progress.matched, progress.not_found, progress.left, progress.state,
@@ -644,7 +649,13 @@ def create_app(
 
     @app.get("/sources/{source_id}/index", dependencies=[Depends(any_token)], tags=["sources"])
     async def index_progress(source_id: str) -> IndexProgress:
-        return indexing.get(get_source(source_id).id, IndexProgress())
+        source = get_source(source_id)
+        if source.id in indexing:
+            return indexing[source.id]
+        progress = IndexProgress()  # no run since the daemon started
+        if not tmdb_token:  # known without a run, unlike the other states
+            progress.enrichment = EnrichmentProgress(state="no_token", left=count_pending(db, source.id))
+        return progress
 
     @app.get("/folders", dependencies=[Depends(local_only)], tags=["sources"])
     def list_folders(path: str | None = None) -> FolderList:

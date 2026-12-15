@@ -21,9 +21,10 @@ states.
 | Ready | At least one item | The [grid](#the-grid-libposter_griddart) |
 
 - The section reads the first page, then the sources and their index progress. An index adds its
-  items to the catalogue only when it ends, so while one runs the section reads the progress every
-  second (`pollEvery`) and reads the library again once it is over.
-- When a source is added or removed anywhere (« Add a source » here, the sources page from
+  items to the catalogue only when it ends, and their posters are there at the end of the
+  [enrichment](../daemon/enrichment.md#progress) that follows: while one runs, the section reads the
+  progress every second (`pollEvery`), and it reads the library again at each of these ends, in place.
+- When a source is added, removed or scanned again anywhere (« Add a source » here, the sources page from
   Settings or from the error), the app shell notifies every built section (`SourcesChanged`) and
   they read the library again. A section is built the first time it is opened.
 - When a page above the shell closes (a movie page, the player), the Movies section reads the
@@ -67,14 +68,27 @@ states.
 
 ## A poster
 
-- The title (2 lines at most) sits on a dark veil at the bottom, the type icon (a film, a series)
-  at the top left, over a gradient: the grid shows no image yet (`shortcut:` in `Poster`).
+- **Image**: the thumbnail the daemon gives (`poster`, a daemon URL asked with the token), cropped to
+  the poster (`cover`). Under it are the gradient and the type icon (a film, a series, at the top
+  left): they show while the image loads, when there is none and when it cannot be loaded. An
+  image that failed is asked again when the library is read again, when a new page of the grid
+  comes, or when its poster is scrolled away and back.
+- **Memory**: the image is decoded at the size it has on the screen, never above its own
+  (`cacheWidth`, from the pixel ratio [`TvCanvas`](default-theme.md#scale) gives). Flutter keeps at
+  most 100 MB of decoded images, about 560 posters at 1080p; the others are asked again to the daemon,
+  on this machine.
+- The title (2 lines at most) sits on a dark veil at the bottom. Over an image, the veil is at full
+  strength from a third of its height, so that the title keeps 4.5:1 even on a white poster
+  (ui-spec 6.6). It goes one pixel past the edges of the poster, or a light poster shows as a thin
+  line there.
 - A movie started or watched by the active profile has a « Started » badge and a bar, or a
   « Watched » badge ([watch-marks.md](watch-marks.md)).
 - The background gradient and the veil are each drawn once into an image (`_Gradient`), which every
   poster draws inside its rounded corners: filling the shapes with a gradient took most of each
   frame with the renderer of the Windows app ([grid-measurements.md](grid-measurements.md)).
-- **Screen reader**: each poster is a button named « title, year, state, position »: « Big Buck
+- **TMDB notice**: the text the daemon gives (`attribution`) is under the grid, always in view, once a
+  page that was loaded carries TMDB data.
+- **Screen reader**: the image is not read out. Each poster is a button named « title, year, state, position »: « Big Buck
   Bunny, 2008, 1 of 120 », « Spring, 2 of 120 » without a year, « Spring, in progress, 9 minutes
   left, 2 of 120 », « Big Buck Bunny, 2008, watched, 1 of 120 ». A poster not loaded yet is « Loading, 57 of
   120 », or « Not loaded, 57 of 120 » after a failure. The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the same text, with
@@ -104,3 +118,7 @@ and a check of the index it replaced, Enter on a movie and its « Play », the s
 Series section, and the growth at once without animations. `test/poster_grid_test.dart` checks the
 grid alone: a page answered after the library was read again, the focus when the list gets shorter,
 the « Not loaded » poster and its contrast, and the three states of a poster.
+`test/poster_image_test.dart` checks the images, served by `test/fake_images.dart`: the token and the
+size decoded, the gradient while an image loads, without one and when it fails, a failed image asked
+again, and the contrast of a title over a white one, read from the pixels drawn. The TMDB notice is
+checked in `library_section_test.dart` and `home_section_test.dart`.
