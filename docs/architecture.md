@@ -32,18 +32,18 @@ flowchart TB
 
 | Component | Role | Durable state it holds | Docs |
 |---|---|---|---|
-| Daemon (`daemon/`) | The single authority: sources, library index, metadata, paired devices, playback state; later profiles, resume and extensions. Advertises itself over mDNS (`_mediad._tcp`). | SQLite file and data folder `~/.mediad/` | [daemon](daemon/README.md) |
+| Daemon (`daemon/`) | The single authority: sources, library index, metadata, paired devices, playback state, profiles, resume position, extensions. Advertises itself over mDNS (`_mediad._tcp`). | SQLite file and data folder `~/.mediad/` | [daemon](daemon/README.md) |
 | Desktop app (`apps/desktop/`) | The living-room screen and **the player**: shows the library, plays full screen through libmpv (`media_kit`), registers on the daemon as the player. Starts the daemon when none answers. | None | [desktop](desktop/README.md) |
 | Mobile app (`apps/mobile/`) | The remote control: finds the daemon, pairs with it, sends commands. Plays nothing. | Its device token only (secure storage) | [mobile](mobile/README.md) |
 | API client (`packages/api_client/`) | Dart client of the daemon API, generated from its OpenAPI schema and used by both apps. Never edited by hand. | None | [api-client](daemon/api-client.md) |
-| Extensions (`extensions/`) | Planned: child processes of the daemon, talking JSON-RPC, limited to the permissions they declare. | Their own folder | [extensions](extensions/README.md) |
+| Extensions (`extensions/`) | Child processes of the daemon (Deno), talking JSON-RPC, limited to the permissions they declare; the 3 delivered extensions are still to do. | Their own folder | [extensions](extensions/README.md) |
 | External services | A WebDAV share holds the media files; TMDB gives movie and series metadata. Both may be down: the product keeps working. | Not ours | [indexing](daemon/indexing.md) |
 
 Rules that hold for every flow below (ADR 0002):
 
 - Clients only talk to the daemon, through its API: never to SQLite, the share or TMDB.
 - Every call carries a token, except `GET /health` and `POST /pair`.
-- Commands are REST calls; WebSockets only carry the player channel and, later, events.
+- Commands are REST calls; WebSockets only carry the player channel and the events (`/ws/events`).
 - The OpenAPI schema of the daemon is the contract between the three parts.
 
 ## Data flows
@@ -182,18 +182,31 @@ sequenceDiagram
    which the phone reads with `GET /player`.
 
 Today: the API and the channel work; the phone only uses pause and resume, in its latency benchmark
-(median 190 ms, p95 252 ms in debug builds, against a 200 ms target). Planned (ADR 0003): remote
-keys (`POST /remote/key`) to drive the whole TV interface, `seek` and `volume`, and a `/ws/events`
-channel so the phone shows what plays without polling. Details:
+(median 190 ms, p95 252 ms in debug builds, against a 200 ms target). The daemon also offers remote
+keys (`POST /remote/key`), `seek`, `volume`, tracks and subtitles, and a `/ws/events` channel so a
+client shows what plays without polling ([events](daemon/events.md)); the phone does not use them yet. Details:
 [player channel](daemon/player-channel.md) (its [desktop side](desktop/player-channel.md)),
 [latency benchmark](mobile/latency-benchmark.md).
 
-### 6. Extensions (planned)
+### 6. Extensions
 
-The daemon starts each extension as a child process and talks to it in JSON-RPC. Every call is
-checked against the permissions the extension declared and the user granted, with a timeout and
-quotas; a failing extension is stopped without stopping the daemon. Designed in #134, built in #135
-and #137; the guide will be in [extensions](extensions/README.md).
+```mermaid
+sequenceDiagram
+  accTitle: Calling an extension
+  accDescr: The daemon starts an extension as a child process, then checks each call against the permissions it declared.
+  participant M as Daemon
+  participant E as Extension (Deno process)
+  M->>E: start, with its permissions
+  E->>M: JSON-RPC call
+  M-->>E: result, or refusal if not permitted
+```
+
+The daemon starts each extension as a child process, at startup for those that were running before
+the stop, and talks to it in JSON-RPC. Every call is checked against the permissions the extension
+declared and the user granted, with a timeout and quotas; a failing extension is stopped without
+stopping the daemon. Today: the runtime, the package format and the API (`/extensions`) work; the
+delivered extensions are still to do. Details: [extension runtime](daemon/extension-runtime.md),
+[extension guide](extensions/README.md).
 
 ## Where state lives
 
@@ -208,7 +221,7 @@ and #137; the guide will be in [extensions](extensions/README.md).
 
 ## Known gaps against the target
 
-Plain HTTP on the local network (HTTPS later, ADR 0004), library shown from a
-scan rather than from the database, no profiles, resume or extensions yet. Each one is a
-`shortcut:` in the code, listed in the known limits of the [daemon](daemon/known-limits.md),
-[desktop](desktop/known-limits.md) and [mobile](mobile/known-limits.md) docs.
+Plain HTTP on the local network (HTTPS later, ADR 0004); the three delivered extensions are still to
+do; the phone uses only pause and resume. The limits written in the code (`shortcut:`) are listed
+in the known limits of the [daemon](daemon/known-limits.md), [desktop](desktop/known-limits.md) and
+[mobile](mobile/known-limits.md) docs.
