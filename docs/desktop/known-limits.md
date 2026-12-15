@@ -194,12 +194,17 @@ Limits found by reading the code:
 
 - `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
   keyboard. The on-screen keyboard driven by the arrows comes with #117.
-- `profile_menu.dart` (`shortcut:`): the profile menu has no role line under the name (adult or
-  child): it comes with parental control (#131).
+- The form has no tab of its own in the settings for the parental control (T25 of the mockup): it is in
+  the profile form only, as decided by the product owner on 9 December 2026.
+- A profile changed from elsewhere (the API) while the TV is in the app is seen by the TV only at the
+  next choice of a profile. What the TV shows meanwhile may be out of date, but the daemon already
+  refuses to play what the active profile cannot see.
 - The specification gives the option rows of the profile menu a width of 528, which does not fit in
   its 560 wide box with a padding of 32: the rows take the 496 left. It gives no gap between the
   avatar and the name, nor between the rows: the menu reuses those of the header chip (12) and of
   the menu entries (12).
+- The interface specification draws no code box for screen T02: a box is 68 high (a button) with the
+  radius 14 of an option row of the profile menu, and the gap of 20 between two buttons.
 - The chip is reached with Up from the first menu entry, or with Tab; Up from the top of a section
   does not reach it.
 - « Who is watching? » opened from the profile menu goes back to the app with Back even in the

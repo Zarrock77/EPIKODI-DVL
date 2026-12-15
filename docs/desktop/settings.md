@@ -106,8 +106,10 @@ row each, the default theme first ([themes.md](themes.md)):
 
 ## Other sections
 
-The other sections of T20 to T27 (playback, profile, parental control, system)
-come with their own user stories; each one adds a tab and its panel.
+The other sections of T20 to T27 (playback, profile, system) come with their own user stories; each one
+adds a tab and its panel. The parental control (T25) has no tab: a child profile, its maximum rating
+and its code are set in the profile form ([profiles.md](profiles.md#the-profile-form)). A child changes
+the theme and the subtitles of its own profile here without the code.
 
 ## Keys
 

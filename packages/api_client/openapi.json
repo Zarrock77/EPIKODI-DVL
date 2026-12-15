@@ -668,6 +668,7 @@
           "profiles"
         ],
         "summary": "Activate Profile",
+        "description": "Make a profile active for every client. Leaving a child profile needs its code.",
         "operationId": "activate_profile",
         "parameters": [
           {
@@ -677,6 +678,22 @@
             "schema": {
               "type": "integer",
               "title": "Profile Id"
+            }
+          },
+          {
+            "name": "X-Profile-Pin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Profile-Pin"
             }
           }
         ],
@@ -802,6 +819,7 @@
           "profiles"
         ],
         "summary": "Change Profile",
+        "description": "Change a profile. Changing a child profile needs its code; `pin` in the body is a new one.",
         "operationId": "change_profile",
         "parameters": [
           {
@@ -811,6 +829,22 @@
             "schema": {
               "type": "integer",
               "title": "Profile Id"
+            }
+          },
+          {
+            "name": "X-Profile-Pin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Profile-Pin"
             }
           }
         ],
@@ -852,6 +886,7 @@
           "profiles"
         ],
         "summary": "Delete Profile",
+        "description": "Delete a profile and its data. Deleting a child profile needs its code.",
         "operationId": "delete_profile",
         "parameters": [
           {
@@ -861,6 +896,22 @@
             "schema": {
               "type": "integer",
               "title": "Profile Id"
+            }
+          },
+          {
+            "name": "X-Profile-Pin",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Profile-Pin"
             }
           }
         ],
@@ -3035,6 +3086,22 @@
           "created_at": {
             "type": "string",
             "title": "Created At"
+          },
+          "is_child": {
+            "type": "boolean",
+            "title": "Is Child",
+            "default": false
+          },
+          "max_age_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age Rating"
           }
         },
         "type": "object",
@@ -3065,6 +3132,35 @@
               }
             ],
             "title": "Avatar"
+          },
+          "is_child": {
+            "type": "boolean",
+            "title": "Is Child",
+            "default": false
+          },
+          "max_age_rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Age Rating"
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pin"
           }
         },
         "type": "object",
@@ -3072,7 +3168,7 @@
           "name"
         ],
         "title": "ProfileIn",
-        "description": "What the user chooses, on a creation and on a change alike: a change sends both fields, as the\ngenerated clients always do, so a missing field and `null` cannot mean two things."
+        "description": "What the user chooses, on a creation and on a change alike: a change sends every field, as the\ngenerated clients always do, so a missing field and `null` cannot mean two things. The one\nexception is `pin`, which cannot be read back: `null` keeps the code a child profile has."
       },
       "ProfileList": {
         "properties": {

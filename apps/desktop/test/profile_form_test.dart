@@ -33,6 +33,16 @@ Future<void> openEdition(
 
 Finder get nameField => find.byType(TextField);
 
+/// Taps a button at the bottom of the form, which scrolls.
+Future<void> tapButton(WidgetTester tester, String label) async {
+  // The field just typed in scrolls itself into view first.
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text(label));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label));
+  await tester.pumpAndSettle();
+}
+
 /// Whether the avatar choice [label] shows « Chosen ».
 bool shows(WidgetTester tester, String label) => tester
     .widget<Visibility>(
@@ -93,8 +103,7 @@ void main() {
       expect(find.text('Animal avatars: Twemoji, CC BY 4.0'), findsOneWidget);
       expectReadableFocus(tester);
 
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, 'Save');
 
       expect(client.created, [('Lou', 'fox')]);
       expect(find.text('Who is watching?'), findsOneWidget);
@@ -108,12 +117,12 @@ void main() {
     (tester) async {
       final announced = recordAnnouncements(tester);
       final client = FakeClient()
-        ..saveError = 'another profile already has this name';
+        ..saveError = 'another profile already has this name'
+        ..saveErrorCode = 'name_taken';
       await openCreation(tester, client);
 
       await tester.enterText(nameField, 'Sam');
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, 'Save');
 
       expect(
         find.text('another profile already has this name'),
@@ -136,8 +145,7 @@ void main() {
     await openCreation(tester, client);
 
     await tester.enterText(nameField, '   ');
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
+    await tapButton(tester, 'Save');
 
     expect(find.text('Type a name for the profile.'), findsOneWidget);
     expect(client.created, isEmpty);
@@ -187,8 +195,7 @@ void main() {
       await tester.enterText(nameField, 'Samuel');
       await tester.tap(card('No image'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, 'Save');
 
       expect(client.changed, [(2, 'Samuel', null)]);
       expect(find.text('Samuel'), findsOneWidget);
@@ -211,12 +218,12 @@ void main() {
     'a refused change keeps the form, with the reason under the name',
     (tester) async {
       final client = FakeClient()
-        ..saveError = 'another profile already has this name';
+        ..saveError = 'another profile already has this name'
+        ..saveErrorCode = 'name_taken';
       await openEdition(tester, client, 'Sam');
 
       await tester.enterText(nameField, 'Camille');
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, 'Save');
 
       expect(
         find.text('another profile already has this name'),
@@ -274,8 +281,7 @@ void main() {
         ..deleteError = 'the last profile cannot be deleted';
       await openEdition(tester, client, 'Camille');
 
-      await tester.tap(find.text('Delete the profile'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, 'Delete the profile');
       await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
       await tester.pumpAndSettle();
 
@@ -301,8 +307,7 @@ void main() {
       expect(find.text('Animal avatars: Twemoji, CC BY 4.0'), findsNothing);
 
       await tester.enterText(nameField, 'Lou');
-      await tester.tap(find.text('Save'));
-      await tester.pumpAndSettle();
+      await tapButton(tester, 'Save');
       expect(client.created, [('Lou', null)]);
     },
   );

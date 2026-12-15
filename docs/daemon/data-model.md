@@ -263,7 +263,7 @@ erDiagram
 | `profile` | `name` | Shown on the profile screen; unique whatever the case (`COLLATE NOCASE`) |
 | | `avatar` | Name of an avatar shipped with the daemon, `NULL` for the initial of the name ([profiles.md](profiles.md)); not an `image` row |
 | | `is_child`, `max_age_rating` | Parental control (#131) |
-| | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
+| | `pin_hash` | Salt and `scrypt` hash of the code of a child profile, never the code ([profiles.md](profiles.md#child-profiles-and-their-code)) |
 | | `created_at` | |
 | `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file); deleted with either |
 | | `position_ms` | Where to resume; `0` for none (under 30 s, or watched). Rules in [progress.md](progress.md) |
