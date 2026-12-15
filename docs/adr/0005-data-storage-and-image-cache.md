@@ -33,8 +33,10 @@ lines (`CLAUDE.md`), and no secret in clear on disk.
   review and to explain at the defence, and SQLAlchemy would be a large dependency to bundle.
 - Settings on every connection: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL` (readers
   are not blocked by a scan that writes), `PRAGMA busy_timeout = 5000`.
-- One connection for the event loop (API), one per background job (scan, enrichment); each job
-  writes in short transactions (one batch of files at a time) so the API never waits long.
+- One connection, used on the event loop thread only (see
+  [database.md](../daemon/database.md#which-thread-uses-the-connection)): a background job reads
+  and writes through it in short transactions, and its slow work (walking a source, the network)
+  runs in a worker thread that does not touch the database.
 
 ### 2. Migrations
 
