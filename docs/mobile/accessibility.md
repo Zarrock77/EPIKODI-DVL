@@ -17,7 +17,9 @@ the look is in [theme.md](theme.md).
   `textContrastGuideline` runs on every screen and a unit test checks the pairs the phone uses.
 - **No colour alone**: an error is an `AlertBox` with an icon and a written title ("Code refused",
   "No answer"), then what to do; the connection state is written ("Connected").
-- **Announcements**: alerts are live regions, announced when they appear.
+- **Announcements**: alerts are live regions, announced when they appear; so are the connection chip
+  and, when its title changes, the [now playing card](now-playing.md#accessibility), read as one
+  sentence.
 - **Headings**: the media center name of the status line, the tab titles and the Settings sections
   are headings.
 - **Tabs**: Material `NavigationBar`: each tab is announced with its position ("Remote, Tab 1 of
@@ -31,10 +33,19 @@ the look is in [theme.md](theme.md).
   the code is filled in.
 - **Launch**: "Connecting to <name>…" is a live region; "<name> not found" is an `AlertBox` with the
   "Reconnect to <name>" button. Both screens are in `accessibility_test.dart`.
+- **Vibration**: a press of the remote gives one light impact (`HapticFeedback.lightImpact`, no
+  package and no Android permission), from `haptics.press()` in `lib/haptics.dart`. The "Vibration"
+  switch of Settings, on by default, turns it off: TalkBack gets its name, its state and the
+  sentence under it, saying that Android can turn off touch vibration for all apps. The choice is
+  kept on the phone (`flutter_secure_storage`); if the storage fails, the app goes on and the choice
+  lasts until it is closed. `test/haptics_test.dart` covers it. Checked on a Galaxy S8 that the setting is
+  there and the buttons work; **how it feels is not checked**, Android gives no count of its vibrations.
+
+- **Track lists**: each row is at least 48 dp; the current track has a check mark and the selected
+  state; why there is nothing to choose is a live region; "Close" is a button.
 
 ## Not done yet
 
 - A TalkBack pass on a real phone (#165).
 - The visible focus ring of ui-spec 6.1 (5 dp, 6 dp away) for a keyboard or switch access: the
   phone keeps the Material focus highlight for now (#165).
-- Haptic feedback and its setting come with the remote pad (#161).

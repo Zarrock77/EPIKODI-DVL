@@ -39,6 +39,17 @@ Part of the [mobile app documentation](README.md).
   shows the address it connected to (the PC's LAN address); the "Pair a phone" dialog of the desktop
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
-- The four tabs of the remote are empty states: no playback command yet (#161 to #164).
-- shortcut: the "Connected" chip of the status line is static: the token is checked when the remote
-  opens, nothing watches the link afterwards; to upgrade with the player state of #162.
+- The Library, Queue and Send tabs are empty states (#163, #164).
+- The limits of the [remote](remote.md#known-limits).
+- shortcut: the [player state](player-link.md) reconnects to the same address only: a daemon whose
+  address changed during an outage is not found until the app is reopened; to upgrade when that
+  happens in use, by looking for the daemon id again while reconnecting.
+- shortcut: the [now playing card](now-playing.md) keeps the position of the last event, it does not
+  count between two (about one per second); to upgrade if the bar looks jerky on a real phone.
+- Checked on 2026-12-14 on an emulator (API 37, manual address `10.0.2.2:8000`) against the Windows
+  desktop app: the now playing card followed a film started, paused, moved and stopped, with its
+  poster; after Wi-Fi and data off then on, the right state came back in about 5 s; TalkBack said a
+  new title and the connection changes, not the position; nothing was cut at 200 % text. **Not
+  checked yet** on a real phone.
+- The reconnection of the player state is **not checked yet** on a real phone by turning the Wi-Fi
+  off and on (checked on an emulator, see above).

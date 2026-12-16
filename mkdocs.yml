@@ -47,6 +47,7 @@ nav:
       - Getting started: getting-started.md
       - user/install.md
       - user/network-share.md
+      - user/phone-remote.md
       - user/profiles.md
   - Technical:
       - Architecture overview: architecture.md
@@ -114,6 +115,9 @@ nav:
           - mobile/theme.md
           - mobile/accessibility.md
           - mobile/discovery-and-pairing.md
+          - mobile/remote.md
+          - mobile/player-link.md
+          - mobile/now-playing.md
           - mobile/latency-benchmark.md
           - mobile/technical-choices.md
           - mobile/run-and-test.md

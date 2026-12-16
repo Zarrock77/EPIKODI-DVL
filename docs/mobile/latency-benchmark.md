@@ -52,6 +52,30 @@ the command, and both apps ran in debug mode. A release-build run, and a split o
 Wi-Fi, daemon and player, are the next steps before deciding whether the architecture needs a
 change (for example a WebSocket from the phone instead of HTTP calls).
 
+## Result (2026-12-15)
+
+Setup: Samsung Galaxy S8 (Android 8.0), **release build**, on home Wi-Fi; desktop app and daemon
+on a Windows 11 PC on the same network, a 10-minute test video played from a local folder.
+
+| Runs | Failures | Median | p95 (nearest rank) | Min | Max |
+|---|---|---|---|---|---|
+| 50 | 0 | 126.2 ms | 310.3 ms | 105.7 ms | 386.4 ms |
+
+Run again on 2026-12-16, same setup, three series of 50 without touching the phone during a run
+(the first series may have been disturbed by a touch):
+
+| Series | Failures | Median | p95 | Min | Max |
+|---|---|---|---|---|---|
+| 1 | 0 | 123.6 ms | 282.3 ms | 109.5 ms | 318.6 ms |
+| 2 | 0 | 120.6 ms | 297.3 ms | 108.3 ms | 589.4 ms |
+| 3 | 0 | 120.3 ms | 209.9 ms | 105.3 ms | 383.2 ms |
+
+The release build brings the median from 190 ms down to about 120 ms, **under the target**, but the
+**p95 stays above 200 ms** (210 to 310 ms over the four series): about one command in twenty is
+slow, as on 2026-10-26.
+The cause is not split between Wi-Fi, daemon and player yet. The pad keys (`POST /remote/key`) were
+not timed on their own.
+
 ## Known limits
 
 - shortcut: the number is an **upper bound**. It includes up to one polling interval (10 ms) and

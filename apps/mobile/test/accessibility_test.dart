@@ -85,7 +85,12 @@ final _screens = <String, Future<void> Function(WidgetTester)>{
     await tester.pumpAndSettle();
   },
   'remote shell': (tester) async {
-    final session = DaemonSession(salon, 'saved', httpAdapter: FakeDaemon());
+    final session = DaemonSession(
+      salon,
+      'saved',
+      httpAdapter: FakeDaemon(),
+      openSocket: openFake,
+    );
     await tester.pumpWidget(
       themed(
         RemoteShell(
@@ -165,6 +170,42 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('the remote: each button has its name and a 48 dp target', (
+    tester,
+  ) async {
+    _phone(tester);
+    final handle = tester.ensureSemantics();
+    await _screens['remote shell']!(tester);
+
+    for (final name in [
+      'Up',
+      'Down',
+      'Left',
+      'Right',
+      'OK',
+      'Back',
+      'Home',
+      'Back 10 seconds',
+      'Play or pause',
+      'Forward 10 seconds',
+      'Volume down',
+      'Volume up',
+      'Subtitles',
+      'Audio',
+    ]) {
+      final button = find.bySemanticsLabel(name);
+      expect(button, findsOneWidget, reason: name);
+      expect(
+        tester.getSemantics(button),
+        isSemantics(isButton: true, hasTapAction: true),
+        reason: name,
+      );
+      final size = tester.getSemantics(button).rect.size;
+      expect(size.shortestSide, greaterThanOrEqualTo(48), reason: name);
+    }
+    handle.dispose();
+  });
 
   test('the Veillée pairs used by the phone reach their contrast', () {
     const c = veillee;
