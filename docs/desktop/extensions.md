@@ -13,7 +13,7 @@ shows them and sends the changes.
 | File | Role |
 |---|---|
 | `lib/extensions_section.dart` | `ExtensionsSection` (the list), `ExtensionPage` (the page of one extension and its settings), `extensionStateWords` |
-| `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow`, `StatusLine`, `SettingSaves`, `RowMeasures` |
+| `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow`, `StatusLine`, `SettingSaves`, `SettingRowMeasures` |
 | `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionSetting`, and `extensions()`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
 | `test/extensions_section_test.dart` | Widget tests: the list and its states, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
 

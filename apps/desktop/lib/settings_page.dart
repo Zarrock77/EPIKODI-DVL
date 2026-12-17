@@ -435,7 +435,7 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Reading and vision'),
-        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        const SizedBox(height: SettingRowMeasures.gap + SettingRowMeasures.gap),
         SettingRow(
           node: _speech,
           label: 'Speech',
@@ -446,7 +446,7 @@ class _SettingsPageState extends State<SettingsPage> {
           onPressed: () => _setSpeech(!on),
         ),
         if (error != null) ...[
-          const SizedBox(height: RowMeasures.sectionGap),
+          const SizedBox(height: SettingRowMeasures.sectionGap),
           StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
@@ -465,9 +465,9 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Themes'),
-        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        const SizedBox(height: SettingRowMeasures.gap + SettingRowMeasures.gap),
         for (final (i, option) in themes.indexed) ...[
-          if (i > 0) const SizedBox(height: RowMeasures.gap),
+          if (i > 0) const SizedBox(height: SettingRowMeasures.gap),
           SettingRow(
             node: _themeRows[option.id],
             label: 'Theme ${option.name}, ${i + 1} of ${themes.length}',
@@ -480,10 +480,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: [
                       Icon(
                         Icons.check,
-                        size: RowMeasures.chevronSize,
+                        size: SettingRowMeasures.chevronSize,
                         color: color(ColorRole.accent),
                       ),
-                      const SizedBox(width: RowMeasures.gap),
+                      const SizedBox(width: SettingRowMeasures.gap),
                       Text(
                         'Active',
                         style: DvlTheme.of(context).text.label
@@ -496,7 +496,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
         if (error != null) ...[
-          const SizedBox(height: RowMeasures.sectionGap),
+          const SizedBox(height: SettingRowMeasures.sectionGap),
           StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
@@ -532,7 +532,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           );
           return Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : RowMeasures.gap),
+            padding: EdgeInsets.only(
+              top: index == 0 ? 0 : SettingRowMeasures.gap,
+            ),
             child: SettingRow(
               node: _subtitleRows[index],
               label: name,
@@ -549,7 +551,9 @@ class _SettingsPageState extends State<SettingsPage> {
           padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           children: [
             const Eyebrow('Subtitles'),
-            const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+            const SizedBox(
+              height: SettingRowMeasures.gap + SettingRowMeasures.gap,
+            ),
             row(
               index: 0,
               name: 'Size',
@@ -590,17 +594,21 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             // Under the rows, next to the focus: the preview may be out of sight.
             if (error != null) ...[
-              const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+              const SizedBox(
+                height: SettingRowMeasures.gap + SettingRowMeasures.gap,
+              ),
               StatusLine(icon: Icons.error_outline, text: error),
             ],
-            const SizedBox(height: RowMeasures.sectionGap),
+            const SizedBox(height: SettingRowMeasures.sectionGap),
             const Eyebrow('Preview'),
-            const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+            const SizedBox(
+              height: SettingRowMeasures.gap + SettingRowMeasures.gap,
+            ),
             Container(
-              padding: const EdgeInsets.all(RowMeasures.padding),
+              padding: const EdgeInsets.all(SettingRowMeasures.padding),
               decoration: BoxDecoration(
                 color: DvlTheme.of(context).color(ColorRole.surface),
-                borderRadius: BorderRadius.circular(RowMeasures.radius),
+                borderRadius: BorderRadius.circular(SettingRowMeasures.radius),
               ),
               alignment: Alignment.center,
               child: SubtitleBox(
@@ -621,7 +629,7 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Sources'),
-        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        const SizedBox(height: SettingRowMeasures.gap + SettingRowMeasures.gap),
         SettingRow(
           node: _sources,
           label: 'Manage the sources',
@@ -630,7 +638,7 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Add or remove a folder or a network share.',
           trailing: Icon(
             Icons.chevron_right,
-            size: RowMeasures.chevronSize,
+            size: SettingRowMeasures.chevronSize,
             color: DvlTheme.of(context).color(ColorRole.text),
           ),
           onPressed: _openSources,
@@ -648,7 +656,7 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Devices and remote'),
-        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        const SizedBox(height: SettingRowMeasures.gap + SettingRowMeasures.gap),
         SettingRow(
           node: _pair,
           label: 'Pair a phone',
@@ -657,17 +665,17 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Show a code and a QR code for the phone app.',
           trailing: Icon(
             Icons.chevron_right,
-            size: RowMeasures.chevronSize,
+            size: SettingRowMeasures.chevronSize,
             color: color(ColorRole.text),
           ),
           onPressed: _pairPhone,
         ),
-        const SizedBox(height: RowMeasures.sectionGap),
+        const SizedBox(height: SettingRowMeasures.sectionGap),
         const Eyebrow('Paired phones'),
-        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        const SizedBox(height: SettingRowMeasures.gap + SettingRowMeasures.gap),
         if (_loadError != null) ...[
           StatusLine(icon: Icons.error_outline, text: _loadError!),
-          const SizedBox(height: RowMeasures.gap),
+          const SizedBox(height: SettingRowMeasures.gap),
           SettingRow(
             node: _retryNode,
             label: 'Retry',
@@ -691,7 +699,7 @@ class _SettingsPageState extends State<SettingsPage> {
         else
           for (final (i, device) in devices.indexed) ...[
             if (device != devices.first)
-              const SizedBox(height: RowMeasures.gap),
+              const SizedBox(height: SettingRowMeasures.gap),
             SettingRow(
               node: _rows.putIfAbsent(
                 device.id,
@@ -707,10 +715,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Icon(
                     Icons.phonelink_erase,
-                    size: RowMeasures.chevronSize,
+                    size: SettingRowMeasures.chevronSize,
                     color: color(ColorRole.text),
                   ),
-                  const SizedBox(width: RowMeasures.gap),
+                  const SizedBox(width: SettingRowMeasures.gap),
                   Text('Revoke', style: DvlTheme.of(context).text.label),
                 ],
               ),
@@ -718,7 +726,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         if (_notice != null) ...[
-          const SizedBox(height: RowMeasures.sectionGap),
+          const SizedBox(height: SettingRowMeasures.sectionGap),
           StatusLine(
             icon: _refused ? Icons.error_outline : Icons.check_circle_outline,
             text: _notice!,
@@ -875,7 +883,7 @@ class _TabState extends State<_Tab> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          vertical: RowMeasures.gap,
+                          vertical: SettingRowMeasures.gap,
                         ),
                         child: Text(
                           widget.label,

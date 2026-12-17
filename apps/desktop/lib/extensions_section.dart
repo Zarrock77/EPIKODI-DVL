@@ -137,7 +137,7 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
                   padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
                   children: [
                     for (final (i, e) in extensions.indexed) ...[
-                      if (i > 0) const SizedBox(height: RowMeasures.gap),
+                      if (i > 0) const SizedBox(height: SettingRowMeasures.gap),
                       SettingRow(
                         node: _rows.putIfAbsent(
                           e.id,
@@ -153,7 +153,7 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
                             'Version ${e.version} · ${extensionStateWords(e.state)}',
                         trailing: Icon(
                           Icons.chevron_right,
-                          size: RowMeasures.chevronSize,
+                          size: SettingRowMeasures.chevronSize,
                           color: color(ColorRole.text),
                         ),
                         onPressed: () => _open(e),
@@ -320,7 +320,7 @@ class _ExtensionPageState extends State<ExtensionPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ScreenTitle(extension.name),
-            const SizedBox(height: RowMeasures.descriptionGap),
+            const SizedBox(height: SettingRowMeasures.descriptionGap),
             Text(
               'Version ${extension.version} · ${extensionStateWords(extension.state)}',
               style: text.body.copyWith(color: color(ColorRole.textSecondary)),
@@ -370,12 +370,13 @@ class _ExtensionPageState extends State<ExtensionPage> {
                       ),
                       children: [
                         const Eyebrow('Settings'),
-                        const SizedBox(height: RowMeasures.gap * 2),
+                        const SizedBox(height: SettingRowMeasures.gap * 2),
                         for (final (i, s) in settings.indexed) ...[
-                          if (i > 0) const SizedBox(height: RowMeasures.gap),
+                          if (i > 0)
+                            const SizedBox(height: SettingRowMeasures.gap),
                           _row(s, first: i == 0),
                           if (_refusals[s.id] case final refusal?) ...[
-                            const SizedBox(height: RowMeasures.gap),
+                            const SizedBox(height: SettingRowMeasures.gap),
                             StatusLine(
                               icon: Icons.error_outline,
                               text: refusal,
@@ -498,15 +499,17 @@ class _FieldRow extends StatelessWidget {
       listenable: node,
       builder: (context, row) => FocusRing(
         focused: node.hasFocus,
-        radius: RowMeasures.radius,
+        radius: SettingRowMeasures.radius,
         child: row!,
       ),
       child: Container(
-        constraints: const BoxConstraints(minHeight: RowMeasures.minHeight),
-        padding: const EdgeInsets.all(RowMeasures.padding),
+        constraints: const BoxConstraints(
+          minHeight: SettingRowMeasures.minHeight,
+        ),
+        padding: const EdgeInsets.all(SettingRowMeasures.padding),
         decoration: BoxDecoration(
           color: color(ColorRole.surface),
-          borderRadius: BorderRadius.circular(RowMeasures.radius),
+          borderRadius: BorderRadius.circular(SettingRowMeasures.radius),
         ),
         child: TextField(
           controller: controller,
@@ -550,7 +553,7 @@ class _Loading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const ExcludeSemantics(child: CircularProgressIndicator()),
-        const SizedBox(width: RowMeasures.iconGap),
+        const SizedBox(width: SettingRowMeasures.iconGap),
         Expanded(child: Text(text, style: DvlTheme.of(context).text.body)),
       ],
     );

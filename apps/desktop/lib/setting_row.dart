@@ -7,7 +7,7 @@ import 'theme.dart';
 
 /// Measures of the setting rows (`docs/design/ui-spec.md`, 6.8), in pixels of the design canvas,
 /// scaled to the screen by `TvCanvas`.
-abstract final class RowMeasures {
+abstract final class SettingRowMeasures {
   static const radius = 16.0;
   static const padding = 28.0;
   static const gap = 10.0; // between two rows
@@ -31,8 +31,8 @@ class StatusLine extends StatelessWidget {
     final style = DvlTheme.of(context).text.body;
     return Row(
       children: [
-        Icon(icon, size: RowMeasures.chevronSize, color: style.color),
-        const SizedBox(width: RowMeasures.gap),
+        Icon(icon, size: SettingRowMeasures.chevronSize, color: style.color),
+        const SizedBox(width: SettingRowMeasures.gap),
         Expanded(child: Text(text, style: style)),
       ],
     );
@@ -139,15 +139,15 @@ class _SettingRowState extends State<SettingRow> {
           onTap: onPressed,
           child: FocusRing(
             focused: _focused,
-            radius: RowMeasures.radius,
+            radius: SettingRowMeasures.radius,
             child: Container(
               constraints: const BoxConstraints(
-                minHeight: RowMeasures.minHeight,
+                minHeight: SettingRowMeasures.minHeight,
               ),
-              padding: const EdgeInsets.all(RowMeasures.padding),
+              padding: const EdgeInsets.all(SettingRowMeasures.padding),
               decoration: BoxDecoration(
                 color: color(ColorRole.surface),
-                borderRadius: BorderRadius.circular(RowMeasures.radius),
+                borderRadius: BorderRadius.circular(SettingRowMeasures.radius),
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) => Row(
@@ -155,10 +155,10 @@ class _SettingRowState extends State<SettingRow> {
                     if (widget.icon case final icon?) ...[
                       Icon(
                         icon,
-                        size: RowMeasures.iconSize,
+                        size: SettingRowMeasures.iconSize,
                         color: color(ColorRole.text),
                       ),
-                      const SizedBox(width: RowMeasures.iconGap),
+                      const SizedBox(width: SettingRowMeasures.iconGap),
                     ],
                     Expanded(
                       child: Column(
@@ -166,7 +166,9 @@ class _SettingRowState extends State<SettingRow> {
                         children: [
                           Text(widget.name, style: text.label),
                           if (description != null) ...[
-                            const SizedBox(height: RowMeasures.descriptionGap),
+                            const SizedBox(
+                              height: SettingRowMeasures.descriptionGap,
+                            ),
                             Text(
                               description,
                               style: text.bodySmall.copyWith(
@@ -178,7 +180,7 @@ class _SettingRowState extends State<SettingRow> {
                       ),
                     ),
                     if (trailing != null) ...[
-                      const SizedBox(width: RowMeasures.iconGap),
+                      const SizedBox(width: SettingRowMeasures.iconGap),
                       // At most half the row: the name keeps room, a long value wraps.
                       ConstrainedBox(
                         constraints: BoxConstraints(
