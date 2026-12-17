@@ -170,6 +170,8 @@ The daemon waits for the answer. Too slow, and the process is killed ([limits](#
 | [`initialize`](#initialize) | `{protocol, permissions, settings}` | `{}` | every extension, first |
 | [`shutdown`](#shutdown) | none | `{}` | every extension |
 | [`source.list`](#sourcelist) | `{cursor}` | `{videos, next_cursor}` | type `source` with `library.add` |
+| [`widget.render`](#widgetrender) | `{settings}` | `{refresh_seconds, blocks}` | holders of `widget` |
+| [`widget.action`](#widgetaction) | `{id, settings}` | `{}` | holders of `widget` |
 
 ### initialize
 
@@ -238,6 +240,62 @@ Errors: an invalid video is skipped, logged with the names of its wrong fields, 
 kept. An error answer, an extension that is not running, or an answer that is not a page makes the
 whole run `failed`: nothing is added or removed. What the library does with the videos is in
 [indexing.md](../daemon/indexing.md#videos-of-an-extension).
+
+### widget.render
+
+Asked for the card of the extension on the home screen: once it runs, then every `refresh_seconds`
+(at least 60), at once when its settings change, and after one of its actions. `settings` holds every
+value, as in `initialize`. The answer is data: the TV draws it with its own components, colours and
+focus.
+
+```ts
+on("widget.render", ({ settings }) => {
+  const { greeting } = settings as { greeting: string };
+  return {
+    refresh_seconds: 900,
+    blocks: [
+      { type: "text", style: "title", text: CITIES[city] },
+      { type: "text", style: "body", text: greeting },
+      { type: "icon", name: "sun", label: "Sunny" },
+      { type: "value", label: "Temperature", value: "14", unit: "°C" },
+      { type: "action", id: "next-city", label: "Next city" },
+    ],
+  };
+});
+```
+
+`blocks` holds 1 to 6 blocks, drawn in order:
+
+| Block | Fields |
+|---|---|
+| `text` | `style`: `title` or `body`; `text`: at most 80 characters |
+| `icon` | `name`: one of the [widget icons](../design/ui-spec.md#5-icons) (`sun`, `rain`, `info`...); `label`: at most 40 characters, read instead of the icon |
+| `image` | `path`: a PNG or JPEG of the `assets/` folder of the package, such as `assets/sky.png`; `label`: at most 40 characters |
+| `value` | `label`: at most 40 characters; `value`: at most 16; `unit`: at most 8, optional |
+| `action` | `id`: 1 to 32 lower-case letters, digits, `-` or `_`, each once in a card; `label`: at most 40 characters |
+
+Texts follow the rules of the [manifest](package-format.md#the-manifest). The whole answer is at most
+16 KB, and unknown fields are refused.
+
+Errors: **one broken rule refuses the whole answer**, logged with the reason. An error answer, or a
+refused one, keeps the last valid card on the TV, marked as out of date, and the card is asked again
+after its `refresh_seconds`; without a valid card the TV shows nothing for the extension, and it is
+asked again after 60 s. How the daemon keeps the cards is in [widgets.md](../daemon/widgets.md).
+
+### widget.action
+
+The user chose an `action` block of the card. `id` is its `id`, `settings` every value. The result is
+not read; the daemon then asks `widget.render` again, so the card shows what the action changed.
+
+```ts
+on("widget.action", ({ id }) => {
+  if (id === "next-city") city = (city + 1) % CITIES.length;
+  return {};
+});
+```
+
+An error answer, or none, makes the route of the action answer `502` `source_unreachable`, and the
+card is not asked again.
 
 ## Messages without an answer
 
@@ -322,4 +380,3 @@ async function pauseIfPossible() {
 The daemon does not send or support these yet; this page will describe them when they exist.
 
 - Metadata providers (#465).
-- Home-screen widgets (#466).

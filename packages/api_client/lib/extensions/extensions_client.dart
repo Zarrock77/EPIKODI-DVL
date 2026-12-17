@@ -11,6 +11,7 @@ import 'package:retrofit/retrofit.dart';
 import '../models/extension_list.dart';
 import '../models/extension_out.dart';
 import '../models/extension_settings.dart';
+import '../models/widget_list.dart';
 
 part 'extensions_client.g.dart';
 
@@ -63,6 +64,31 @@ abstract class ExtensionsClient {
   Future<ExtensionSettings> changeExtensionSettings({
     @Path('extension_id') required String extensionId,
     @Body() required dynamic body,
+  });
+
+  /// List Widgets.
+  ///
+  /// The cards of the running extensions that hold `widget`; one that never gave a valid card is not.
+  /// listed. `widget.changed` on /ws/events says when to read them again.
+  @GET('/widgets')
+  Future<WidgetList> listWidgets();
+
+  /// Run Widget Action.
+  ///
+  /// Run an action of the card (`widget.action`); the card is asked again after it.
+  @POST('/widgets/{extension_id}/actions/{action_id}')
+  Future<void> runWidgetAction({
+    @Path('extension_id') required String extensionId,
+    @Path('action_id') required String actionId,
+  });
+
+  /// Extension Asset.
+  ///
+  /// An image of the assets/ folder of the package, and no other file of it.
+  @GET('/extensions/{extension_id}/assets/{name}')
+  Future<void> extensionAsset({
+    @Path('extension_id') required String extensionId,
+    @Path('name') required String name,
   });
 
   /// Remove Extension
