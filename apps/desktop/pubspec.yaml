@@ -37,7 +37,7 @@ dependencies:
   api_client:
     path: ../../packages/api_client
   dio: ^5.9.0
-  http: ^1.6.0
+  http: ^1.7.0
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_windows_video: ^1.0.11
