@@ -3,7 +3,7 @@
 Part of the [daemon documentation](README.md). The design is
 [ADR 0006](../adr/0006-extension-runtime-and-isolation.md); what an author ships is in the
 [package format guide](../extensions/package-format.md). Code: `mediad/extensions/` (`runtime.py`,
-`rpc.py`, `manager.py`, `methods.py`), routes in `mediad/api/extensions.py`.
+`rpc.py`, `manager.py`, `methods.py`, `settings.py`), routes in `mediad/api/extensions.py`.
 
 ## Launching Deno
 
@@ -62,12 +62,13 @@ JSON-RPC 2.0, one JSON object per line on the child's stdin and stdout, in both 
 (`rpc.py`). The daemon calls the extension; the extension calls the daemon.
 
 - **Version**: the daemon sends `initialize` first, with `{"protocol": "1", "permissions": [...],
-  "settings": {...}}` (the settings hold their defaults until settings are stored, #139). Adding a
+  "settings": {...}}` (the value of every setting, see [Settings](#settings)). Adding a
   method or an optional field keeps version `1`; removing or changing one makes a new version, which
   the manifest's `api_version` must ask for (an unknown one is refused at install, #135).
 - **Stop**: `shutdown`; the extension answers and exits. The whole stop takes at most 2 s, whatever
   the extension does: then it is killed.
-- **Messages without an answer** (`Channel.notify`, no `id`): the playback events below.
+- **Messages without an answer** (`Channel.notify`, no `id`): the playback events below, and
+  `settings.changed` ([Settings](#settings)).
 - **Calls of the extension** are checked in this order: the rate limit, the method, the permission,
   then the parameters. An `async` method does not hold the next messages: its answer may come after
   the answer to a later call, so match answers by `id`. Pending ones are cancelled when the process
@@ -117,6 +118,29 @@ extension writes too much, the other lines of that second are dropped, and their
 speaks the protocol for an extension: `on(method, handler)`, `call(method, params)`, `serve()`,
 and `context` (what `initialize` gave). It is copied into the package next to the entry file.
 
+## Settings
+
+A manifest declares at most 10 settings, each a `text`, a `number` or a `choice`
+([package format](../extensions/package-format.md#settings)). The user changes them on the TV (#462)
+through `PATCH /extensions/{id}/settings` ([api.md](api.md)); `settings.py` checks and stores them.
+
+- **Stored**: one row of `extension_setting` per setting the user changed, the value as JSON. A setting
+  without a row has the default of the manifest. The values are the same for every profile and stored
+  in clear: the manifest refuses a setting whose id names a secret (ADR 0006, section 5). Removing the
+  extension deletes them.
+- **Checked** against the manifest of the installed version, read again from `extensions/<id>/`:
+  a `text` of at most 200 characters with no control character, direction mark or hidden character
+  (the rules of its default); a finite `number` between `min` and `max` (a boolean or a text is
+  refused); a `choice` that is the `value` of one choice. A refused value, or an id the manifest does
+  not declare, answers `422` with each refused setting, and nothing of the change is saved.
+- **Read again** when it is used: a saved value that the manifest no longer accepts (a choice removed,
+  a range made smaller) gives the default, without deleting the row.
+- **Sent to the extension**: `initialize` holds every value. A change that alters at least one value
+  is sent at once to a running extension, without restarting it, as `settings.changed` with every
+  value (not only the changed one), whatever its permissions. A stopped extension gets the new values
+  at its next start. A change saved while the extension initializes is sent as `settings.changed`
+  once it runs. With the SDK, `context.settings` follows each change.
+
 ## Lifecycle
 
 States (`extension.state`, and the `state` of the `extension.changed` event, ADR 0003):
@@ -157,7 +181,7 @@ absolute first: with a relative `MEDIAD_DB`, the process runs in another working
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_videos.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_videos.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -171,6 +195,9 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_events.py`: the playback events, with the same fake child: their order, an
   extension without `playback.read`, one that does not read, one that is stopped, one started during
   a playback or while an event is published.
+- `test_extension_settings.py`: the settings: each type and each refusal, a change while the
+  extension runs or initializes, a stop, a restart of the daemon, a removal, damaged files, the
+  routes with their tokens, and `context.settings` of the SDK under Deno.
 - `test_extension_videos.py`: the videos of a `source` extension ([indexing.md](indexing.md#videos-of-an-extension)).
 - `test_extension_reference.py`: the examples of the [API reference](../extensions/api-reference.md), under
   Deno.
@@ -201,5 +228,4 @@ From the consequences of ADR 0006 and what is left to later stories:
   of #142 (`manager.py`).
 - The child profile does not filter the library methods yet: #454 adds its condition in
   `mediad/library/queries.py`.
-- The settings of an extension are sent with their defaults; storing what the user sets is #139.
 - Installing a new version over an installed one is refused: remove it first.

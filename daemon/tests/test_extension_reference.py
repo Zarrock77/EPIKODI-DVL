@@ -95,6 +95,14 @@ def test_every_example_runs(tmp_path, deno, caplog):
             for line in ("started Alien movie 60", "paused at 10", "resumed at 10", "stopped: ended 60"):
                 assert f"extension {REFERENCE}: '{line}'" in caplog.text
 
+            manager.change_settings(REFERENCE, {"greeting": "Bonjour"})
+            for _ in range(100):
+                if "greeting is now Bonjour" in caplog.text:
+                    break
+                await asyncio.sleep(0.05)
+            assert f"extension {REFERENCE}: 'greeting is now Bonjour'" in caplog.text
+            assert (await run("greeting"))["text"] == "Bonjour"
+
             await manager.stop(REFERENCE)
             assert (tmp_path / "data" / "extension-data" / REFERENCE / "last-stop.txt").is_file()
         finally:
