@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Literal
 
 from ..playback.player import Playback
+from . import settings
 from .manifest import MANIFEST, Manifest
 from .package import validate_package
 from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, RpcError
@@ -97,6 +98,13 @@ class ExtensionManager:
         )
         return [p for (p,) in rows]
 
+    def get_settings(self, extension_id: str) -> list[dict]:
+        """The settings its manifest declares, in order, each with its `value` and its `default`."""
+        self.get(extension_id)
+        manifest = self._manifest(extension_id)
+        values = settings.current(self._db, extension_id, manifest)
+        return [{**s.model_dump(), "value": values[s.id], "default": settings.default(s)} for s in manifest.settings]
+
     # --- Changing -----------------------------------------------------------------------------
 
     async def install(self, package: Path, accepted: list[str]) -> dict:
@@ -150,6 +158,21 @@ class ExtensionManager:
             await asyncio.to_thread(self._delete_files, extension_id)
             self._publish("extension.changed", extension_id=extension_id, state="removed")
             log.info("extension removed: %s", extension_id)
+
+    def change_settings(self, extension_id: str, changes: dict) -> list[dict]:
+        """Save the values in `changes` (`None` gives the default back) and send every value to the extension
+        if it runs. settings.SettingsRefused saves nothing. No await: a stop or a removal cannot come between."""
+        self.get(extension_id)
+        manifest = self._manifest(extension_id)
+        before = settings.current(self._db, extension_id, manifest)
+        settings.change(self._db, extension_id, manifest, changes)
+        after = settings.current(self._db, extension_id, manifest)
+        channel = self._running.get(extension_id)
+        if after != before:
+            log.info("extension %s: settings changed (%s)", extension_id, ", ".join(changes))
+            if channel is not None:
+                channel.notify("settings.changed", {"settings": after})
+        return self.get_settings(extension_id)
 
     async def call(self, extension_id: str, method: str, params: dict | None = None):
         """Call a method of a running extension (the extension points of #139 go through here)."""
@@ -227,17 +250,27 @@ class ExtensionManager:
             raise
         self._publish("extension.changed", extension_id=manifest.id, state="installed")
 
-    async def _spawn(self, extension_id: str) -> None:
-        """Start the process, `initialize` it, then `running`; on failure it is killed, ExtensionError says why."""
+    def _code(self, extension_id: str) -> Path:
         (path,) = self._db.execute("SELECT path FROM extension WHERE id = ?", (extension_id,)).fetchone()
-        code = Path(path)
+        return Path(path)
+
+    def _manifest(self, extension_id: str) -> Manifest:
+        """The manifest of the installed version, read again from its files."""
         try:  # an antivirus quarantine, a partial copy of the data folder, stricter manifest rules
-            manifest = Manifest.model_validate_json((code / MANIFEST).read_bytes())
+            return Manifest.model_validate_json((self._code(extension_id) / MANIFEST).read_bytes())
         except (OSError, ValueError):
-            self._set_state(extension_id, "failed")
             raise ExtensionError(
                 502, "source_unreachable", "its files are missing or damaged: remove the extension, then install it"
             ) from None
+
+    async def _spawn(self, extension_id: str) -> None:
+        """Start the process, `initialize` it, then `running`; on failure it is killed, ExtensionError says why."""
+        code = self._code(extension_id)
+        try:
+            manifest = self._manifest(extension_id)
+        except ExtensionError:
+            self._set_state(extension_id, "failed")
+            raise
         permissions = self._permissions(extension_id)
         data = self.data_root / extension_id
         data.mkdir(parents=True, exist_ok=True)
@@ -259,13 +292,11 @@ class ExtensionManager:
             self._set_state(extension_id, "failed")
             raise ExtensionError(502, "source_unreachable", f"the extension cannot start: {exc.strerror}") from None
         channel = Channel(process, extension_id, permissions, self._methods, lambda reason: self._failed(extension_id))
-        settings = {
-            s.id: s.default if s.type != "choice" else s.default or s.choices[0].value for s in manifest.settings
-        }
+        sent = settings.current(self._db, extension_id, manifest)
         try:
             await channel.call(
                 "initialize",
-                {"protocol": PROTOCOL_VERSION, "permissions": permissions, "settings": settings},
+                {"protocol": PROTOCOL_VERSION, "permissions": permissions, "settings": sent},
                 timeout=INITIALIZE_TIMEOUT,
             )
         except (ExtensionFailed, RpcError) as exc:
@@ -279,6 +310,8 @@ class ExtensionManager:
         # No await between these lines: an event published while it initialized is in what plays now,
         # and every later one is queued behind it.
         self._running[extension_id] = channel
+        if (now := settings.current(self._db, extension_id, manifest)) != sent:  # changed while it initialized
+            channel.notify("settings.changed", {"settings": now})
         self._tell_what_plays(channel)
         self._set_state(extension_id, "running")
         log.info("extension started: %s", extension_id)

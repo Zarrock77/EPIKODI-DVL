@@ -1,4 +1,5 @@
-"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, install, start, stop, remove.
+"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, install, start, stop, remove; and
+the settings of an extension (#461).
 
 Reads take any token; changes take the local token (the desktop app). The manager does the work
 (`mediad/extensions/manager.py`); this module maps its errors to the answers of ADR 0003.
@@ -8,9 +9,9 @@ import os
 import tempfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import HTTPConnection
@@ -19,6 +20,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..extensions.manager import ExtensionError, ExtensionManager
 from ..extensions.package import MAX_PACKAGE_BYTES, PackageError
+from ..extensions.settings import SettingsRefused
 from .errors import CODES, ApiError
 
 _MULTIPART_OVERHEAD = 64 * 1024  # the form fields and boundaries around the package
@@ -36,6 +38,28 @@ class ExtensionOut(BaseModel):
 
 class ExtensionList(BaseModel):
     items: list[ExtensionOut]
+
+
+class SettingChoice(BaseModel):
+    value: str
+    label: str
+
+
+class ExtensionSetting(BaseModel):
+    """A setting the manifest declares, with the value the extension receives."""
+
+    id: str
+    type: Literal["text", "number", "choice"]
+    label: str
+    value: str | float
+    default: str | float
+    min: float | None = None  # number: the bounds, null when there is none
+    max: float | None = None
+    choices: list[SettingChoice] = []  # choice: in the order of the manifest
+
+
+class ExtensionSettings(BaseModel):
+    items: list[ExtensionSetting]
 
 
 def add_extension_routes(
@@ -74,6 +98,27 @@ def add_extension_routes(
     @app.post("/extensions/{extension_id}/stop", dependencies=[Depends(local_only)], tags=["extensions"])
     async def stop_extension(extension_id: str) -> ExtensionOut:
         return await _run(manager.stop(extension_id))
+
+    @app.get("/extensions/{extension_id}/settings", dependencies=[Depends(any_token)], tags=["extensions"])
+    async def extension_settings(extension_id: str) -> ExtensionSettings:
+        try:
+            return {"items": manager.get_settings(extension_id)}
+        except ExtensionError as exc:
+            raise ApiError(exc.status, str(exc), exc.code) from None
+
+    @app.patch("/extensions/{extension_id}/settings", dependencies=[Depends(local_only)], tags=["extensions"])
+    async def change_extension_settings(
+        extension_id: str,
+        changes: Annotated[dict[str, Any], Body(description="setting id: its new value, or null for its default")],
+    ) -> ExtensionSettings:
+        """Change the settings sent, and no other; a refused value answers 422 and nothing is saved."""
+        try:
+            return {"items": manager.change_settings(extension_id, changes)}
+        except ExtensionError as exc:
+            raise ApiError(exc.status, str(exc), exc.code) from None
+        except SettingsRefused as exc:
+            detail = [{"type": "setting", "loc": ["body", k], "msg": v} for k, v in exc.problems.items()]
+            raise ApiError(422, detail, "invalid_body") from None
 
     @app.delete("/extensions/{extension_id}", status_code=204, dependencies=[Depends(local_only)], tags=["extensions"])
     async def remove_extension(extension_id: str) -> Response:

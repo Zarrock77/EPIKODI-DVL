@@ -76,6 +76,7 @@ DEVICE_OK = [
     ("GET", "/avatars/x", None),
     ("GET", "/images/1?size=thumb", None),
     ("GET", "/extensions", None),
+    ("GET", "/extensions/x/settings", None),
 ]
 FOLDER = {"kind": "local", "url": str(Path(__file__).parent), "name": "Tests", "content": "mixed"}
 LOCAL_ONLY = [
@@ -96,6 +97,7 @@ LOCAL_ONLY = [
     ("POST", "/extensions/x/start", None),
     ("POST", "/extensions/x/stop", None),
     ("DELETE", "/extensions/x", None),
+    ("PATCH", "/extensions/x/settings", {}),
 ]
 
 

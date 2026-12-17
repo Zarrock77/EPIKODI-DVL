@@ -102,6 +102,7 @@ on("playback.started", ({ title, kind, duration_ms }) => console.log("started", 
 on("playback.paused", ({ position_ms }) => console.log("paused at", position_ms));
 on("playback.resumed", ({ position_ms }) => console.log("resumed at", position_ms));
 on("playback.stopped", ({ reason, position_ms }) => console.log("stopped:", reason, position_ms));
+on("settings.changed", () => console.log("greeting is now", context.settings.greeting));
 
 // --- For the test only ----------------------------------------------------------------------
 

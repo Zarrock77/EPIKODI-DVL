@@ -108,9 +108,9 @@ class Channel:
         finally:
             self._pending.pop(call_id, None)
 
-    def notify(self, method: str, params: dict, permission: str) -> None:
-        """Queue a message without an answer for an extension that holds `permission`; never waits."""
-        if permission not in self._permissions or self.failure or self._closing:
+    def notify(self, method: str, params: dict, permission: str | None = None) -> None:
+        """Queue a message without an answer for an extension that holds `permission` (None: any); never waits."""
+        if (permission is not None and permission not in self._permissions) or self.failure or self._closing:
             return
         try:
             self._notifications.put_nowait({"jsonrpc": "2.0", "method": method, "params": params})

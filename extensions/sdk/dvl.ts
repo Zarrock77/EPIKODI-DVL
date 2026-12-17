@@ -19,7 +19,8 @@ let output = Promise.resolve();
 
 console.log = console.info = (...args: unknown[]) => console.error(...args);
 
-/** What `initialize` received: the protocol version, the granted permissions and the settings. */
+/** What `initialize` received: the protocol version, the granted permissions and the settings. The
+ * settings follow the changes of the user (`settings.changed`). */
 export let context: { protocol: string; permissions: string[]; settings: Params } = {
   protocol: "",
   permissions: [],
@@ -48,6 +49,7 @@ function send(message: unknown): Promise<void> {
 }
 
 async function answer(request: { id?: unknown; method: string; params?: Params }): Promise<void> {
+  if (request.method === "settings.changed") context.settings = (request.params?.settings ?? {}) as Params;
   const handler = handlers.get(request.method);
   let reply;
   if (!handler) {

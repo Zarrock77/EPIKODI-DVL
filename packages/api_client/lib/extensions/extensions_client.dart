@@ -10,6 +10,7 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/extension_list.dart';
 import '../models/extension_out.dart';
+import '../models/extension_settings.dart';
 
 part 'extensions_client.g.dart';
 
@@ -45,6 +46,23 @@ abstract class ExtensionsClient {
   @POST('/extensions/{extension_id}/stop')
   Future<ExtensionOut> stopExtension({
     @Path('extension_id') required String extensionId,
+  });
+
+  /// Extension Settings
+  @GET('/extensions/{extension_id}/settings')
+  Future<ExtensionSettings> extensionSettings({
+    @Path('extension_id') required String extensionId,
+  });
+
+  /// Change Extension Settings.
+  ///
+  /// Change the settings sent, and no other; a refused value answers 422 and nothing is saved.
+  ///
+  /// [body] - setting id: its new value, or null for its default.
+  @PATCH('/extensions/{extension_id}/settings')
+  Future<ExtensionSettings> changeExtensionSettings({
+    @Path('extension_id') required String extensionId,
+    @Body() required dynamic body,
   });
 
   /// Remove Extension
