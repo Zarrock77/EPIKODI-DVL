@@ -32,6 +32,9 @@ abstract final class _Measures {
 /// ([ExtensionPage]); Back there comes back to its row.
 ///
 /// The list is read when the section opens and when an extension page closes.
+///
+/// shortcut: the list only shows what is installed; installing, removing, starting and stopping an
+/// extension (the catalogue, T18) are not on this screen yet.
 class ExtensionsSection extends StatefulWidget {
   const ExtensionsSection({super.key, required this.client});
 
@@ -242,6 +245,9 @@ class _ExtensionPageState extends State<ExtensionPage> {
   TextEditingController _field(ExtensionSetting setting) =>
       _fields.putIfAbsent(setting.id, TextEditingController.new);
 
+  /// shortcut: one request per setting changed, so the extension gets one `settings.changed` each; a
+  /// value refused in a field is replaced by the kept one, and what was typed is lost.
+  ///
   /// Applies [value] to [setting]: shown and announced at once, then saved. A refusal is written under
   /// the row and read out, and the values are read again, so the row shows what the daemon kept.
   Future<void> _change(

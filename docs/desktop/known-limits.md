@@ -216,6 +216,15 @@ Limits found by reading the code:
   machine; an image that cannot be loaded shows the initial.
 - Not checked by hand with NVDA or Orca yet, nor on a TV.
 
+## Extensions
+
+Notes written in `lib/extensions_section.dart` (`shortcut:`), details in
+[extensions.md](extensions.md#known-limits):
+
+- The section only lists the installed extensions: installing, removing, starting and stopping one
+  are not on the screen yet.
+- A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
+
 ## App shell
 
 Notes written in `lib/app_shell.dart` (`shortcut:`):
