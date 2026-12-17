@@ -163,8 +163,12 @@ Notes written in the code (`shortcut:`):
   ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `home_section.dart`: the slot of the extension widgets is only a place and measures in
-  [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
+- `home_section.dart`: the cards of the extensions are read when Home is shown and after one of their
+  actions, not when the daemon publishes `widget.changed`: the app listens to no event of
+  `/ws/events` yet (#475). A card that changes while Home stays on screen (its refresh, a change of
+  its settings) shows at the next reading ([home-screen.md](home-screen.md#the-widget-slot)).
+- `home_section.dart`: a daemon that does not answer `GET /widgets` is not said on screen; the cards
+  shown stay.
 
 Limits found by reading the code:
 

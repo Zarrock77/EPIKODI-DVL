@@ -268,6 +268,32 @@ class FakeClient implements DaemonClient {
     return avatarChoices;
   }
 
+  /// The answer of `widgets`, read again at each call; [widgetReads] counts the calls.
+  List<HomeWidget> homeWidgets = [];
+  String? widgetsError;
+  var widgetReads = 0;
+
+  /// Set: `runWidgetAction` refuses with it. [ranActions]: the actions run, as (extension, action).
+  String? actionRefusal;
+  final ranActions = <(String, String)>[];
+
+  /// What an action changes: called once it runs, before it returns (the daemon asks the card again).
+  void Function(String extensionId, String actionId)? onAction;
+
+  @override
+  Future<List<HomeWidget>> widgets() async {
+    widgetReads++;
+    if (widgetsError != null) throw DaemonException(widgetsError!);
+    return homeWidgets;
+  }
+
+  @override
+  Future<void> runWidgetAction(String extensionId, String actionId) async {
+    if (actionRefusal != null) throw DaemonException(actionRefusal!);
+    ranActions.add((extensionId, actionId));
+    onAction?.call(extensionId, actionId);
+  }
+
   /// The answers of `subtitles` by media id; none for a media missing here.
   Map<int, List<SubtitleFile>> subtitleFiles = {};
 

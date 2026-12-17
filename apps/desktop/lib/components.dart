@@ -10,6 +10,9 @@ abstract final class ScreenMeasures {
   /// From the bottom of the header (y 104) to the top of the screen title (y 150).
   static const titleGap = 46.0;
   static const buttonHeight = 68.0;
+
+  /// A button in a dialog, an alert or a card (ui-spec 6.2), with Label small 24.
+  static const compactButtonHeight = 64.0;
   static const buttonPadding = 24.0;
   static const buttonMinWidth = 200.0;
   static const buttonIconSize = 28.0;
@@ -76,10 +79,14 @@ class DvlButton extends StatefulWidget {
     this.primary = false,
     this.autofocus = false,
     this.semanticsLabel,
+    this.compact = false,
   });
 
   final String label;
   final VoidCallback onPressed;
+
+  /// 64 high with Label small 24, as in a dialog, an alert or a card (ui-spec 6.2).
+  final bool compact;
 
   /// Decorative: the label names the button.
   final IconData? icon;
@@ -102,7 +109,11 @@ class _DvlButtonState extends State<DvlButton> {
     final ink = widget.primary
         ? color(ColorRole.onAccent)
         : color(ColorRole.text);
-    const radius = ScreenMeasures.buttonHeight / 2;
+    final height = widget.compact
+        ? ScreenMeasures.compactButtonHeight
+        : ScreenMeasures.buttonHeight;
+    final radius = height / 2;
+    final text = DvlTheme.of(context).text;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
@@ -128,7 +139,7 @@ class _DvlButtonState extends State<DvlButton> {
             focused: _focused,
             radius: radius,
             child: Container(
-              height: ScreenMeasures.buttonHeight,
+              height: height,
               constraints: const BoxConstraints(
                 minWidth: ScreenMeasures.buttonMinWidth,
               ),
@@ -149,9 +160,16 @@ class _DvlButtonState extends State<DvlButton> {
                     Icon(icon, size: ScreenMeasures.buttonIconSize, color: ink),
                     const SizedBox(width: ScreenMeasures.buttonIconGap),
                   ],
-                  Text(
-                    widget.label,
-                    style: DvlTheme.of(context).text.label.copyWith(color: ink),
+                  // A label longer than the room it has (a button of an extension card) ends with an
+                  // ellipsis; the spoken name is whole.
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: (widget.compact ? text.labelSmall : text.label)
+                          .copyWith(color: ink),
+                    ),
                   ),
                 ],
               ),
