@@ -8,6 +8,7 @@ import 'device_settings.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'pairing_dialog.dart';
+import 'setting_row.dart';
 import 'sources_page.dart';
 import 'speech.dart';
 import 'subtitle_style.dart';
@@ -30,15 +31,6 @@ abstract final class _Measures {
   static const separatorLeft = 20.0; // the separator is at x 752
   static const separatorWidth = 2.0;
   static const panelLeft = 22.0; // the panel starts at x 776
-  static const rowRadius = 16.0;
-  static const rowPadding = 28.0;
-  static const rowGap = 10.0;
-  static const rowMinHeight = 78.0;
-  static const rowIconSize = 32.0;
-  static const rowIconGap = 16.0;
-  static const descriptionGap = 6.0;
-  static const chevronSize = 24.0;
-  static const sectionGap = 40.0;
   static const switchWidth = 84.0;
   static const switchHeight = 44.0;
   static const knobWidth = 34.0;
@@ -126,7 +118,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Why the theme just chosen could not be saved.
   String? _themeError;
-  final _themeSaves = _Saves();
+  final _themeSaves = SettingSaves();
 
   /// The rows of « Subtitles », in order: size, colour, background, delay.
   final _subtitleRows = [
@@ -136,7 +128,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Why the subtitle style just chosen could not be saved.
   String? _subtitleError;
-  final _subtitleSaves = _Saves();
+  final _subtitleSaves = SettingSaves();
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
@@ -443,8 +435,8 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Reading and vision'),
-        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
-        _SettingRow(
+        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        SettingRow(
           node: _speech,
           label: 'Speech',
           toggled: on,
@@ -454,8 +446,8 @@ class _SettingsPageState extends State<SettingsPage> {
           onPressed: () => _setSpeech(!on),
         ),
         if (error != null) ...[
-          const SizedBox(height: _Measures.sectionGap),
-          _Status(icon: Icons.error_outline, text: error),
+          const SizedBox(height: RowMeasures.sectionGap),
+          StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -473,10 +465,10 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Themes'),
-        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
         for (final (i, option) in themes.indexed) ...[
-          if (i > 0) const SizedBox(height: _Measures.rowGap),
-          _SettingRow(
+          if (i > 0) const SizedBox(height: RowMeasures.gap),
+          SettingRow(
             node: _themeRows[option.id],
             label: 'Theme ${option.name}, ${i + 1} of ${themes.length}',
             selected: option == shown,
@@ -488,10 +480,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: [
                       Icon(
                         Icons.check,
-                        size: _Measures.chevronSize,
+                        size: RowMeasures.chevronSize,
                         color: color(ColorRole.accent),
                       ),
-                      const SizedBox(width: _Measures.rowGap),
+                      const SizedBox(width: RowMeasures.gap),
                       Text(
                         'Active',
                         style: DvlTheme.of(context).text.label
@@ -504,8 +496,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ],
         if (error != null) ...[
-          const SizedBox(height: _Measures.sectionGap),
-          _Status(icon: Icons.error_outline, text: error),
+          const SizedBox(height: RowMeasures.sectionGap),
+          StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -540,8 +532,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           );
           return Padding(
-            padding: EdgeInsets.only(top: index == 0 ? 0 : _Measures.rowGap),
-            child: _SettingRow(
+            padding: EdgeInsets.only(top: index == 0 ? 0 : RowMeasures.gap),
+            child: SettingRow(
               node: _subtitleRows[index],
               label: name,
               icon: icon,
@@ -557,7 +549,7 @@ class _SettingsPageState extends State<SettingsPage> {
           padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
           children: [
             const Eyebrow('Subtitles'),
-            const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+            const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
             row(
               index: 0,
               name: 'Size',
@@ -598,17 +590,17 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             // Under the rows, next to the focus: the preview may be out of sight.
             if (error != null) ...[
-              const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
-              _Status(icon: Icons.error_outline, text: error),
+              const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+              StatusLine(icon: Icons.error_outline, text: error),
             ],
-            const SizedBox(height: _Measures.sectionGap),
+            const SizedBox(height: RowMeasures.sectionGap),
             const Eyebrow('Preview'),
-            const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+            const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
             Container(
-              padding: const EdgeInsets.all(_Measures.rowPadding),
+              padding: const EdgeInsets.all(RowMeasures.padding),
               decoration: BoxDecoration(
                 color: DvlTheme.of(context).color(ColorRole.surface),
-                borderRadius: BorderRadius.circular(_Measures.rowRadius),
+                borderRadius: BorderRadius.circular(RowMeasures.radius),
               ),
               alignment: Alignment.center,
               child: SubtitleBox(
@@ -629,8 +621,8 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Sources'),
-        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
-        _SettingRow(
+        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        SettingRow(
           node: _sources,
           label: 'Manage the sources',
           icon: Icons.folder_open,
@@ -638,7 +630,7 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Add or remove a folder or a network share.',
           trailing: Icon(
             Icons.chevron_right,
-            size: _Measures.chevronSize,
+            size: RowMeasures.chevronSize,
             color: DvlTheme.of(context).color(ColorRole.text),
           ),
           onPressed: _openSources,
@@ -656,8 +648,8 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
       children: [
         const Eyebrow('Devices and remote'),
-        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
-        _SettingRow(
+        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
+        SettingRow(
           node: _pair,
           label: 'Pair a phone',
           icon: Icons.qr_code_2,
@@ -665,18 +657,18 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Show a code and a QR code for the phone app.',
           trailing: Icon(
             Icons.chevron_right,
-            size: _Measures.chevronSize,
+            size: RowMeasures.chevronSize,
             color: color(ColorRole.text),
           ),
           onPressed: _pairPhone,
         ),
-        const SizedBox(height: _Measures.sectionGap),
+        const SizedBox(height: RowMeasures.sectionGap),
         const Eyebrow('Paired phones'),
-        const SizedBox(height: _Measures.rowGap + _Measures.rowGap),
+        const SizedBox(height: RowMeasures.gap + RowMeasures.gap),
         if (_loadError != null) ...[
-          _Status(icon: Icons.error_outline, text: _loadError!),
-          const SizedBox(height: _Measures.rowGap),
-          _SettingRow(
+          StatusLine(icon: Icons.error_outline, text: _loadError!),
+          const SizedBox(height: RowMeasures.gap),
+          SettingRow(
             node: _retryNode,
             label: 'Retry',
             icon: Icons.refresh,
@@ -692,12 +684,15 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           )
         else if (devices.isEmpty)
-          const _Status(icon: Icons.phonelink_off, text: 'No phone is paired.')
+          const StatusLine(
+            icon: Icons.phonelink_off,
+            text: 'No phone is paired.',
+          )
         else
           for (final (i, device) in devices.indexed) ...[
             if (device != devices.first)
-              const SizedBox(height: _Measures.rowGap),
-            _SettingRow(
+              const SizedBox(height: RowMeasures.gap),
+            SettingRow(
               node: _rows.putIfAbsent(
                 device.id,
                 () => FocusNode(debugLabel: 'Phone: ${device.name}'),
@@ -712,10 +707,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Icon(
                     Icons.phonelink_erase,
-                    size: _Measures.chevronSize,
+                    size: RowMeasures.chevronSize,
                     color: color(ColorRole.text),
                   ),
-                  const SizedBox(width: _Measures.rowGap),
+                  const SizedBox(width: RowMeasures.gap),
                   Text('Revoke', style: DvlTheme.of(context).text.label),
                 ],
               ),
@@ -723,200 +718,13 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ],
         if (_notice != null) ...[
-          const SizedBox(height: _Measures.sectionGap),
-          _Status(
+          const SizedBox(height: RowMeasures.sectionGap),
+          StatusLine(
             icon: _refused ? Icons.error_outline : Icons.check_circle_outline,
             text: _notice!,
           ),
         ],
       ],
-    );
-  }
-}
-
-/// Saves of one setting, one after the other: the daemon keeps the last choice, as the screen shows it.
-class _Saves {
-  var _choice = 0;
-  Future<void> _last = Future.value();
-
-  /// Runs [save] once the saves before it are done. Gives the daemon's reason when it refuses the
-  /// latest choice; null when it saved it, and for a choice already replaced (its refusal is not news).
-  Future<String?> run(Future<void> Function() save) async {
-    final choice = ++_choice;
-    final running = _last.then((_) => save());
-    _last = running.then<void>((_) {}, onError: (_) {});
-    try {
-      await running;
-      return null;
-    } on DaemonException catch (e) {
-      return choice == _choice ? e.message : null;
-    }
-  }
-}
-
-/// A line of text with its icon, so a state is never shown by colour alone.
-class _Status extends StatelessWidget {
-  const _Status({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = DvlTheme.of(context).text.body;
-    return Row(
-      children: [
-        Icon(icon, size: _Measures.chevronSize, color: style.color),
-        const SizedBox(width: _Measures.rowGap),
-        Expanded(child: Text(text, style: style)),
-      ],
-    );
-  }
-}
-
-/// A focusable row of the panel (ui-spec 6.8): Enter (or a click) runs [onPressed]. The ring is around
-/// the whole row. [label] is the spoken name, a button for a screen reader, or a switch with its
-/// state when [toggled] is set. A row with a [picker] is a value picker instead: Left and Right change
-/// its value, shown at the right.
-class _SettingRow extends StatefulWidget {
-  const _SettingRow({
-    this.node,
-    required this.label,
-    this.toggled,
-    this.icon,
-    required this.name,
-    this.description,
-    this.trailing,
-    this.selected,
-    this.onPressed,
-    this.picker,
-  }) : assert((onPressed == null) != (picker == null));
-
-  final FocusNode? node;
-  final String label;
-
-  /// The state of a switch row (« Speech, switch, on »). Null: not a switch.
-  final bool? toggled;
-
-  /// Announced as selected or not, in a list of choices (the themes). Null: no selected state.
-  final bool? selected;
-
-  /// Null for a switch row: the mockup gives it no icon.
-  final IconData? icon;
-  final String name;
-  final String? description;
-  final Widget? trailing;
-  final VoidCallback? onPressed;
-  final PickerChoices<Object?>? picker;
-
-  @override
-  State<_SettingRow> createState() => _SettingRowState();
-}
-
-class _SettingRowState extends State<_SettingRow> {
-  var _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = DvlTheme.of(context).color;
-    final text = DvlTheme.of(context).text;
-    final description = widget.description;
-    final picker = widget.picker;
-    final onPressed = widget.onPressed;
-    final trailing = picker == null
-        ? widget.trailing
-        : ValuePicker(choices: picker);
-    Widget spoken(Widget child) => picker != null
-        ? picker.semantics(label: widget.label, hint: description, child: child)
-        : Semantics(
-            button: widget.toggled == null,
-            toggled: widget.toggled,
-            selected: widget.selected,
-            label: widget.label,
-            hint: description,
-            onTap: onPressed,
-            excludeSemantics: true,
-            child: child,
-          );
-    return FocusableActionDetector(
-      focusNode: widget.node,
-      mouseCursor: picker == null
-          ? SystemMouseCursors.click
-          : MouseCursor.defer,
-      shortcuts: picker == null ? const {} : adjustShortcuts,
-      actions: {
-        if (onPressed != null)
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              onPressed();
-              return null;
-            },
-          ),
-        ...?picker?.actions,
-      },
-      onFocusChange: (focused) {
-        setState(() => _focused = focused);
-        if (focused) {
-          final box = context.findRenderObject()! as RenderBox;
-          box.showOnScreen(
-            rect: (Offset.zero & box.size).inflate(
-              DvlTheme.of(context).focus.extent,
-            ),
-          );
-        }
-      },
-      child: spoken(
-        GestureDetector(
-          onTap: onPressed,
-          child: FocusRing(
-            focused: _focused,
-            radius: _Measures.rowRadius,
-            child: Container(
-              constraints: const BoxConstraints(
-                minHeight: _Measures.rowMinHeight,
-              ),
-              padding: const EdgeInsets.all(_Measures.rowPadding),
-              decoration: BoxDecoration(
-                color: color(ColorRole.surface),
-                borderRadius: BorderRadius.circular(_Measures.rowRadius),
-              ),
-              child: Row(
-                children: [
-                  if (widget.icon case final icon?) ...[
-                    Icon(
-                      icon,
-                      size: _Measures.rowIconSize,
-                      color: color(ColorRole.text),
-                    ),
-                    const SizedBox(width: _Measures.rowIconGap),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.name, style: text.label),
-                        if (description != null) ...[
-                          const SizedBox(height: _Measures.descriptionGap),
-                          Text(
-                            description,
-                            style: text.bodySmall.copyWith(
-                              color: color(ColorRole.textSecondary),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (trailing != null) ...[
-                    const SizedBox(width: _Measures.rowIconGap),
-                    trailing,
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1067,7 +875,7 @@ class _TabState extends State<_Tab> {
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
-                          vertical: _Measures.rowGap,
+                          vertical: RowMeasures.gap,
                         ),
                         child: Text(
                           widget.label,

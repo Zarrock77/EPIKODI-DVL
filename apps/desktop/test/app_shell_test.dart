@@ -156,7 +156,14 @@ void main() {
         } else {
           // The title of the empty section, next to its menu entry.
           expect(find.text(section.label), findsNWidgets(2));
-          expect(find.text('Not available yet'), findsOneWidget);
+          expect(
+            find.text(
+              section == ShellSection.extensions
+                  ? 'No extension installed'
+                  : 'Not available yet',
+            ),
+            findsOneWidget,
+          );
           // Nothing to focus in it: the focus stays on its entry.
           expect(focusedLabel(), 'Menu: ${section.label}');
         }
