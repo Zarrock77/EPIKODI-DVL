@@ -267,6 +267,30 @@ def test_a_refresh_asks_at_once_and_one_asked_during_a_call_asks_again_after_it(
         assert render.calls == 3
         board.stop("x")
         board.refresh("x")  # a stopped extension: nothing to do
+        await board.refreshed("x")
+
+    asyncio.run(main())
+
+
+def test_refreshed_returns_once_the_call_asked_after_it_is_over_or_the_extension_stops():
+    async def main():
+        render, clock = Scripted(), FakeClock()
+        board = WidgetBoard(render, lambda *_, **__: None, clock.sleep)
+        board.start("x")
+        await settle()  # the first call waits for its answer
+        waiting = asyncio.ensure_future(board.refreshed("x"))
+        await render.answers.put(WEATHER)  # the answer of the call asked before
+        await settle()
+        assert not waiting.done() and render.calls == 2
+        await render.answers.put(card(text("Paris")))
+        await settle()
+        assert waiting.done() and board.card("x").widget.blocks[0].text == "Paris"
+
+        waiting = asyncio.ensure_future(board.refreshed("x"))
+        await settle()
+        board.stop("x")  # while that call waits: told at once
+        await settle()
+        assert waiting.done()
 
     asyncio.run(main())
 
@@ -391,10 +415,9 @@ def test_an_action_is_sent_with_the_settings_then_the_card_is_asked_again(tmp_pa
         await _install(manager, tmp_path, answer=card(text(), action))
         await _rendered(manager)
         await settle()
-        await manager.widget_action(HELLO, "next")
-        await settle()
-        assert await manager.call(HELLO, "actions") == [{"id": "next", "settings": {"city": "Lyon"}}]
+        await manager.widget_action(HELLO, "next")  # returns once the card was asked again
         assert len(await _rendered(manager)) == 2
+        assert await manager.call(HELLO, "actions") == [{"id": "next", "settings": {"city": "Lyon"}}]
         with pytest.raises(ExtensionError) as refused:
             await manager.widget_action(HELLO, "previous")
         assert refused.value.status == 404

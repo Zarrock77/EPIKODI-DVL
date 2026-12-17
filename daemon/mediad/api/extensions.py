@@ -164,7 +164,7 @@ def add_extension_routes(
         tags=["extensions"],
     )
     async def run_widget_action(extension_id: str, action_id: str) -> Response:
-        """Run an action of the card (`widget.action`); the card is asked again after it."""
+        """Run an action of the card (`widget.action`); answers once the card was asked again after it."""
         await _run(manager.widget_action(extension_id, action_id))
         return Response(status_code=204)
 

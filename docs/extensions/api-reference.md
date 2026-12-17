@@ -285,7 +285,8 @@ asked again after 60 s. How the daemon keeps the cards is in [widgets.md](../dae
 ### widget.action
 
 The user chose an `action` block of the card. `id` is its `id`, `settings` every value. The result is
-not read; the daemon then asks `widget.render` again, so the card shows what the action changed.
+not read; the daemon then asks `widget.render` again, so the card shows what the action changed. Answer
+quickly: the TV waits for both calls before it shows the new card.
 
 ```ts
 on("widget.action", ({ id }) => {

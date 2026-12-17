@@ -163,6 +163,7 @@ class WidgetBoard:
         self._cards: dict[str, Card] = {}
         self._tasks: dict[str, asyncio.Task] = {}
         self._wake: dict[str, asyncio.Event] = {}
+        self._asked: dict[str, asyncio.Future] = {}  # resolved once the next call is over
 
     def card(self, extension_id: str) -> Card | None:
         return self._cards.get(extension_id)
@@ -179,9 +180,21 @@ class WidgetBoard:
         if (wake := self._wake.get(extension_id)) is not None:
             wake.set()
 
+    async def refreshed(self, extension_id: str) -> None:
+        """Ask again now, and return once that call is over: a client that reads the card then gets it."""
+        if (wake := self._wake.get(extension_id)) is None:
+            return
+        asked = self._asked.get(extension_id)
+        if asked is None or asked.done():
+            asked = self._asked[extension_id] = asyncio.get_running_loop().create_future()
+        wake.set()
+        await asked
+
     def stop(self, extension_id: str) -> None:
         """The extension no longer runs: no more calls, and its card goes."""
         self._wake.pop(extension_id, None)
+        if (asked := self._asked.pop(extension_id, None)) is not None and not asked.done():
+            asked.set_result(None)
         if (task := self._tasks.pop(extension_id, None)) is not None:
             task.cancel()
         if self._cards.pop(extension_id, None) is not None:
@@ -191,7 +204,12 @@ class WidgetBoard:
         wake = self._wake[extension_id]
         while self._current(extension_id):  # a later start or a stop replaced it
             wake.clear()  # before the call: a refresh asked while it runs asks again after it
-            delay = await self._update(extension_id)
+            asked = self._asked.pop(extension_id, None)  # asked before this call: told when it is over
+            try:
+                delay = await self._update(extension_id)
+            finally:
+                if asked is not None and not asked.done():
+                    asked.set_result(None)
             sleeping = asyncio.ensure_future(self._sleep(delay))
             waking = asyncio.ensure_future(wake.wait())
             try:

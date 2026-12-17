@@ -206,14 +206,15 @@ class ExtensionManager:
         return self.get_settings(extension_id)
 
     async def widget_action(self, extension_id: str, action_id: str) -> None:
-        """Run an action of the card of an extension (`widget.action`), then ask it for its card again."""
+        """Run an action of the card of an extension (`widget.action`), then ask it for its card again and
+        return once it answered, so the card read next shows what the action changed."""
         self.get(extension_id)
         card = self.widgets.card(extension_id)
         if card is None or action_id not in card.widget.actions:
             raise ExtensionError(404, "not_found", "the widget of this extension has no such action")
         values = settings.current(self._db, extension_id, self._manifest(extension_id))
         await self.call(extension_id, "widget.action", {"id": action_id, "settings": values})
-        self.widgets.refresh(extension_id)
+        await self.widgets.refreshed(extension_id)
 
     async def call(self, extension_id: str, method: str, params: dict | None = None):
         """Call a method of a running extension (the extension points of #139 go through here)."""

@@ -64,7 +64,7 @@ Against a closed format; **one broken rule refuses the whole answer**, logged wi
 | Method | Path | Answer |
 |---|---|---|
 | GET | `/widgets` | `{"items": [...]}`: per card, `extension_id`, `name` (of the extension), `blocks`, `updated_at` (the last valid answer) and `stale`, in the order of `GET /extensions`. A block gives the fields of its `type` and `null` for the others; an image gives `url`, the path of its route, instead of its package path. Any token. |
-| POST | `/widgets/{extension_id}/actions/{action_id}` | Calls `widget.action` with `{"id", "settings"}`, then asks for the card again. Local token only. `204`; `404` `not_found` for an unknown extension, or an action its card does not show; `502` `source_unreachable` when the extension answers an error or nothing. |
+| POST | `/widgets/{extension_id}/actions/{action_id}` | Calls `widget.action` with `{"id", "settings"}`, then asks for the card again, and answers once that call is over: `GET /widgets` read next shows what the action changed. Local token only. `204`; `404` `not_found` for an unknown extension, or an action its card does not show; `502` `source_unreachable` when the extension answers an error or nothing. |
 | GET | `/extensions/{extension_id}/assets/{name}` | An image of the `assets/` folder of the package (`image/png` or `image/jpeg`, with `X-Content-Type-Options: nosniff`), and no other file. Any token. `404` for anything else: a path that leaves the folder, a file that is not an image, an unknown extension. |
 
 The routes are also in [api.md](api.md).
