@@ -432,6 +432,72 @@ class SubtitleFile {
   final bool hearingImpaired;
 }
 
+/// The home-screen card of a running extension (`GET /widgets`, ADR 0006 section 5): its [blocks],
+/// from top to bottom. [stale]: the extension's last answer failed, these are the blocks before it.
+class HomeWidget {
+  const HomeWidget({
+    required this.extensionId,
+    required this.name,
+    required this.blocks,
+    this.stale = false,
+  });
+
+  factory HomeWidget.from(api.WidgetOut w, String Function(String) absolute) =>
+      HomeWidget(
+        extensionId: w.extensionId,
+        name: w.name,
+        stale: w.stale,
+        blocks: [
+          for (final b in w.blocks)
+            WidgetBlock(
+              type: b.type.json ?? '',
+              style: b.style?.json,
+              text: b.text,
+              icon: b.name,
+              label: b.label,
+              imageUrl: b.url == null ? null : absolute(b.url!),
+              value: b.value,
+              unit: b.unit,
+              actionId: b.id,
+            ),
+        ],
+      );
+
+  final String extensionId;
+
+  /// The name of the extension.
+  final String name;
+  final List<WidgetBlock> blocks;
+  final bool stale;
+}
+
+/// A block of a [HomeWidget]: the fields of its [type] are set. `text` has [style] and [text];
+/// `icon` has [icon] (a name of ui-spec 5) and [label]; `image` has [imageUrl] and [label]; `value`
+/// has [label], [value] and maybe [unit]; `action` has [actionId] and [label].
+class WidgetBlock {
+  const WidgetBlock({
+    required this.type,
+    this.style,
+    this.text,
+    this.icon,
+    this.label,
+    this.imageUrl,
+    this.value,
+    this.unit,
+    this.actionId,
+  });
+
+  final String type;
+  final String? style;
+  final String? text;
+  final String? icon;
+  final String? label;
+  final String? imageUrl;
+  final String? value;
+  final String? unit;
+  final String? actionId;
+}
+
 /// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
 class AvatarChoice {
   const AvatarChoice(this.name, this.label, this.url);
@@ -529,6 +595,13 @@ abstract class DaemonClient {
   /// Its history, progress and settings are deleted with it. The last profile is refused.
   Future<void> deleteProfile(int id);
   Future<List<AvatarChoice>> avatars();
+
+  /// The home-screen cards of the running extensions (`GET /widgets`).
+  Future<List<HomeWidget>> widgets();
+
+  /// Runs the action [actionId] of the card of [extensionId]; returns once the daemon asked the
+  /// extension for its card again, so [widgets] then gives the new one.
+  Future<void> runWidgetAction(String extensionId, String actionId);
 
   /// The subtitle files next to the video of library media [mediaId].
   Future<List<SubtitleFile>> subtitles(int mediaId);
@@ -911,6 +984,20 @@ class HttpDaemonClient implements DaemonClient {
     for (final a in (await _send(_api.profiles.listAvatars)).items)
       AvatarChoice(a.name, a.label, a.url),
   ];
+
+  @override
+  Future<List<HomeWidget>> widgets() async => [
+    for (final w in (await _send(_api.extensions.listWidgets)).items)
+      HomeWidget.from(w, _absolute),
+  ];
+
+  @override
+  Future<void> runWidgetAction(String extensionId, String actionId) => _send(
+    () => _api.extensions.runWidgetAction(
+      extensionId: extensionId,
+      actionId: actionId,
+    ),
+  );
 
   @override
   Future<List<SubtitleFile>> subtitles(int mediaId) async => [

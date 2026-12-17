@@ -519,6 +519,67 @@ void main() {
     expect(calls, 2);
   });
 
+  test('the cards of the extensions are read with absolute image URLs, and an action is posted', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path}');
+        if (request.method == 'POST') return reply('', 204);
+        final none = {
+          'style': null,
+          'text': null,
+          'name': null,
+          'label': null,
+          'url': null,
+          'value': null,
+          'unit': null,
+          'id': null,
+        };
+        return reply({
+          'items': [
+            {
+              'extension_id': 'org.dvl.weather',
+              'name': 'Weather',
+              'updated_at': '2026-12-17T10:00:00+00:00',
+              'stale': true,
+              'blocks': [
+                {...none, 'type': 'text', 'style': 'title', 'text': 'Lyon'},
+                {
+                  ...none,
+                  'type': 'image',
+                  'label': 'Sky',
+                  'url': '/extensions/org.dvl.weather/assets/sky.png',
+                },
+                {...none, 'type': 'action', 'label': 'Next', 'id': 'next'},
+              ],
+            },
+          ],
+        }, 200);
+      }),
+    );
+
+    final card = (await client.widgets()).single;
+    await client.runWidgetAction('org.dvl.weather', 'next');
+
+    expect(
+      (card.extensionId, card.name, card.stale),
+      ('org.dvl.weather', 'Weather', true),
+    );
+    final [title, image, action] = card.blocks;
+    expect((title.type, title.style, title.text), ('text', 'title', 'Lyon'));
+    expect(
+      image.imageUrl,
+      'http://d:8000/extensions/org.dvl.weather/assets/sky.png',
+    );
+    expect((action.actionId, action.label), ('next', 'Next'));
+    expect(calls, [
+      'GET /widgets',
+      'POST /widgets/org.dvl.weather/actions/next',
+    ]);
+  });
+
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
     final calls = <String>[];
     final client = HttpDaemonClient(
