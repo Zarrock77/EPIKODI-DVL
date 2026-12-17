@@ -75,7 +75,7 @@ abstract class ExtensionsClient {
 
   /// Run Widget Action.
   ///
-  /// Run an action of the card (`widget.action`); the card is asked again after it.
+  /// Run an action of the card (`widget.action`); answers once the card was asked again after it.
   @POST('/widgets/{extension_id}/actions/{action_id}')
   Future<void> runWidgetAction({
     @Path('extension_id') required String extensionId,

@@ -1209,7 +1209,7 @@
           "extensions"
         ],
         "summary": "Run Widget Action",
-        "description": "Run an action of the card (`widget.action`); the card is asked again after it.",
+        "description": "Run an action of the card (`widget.action`); answers once the card was asked again after it.",
         "operationId": "run_widget_action",
         "parameters": [
           {
