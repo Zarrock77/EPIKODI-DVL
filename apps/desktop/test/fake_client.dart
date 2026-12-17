@@ -487,6 +487,55 @@ class FakeClient implements DaemonClient {
           : 'mediad://pair?v=1&host=192.168.1.10&port=8000&code=$code',
     );
   }
+
+  /// The installed extensions, and the settings of each one by extension id.
+  List<InstalledExtension> installed = const [];
+  Map<String, List<ExtensionSetting>> settingsOf = {};
+
+  /// Refuses `extensions` and `extensionSettings`, as a daemon that does not answer.
+  String? extensionsError;
+
+  /// Refuses `changeExtensionSetting` with this reason.
+  String? settingRefusal;
+
+  /// Each setting changed, as `(extension id, setting id, value)`, in order.
+  final changedSettings = <(String, String, Object)>[];
+
+  @override
+  Future<List<InstalledExtension>> extensions() async {
+    if (extensionsError != null) throw DaemonException(extensionsError!);
+    return installed;
+  }
+
+  @override
+  Future<List<ExtensionSetting>> extensionSettings(String id) async {
+    if (extensionsError != null) throw DaemonException(extensionsError!);
+    return settingsOf[id] ?? (throw DaemonException('unknown extension'));
+  }
+
+  @override
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  ) async {
+    if (settingRefusal != null) throw DaemonException(settingRefusal!);
+    changedSettings.add((id, settingId, value));
+    settingsOf[id] = [
+      for (final s in settingsOf[id]!)
+        s.id != settingId
+            ? s
+            : ExtensionSetting(
+                id: s.id,
+                type: s.type,
+                label: s.label,
+                value: value,
+                min: s.min,
+                max: s.max,
+                choices: s.choices,
+              ),
+    ];
+  }
 }
 
 /// A slow daemon: the catalogue only answers when the test calls [answer].

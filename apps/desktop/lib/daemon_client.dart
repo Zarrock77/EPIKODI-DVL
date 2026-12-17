@@ -446,6 +446,62 @@ class AvatarChoice {
   final String url;
 }
 
+/// An installed extension (`GET /extensions`).
+class InstalledExtension {
+  const InstalledExtension(this.id, this.name, this.version, this.state);
+
+  factory InstalledExtension.from(api.ExtensionOut e) =>
+      InstalledExtension(e.id, e.name, e.version, e.state.json ?? '');
+
+  final String id;
+  final String name;
+  final String version;
+
+  /// `installed`, `running`, `stopped` or `failed`.
+  final String state;
+}
+
+/// A setting of an extension (`GET /extensions/{id}/settings`), with the value it has now.
+class ExtensionSetting {
+  const ExtensionSetting({
+    required this.id,
+    required this.type,
+    required this.label,
+    required this.value,
+    this.min,
+    this.max,
+    this.choices = const [],
+  });
+
+  factory ExtensionSetting.from(api.ExtensionSetting s) => ExtensionSetting(
+    id: s.id,
+    type: s.type.json ?? '',
+    label: s.label,
+    value: s.value is num ? (s.value as num).toDouble() : '${s.value}',
+    min: s.min?.toDouble(),
+    max: s.max?.toDouble(),
+    choices: [for (final c in s.choices) (c.value, c.label)],
+  );
+
+  final String id;
+
+  /// `text`, `number` or `choice`.
+  final String type;
+
+  /// Written by the author of the extension: shown as plain text.
+  final String label;
+
+  /// A [double] for a `number`, a [String] for a `text` or a `choice`.
+  final Object value;
+
+  /// The bounds of a `number`, null when there is none.
+  final double? min;
+  final double? max;
+
+  /// The choices of a `choice` as `(value, label)`, in the order of the manifest.
+  final List<(String, String)> choices;
+}
+
 abstract class DaemonClient {
   /// Address of the daemon, `http(s)://host:port`.
   String get baseUrl;
@@ -545,6 +601,20 @@ abstract class DaemonClient {
 
   /// Saves [style] for profile [id]: its four `subtitle_*` keys, the other settings stay as they are.
   Future<void> saveSubtitleStyle(int id, SubtitleStyle style);
+
+  /// The installed extensions, by name.
+  Future<List<InstalledExtension>> extensions();
+
+  /// The settings of extension [id], in the order of its manifest.
+  Future<List<ExtensionSetting>> extensionSettings(String id);
+
+  /// Gives setting [settingId] of extension [id] the [value] (a [String] or a [double]); the other
+  /// settings stay as they are. Throws [DaemonException] with the daemon's reason when it refuses.
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  );
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -963,6 +1033,32 @@ class HttpDaemonClient implements DaemonClient {
         'subtitle_background': style.background.hex,
         'subtitle_delay_ms': style.delay.inMilliseconds,
       },
+    ),
+  );
+
+  @override
+  Future<List<InstalledExtension>> extensions() async => [
+    for (final e in (await _send(_api.extensions.listExtensions)).items)
+      InstalledExtension.from(e),
+  ];
+
+  @override
+  Future<List<ExtensionSetting>> extensionSettings(String id) async => [
+    for (final s in (await _send(
+      () => _api.extensions.extensionSettings(extensionId: id),
+    )).items)
+      ExtensionSetting.from(s),
+  ];
+
+  @override
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  ) => _send(
+    () => _api.extensions.changeExtensionSettings(
+      extensionId: id,
+      body: {settingId: value},
     ),
   );
 
