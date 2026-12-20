@@ -53,7 +53,9 @@ class DaemonSession {
   ImageProvider image(String path) {
     final asked = Uri.parse(path);
     return NetworkImage(
-      endpoint.baseUrl.replace(path: asked.path, query: asked.query).toString(),
+      endpoint.baseUrl
+          .replace(path: asked.path, query: asked.hasQuery ? asked.query : null)
+          .toString(),
       headers: _headers,
     );
   }

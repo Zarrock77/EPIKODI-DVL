@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_mobile/connection/daemon_session.dart';
@@ -63,6 +65,50 @@ Map<String, Object?> _spring({
   'playing': true,
   'artwork': artwork,
 };
+
+/// Counts the image requests, which all fail.
+class _FailingImages {
+  int requests = 0;
+}
+
+class _Client implements HttpClient {
+  _Client(this._owner);
+
+  final _FailingImages _owner;
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async {
+    _owner.requests++;
+    return _Request();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Request implements HttpClientRequest {
+  @override
+  HttpHeaders get headers => _Headers();
+
+  @override
+  Future<HttpClientResponse> close() async => _Response();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Headers implements HttpHeaders {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+
+class _Response implements HttpClientResponse {
+  @override
+  int get statusCode => HttpStatus.notFound;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
 
 Finder get _card =>
     find.bySemanticsLabel(RegExp('Spring|Nothing|closed|Reconn'));
@@ -176,6 +222,8 @@ void main() {
   testWidgets('a poster that failed is asked again after a reconnection', (
     tester,
   ) async {
+    final images = _FailingImages();
+    debugNetworkImageHttpClientProvider = () => _Client(images);
     final sockets = <FakeSocket>[];
     final session = DaemonSession(
       salon,
@@ -201,7 +249,7 @@ void main() {
     addTearDown(session.player.stop);
     await tester.pump();
     await tester.pump();
-    final first = tester.widget<Image>(find.byType(Image)).key;
+    expect(images.requests, 1); // refused
 
     await sockets.single.close(); // a cut: the link retries after 500 ms
     await tester.pump();
@@ -209,6 +257,8 @@ void main() {
     await tester.pump();
 
     expect(sockets, hasLength(2));
-    expect(tester.widget<Image>(find.byType(Image)).key, isNot(first));
+    expect(images.requests, 2);
+    debugNetworkImageHttpClientProvider =
+        null; // the framework checks it before the tear-downs
   });
 }

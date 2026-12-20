@@ -171,9 +171,6 @@ class PlayerLink extends ValueNotifier<PlayerState> {
     if (closeCode == WebSocketStatus.policyViolation) {
       _close();
       _session.unpaired.value = true; // removed on the TV
-    } else if (closeCode == 1013) {
-      _publish(LinkState.reconnecting);
-      unawaited(_connect()); // the daemon dropped a slow client: come back
     } else {
       _retry(attempt);
     }
