@@ -48,7 +48,11 @@ void main() {
       );
 
       await press(tester, LogicalKeyboardKey.enter);
-      expect(find.bySemanticsLabel('Camille, profile menu'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Camille, Adult, profile menu'),
+        findsOneWidget,
+      );
+      expect(find.text('Adult'), findsOneWidget);
       expect(find.text('Manage profiles'), findsOneWidget);
       expect(focusedOn(tester, 'Switch profile'), isTrue);
       expectReadableFocus(tester);
@@ -231,7 +235,7 @@ void main() {
       // The menu is named on the way in.
       expect(spoken, [
         'Camille, profile, opens a menu, button',
-        'Camille, profile menu. Switch profile, button',
+        'Camille, Adult, profile menu. Switch profile, button',
         'Manage profiles, button',
       ]);
     },

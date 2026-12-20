@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'daemon_gate.dart' show quitApp;
 import 'focus_style.dart';
 import 'profile_avatar.dart';
+import 'profile_code.dart';
 import 'profile_form.dart';
 import 'speech.dart';
 import 'theme.dart';
@@ -49,6 +51,9 @@ class _ProfileGateState extends State<ProfileGate> {
 /// a card makes that profile active on the daemon, for every client, and calls [onChosen]. In the
 /// manage mode a card opens the profile form instead (name, avatar, deletion). Back asks before
 /// quitting, or calls [onClose] when the page was opened from the profile menu.
+///
+/// While a child profile is active, choosing another one asks its code ([withProfileCode]), and the
+/// profiles cannot be added or managed: the page says to leave the child profile first.
 class ProfilesPage extends StatefulWidget {
   const ProfilesPage({
     super.key,
@@ -78,7 +83,13 @@ class ProfilesPage extends StatefulWidget {
 class _ProfilesPageState extends State<ProfilesPage> {
   List<Profile>? _profiles;
   String? _loadError;
-  String? _chooseError;
+
+  /// The profile the daemon had active at the last reading.
+  Profile? _active;
+
+  /// Why the last choice did nothing, written under the cards.
+  String? _refusal;
+  var _choosing = false;
   late bool _managing = widget.managing;
 
   /// One per card, to give the focus to a card after the list is read again.
@@ -110,10 +121,12 @@ class _ProfilesPageState extends State<ProfilesPage> {
     setState(() => _loadError = null);
     try {
       final profiles = await widget.client.profiles();
-      final active = await widget.client.activeProfile();
+      final active = _active = await widget.client.activeProfile();
       if (!mounted) return;
+      final child = _childStopsManaging();
       _show(profiles, focus: active?.id ?? profiles.firstOrNull?.id);
       _announce(_title);
+      if (child != null) _refuse(_leaveFirst(child));
     } on DaemonException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     }
@@ -124,11 +137,16 @@ class _ProfilesPageState extends State<ProfilesPage> {
   Future<void> _reload({int? focus}) async {
     try {
       final profiles = await widget.client.profiles();
+      _active = await widget.client.activeProfile();
       if (!mounted) return;
       final kept = profiles.any((p) => p.id == focus)
           ? focus
           : profiles.firstOrNull?.id;
+      final child = _childStopsManaging();
       _show(profiles, focus: focus == null ? null : kept);
+      if (child == null) return;
+      _announce(_title);
+      _refuse(_leaveFirst(child));
     } on DaemonException catch (e) {
       if (mounted) setState(() => _loadError = e.message);
     }
@@ -149,16 +167,66 @@ class _ProfilesPageState extends State<ProfilesPage> {
     if (focus != null) _card(focus).requestFocus();
   }
 
-  Future<void> _choose(Profile profile) async {
-    setState(() => _chooseError = null);
+  /// Leaves the manage mode when a child profile is active: opened from its profile menu, or the
+  /// active profile just became a child, or was deleted and a child took over. Gives that child.
+  Profile? _childStopsManaging() {
+    final active = _active;
+    if (!_managing || active == null || !active.isChild) return null;
+    _managing = false;
+    return active;
+  }
+
+  void _refuse(String reason) {
+    setState(() => _refusal = reason);
+    _announce(reason);
+  }
+
+  static String _leaveFirst(Profile child) =>
+      'Leave the child profile ${child.name} first: choose another profile and type the code.';
+
+  /// Whether a child profile is active, which is then written and announced. The daemon is asked
+  /// again: a phone may have changed the active profile meanwhile.
+  Future<bool> _refusedToChild() async {
     try {
-      final active = await widget.client.activateProfile(profile.id);
-      if (mounted) widget.onChosen(active);
+      _active = await widget.client.activeProfile();
     } on DaemonException catch (e) {
-      if (!mounted) return;
-      setState(() => _chooseError = e.message);
-      _announce(e.message);
+      if (mounted) _refuse(e.message);
+      return true;
     }
+    final active = _active;
+    if (active == null || !active.isChild) return false;
+    if (mounted) _refuse(_leaveFirst(active));
+    return true;
+  }
+
+  Future<void> _choose(Profile profile) async {
+    if (_choosing) return; // a held Enter does not choose twice
+    _choosing = true;
+    setState(() => _refusal = null);
+    final child = _active;
+    try {
+      final active = await withProfileCode(
+        context,
+        message: child != null && child.isChild
+            ? 'Type the code of ${child.name} to leave this child profile.'
+            : 'Type the code of the child profile to leave it.',
+        request: (code) =>
+            widget.client.activateProfile(profile.id, code: code),
+      );
+      if (active != null && mounted) widget.onChosen(active);
+    } on DaemonException catch (e) {
+      if (mounted) _refuse(e.message);
+    } finally {
+      _choosing = false;
+    }
+  }
+
+  Future<void> _add() async {
+    if (!await _refusedToChild() && mounted) await _openForm();
+  }
+
+  Future<void> _manage() async {
+    if (!await _refusedToChild() && mounted) _setManaging(true);
   }
 
   Future<void> _openForm([Profile? profile]) async {
@@ -174,7 +242,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
   void _setManaging(bool managing) {
     setState(() {
       _managing = managing;
-      _chooseError = null;
+      _refusal = null;
     });
     _announce(_title);
   }
@@ -184,8 +252,8 @@ class _ProfilesPageState extends State<ProfilesPage> {
   Future<void> _back() async {
     if (widget.onClose case final close?) return close();
     if (_managing) return _setManaging(false);
-    final quit = await showDialog<bool>(
-      context: context,
+    final quit = await showDvlDialog<bool>(
+      context,
       builder: (_) => const _ConfirmQuit(),
     );
     if (quit == true) widget.onQuit();
@@ -206,10 +274,7 @@ class _ProfilesPageState extends State<ProfilesPage> {
             child: loadError != null
                 ? _LoadError(text: loadError, onRetry: _start)
                 : profiles == null
-                ? Semantics(
-                    label: 'Loading the profiles',
-                    child: const CircularProgressIndicator(),
-                  )
+                ? const LoadingSign('Loading the profiles')
                 : _content(context, profiles),
           ),
         ),
@@ -245,31 +310,38 @@ class _ProfilesPageState extends State<ProfilesPage> {
                   focusNode: _card(profile.id),
                   name: profile.name,
                   imageUrl: profile.avatarUrl,
-                  label: _managing
-                      ? '${profile.name}, edit the profile, ${i + 1} of ${profiles.length}'
-                      : '${profile.name}, profile, ${i + 1} of ${profiles.length}',
+                  isChild: profile.isChild,
+                  label: [
+                    profile.name,
+                    if (profile.isChild)
+                      'child profile'
+                    else if (!_managing)
+                      'profile',
+                    if (_managing) 'edit the profile',
+                    '${i + 1} of ${profiles.length}',
+                  ].join(', '),
                   managing: _managing,
                   onPressed: () =>
                       _managing ? _openForm(profile) : _choose(profile),
                 ),
-              _AddCard(onPressed: _openForm),
+              _AddCard(onPressed: _add),
             ],
           ),
-          if (_chooseError != null) ...[
+          if (_refusal != null) ...[
             const SizedBox(height: 32),
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(Icons.error_outline),
                 const SizedBox(width: 8),
-                Flexible(child: Text(_chooseError!)),
+                Flexible(child: Text(_refusal!)),
               ],
             ),
           ],
           const SizedBox(height: 48),
           // One button whose text changes, so it keeps the focus when the mode changes.
           OutlinedButton.icon(
-            onPressed: () => _setManaging(!_managing),
+            onPressed: _managing ? () => _setManaging(false) : _manage,
             icon: Icon(_managing ? Icons.check : Icons.edit_outlined),
             label: Text(_managing ? 'Done' : 'Manage profiles'),
           ),
@@ -291,6 +363,7 @@ class _ProfileCard extends StatelessWidget {
     required this.focusNode,
     required this.name,
     required this.imageUrl,
+    required this.isChild,
     required this.label,
     required this.managing,
     required this.onPressed,
@@ -300,6 +373,9 @@ class _ProfileCard extends StatelessWidget {
   final FocusNode focusNode;
   final String name;
   final String? imageUrl;
+
+  /// Shows an icon and « Child » under the name.
+  final bool isChild;
   final String label;
 
   /// Shows « Edit » under the name, so the mode is not told by the title alone.
@@ -330,19 +406,33 @@ class _ProfileCard extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
-            if (managing) ...[
-              const SizedBox(height: 8),
-              const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.edit_outlined, size: 24),
-                  SizedBox(width: 8),
-                  Text('Edit'),
-                ],
-              ),
-            ],
+            if (isChild) const _CardLine(icon: Icons.child_care, text: 'Child'),
+            if (managing)
+              const _CardLine(icon: Icons.edit_outlined, text: 'Edit'),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A line under the name of a card: an icon and a word, so it is never told by the icon alone.
+class _CardLine extends StatelessWidget {
+  const _CardLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      // Wraps under the icon with a big text size, as the avatar choices.
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        children: [Icon(icon, size: 24), Text(text)],
       ),
     );
   }

@@ -15,6 +15,32 @@ the tables to come are in [data-model.md](data-model.md).
 - `create_app()` opens the database and closes it at shutdown. Without `db_path` (the tests), the
   database is in memory and fully migrated, so every test starts from the real schema.
 
+## Which thread uses the connection
+
+The daemon has **one** connection, and only the **event loop thread** uses it:
+
+- every route that reads or writes the database is `async def`, with nothing to await when the work is
+  a short query. A plain `def` route would run in a worker thread of FastAPI;
+- slow work (walking a source, TMDB, images, extension files) runs in a worker thread through
+  `asyncio.to_thread` and touches no table: the loop reads what it needs before, and writes the
+  results after;
+- a transaction opens and ends without an `await` in between, so no other request runs inside it.
+
+Why: threads sharing a `sqlite3` connection share its transaction and its cached statements. A read in
+a worker thread could get an empty result (a `500`, even with no index running), or see the rows of an
+index run before its `COMMIT`, with a `total` that disagrees with the page (#432).
+`check_same_thread=False` only silences SQLite's own check, because the thread that opens the
+connection is not the one that runs the loop in the tests. It does not make sharing safe.
+
+The price: requests wait while the loop runs a query or an index transaction. Recording and
+recognising 5,000 new files took about 0.2 s on a development PC (in the database only, without the
+walk of the source, which runs in a worker thread). A second connection for reads would be the next
+step if that wait ever shows.
+
+`tests/test_concurrent_reads.py` sends the requests of the home screen at the same time during an
+index run (with resume points saved for profile 1, so `/continue-watching` has rows to count), and checks
+that every route of the catalogue is `async`.
+
 ## Migrations
 
 - One SQL file per schema version in `daemon/mediad/migrations/`, named `NNNN_<what>.sql` (lower
