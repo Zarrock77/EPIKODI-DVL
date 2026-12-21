@@ -368,6 +368,10 @@ class FakeClient implements DaemonClient {
   String? widgetsError;
   var widgetReads = 0;
 
+  /// When set, `widgets` and `runWidgetAction` answer only once it completes, `widgets` with the cards
+  /// of when it was asked.
+  Completer<void>? widgetsHeld;
+
   /// Set: `runWidgetAction` refuses with it. [ranActions]: the actions run, as (extension, action).
   String? actionRefusal;
   final ranActions = <(String, String)>[];
@@ -379,11 +383,14 @@ class FakeClient implements DaemonClient {
   Future<List<HomeWidget>> widgets() async {
     widgetReads++;
     if (widgetsError != null) throw DaemonException(widgetsError!);
-    return homeWidgets;
+    final cards = homeWidgets;
+    if (widgetsHeld case final held?) await held.future;
+    return cards;
   }
 
   @override
   Future<void> runWidgetAction(String extensionId, String actionId) async {
+    if (widgetsHeld case final held?) await held.future;
     if (actionRefusal != null) throw DaemonException(actionRefusal!);
     ranActions.add((extensionId, actionId));
     onAction?.call(extensionId, actionId);

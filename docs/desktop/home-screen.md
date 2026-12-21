@@ -156,7 +156,8 @@ is drawn (no gap), nothing is read and nothing takes the focus.
   Each card is one focus stop; Left and Right go from a card to its buttons (top to bottom), then to
   the next card; Left from the first card goes to the menu. Enter on a button runs its action
   (`POST /widgets/{id}/actions/{action}`); the focus stays on it, the card is read again, and its new
-  text is announced. When the focused card goes (its extension was removed), the band keeps the focus;
+  text is announced. An answer older than the cards shown (a slower reading that was running when the
+  button was pressed) is dropped. When the focused card goes (its extension was removed), the band keeps the focus;
   with no card left, the first row takes it.
 - **Spoken**: a card is a list item of the list « Extension widgets », read as one text: the name of
   its extension, its blocks in order (text, the label of an icon or an image, « label value unit »),
@@ -164,9 +165,9 @@ is drawn (no gap), nothing is read and nothing takes the focus.
 
 ## Tests
 
-`test/home_widgets_test.dart` (10 widget tests): no card; two cards in their place, each block, the
-spoken text; the arrows through the cards and their buttons; a button that runs, and one that fails;
-a card out of date; a refresh while a card has the focus, a card that goes and the last card that
+`test/home_widgets_test.dart`: no card; two cards in their place, each block, the
+spoken text; the arrows through the cards and their buttons; a button that runs, and one that fails,
+also once Home is closed; a late answer that does not bring the old cards back; a card out of date; a refresh while a card has the focus, a card that goes and the last card that
 goes; the cards read again when Home is shown again; a theme without « Recently added »; 150 % text.
 
 `test/home_section_test.dart` (22 widget tests), with the fake client of `test/fake_client.dart` on the

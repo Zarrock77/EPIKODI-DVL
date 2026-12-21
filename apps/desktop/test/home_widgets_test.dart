@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -213,6 +215,62 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'an answer older than the cards shown does not bring the old ones back',
+    (tester) async {
+      final announced = recordAnnouncements(tester);
+      final client = widgetsClient();
+      client.onAction = (_, _) =>
+          client.homeWidgets = [weather(city: 'Paris'), news];
+      final sourcesChanged = SourcesChanged();
+      addTearDown(sourcesChanged.dispose);
+      await pumpHome(tester, client, sourcesChanged);
+      await downToCards(tester);
+      await press(tester, LogicalKeyboardKey.arrowRight);
+
+      final slow = client.widgetsHeld = Completer();
+      sourcesChanged.notify(); // a reading that answers late, with Lyon
+      await tester.pump();
+      client.widgetsHeld = null;
+      await press(tester, LogicalKeyboardKey.enter); // Next city
+      expect(find.text('Paris'), findsOne);
+
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Paris'), findsOne);
+      expect(find.text('Lyon'), findsNothing);
+      expect(announced.last, 'Weather, Paris, Sunny, Temperature 14 °C');
+    },
+    variant: windows,
+  );
+
+  testWidgets('an action that fails once Home is closed changes nothing', (
+    tester,
+  ) async {
+    final client = widgetsClient()..actionRefusal = 'stopped';
+    final sourcesChanged = SourcesChanged();
+    addTearDown(sourcesChanged.dispose);
+    await pumpHome(tester, client, sourcesChanged);
+    await downToCards(tester);
+    await press(tester, LogicalKeyboardKey.arrowRight);
+
+    final answer = client.widgetsHeld = Completer();
+    await press(tester, LogicalKeyboardKey.enter);
+    await tester.pumpWidget(const SizedBox()); // Home is disposed
+    answer.complete();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  }, variant: windows);
+
+  test('a value without its label is read without a missing word', () {
+    const card = HomeWidget(
+      extensionId: 'org.dvl.weather',
+      name: 'Weather',
+      blocks: [WidgetBlock(type: 'value', value: '14', unit: '°C')],
+    );
+    expect(widgetSpoken(card), 'Weather, 14 °C');
+  });
 
   testWidgets('a card out of date says so, in words', (tester) async {
     final semantics = tester.ensureSemantics();

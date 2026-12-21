@@ -115,6 +115,10 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   var _widgets = const <HomeWidget>[];
   final _failures = <String, String>{};
 
+  /// The number of the last reading of the cards started, and of the one shown: several can run at
+  /// once, and one started earlier than the one shown is dropped.
+  var _widgetsAsked = 0, _widgetsShown = 0;
+
   /// Whether Home was shown at the last look: the cards are read again when it is shown again.
   bool? _visible;
 
@@ -241,13 +245,15 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// card or button. When that one went, the band (or the first row) gets the focus. A daemon that
   /// does not answer keeps the cards shown.
   Future<void> _loadWidgets() async {
+    final reading = ++_widgetsAsked;
     final List<HomeWidget> cards;
     try {
       cards = await widget.client.widgets();
     } on DaemonException {
       return; // shortcut: not said on screen; the next reading may bring them
     }
-    if (!mounted) return;
+    if (!mounted || reading < _widgetsShown) return;
+    _widgetsShown = reading;
     final hadFocus = _rows[_Slot.widgets]!.hasFocus;
     setState(() {
       _widgets = cards;
@@ -270,9 +276,10 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       await widget.client.runWidgetAction(id, action.actionId!);
       _failures.remove(id);
     } on DaemonException catch (e) {
+      if (!mounted) return;
       final failure = '${action.label} did not work: ${e.message}';
       setState(() => _failures[id] = failure);
-      if (mounted) announce(context, failure);
+      announce(context, failure);
       return;
     }
     await _loadWidgets();

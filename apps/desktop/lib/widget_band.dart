@@ -67,7 +67,7 @@ String widgetSpoken(HomeWidget card, {String? failure}) => [
     ?switch (b.type) {
       'text' => b.text,
       'icon' || 'image' => b.label,
-      'value' => [b.label, b.value, ?b.unit].join(' '),
+      'value' => [?b.label, ?b.value, ?b.unit].join(' '),
       _ => null,
     },
   if (failure != null) failure else if (card.stale) 'not up to date',
