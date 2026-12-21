@@ -11,9 +11,14 @@ mobile app acting as a remote control.
 
 ## Architecture
 
-```
-Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + media_kit player
-                                                \--> Mobile app (Flutter): remote control
+Both apps talk to the daemon over HTTP and WebSocket; they never talk to each other.
+
+```mermaid
+flowchart LR
+  accTitle: Daemon and clients
+  accDescr: The desktop app and the mobile app both talk to the daemon over HTTP and WebSocket.
+  desktop["Desktop app (Flutter)<br/>UI + media_kit player"] <-->|HTTP + WebSocket| daemon["Daemon<br/>Python, FastAPI"]
+  mobile["Mobile app (Flutter)<br/>remote control"] <-->|HTTP + WebSocket| daemon
 ```
 
 - **`daemon/`**: the single authority. Scans WebDAV shares, recognizes file names, looks titles up on

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -114,6 +116,28 @@ void main() {
         findsOne,
       );
       expectReadableFocus(tester);
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'while the list loads its text is written, and nothing turns with « Reduce animations »',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = extensionsClient()..extensionsHeld = Completer();
+      // pumpAndSettle in each key press: it would never settle with an indicator that turns.
+      await openShell(tester, client: client, reduceAnimations: true);
+      await openSection(tester, ShellSection.extensions);
+
+      expect(find.text('Loading the extensions…'), findsOne);
+      expect(find.bySemanticsLabel('Loading the extensions…'), findsOne);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+
+      client.extensionsHeld!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Loading the extensions…'), findsNothing);
+      expect(find.text('Version 1.2.0 · Running'), findsOne);
       semantics.dispose();
     },
     variant: windows,

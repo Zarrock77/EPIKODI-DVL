@@ -137,7 +137,7 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
                   padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
                   children: [
                     for (final (i, e) in extensions.indexed) ...[
-                      if (i > 0) const SizedBox(height: SettingRowMeasures.gap),
+                      if (i > 0) const SizedBox(height: SettingRow.gap),
                       SettingRow(
                         node: _rows.putIfAbsent(
                           e.id,
@@ -153,7 +153,7 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
                             'Version ${e.version} · ${extensionStateWords(e.state)}',
                         trailing: Icon(
                           Icons.chevron_right,
-                          size: SettingRowMeasures.chevronSize,
+                          size: SettingRow.chevronSize,
                           color: color(ColorRole.text),
                         ),
                         onPressed: () => _open(e),
@@ -320,7 +320,7 @@ class _ExtensionPageState extends State<ExtensionPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ScreenTitle(extension.name),
-            const SizedBox(height: SettingRowMeasures.descriptionGap),
+            const SizedBox(height: SettingRow.descriptionGap),
             Text(
               'Version ${extension.version} · ${extensionStateWords(extension.state)}',
               style: text.body.copyWith(color: color(ColorRole.textSecondary)),
@@ -370,13 +370,12 @@ class _ExtensionPageState extends State<ExtensionPage> {
                       ),
                       children: [
                         const Eyebrow('Settings'),
-                        const SizedBox(height: SettingRowMeasures.gap * 2),
+                        const SizedBox(height: SettingRow.gap * 2),
                         for (final (i, s) in settings.indexed) ...[
-                          if (i > 0)
-                            const SizedBox(height: SettingRowMeasures.gap),
+                          if (i > 0) const SizedBox(height: SettingRow.gap),
                           _row(s, first: i == 0),
                           if (_refusals[s.id] case final refusal?) ...[
-                            const SizedBox(height: SettingRowMeasures.gap),
+                            const SizedBox(height: SettingRow.gap),
                             StatusLine(
                               icon: Icons.error_outline,
                               text: refusal,
@@ -499,17 +498,15 @@ class _FieldRow extends StatelessWidget {
       listenable: node,
       builder: (context, row) => FocusRing(
         focused: node.hasFocus,
-        radius: SettingRowMeasures.radius,
+        radius: SettingRow.radius,
         child: row!,
       ),
       child: Container(
-        constraints: const BoxConstraints(
-          minHeight: SettingRowMeasures.minHeight,
-        ),
-        padding: const EdgeInsets.all(SettingRowMeasures.padding),
+        constraints: const BoxConstraints(minHeight: SettingRow.minHeight),
+        padding: const EdgeInsets.all(SettingRow.padding),
         decoration: BoxDecoration(
           color: color(ColorRole.surface),
-          borderRadius: BorderRadius.circular(SettingRowMeasures.radius),
+          borderRadius: BorderRadius.circular(SettingRow.radius),
         ),
         child: TextField(
           controller: controller,
@@ -541,7 +538,8 @@ class _FieldRow extends StatelessWidget {
   }
 }
 
-/// Loading (ui-spec 6.13, E02): never a spinner alone, its text is written too.
+/// Loading (ui-spec 6.13, E02): never a spinner alone, its text is written too. The indicator that
+/// turns is left out when « Reduce animations » is on; the text stays, read by the screen reader.
 class _Loading extends StatelessWidget {
   const _Loading(this.text);
 
@@ -552,8 +550,11 @@ class _Loading extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const ExcludeSemantics(child: CircularProgressIndicator()),
-        const SizedBox(width: SettingRowMeasures.iconGap),
+        if (!MediaQuery.disableAnimationsOf(context)) ...[
+          // The sign alone: its label is the text next to it.
+          ExcludeSemantics(child: LoadingSign(text)),
+          const SizedBox(width: SettingRow.iconGap),
+        ],
         Expanded(child: Text(text, style: DvlTheme.of(context).text.body)),
       ],
     );

@@ -5,13 +5,17 @@ import 'subtitle_style.dart';
 
 /// The daemon could not be reached or refused the request. [message] is meant for the user.
 class DaemonException implements Exception {
-  DaemonException(this.message, {this.code});
+  DaemonException(this.message, {this.code, this.retryAfter});
 
   final String message;
 
   /// The stable `code` of the daemon's answer (ADR 0003, `no_active_profile` for example); null when
   /// the daemon could not be reached or gave none.
   final String? code;
+
+  /// How long to wait before asking again, when the daemon says it (`Retry-After`): too many wrong
+  /// codes of a child profile.
+  final Duration? retryAfter;
 
   @override
   String toString() => message;
@@ -389,10 +393,23 @@ class PairedDevice {
 
 /// A member of the household (`GET /profiles`).
 class Profile {
-  const Profile(this.id, this.name, {this.avatar, this.avatarUrl});
+  const Profile(
+    this.id,
+    this.name, {
+    this.avatar,
+    this.avatarUrl,
+    this.isChild = false,
+    this.maxAgeRating,
+  });
 
-  factory Profile.from(api.Profile p) =>
-      Profile(p.id, p.name, avatar: p.avatar, avatarUrl: p.avatarUrl);
+  factory Profile.from(api.Profile p) => Profile(
+    p.id,
+    p.name,
+    avatar: p.avatar,
+    avatarUrl: p.avatarUrl,
+    isChild: p.isChild,
+    maxAgeRating: p.maxAgeRating,
+  );
 
   final int id;
   final String name;
@@ -402,6 +419,22 @@ class Profile {
 
   /// The image of [avatar], relative to the daemon, as it returned it; null with no avatar.
   final String? avatarUrl;
+
+  /// A child profile: the daemon hides content from it, and leaving it needs its code.
+  final bool isChild;
+
+  /// The age of the highest rating a child sees, one of [ageRatings]; null for an adult.
+  final int? maxAgeRating;
+
+  /// The maximum ratings of a child profile, in years; 0 is « All ages ».
+  static const ageRatings = [0, 10, 12, 16];
+
+  /// Who uses the profile, in words: « Adult », « Child, all ages », « Child, up to 12 ».
+  String get role => !isChild
+      ? 'Adult'
+      : maxAgeRating == 0
+      ? 'Child, all ages'
+      : 'Child, up to $maxAgeRating';
 }
 
 /// A subtitle file next to a video in the library (`GET /media/{id}/subtitles`).
@@ -574,16 +607,38 @@ abstract class DaemonClient {
 
   /// The profile every client acts for; null before the TV chose one (a fresh install).
   Future<Profile?> activeProfile();
-  Future<Profile> activateProfile(int id);
+
+  /// Leaving a child profile needs the [code] of that child: without it, or with another one, a
+  /// [DaemonException] with the code `pin_required`, `wrong_pin` or `too_many_attempts` (with its
+  /// `retryAfter`).
+  Future<Profile> activateProfile(int id, {String? code});
 
   /// [avatar] is the name of an [AvatarChoice], or null for the initial of the name.
-  Future<Profile> createProfile(String name, {String? avatar});
+  /// A child profile ([isChild]) needs its [maxAgeRating] and its code, [newCode].
+  Future<Profile> createProfile(
+    String name, {
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+  });
 
-  /// What the profile should be: both fields are sent, a null [avatar] goes back to the initial.
-  Future<Profile> changeProfile(int id, {required String name, String? avatar});
+  /// What the profile should be: every field is sent, a null [avatar] goes back to the initial. A
+  /// null [newCode] keeps the code of a child profile. Changing a child profile needs its present
+  /// [code], refused as in [activateProfile].
+  Future<Profile> changeProfile(
+    int id, {
+    required String name,
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+    String? code,
+  });
 
-  /// Its history, progress and settings are deleted with it. The last profile is refused.
-  Future<void> deleteProfile(int id);
+  /// Its history, progress and settings are deleted with it. The last profile and the last adult one
+  /// are refused. A child profile needs its [code], refused as in [activateProfile].
+  Future<void> deleteProfile(int id, {String? code});
   Future<List<AvatarChoice>> avatars();
 
   /// The subtitle files next to the video of library media [mediaId].
@@ -944,37 +999,62 @@ class HttpDaemonClient implements DaemonClient {
   }
 
   @override
-  Future<Profile> activateProfile(int id) async => Profile.from(
-    await _send(() => _api.profiles.activateProfile(profileId: id)),
+  Future<Profile> activateProfile(int id, {String? code}) async => Profile.from(
+    await _send(
+      () => _api.profiles.activateProfile(profileId: id, xProfilePin: code),
+    ),
   );
 
   @override
-  Future<Profile> createProfile(String name, {String? avatar}) async =>
-      Profile.from(
-        await _send(
-          () => _api.profiles.createProfile(
-            body: api.ProfileIn(name: name, avatar: avatar),
-          ),
+  Future<Profile> createProfile(
+    String name, {
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+  }) async => Profile.from(
+    await _send(
+      () => _api.profiles.createProfile(
+        body: api.ProfileIn(
+          name: name,
+          avatar: avatar,
+          isChild: isChild,
+          maxAgeRating: maxAgeRating,
+          pin: newCode,
         ),
-      );
+      ),
+    ),
+  );
 
   @override
   Future<Profile> changeProfile(
     int id, {
     required String name,
     String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+    String? code,
   }) async => Profile.from(
     await _send(
       () => _api.profiles.changeProfile(
         profileId: id,
-        body: api.ProfileIn(name: name, avatar: avatar),
+        xProfilePin: code,
+        body: api.ProfileIn(
+          name: name,
+          avatar: avatar,
+          isChild: isChild,
+          maxAgeRating: maxAgeRating,
+          pin: newCode,
+        ),
       ),
     ),
   );
 
   @override
-  Future<void> deleteProfile(int id) =>
-      _send(() => _api.profiles.deleteProfile(profileId: id));
+  Future<void> deleteProfile(int id, {String? code}) => _send(
+    () => _api.profiles.deleteProfile(profileId: id, xProfilePin: code),
+  );
 
   @override
   Future<List<AvatarChoice>> avatars() async => [
@@ -1080,15 +1160,20 @@ class HttpDaemonClient implements DaemonClient {
       final (detail, code) = data is Map<String, dynamic>
           ? (data['detail'], data['code'])
           : (null, null);
-      throw DaemonException(switch (detail) {
-        String reason => reason,
-        // A refused body (422) lists its errors; the first one is the reason to show.
-        [{'msg': String reason}, ...] => reason.replaceFirst(
-          'Value error, ',
-          '',
-        ),
-        _ => 'The daemon refused the request ($status).',
-      }, code: code is String ? code : null);
+      final wait = int.tryParse(e.response?.headers.value('retry-after') ?? '');
+      throw DaemonException(
+        switch (detail) {
+          String reason => reason,
+          // A refused body (422) lists its errors; the first one is the reason to show.
+          [{'msg': String reason}, ...] => reason.replaceFirst(
+            'Value error, ',
+            '',
+          ),
+          _ => 'The daemon refused the request ($status).',
+        },
+        code: code is String ? code : null,
+        retryAfter: wait == null ? null : Duration(seconds: wait),
+      );
     }
   }
 }

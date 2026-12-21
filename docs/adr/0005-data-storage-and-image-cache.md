@@ -33,8 +33,10 @@ lines (`CLAUDE.md`), and no secret in clear on disk.
   review and to explain at the defence, and SQLAlchemy would be a large dependency to bundle.
 - Settings on every connection: `PRAGMA foreign_keys = ON`, `PRAGMA journal_mode = WAL` (readers
   are not blocked by a scan that writes), `PRAGMA busy_timeout = 5000`.
-- One connection for the event loop (API), one per background job (scan, enrichment); each job
-  writes in short transactions (one batch of files at a time) so the API never waits long.
+- One connection, used on the event loop thread only (see
+  [database.md](../daemon/database.md#which-thread-uses-the-connection)): a background job reads
+  and writes through it in short transactions, and its slow work (walking a source, the network)
+  runs in a worker thread that does not touch the database.
 
 ### 2. Migrations
 
@@ -69,7 +71,9 @@ The full entity diagram and the field dictionary are in
 - **Parental control**: `movie`, `series` and `episode` have an `age_rating` (integer age, `NULL`
   when unknown); a profile has `max_age_rating`. The filter is applied in the SQL of every query
   that lists items, not by the clients. Unrated content (`NULL`) is hidden from child profiles by
-  default; the final rule is decided and documented by #131.
+  default; the final rule is decided and documented by #131
+  ([profiles](../daemon/profiles.md#what-a-child-profile-sees)). `episode` has no `age_rating`: it has the one of its
+  series.
 - **Extensions**: `extension` (from the validated manifest) and `extension_permission` (what the
   user granted at install time). Extension code and assets stay in their folder, not in the database.
 - **Identifiers**: `INTEGER PRIMARY KEY` for every table, exposed as is in the API (opaque to

@@ -13,7 +13,7 @@ shows them and sends the changes.
 | File | Role |
 |---|---|
 | `lib/extensions_section.dart` | `ExtensionsSection` (the list), `ExtensionPage` (the page of one extension and its settings), `extensionStateWords` |
-| `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow`, `StatusLine`, `SettingSaves`, `SettingRowMeasures` |
+| `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow` (with its measures), `StatusLine`, `SettingSaves` |
 | `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionSetting`, and `extensions()`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
 | `test/extensions_section_test.dart` | Widget tests: the list and its states, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
 
@@ -31,9 +31,9 @@ it « Version 1.2.0 · Running ». The state is always in words:
 | `installed` | Not started |
 
 The first row has the focus. Enter opens the page of the extension; Back there comes back to its row.
-While the list loads, a progress indicator and « Loading the extensions… »; with no extension, the
-empty state « No extension installed »; when the daemon does not answer, an alert with its message
-and **Retry**, focused.
+While the list loads, a progress indicator (none when « Reduce animations » is on) and « Loading the
+extensions… »; with no extension, the empty state « No extension installed »; when the daemon does
+not answer, an alert with its message and **Retry**, focused.
 
 ## The page of an extension
 

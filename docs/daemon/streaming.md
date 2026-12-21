@@ -11,7 +11,8 @@ from the disk, see [Local sources](#local-sources).
   served) and answers `200`, or `206` with `Content-Range`. `Content-Length`, `Accept-Ranges` (`none`
   when the share does not say) and `Content-Type` come from the share. The body is relayed with the
   raw bytes (`Accept-Encoding: identity`), chunk by chunk.
-- `404` for an unknown source, or a file the share does not have; `416` for a range the share
+- `404` for an unknown source, a file the active child profile may not see
+  ([profiles.md](profiles.md#what-a-child-profile-sees)), or a file the share does not have; `416` for a range the share
   refuses; `400` for a `path` that is not clean; `502` when the share is unreachable, redirects or
   answers anything else, or when the stored login cannot be decrypted ([credentials.md](credentials.md)).
 - A clean path starts with `/` and has no `..` or `.` segment (also once percent-decoded, so `%2e%2e`

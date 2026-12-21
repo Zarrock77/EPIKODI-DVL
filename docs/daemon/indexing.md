@@ -19,7 +19,7 @@ yet). Adding a source (`POST /sources`) starts its first index the same way.
 | Renamed file, fingerprint unknown | old path `missing` + new path added |
 
 Unchanged files are not written. The comparison runs in one transaction. The walk runs in a
-thread; the database is only touched from the event loop thread.
+thread; the database is only touched from the event loop thread ([database.md](database.md#which-thread-uses-the-connection)).
 
 If a sub folder could not be read, nothing is marked `missing` (its files were not seen, not
 deleted) and `error` reads `N folders skipped`. If the root cannot be read the state is `failed`.

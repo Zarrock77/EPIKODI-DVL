@@ -51,7 +51,7 @@ volume to the daemon ([player-channel.md](player-channel.md#reports)).
 video plays. It never hides by itself while the video is paused or loading (libmpv `buffering`), nor
 when a screen reader is on or animations are turned off (ui-spec 10, « Time »). It comes back when
 the video pauses (a pause sent from the phone, say). It fades in 150 ms, at once when animations are
-turned off.
+turned off, by « Reduce animations » ([settings.md](settings.md#reduce-animations)) or by the system.
 
 - Hidden, its controls can be neither focused nor clicked: a node of its own holds the focus, so the
   first key only shows the overlay, and a click or a mouse move only shows it. The Play/Pause key

@@ -103,10 +103,15 @@ class _ProfilesClient implements ProfilesClient {
   }
 
   @override
-  Future<Profile> activateProfile({required int profileId}) async {
+  Future<Profile> activateProfile({
+    required int profileId,
+    String? xProfilePin,
+  }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
-    final _headers = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{r'X-Profile-Pin': xProfilePin};
+    _headers.removeWhere((k, v) => v == null);
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<Profile>(
       Options(method: 'POST', headers: _headers, extra: _extra)
@@ -191,10 +196,13 @@ class _ProfilesClient implements ProfilesClient {
   Future<Profile> changeProfile({
     required int profileId,
     required ProfileIn body,
+    String? xProfilePin,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
-    final _headers = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{r'X-Profile-Pin': xProfilePin};
+    _headers.removeWhere((k, v) => v == null);
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());
     final _options = _setStreamType<Profile>(
@@ -219,10 +227,15 @@ class _ProfilesClient implements ProfilesClient {
   }
 
   @override
-  Future<void> deleteProfile({required int profileId}) async {
+  Future<void> deleteProfile({
+    required int profileId,
+    String? xProfilePin,
+  }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
-    final _headers = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{r'X-Profile-Pin': xProfilePin};
+    _headers.removeWhere((k, v) => v == null);
     const Map<String, dynamic>? _data = null;
     final _options = _setStreamType<void>(
       Options(method: 'DELETE', headers: _headers, extra: _extra)

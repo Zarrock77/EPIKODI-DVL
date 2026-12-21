@@ -5,44 +5,24 @@ import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'theme.dart';
 
-/// Measures of the setting rows (`docs/design/ui-spec.md`, 6.8), in pixels of the design canvas,
-/// scaled to the screen by `TvCanvas`.
-abstract final class SettingRowMeasures {
-  static const radius = 16.0;
-  static const padding = 28.0;
-  static const gap = 10.0; // between two rows
-  static const minHeight = 78.0;
-  static const iconSize = 32.0;
-  static const iconGap = 16.0;
-  static const descriptionGap = 6.0;
-  static const chevronSize = 24.0;
-  static const sectionGap = 40.0;
+/// Measures of the inside of a setting row and of its switch, in pixels of the design canvas
+/// (`docs/design/ui-spec.md`, 6.8). Those a row drawn elsewhere also needs are on [SettingRow].
+abstract final class _Measures {
+  static const rowIconSize = 32.0;
+  static const switchWidth = 84.0;
+  static const switchHeight = 44.0;
+  static const knobWidth = 34.0;
+  static const knobHeight = 32.0;
+  static const knobInset = 6.0;
+  static const knobCheckSize = 20.0;
+  static const switchEdge = 2.0;
+  static const switchStateGap = 16.0;
 }
 
-/// A line of text with its icon, so a state is never shown by colour alone.
-class StatusLine extends StatelessWidget {
-  const StatusLine({super.key, required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = DvlTheme.of(context).text.body;
-    return Row(
-      children: [
-        Icon(icon, size: SettingRowMeasures.chevronSize, color: style.color),
-        const SizedBox(width: SettingRowMeasures.gap),
-        Expanded(child: Text(text, style: style)),
-      ],
-    );
-  }
-}
-
-/// A focusable row of the panel (ui-spec 6.8): Enter (or a click) runs [onPressed]. The ring is around
-/// the whole row. [label] is the spoken name, a button for a screen reader, or a switch with its
-/// state when [toggled] is set. A row with a [picker] is a value picker instead: Left and Right change
-/// its value, shown at the right.
+/// A focusable row of the settings and of the profile form (ui-spec 6.8): Enter (or a click) runs
+/// [onPressed]. The ring is around the whole row. [label] is the spoken name, a button for a screen
+/// reader, or a switch with its state when [toggled] is set. A row with a [picker] is a value picker
+/// instead: Left and Right change its value, shown at the right.
 class SettingRow extends StatefulWidget {
   const SettingRow({
     super.key,
@@ -58,6 +38,22 @@ class SettingRow extends StatefulWidget {
     this.picker,
     this.autofocus = false,
   }) : assert((onPressed == null) != (picker == null));
+
+  static const radius = 16.0;
+  static const padding = 28.0;
+  static const minHeight = 78.0;
+
+  /// Between two rows.
+  static const gap = 10.0;
+
+  /// Between the icon, the texts and what is at the right.
+  static const iconGap = 16.0;
+
+  /// Between the name and the description.
+  static const descriptionGap = 6.0;
+
+  /// An icon at the right of a row (the chevron), and the icon of a [StatusLine].
+  static const chevronSize = 24.0;
 
   final FocusNode? node;
   final String label;
@@ -139,15 +135,15 @@ class _SettingRowState extends State<SettingRow> {
           onTap: onPressed,
           child: FocusRing(
             focused: _focused,
-            radius: SettingRowMeasures.radius,
+            radius: SettingRow.radius,
             child: Container(
               constraints: const BoxConstraints(
-                minHeight: SettingRowMeasures.minHeight,
+                minHeight: SettingRow.minHeight,
               ),
-              padding: const EdgeInsets.all(SettingRowMeasures.padding),
+              padding: const EdgeInsets.all(SettingRow.padding),
               decoration: BoxDecoration(
                 color: color(ColorRole.surface),
-                borderRadius: BorderRadius.circular(SettingRowMeasures.radius),
+                borderRadius: BorderRadius.circular(SettingRow.radius),
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) => Row(
@@ -155,10 +151,10 @@ class _SettingRowState extends State<SettingRow> {
                     if (widget.icon case final icon?) ...[
                       Icon(
                         icon,
-                        size: SettingRowMeasures.iconSize,
+                        size: _Measures.rowIconSize,
                         color: color(ColorRole.text),
                       ),
-                      const SizedBox(width: SettingRowMeasures.iconGap),
+                      const SizedBox(width: SettingRow.iconGap),
                     ],
                     Expanded(
                       child: Column(
@@ -166,9 +162,7 @@ class _SettingRowState extends State<SettingRow> {
                         children: [
                           Text(widget.name, style: text.label),
                           if (description != null) ...[
-                            const SizedBox(
-                              height: SettingRowMeasures.descriptionGap,
-                            ),
+                            const SizedBox(height: SettingRow.descriptionGap),
                             Text(
                               description,
                               style: text.bodySmall.copyWith(
@@ -180,7 +174,7 @@ class _SettingRowState extends State<SettingRow> {
                       ),
                     ),
                     if (trailing != null) ...[
-                      const SizedBox(width: SettingRowMeasures.iconGap),
+                      const SizedBox(width: SettingRow.iconGap),
                       // At most half the row: the name keeps room, a long value wraps.
                       ConstrainedBox(
                         constraints: BoxConstraints(
@@ -196,6 +190,83 @@ class _SettingRowState extends State<SettingRow> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The switch of a setting row (ui-spec 6.8), its state also written at its left (« On », « Off »),
+/// so it is not told by the knob or the colour alone. The row holds the focus and the semantics.
+class SettingSwitch extends StatelessWidget {
+  const SettingSwitch({super.key, required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = DvlTheme.of(context);
+    final color = theme.color;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          on ? 'On' : 'Off',
+          style: theme.text.bodySmall.copyWith(
+            color: color(ColorRole.textSecondary),
+          ),
+        ),
+        const SizedBox(width: _Measures.switchStateGap),
+        Container(
+          width: _Measures.switchWidth,
+          height: _Measures.switchHeight,
+          padding: const EdgeInsets.symmetric(horizontal: _Measures.knobInset),
+          alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+          decoration: BoxDecoration(
+            color: color(on ? ColorRole.accent : ColorRole.surface2),
+            borderRadius: BorderRadius.circular(_Measures.switchHeight / 2),
+            border: on
+                ? null
+                : Border.all(
+                    color: color(ColorRole.border),
+                    width: _Measures.switchEdge,
+                  ),
+          ),
+          child: Container(
+            width: _Measures.knobWidth,
+            height: _Measures.knobHeight,
+            decoration: BoxDecoration(
+              color: color(on ? ColorRole.onAccent : ColorRole.textSecondary),
+              borderRadius: BorderRadius.circular(_Measures.knobHeight / 2),
+            ),
+            child: on
+                ? Icon(
+                    Icons.check,
+                    size: _Measures.knobCheckSize,
+                    color: color(ColorRole.accent),
+                  )
+                : null,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A line of text with its icon, so a state is never shown by colour alone.
+class StatusLine extends StatelessWidget {
+  const StatusLine({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DvlTheme.of(context).text.body;
+    return Row(
+      children: [
+        Icon(icon, size: SettingRow.chevronSize, color: style.color),
+        const SizedBox(width: SettingRow.gap),
+        Expanded(child: Text(text, style: style)),
+      ],
     );
   }
 }

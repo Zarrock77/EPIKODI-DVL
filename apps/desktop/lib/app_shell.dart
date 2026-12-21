@@ -605,6 +605,7 @@ class _AppShellState extends State<AppShell> {
       sourcesChanged: _sourcesChanged,
       onSourcesChanged: _sourcesChanged.notify,
       onOpen: _openSeries,
+      routes: widget.routes,
     ),
     ShellSection.extensions => ExtensionsSection(client: widget.client),
     ShellSection.settings => SettingsPage(
