@@ -14,7 +14,7 @@ String extensionStateWords(String state) => switch (state) {
   'stopped' => 'Stopped',
   'failed' => 'Stopped after a failure',
   'installed' => 'Not started',
-  _ => state,
+  _ => 'Unknown state', // of a newer daemon
 };
 
 /// Measures of the extension screens, in pixels of the design canvas (`docs/design/ui-spec.md`).
@@ -216,22 +216,40 @@ class _ExtensionPageState extends State<ExtensionPage> {
     super.dispose();
   }
 
-  /// Reads the settings. The fields show the values read: all of them the first time, then only the
-  /// one of [refused], so what is typed in another field is kept.
-  Future<void> _load({String? refused}) async {
+  Future<void> _load() async {
     try {
       final settings = await widget.client.extensionSettings(
         widget.extension.id,
       );
       if (!mounted) return;
-      final first = _settings == null;
       setState(() {
         _settings = settings;
         _error = null;
       });
       for (final s in settings) {
-        if (first || s.id == refused) _field(s).text = _written(s.value);
+        _field(s).text = _written(s.value);
       }
+    } on DaemonException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
+  /// Reads the settings again, and shows the value the daemon kept for [refused]. For that one only:
+  /// another row may show a change not saved yet, or hold a text being typed. And not when the user
+  /// changed it again while the daemon answered.
+  Future<void> _showKept(ExtensionSetting refused) async {
+    final saves = _saves[refused.id]!;
+    final choice = saves.choice;
+    try {
+      final settings = await widget.client.extensionSettings(
+        widget.extension.id,
+      );
+      if (!mounted || saves.choice != choice) return;
+      final kept = settings.firstWhere((s) => s.id == refused.id);
+      setState(() {
+        _settings = [for (final s in _settings!) s.id == kept.id ? kept : s];
+      });
+      _field(kept).text = _written(kept.value);
     } on DaemonException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -249,7 +267,7 @@ class _ExtensionPageState extends State<ExtensionPage> {
   /// value refused in a field is replaced by the kept one, and what was typed is lost.
   ///
   /// Applies [value] to [setting]: shown and announced at once, then saved. A refusal is written under
-  /// the row and read out, and the values are read again, so the row shows what the daemon kept.
+  /// the row and read out, and the row shows what the daemon kept.
   Future<void> _change(
     ExtensionSetting setting,
     Object value, {
@@ -274,7 +292,7 @@ class _ExtensionPageState extends State<ExtensionPage> {
         );
     if (refusal == null || !mounted) return;
     _refuse(setting, 'Not applied: $refusal');
-    await _load(refused: setting.id);
+    await _showKept(setting);
   }
 
   void _refuse(ExtensionSetting setting, String text) {

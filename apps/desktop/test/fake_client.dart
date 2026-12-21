@@ -590,6 +590,9 @@ class FakeClient implements DaemonClient {
   Completer<void>? extensionsHeld;
   Map<String, List<ExtensionSetting>> settingsOf = {};
 
+  /// When set, `extensionSettings` answers only once it completes, with the settings of when it was asked.
+  Completer<void>? settingsHeld;
+
   /// Refuses `extensions` and `extensionSettings`, as a daemon that does not answer.
   String? extensionsError;
 
@@ -609,7 +612,9 @@ class FakeClient implements DaemonClient {
   @override
   Future<List<ExtensionSetting>> extensionSettings(String id) async {
     if (extensionsError != null) throw DaemonException(extensionsError!);
-    return settingsOf[id] ?? (throw DaemonException('unknown extension'));
+    final settings = settingsOf[id];
+    if (settingsHeld case final held?) await held.future;
+    return settings ?? (throw DaemonException('unknown extension'));
   }
 
   @override

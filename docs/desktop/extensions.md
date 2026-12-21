@@ -29,6 +29,7 @@ it « Version 1.2.0 · Running ». The state is always in words:
 | `stopped` | Stopped |
 | `failed` | Stopped after a failure |
 | `installed` | Not started |
+| any other (a newer daemon) | Unknown state |
 
 The first row has the focus. Enter opens the page of the extension; Back there comes back to its row.
 While the list loads, a progress indicator (none when « Reduce animations » is on) and « Loading the
@@ -57,7 +58,8 @@ row has the focus. Each kind of setting is drawn as follows:
 - A refusal of the daemon (a value out of its bounds, a text too long, an extension whose files are
   damaged) is written under the row with an error sign, « Not applied: <reason> », and read out with
   the name of the setting. The settings are then read again, so the row shows the value the daemon
-  kept. The focus stays on the row.
+  kept, unless it was changed again meanwhile; the other rows stay as they are, with what is being
+  typed in them. The focus stays on the row.
 - An extension without settings shows « No settings » and a **Back** button, focused. Settings that
   cannot be read show an alert with **Retry** (focused) and **Back**.
 

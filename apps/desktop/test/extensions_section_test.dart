@@ -79,22 +79,19 @@ String? valueOf(WidgetTester tester, String label) => tester
     .getSemanticsData()
     .value;
 
-bool fieldFocused(WidgetTester tester, String label) {
-  final field = tester.widget<TextField>(
-    find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.labelText == label,
-    ),
-  );
-  return field.focusNode!.hasFocus;
-}
+Finder fieldOf(String label) => find.byWidgetPredicate(
+  (w) => w is TextField && w.decoration?.labelText == label,
+);
+
+bool fieldFocused(WidgetTester tester, String label) =>
+    tester.widget<TextField>(fieldOf(label)).focusNode!.hasFocus;
+
+/// The text in the field of the setting [label].
+String typed(WidgetTester tester, String label) =>
+    tester.widget<TextField>(fieldOf(label)).controller!.text;
 
 Future<void> type(WidgetTester tester, String label, String text) async {
-  await tester.enterText(
-    find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.labelText == label,
-    ),
-    text,
-  );
+  await tester.enterText(fieldOf(label), text);
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();
 }
@@ -282,6 +279,88 @@ void main() {
       client.settingRefusal = null;
       await press(tester, LogicalKeyboardKey.arrowRight);
       expect(find.text('Not applied: must be at most 120'), findsNothing);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a refused text goes back to the kept one, what is typed in another field stays',
+    (tester) async {
+      final client = extensionsClient()
+        ..settingRefusal = 'must be at most 200 characters';
+      await openExtensions(tester, client, extension: weather);
+      await tester.enterText(fieldOf('Altitude (metres)'), '1234'); // no Enter
+      await type(tester, 'City', 'Nowhere');
+
+      expect(
+        find.text('Not applied: must be at most 200 characters'),
+        findsOne,
+      );
+      expect(typed(tester, 'City'), 'Lyon');
+      expect(typed(tester, 'Altitude (metres)'), '1234');
+      expect(client.changedSettings, isEmpty);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'a change made while the kept value is read again is not replaced by it',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = extensionsClient()..settingRefusal = 'unknown city';
+      await openExtensions(tester, client, extension: weather);
+      client.settingsHeld = Completer();
+      await type(tester, 'City', 'Nowhere'); // refused: the settings are read
+      client.settingRefusal = null;
+      await type(tester, 'City', 'Paris');
+      while (!focusedTile(tester, 'Units')) {
+        await press(tester, LogicalKeyboardKey.arrowUp);
+      }
+      await press(tester, LogicalKeyboardKey.arrowRight); // Imperial
+
+      client.settingsHeld!.complete(); // with what the daemon had before both
+      await tester.pumpAndSettle();
+      expect(typed(tester, 'City'), 'Paris');
+      expect(valueOf(tester, 'Units'), 'Imperial');
+      expect(client.changedSettings, [
+        (weather.id, 'city', 'Paris'),
+        (weather.id, 'units', 'imperial'),
+      ]);
+
+      // The other row alone changed meanwhile: it keeps its value, the refused one goes back.
+      client
+        ..settingRefusal = 'unknown city'
+        ..settingsHeld = Completer();
+      await type(tester, 'City', 'Nowhere');
+      client.settingRefusal = null;
+      while (!focusedTile(tester, 'Units')) {
+        await press(tester, LogicalKeyboardKey.arrowUp);
+      }
+      await press(tester, LogicalKeyboardKey.arrowLeft); // Metric
+      client.settingsHeld!.complete();
+      await tester.pumpAndSettle();
+      expect(typed(tester, 'City'), 'Paris');
+      expect(valueOf(tester, 'Units'), 'Metric');
+      semantics.dispose();
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'an extension in a state this app does not know says so in words',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final client = libraryClient()
+        ..installed = [
+          const InstalledExtension('org.dvl.new', 'New', '1.0.0', ''),
+        ];
+      await openExtensions(tester, client);
+      expect(find.text('Version 1.0.0 · Unknown state'), findsOne);
+      expect(
+        find.bySemanticsLabel('New, version 1.0.0, Unknown state, 1 of 1'),
+        findsOne,
+      );
+      semantics.dispose();
     },
     variant: windows,
   );

@@ -490,7 +490,7 @@ class InstalledExtension {
   final String name;
   final String version;
 
-  /// `installed`, `running`, `stopped` or `failed`.
+  /// `installed`, `running`, `stopped` or `failed`; empty for a state this app does not know.
   final String state;
 }
 

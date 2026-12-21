@@ -586,6 +586,36 @@ void main() {
     ]);
   });
 
+  test(
+    'a refused setting reports the reason the daemon gives for it',
+    () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter(
+          (_) => reply({
+            'detail': [
+              {
+                'type': 'setting',
+                'loc': ['body', 'refresh'],
+                'msg': 'must be at most 120',
+              },
+            ],
+            'code': 'invalid_body',
+          }, 422),
+        ),
+      );
+
+      await expectLater(
+        client.changeExtensionSetting('org.dvl.weather', 'refresh', 500.0),
+        throwsA(
+          isA<DaemonException>()
+              .having((e) => e.message, 'message', 'must be at most 120')
+              .having((e) => e.code, 'code', 'invalid_body'),
+        ),
+      );
+    },
+  );
+
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
     final calls = <String>[];
     final client = HttpDaemonClient(

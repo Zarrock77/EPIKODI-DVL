@@ -274,6 +274,9 @@ class StatusLine extends StatelessWidget {
 /// Saves of one setting, one after the other: the daemon keeps the last choice, as the screen shows it.
 class SettingSaves {
   var _choice = 0;
+
+  /// The number of the latest choice.
+  int get choice => _choice;
   Future<void> _last = Future.value();
 
   /// Runs [save] once the saves before it are done. Gives the daemon's reason when it refuses the
