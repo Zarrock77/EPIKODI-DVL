@@ -5,7 +5,7 @@
   "author": "DVL tests",
   "description": "Runs the examples of the API reference.",
   "type": "source",
-  "permissions": ["library.add", "library.read", "network:videos.example.org", "playback.read", "player.control", "storage"],
+  "permissions": ["library.add", "library.read", "network:videos.example.org", "playback.read", "player.control", "storage", "widget"],
   "api_version": 1,
   "entry": "main.ts",
   "settings": [{"type": "text", "id": "greeting", "label": "Greeting", "default": "Hello"}]

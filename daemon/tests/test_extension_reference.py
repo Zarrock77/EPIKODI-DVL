@@ -48,11 +48,23 @@ def test_every_example_runs(tmp_path, deno, caplog):
     db = open_database(path)
     player = PlayerChannel()
     permissions = ["library.add", "library.read", "network:videos.example.org", "playback.read", "player.control",
-                   "storage"]  # fmt: skip
+                   "storage", "widget"]  # fmt: skip
 
     async def main():
         manager = ExtensionManager(db, tmp_path / "data", deno, lambda *_, **__: None, daemon_methods(db, player))
         run = lambda example, id_=REFERENCE: manager.call(id_, "run", {"example": example})  # noqa: E731
+
+        async def card_texts(expected: list[str]) -> None:
+            """Wait until the card of the reference starts with the texts `expected`."""
+            texts = None
+            for _ in range(100):
+                widgets = manager.widget_list()
+                texts = [b["text"] for b in widgets[0]["blocks"] if b["type"] == "text"] if widgets else None
+                if texts == expected:
+                    return
+                await asyncio.sleep(0.05)
+            assert texts == expected
+
         try:
             await manager.install(pack(tmp_path, "reference"), permissions)
             assert await run("greeting") == {"protocol": "1", "allowed": True, "text": "Hello"}
@@ -60,6 +72,9 @@ def test_every_example_runs(tmp_path, deno, caplog):
             assert await run("findSeries") == {"titles": ["The Office"], "total": 1}
             assert await run("describeFirst") == {"title": "Alien", "year": 1979, "genres": [], "attribution": None}
             assert await run("pauseIfPossible") == "not now: player_not_connected"
+            await card_texts(["Lyon", "Hello"])
+            await manager.widget_action(REFERENCE, "next-city")
+            await card_texts(["Paris", "Hello"])
 
             player.player = Socket()
             player.playback = Playback(media_id="1", position_ms=40_000, duration_ms=60_000, playing=True)
@@ -107,6 +122,7 @@ def test_every_example_runs(tmp_path, deno, caplog):
                 await asyncio.sleep(0.05)
             assert f"extension {REFERENCE}: 'greeting is now Bonjour'" in caplog.text
             assert (await run("greeting"))["text"] == "Bonjour"
+            await card_texts(["Paris", "Bonjour"])  # asked again with the new settings
 
             await manager.stop(REFERENCE)
             assert (tmp_path / "data" / "extension-data" / REFERENCE / "last-stop.txt").is_file()

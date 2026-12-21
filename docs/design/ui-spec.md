@@ -146,6 +146,25 @@ Nothing on the TV is smaller than **24**. The phone styles are in [section 9](#9
   badges, 36 in the player controls.
 - An icon next to a visible label is decorative (`excludeSemantics`). An icon alone (player
   controls, phone buttons) gets an explicit accessible name (« Reculer de 10 secondes »).
+- **Widget icons** (ADR 0006, section 5): the closed list of names an extension may give in an
+  `icon` block of its home-screen widget. The daemon refuses any other name (`ICONS` in
+  `daemon/mediad/extensions/widgets.py`); each client draws them with its own icons, at 32.
+
+  | Name | Shows | Name | Shows |
+  |---|---|---|---|
+  | `sun` | Clear sky | `info` | Information |
+  | `sun-cloud` | Sun and clouds | `alert` | Warning |
+  | `cloud` | Clouds | `check` | Done, valid |
+  | `rain` | Rain | `star` | Favourite, rating |
+  | `storm` | Thunderstorm | `clock` | Time, duration |
+  | `snow` | Snow | `calendar` | Date, event |
+  | `fog` | Fog | `film` | Movie |
+  | `wind` | Wind | `series` | Series |
+  | `moon` | Clear night | `music` | Music |
+  | `thermometer` | Temperature | `podcast` | Podcast |
+  | | | `news` | News |
+
+  The block always has a `label`, read by the screen reader: the icon never says something alone.
 
 ## 6. Components (TV)
 

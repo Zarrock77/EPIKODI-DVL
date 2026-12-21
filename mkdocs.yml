@@ -74,6 +74,7 @@ nav:
           - daemon/network-sources.md
           - daemon/streaming.md
           - daemon/extension-runtime.md
+          - daemon/widgets.md
           - daemon/subtitles.md
           - daemon/credentials.md
           - daemon/run-and-test.md

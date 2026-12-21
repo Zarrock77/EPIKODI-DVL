@@ -112,6 +112,28 @@ on("playback.resumed", ({ position_ms }) => console.log("resumed at", position_m
 on("playback.stopped", ({ reason, position_ms }) => console.log("stopped:", reason, position_ms));
 on("settings.changed", () => console.log("greeting is now", context.settings.greeting));
 
+const CITIES = ["Lyon", "Paris"];
+let city = 0;
+
+on("widget.render", ({ settings }) => {
+  const { greeting } = settings as { greeting: string };
+  return {
+    refresh_seconds: 900,
+    blocks: [
+      { type: "text", style: "title", text: CITIES[city] },
+      { type: "text", style: "body", text: greeting },
+      { type: "icon", name: "sun", label: "Sunny" },
+      { type: "value", label: "Temperature", value: "14", unit: "°C" },
+      { type: "action", id: "next-city", label: "Next city" },
+    ],
+  };
+});
+
+on("widget.action", ({ id }) => {
+  if (id === "next-city") city = (city + 1) % CITIES.length;
+  return {};
+});
+
 // --- For the test only ----------------------------------------------------------------------
 
 const EXAMPLES: Record<string, () => unknown> = {
