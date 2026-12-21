@@ -19,7 +19,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -39,6 +39,9 @@ STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others a
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INTERNAL_ERROR = -32700, -32600, -32601, -32603
 INVALID_PARAMS = -32602
 PERMISSION_DENIED, RATE_LIMITED, STATE_REFUSED = -32001, -32002, -32003
+
+# Why an extension failed, for the clients to say in plain words; a detail goes with it for the developer.
+Reason = Literal["cannot_start", "crashed", "no_answer", "invalid_messages", "too_much_memory", "too_much_cpu"]
 
 
 @dataclass(frozen=True)
@@ -75,7 +78,7 @@ class Channel:
         extension_id: str,
         permissions: list[str],
         methods: dict[str, Method],
-        on_failure: Callable[[str], None] = lambda reason: None,
+        on_failure: Callable[[Reason, str], None] = lambda reason, detail: None,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.process, self.extension_id = process, extension_id
@@ -85,7 +88,8 @@ class Channel:
         self._answering: set[asyncio.Task] = set()  # the calls of the extension an async method still handles
         self._calls: deque[float] = deque()  # times of the extension's last calls, for the rate limit
         self._closing = False
-        self.failure: str | None = None
+        self.failure: str | None = None  # why it broke, and its `Reason`
+        self.failure_reason: Reason | None = None
         self._notifications: asyncio.Queue[dict] = asyncio.Queue(NOTIFY_QUEUE)
         self._writer = asyncio.create_task(self._write_notifications())
         self._tasks = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr()), self._writer]
@@ -103,7 +107,7 @@ class Channel:
             await self._send({"jsonrpc": "2.0", "id": call_id, "method": method, "params": params or {}}, timeout)
             return await asyncio.wait_for(future, timeout)
         except TimeoutError:
-            await self.fail(f"no answer to {method} in {timeout:g} s")
+            await self.fail("no_answer", f"no answer to {method} in {timeout:g} s")
             raise ExtensionFailed(self.failure) from None
         finally:
             self._pending.pop(call_id, None)
@@ -115,8 +119,8 @@ class Channel:
         try:
             self._notifications.put_nowait({"jsonrpc": "2.0", "method": method, "params": params})
         except asyncio.QueueFull:
-            reason = f"it does not read its input ({NOTIFY_QUEUE} messages waiting)"
-            self._tasks.append(asyncio.create_task(self.fail(reason)))
+            detail = f"it does not read its input ({NOTIFY_QUEUE} messages waiting)"
+            self._tasks.append(asyncio.create_task(self.fail("no_answer", detail)))
 
     async def stop(self, grace: float) -> None:
         """`shutdown`, then kill after `grace` seconds in all if the process is still there, whatever it does
@@ -141,18 +145,18 @@ class Channel:
         await asyncio.gather(*self._tasks, *self._cancel_answering(), return_exceptions=True)
         self._reject(ExtensionFailed("the extension was stopped"))
 
-    async def fail(self, reason: str) -> None:
-        """Kill the process for `reason` (logged, given to `on_failure` once)."""
+    async def fail(self, reason: Reason, detail: str) -> None:
+        """Kill the process for `reason`; both are logged, and given to `on_failure` once."""
         if self.failure or self._closing:
             return
-        self.failure = reason
-        log.warning("extension %s stopped: %s", self.extension_id, reason)
+        self.failure, self.failure_reason = detail, reason
+        log.warning("extension %s stopped: %s", self.extension_id, detail)
         await self._kill()
-        self._reject(ExtensionFailed(reason))
+        self._reject(ExtensionFailed(detail))
         self._cancel_answering()
         if self._writer is not asyncio.current_task():  # it waits on its queue for ever otherwise
             self._writer.cancel()
-        self._on_failure(reason)
+        self._on_failure(reason, detail)
 
     def _cancel_answering(self) -> list[asyncio.Task]:
         # Not the current one: it may be the task that found the process broken while answering.
@@ -188,10 +192,10 @@ class Channel:
             self.process.stdin.write(json.dumps(message).encode() + b"\n")
             await asyncio.wait_for(self.process.stdin.drain(), timeout)
         except TimeoutError:
-            await self.fail(f"it does not read its input ({timeout:g} s)")
+            await self.fail("no_answer", f"it does not read its input ({timeout:g} s)")
             raise ExtensionFailed(self.failure or "it does not read its input") from None
         except (ConnectionError, RuntimeError) as exc:  # the process is gone
-            await self.fail(f"its input is closed ({type(exc).__name__})")
+            await self.fail("crashed", f"its input is closed ({type(exc).__name__})")
             raise ExtensionFailed(self.failure or "its input is closed") from None
 
     async def _write_notifications(self) -> None:
@@ -208,21 +212,21 @@ class Channel:
         except ExtensionFailed:
             pass  # already failed while answering
         except Exception as exc:
-            await self.fail(f"it sent a message the daemon cannot handle ({type(exc).__name__})")
+            await self.fail("invalid_messages", f"it sent a message the daemon cannot handle ({type(exc).__name__})")
 
     async def _read_messages(self) -> None:
         while True:
             try:
                 line = await self.process.stdout.readline()
             except (ValueError, asyncio.LimitOverrunError):  # no line break within the limit
-                await self.fail(f"a message is longer than {MAX_LINE} bytes")
+                await self.fail("invalid_messages", f"a message is longer than {MAX_LINE} bytes")
                 return
             if not line:
                 await self.process.wait()
-                await self.fail(f"it exited with code {self.process.returncode}")
+                await self.fail("crashed", f"it exited with code {self.process.returncode}")
                 return
             if len(line) > MAX_LINE:
-                await self.fail(f"a message is longer than {MAX_LINE} bytes")
+                await self.fail("invalid_messages", f"a message is longer than {MAX_LINE} bytes")
                 return
             await asyncio.sleep(0)  # a flood of buffered lines, even empty ones, never holds the event loop
             if not line.strip():
@@ -231,13 +235,13 @@ class Channel:
                 message = json.loads(line)
             except (ValueError, RecursionError):
                 # stdout carries the protocol only (logs go to stderr): anything else is a broken extension.
-                await self.fail("its output is not JSON (write logs to stderr)")
+                await self.fail("invalid_messages", "its output is not JSON (write logs to stderr)")
                 return
             await self._receive(message)
 
     async def _receive(self, message: Any) -> None:
         if isinstance(message, dict) and "id" in message and not _valid_id(message["id"]):
-            await self.fail("it sent an id that is neither a whole number nor a text")
+            await self.fail("invalid_messages", "it sent an id that is neither a whole number nor a text")
         elif isinstance(message, dict) and isinstance(message.get("method"), str):
             answer = self._dispatch(message)
             if "id" in message and answer is not None:
@@ -254,7 +258,7 @@ class Channel:
                 text = error.get("message") if isinstance(error, dict) else None
                 future.set_exception(RpcError(code if isinstance(code, int) else INTERNAL_ERROR, str(text)[:200]))
         else:
-            await self.fail("it sent a message that is neither a call nor an answer")
+            await self.fail("invalid_messages", "it sent a message that is neither a call nor an answer")
 
     def _dispatch(self, message: dict) -> dict | None:
         """The answer to a call of the extension: the rate limit, the method, the permission, then the

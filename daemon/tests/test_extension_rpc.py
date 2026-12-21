@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -18,7 +19,8 @@ METHODS = {
 
 
 def _run(body, permissions=(), clock=None):
-    """Run `body(channel, failures)` against a fresh fake child; the child is always gone afterwards."""
+    """Run `body(channel, failures)` against a fresh fake child; the child is always gone afterwards.
+    `failures` holds the (reason, detail) given to `on_failure`."""
 
     async def main():
         process = await asyncio.create_subprocess_exec(
@@ -26,7 +28,9 @@ def _run(body, permissions=(), clock=None):
         )
         failures = []
         kwargs = {"clock": clock} if clock else {}
-        channel = Channel(process, "org.dvl.fake", list(permissions), METHODS, failures.append, **kwargs)
+        channel = Channel(
+            process, "org.dvl.fake", list(permissions), METHODS, lambda *why: failures.append(why), **kwargs
+        )
         try:
             return await body(channel, failures)
         finally:
@@ -50,7 +54,7 @@ def test_a_call_without_an_answer_kills_the_process():
         with pytest.raises(ExtensionFailed, match="no answer to hang in 0.5 s"):
             await channel.call("hang", timeout=0.5)
         assert channel.process.returncode is not None
-        assert failures == ["no answer to hang in 0.5 s"]
+        assert failures == [("no_answer", "no answer to hang in 0.5 s")]
         with pytest.raises(ExtensionFailed):  # nothing more goes through a failed channel
             await channel.call("echo")
 
@@ -58,18 +62,18 @@ def test_a_call_without_an_answer_kills_the_process():
 
 
 @pytest.mark.parametrize(
-    ("method", "params", "reason"),
+    ("method", "params", "reason", "detail"),
     [
-        ("big", {"size": rpc.MAX_LINE + 10}, "a message is longer than 1048576 bytes"),
-        ("garbage", {}, "its output is not JSON (write logs to stderr)"),
-        ("exit", {}, "it exited with code 4"),
+        ("big", {"size": rpc.MAX_LINE + 10}, "invalid_messages", "a message is longer than 1048576 bytes"),
+        ("garbage", {}, "invalid_messages", "its output is not JSON (write logs to stderr)"),
+        ("exit", {}, "crashed", "it exited with code 4"),
     ],
 )
-def test_a_broken_extension_is_killed(method, params, reason):
+def test_a_broken_extension_is_killed(method, params, reason, detail):
     async def body(channel, failures):
-        with pytest.raises(ExtensionFailed, match=reason.replace("(", r"\(").replace(")", r"\)")):
+        with pytest.raises(ExtensionFailed, match=re.escape(detail)):
             await channel.call(method, params)
-        assert failures == [reason]
+        assert failures == [(reason, detail)]
 
     _run(body)
 
@@ -124,7 +128,7 @@ def test_an_extension_that_never_reads_its_input_cannot_hold_a_call_or_a_stop(mo
     async def body(channel, failures):
         with pytest.raises(ExtensionFailed):
             await channel.call("flood", timeout=30)  # the answers to its calls fill the pipe
-        assert failures == ["it does not read its input (0.5 s)"]
+        assert failures == [("no_answer", "it does not read its input (0.5 s)")]
         assert channel.process.returncode is not None
 
     _run(body)
@@ -138,7 +142,7 @@ def test_notifications_past_the_queue_kill_the_process_without_waiting():
             while not failures:
                 await asyncio.sleep(0.01)
         assert channel.process.returncode is not None
-        assert failures == ["it does not read its input (32 messages waiting)"]
+        assert failures == [("no_answer", "it does not read its input (32 messages waiting)")]
         await asyncio.sleep(0)
         assert channel._writer.done()
 
@@ -186,7 +190,7 @@ def test_a_message_the_reader_cannot_handle_kills_the_extension(line):
     async def body(channel, failures):
         with pytest.raises(ExtensionFailed):
             await channel.call("raw", {"line": line}, timeout=5)
-        assert len(failures) == 1 and channel.process.returncode is not None
+        assert [reason for reason, _ in failures] == ["invalid_messages"] and channel.process.returncode is not None
 
     _run(body)
 
@@ -195,6 +199,6 @@ def test_an_id_holding_a_lone_surrogate_is_answered_without_breaking_the_channel
     async def body(channel, failures):
         with pytest.raises(ExtensionFailed):  # `raw` never answers the call itself
             await channel.call("raw", {"line": r'{"jsonrpc": "2.0", "id": "\ud800", "method": "dvl.version"}'}, 1)
-        assert failures == ["no answer to raw in 1 s"]  # not a reader that died on the echo of the id
+        assert failures == [("no_answer", "no answer to raw in 1 s")]  # not a reader that died on the echo of the id
 
     _run(body)

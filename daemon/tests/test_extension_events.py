@@ -121,7 +121,7 @@ def test_a_stopped_extension_is_told_nothing(run):
     run(body)
 
 
-def test_an_extension_that_does_not_read_is_stopped_alone(run, monkeypatch, caplog):
+def test_an_extension_that_does_not_read_is_started_again_alone(run, monkeypatch, caplog):
     monkeypatch.setattr(rpc, "SEND_TIMEOUT", 0.5)
     large = STARTED | {"title": "x" * 200_000}  # more than a pipe holds: the write blocks
 
@@ -133,10 +133,11 @@ def test_an_extension_that_does_not_read_is_stopped_alone(run, monkeypatch, capl
             manager.listen("playback.started", large)
             assert len(await received(manager, OTHER)) == sent  # the other one is not held
         async with asyncio.timeout(5):
-            while READER in manager._running:
+            while manager.get(READER)["failure"] is None or READER not in manager._running:
                 await asyncio.sleep(0.05)
-        assert manager.get(READER)["state"] == "failed"
-        assert manager.get(OTHER)["state"] == "running"
+        assert manager.get(READER)["failure"]["reason"] == "no_answer"
+        assert (manager.get(OTHER)["state"], manager.get(OTHER)["failure"]) == ("running", None)
+        assert len(await received(manager, OTHER)) == 3  # still the same process
 
     run(body)
     assert "it does not read its input (0.5 s)" in caplog.text

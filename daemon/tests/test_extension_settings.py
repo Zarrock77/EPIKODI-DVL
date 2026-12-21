@@ -6,7 +6,6 @@ protocol tests, and one test runs the SDK under Deno (skipped without it).
 
 import asyncio
 import sqlite3
-import sys
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -18,7 +17,6 @@ from test_profiles import phone
 
 from mediad.api.app import create_app
 from mediad.db import open_database
-from mediad.extensions import manager as manager_module
 from mediad.extensions import rpc, settings
 from mediad.extensions.manager import ExtensionError, ExtensionManager
 from mediad.extensions.manifest import Manifest
@@ -34,18 +32,6 @@ SETTINGS = [
 ]  # fmt: skip
 DEFAULTS = {"city": "Lyon", "refresh": 15.0, "offset": 0.0, "units": "metric"}
 WEATHER = Manifest.model_validate(manifest(settings=SETTINGS))
-
-
-@pytest.fixture
-def fake_child(monkeypatch):
-    """Extensions run as tests/fake_extension.py instead of Deno; returns the 'runtime' to give."""
-
-    async def no_check(*_):
-        pass
-
-    monkeypatch.setattr(ExtensionManager, "_check_imports", no_check)
-    monkeypatch.setattr(manager_module, "launch_command", lambda *_: ([sys.executable, str(FAKE)], None))
-    return Path(sys.executable)
 
 
 # --- The checks -----------------------------------------------------------------------------

@@ -95,7 +95,7 @@ errors. With the SDK: `on("playback.started", ({ title }) => ...)`; what the han
 - Nothing is sent about a media the player never described (a position without `started`), but its
   `playback.stopped` still is.
 
-**Bounds.** Each of these kills the process, and the extension becomes `failed`:
+**Bounds.** Each of these kills the process, and counts as a [failure](#failures):
 
 - a line over 1 MiB on stdout;
 - a call of the daemon without an answer after 5 s (15 s for `initialize`, which includes Deno's start
@@ -164,26 +164,54 @@ States (`extension.state`, and the `state` of the `extension.changed` event, ADR
    `running`.
 
 A failure at 4 or 5 leaves nothing. A failure at 6 kills the process, deletes the rows and the files,
-and publishes `failed` then `removed`; the client gets `502` `source_unreachable` with the reason.
+and publishes `removed`; the client gets `502` `source_unreachable` with the reason.
 
 **Stop** sends `shutdown` and kills the process 2 s later if it is still there: `stopped`.
 **Start** spawns and initializes again. **Remove** stops, then deletes the rows, the code and the data
-folder: `removed`. A running extension whose process breaks becomes `failed` (no automatic restart,
-#144); the user starts it again.
+folder: `removed`. Each extension has its own lock: one that is slow to start delays no other.
 
 **Daemon start and stop.** At start, the extensions whose state is `running` are started again, all
 at once and in the background: `/health` and the API answer at once (the desktop app gives the daemon
-30 s to answer). A failure of any kind, files missing included, sets that one `failed` only and never
-stops the daemon. At stop, the mDNS announcement is withdrawn first, then every process is stopped,
+30 s to answer). A failure of any kind, files missing included, concerns that one only: it is tried
+again as below, and never stops the daemon. At stop, the mDNS announcement is withdrawn first, then every process is stopped,
 all at once, and the states are kept, so they come back at the next start. The data folder is made
 absolute first: with a relative `MEDIAD_DB`, the process runs in another working folder.
+
+### Failures
+
+A running extension that breaks (the [bounds](#protocol) above) is started again at once by the daemon.
+At the third failure within 5 minutes (`MAX_FAILURES`, `FAILURE_WINDOW` in `manager.py`) it becomes
+`failed` and stays stopped until the user starts it. Two failures and nothing for 5 minutes are
+forgotten.
+
+- A restart that fails counts too, as does a start with the daemon. The count is in memory: it starts
+  from zero with the daemon and with a start by the user.
+- **During a restart** the state stays `running` and nothing is published: a restart that works shows
+  nothing. Its card stays on the home screen, stale until it answers again; a call in between answers
+  `409`. What it missed is not sent again, but it gets its settings, and what plays, as at any start.
+- A stop, a removal and the end of the daemon win over a restart: its process is killed at once, even
+  while it initializes.
+- A **start by the user** that fails is not tried again: the request answers `502`, the state is `failed`.
+
+The last failure is kept in the database, also once the extension runs again. `GET /extensions` gives it
+as `failure` (`null` before the first one), and `extension.changed` when the state becomes `failed`:
+`{"reason": "crashed", "detail": "it exited with code 3", "at": "2026-12-22T10:00:00+00:00"}`. `detail`
+is for the developer; the clients say the `reason` in plain words:
+
+| `reason` | What happened |
+|---|---|
+| `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error |
+| `crashed` | The process exited by itself |
+| `no_answer` | A call without an answer in time, or an input it does not read |
+| `invalid_messages` | A line that is not the protocol, or longer than 1 MiB |
+| `too_much_memory`, `too_much_cpu` | Reserved for the limits of the process (#473) |
 
 ## Running the tests
 
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -213,6 +241,9 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   another. **A new method or message goes in its `CALLS` or `SENT` table**, with the permission it
   needs: the tests fail until it is there. To run it alone:
   `uv run pytest tests/test_extension_permissions.py`.
+- `test_extension_failures.py`: the restarts, with the same fake child and a fake clock: one failure, three
+  within 5 minutes and over a longer time, a restart that fails, a start by the user, a stop, a removal
+  and the end of the daemon during a restart, an extension that hangs at its start.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).

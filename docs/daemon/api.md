@@ -48,7 +48,7 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | PATCH | `/profiles/{profile_id}/settings` | Change some settings: only the keys sent change, `null` resets one; an unknown key or value is a `422`. Publishes `profile.settings_changed`. Local token only. |
 | GET | `/avatars` | The avatars shipped with the daemon: `name`, `label`, `url`. Any token. |
 | GET | `/avatars/{name}` | One avatar image (SVG). Any token. Rules and licences: [profiles.md](profiles.md). |
-| GET | `/extensions` | `{"items": [...]}`: `id`, `name`, `version`, `type`, `state`, `permissions` of each installed extension. Any token. |
+| GET | `/extensions` | `{"items": [...]}`: `id`, `name`, `version`, `type`, `state`, `permissions` of each installed extension, and `failure`: why it last failed (`{reason, detail, at}`, or `null`), also once it runs again ([failures](extension-runtime.md#failures)). Any token. |
 | POST | `/extensions` | Multipart: `package` (the `.dvlx` file) and `permissions` (repeated, the ones the user accepted). Local token only. `201` with the extension, `running`; `422` `invalid_package` with every problem as `{"loc", "msg"}`, or `permissions_not_accepted`; `409` already installed; `413` over 10 MB; `502` it did not start; `503` `runtime_missing`. See [extension-runtime.md](extension-runtime.md). |
 | POST | `/extensions/{id}/start`, `/extensions/{id}/stop` | Local token only. The extension with its new state; `404` unknown id. |
 | DELETE | `/extensions/{id}` | Local token only. Stops it and deletes its rows, code and data. `204`; `404` unknown id. |
