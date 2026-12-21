@@ -83,8 +83,8 @@ async function protocolVersion() {
 | `offset` | 0 or more, 0 by default |
 
 `items` are ordered by title, `year` may be `null`, and `total` counts every match, not only the page.
-Only movies and series whose file is present are found (no music). The child profile does not filter
-the results yet (#454). Errors: `-32602`.
+Only movies and series whose file is present are found (no music). While a child profile is active, the
+ones above its age rating and the ones without a rating are not found, nor counted. Errors: `-32602`.
 
 ```ts
 async function findSeries() {
@@ -104,7 +104,8 @@ attribution}`, plus `runtime_ms` for a movie, or `seasons: [{number, episode_cou
 Values the library does not know are `null`, and lists are empty. **Show `attribution` next to the
 metadata when it is not null**: the data source asks for it.
 
-Errors: `-32602`; `-32003` with `data.code` `not_found` for an unknown item or a missing file.
+Errors: `-32602`; `-32003` with `data.code` `not_found` for an unknown item, a missing file or an item
+the active child profile may not see.
 
 ```ts
 async function describeFirst() {
