@@ -5,7 +5,8 @@ Part of the [daemon documentation](README.md).
 After each index run, the daemon asks TheMovieDB (TMDB) for the details of the movies and series it
 recognised, and stores them in the [database](database.md): synopsis, runtime, genres, main cast,
 rating, age rating, and the poster and backdrop, whose files go to the [image cache](image-cache.md).
-Nobody has to ask for it, and a client never waits for TMDB.
+A title TMDB does not know is then asked to the [metadata extensions](#metadata-extensions). Nobody
+has to ask for it, and a client never waits for it.
 
 ## Provider and key
 
@@ -18,16 +19,17 @@ Nobody has to ask for it, and a client never waits for TMDB.
 - **Language**: `MEDIAD_TMDB_LANGUAGE` (default `en-US`, for example `fr-FR`) is the language of the
   texts and genres. Its region (`US`, `FR`) picks the age rating; when TMDB has none for that
   country, the United States one is used.
-- **Without a token** nothing is asked: the library works with the names read from the files, and
-  the enrichment state says `no_token`.
+- **Without a token** TMDB is not asked: the library works with the names read from the files, and
+  the enrichment state says `no_token`. The metadata extensions are still asked, if there are some.
 
 ## Attribution
 
 The TMDB terms require the notice "This product uses the TMDB API but is not endorsed or certified
 by TMDB." (`ATTRIBUTION` in `mediad/library/tmdb.py`) wherever TMDB data is shown. The API returns it
 in an `attribution` field next to the data: on `GET /movies/{id}` and `GET /series/{id}` when the
-item was found on TMDB, and on a page of episodes when one of them carries TMDB data. It is `null`
-otherwise. A screen that shows TMDB data displays this text (see [api.md](api.md)).
+item was found on TMDB, and on a page of episodes when one of them carries TMDB data. An item
+completed by an extension has the notice of that extension instead, and `attribution` is `null` for an
+item without metadata. A screen that shows the data displays this text (see [api.md](api.md)).
 
 ## When an item is asked
 
@@ -37,8 +39,8 @@ source just indexed. Each catalogue row has a `match`:
 | `match` | Meaning | Asked again? |
 |---|---|---|
 | `NULL` | Not asked yet | Yes, at the next run |
-| `auto` | Found on TMDB | No |
-| `none` | TMDB has nothing for this title | No, unless the file is renamed to another title, or corrected by the user (#104) |
+| `auto` | Found on TMDB, or by a metadata extension | No |
+| `none` | Neither TMDB nor an extension knows this title | No, unless the file is renamed to another title, corrected by the user (#104), or a [metadata extension](#metadata-extensions) that was not asked starts |
 | `manual` | Corrected by the user (#104) | No |
 
 - A movie whose file is renamed to another title or year goes back to `NULL`. A rename that keeps
@@ -57,6 +59,46 @@ kept for good. A result or a details answer without its id is skipped.
 
 Calls go one after the other: a search, then the details (with the credits and the age ratings in
 the same call) for a movie or a series, and one call per season.
+
+## Metadata extensions
+
+When TMDB finds nothing, the run asks the installed extensions of type `metadata` that hold
+`library.write`, one after the other, the oldest install first, until one gives a good candidate
+(#465). They answer `metadata.search` ([API reference](../extensions/api-reference.md#metadatasearch)).
+
+```mermaid
+flowchart TD
+  accTitle: Who is asked for a title
+  accDescr: TMDB is asked first when there is a token. A title it does not know goes to each metadata extension in turn. The item keeps the notice of the one that knew it. A title no one knows is marked none, or stays pending when TMDB was not asked.
+  title["Pending title"] --> token{"TMDB token?"}
+  token -->|yes| tmdb{"TMDB knows it?"}
+  tmdb -->|yes| found["auto<br/>notice of TMDB"]
+  tmdb -->|no| next{"An extension has<br/>a good candidate?"}
+  token -->|no| next
+  next -->|yes| given["auto<br/>notice of the extension"]
+  next -->|"no, TMDB was asked"| none["none"]
+  next -->|"no, without a token"| pending["still pending"]
+```
+
+- **Chosen candidate**: the first one that passes the year rule of TMDB above (`of_year` in
+  `tmdb.py`, shared by both).
+- **Checked by the daemon**: each field, its length and its range, and a `poster` in `https` on a host
+  the extension holds as `network:<host>`. A wrong candidate is skipped and logged, without its values.
+- **Never overwritten**: an item TMDB knows, an item already completed, and a `locked` one. A series
+  completed by an extension has no details for its seasons and episodes.
+- **Stored**: the same columns as for TMDB, without a `tmdb_id`, plus `metadata_extension` (the id of
+  the extension) and `attribution` (its notice, or "Information given by the extension NAME." when it
+  gives none). Both stay when the extension is removed, like the data.
+- **Poster**: one size, stored for both, never fetched from a private address
+  ([image-cache.md](image-cache.md#failures)).
+- **An extension that is stopped or fails** is skipped, and the run goes on. It is marked
+  (`extension.titles_missed`), as a newly installed one is: when it starts, every `none` goes back to
+  `NULL` and all the sources are enriched again, one after the other, without an index run. TMDB is then
+  asked again too, before the extension.
+- **Without a TMDB token**, what no extension knows stays `NULL` rather than `none`, since TMDB may
+  know it once there is a token. These titles are asked to the extensions again at every index run.
+- **When TMDB is down**, the run stops and no extension is asked: the title waits for the next run, and
+  TMDB is asked first again.
 
 ## Failures
 
@@ -81,14 +123,15 @@ progress:
 "enrichment": {"state": "done", "matched": 5, "not_found": 2, "left": 0}
 ```
 
-`state` is `idle`, `running`, `done`, `no_token`, `unavailable` or `failed`. `matched` and
-`not_found` count the lookups of the last run, `left` the lookups still to do. A source indexed
+`state` is `idle`, `running`, `done`, `no_token`, `unavailable` or `failed`. `matched` (on TMDB or by
+an extension) and `not_found` count the lookups of the last run, `left` the lookups still to do. With
+`no_token`, `matched` counts what the extensions found and `left` what waits for TMDB. A source indexed
 again while its enrichment runs gets one more run right after it.
 
 ## Stored data
 
 The columns are in the [data model](data-model.md): `overview`, `runtime_ms`, `age_rating`,
-`rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id` and `match` on `movie` and `series`;
+`rating`, `tmdb_id`, `metadata_extension`, `attribution`, `poster_image_id`, `backdrop_image_id` and `match` on `movie` and `series`;
 `title`, `overview`, `poster_image_id` and `match` on `season`; `overview`, `air_date` and `tmdb_id` on `episode`;
 the `genre`, `movie_genre`, `series_genre`, `movie_cast` and `series_cast` tables. Titles read from
 the file names are kept for movies and series (they decide how the library is sorted and grouped);
@@ -100,19 +143,28 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 
 ## Code and tests
 
-- `mediad/library/tmdb.py`: `Tmdb` (search, movie, series and season details) and `age_rating`.
+- `mediad/library/tmdb.py`: `Tmdb` (search, movie, series and season details), `of_year` and `age_rating`.
+- `mediad/library/extension_metadata.py`: who is asked, the checks of a candidate, the titles missed.
 - `mediad/library/enrich.py`: what is pending, the run, and the writes (one short transaction per
   item, on the event loop thread like the index).
-- `mediad/api/app.py`: starts the run after an index run and keeps its progress.
+- `mediad/api/app.py`: starts the run after an index run, or when an extension that missed titles
+  starts, and keeps its progress.
 - `daemon/tests/test_enrich.py`, with the fake TMDB of `daemon/tests/tmdb_mock.py`: several results
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks
   nothing, a file added later, a locked row, and the metadata in the API.
+- `daemon/tests/test_extension_metadata.py`, with the same fake TMDB: refused fields, the year rule, who
+  is asked, an extension that fails, a locked item, TMDB down, no token, then a real extension under
+  Deno (`tests/extensions/metadata/`): installed, stopped, started again and removed.
 
 ## Known limits
 
 - No retry inside a run beyond one short `429` wait, and no rate limiting beyond calls one after the
   other: the next index run asks what is left.
-- shortcut: `none` is never asked again on its own, even if TMDB adds the title later: only a rename
-  to another title, or a user correction (#104), asks again.
+- shortcut: `none` is not asked again on its own, even if TMDB adds the title later: only a rename
+  to another title, a user correction (#104) or a metadata extension that missed titles asks again.
+- One failure is enough to ask every `none` title again at the next start of an extension, TMDB
+  included: the titles it missed are not kept one by one.
+- An `age_rating` given by an extension decides what a child profile sees, like the one of TMDB: the
+  person who installs an extension with `library.write` trusts it for that.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.

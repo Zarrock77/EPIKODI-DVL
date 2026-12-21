@@ -77,7 +77,7 @@ never builds a path or an id itself. Any token may read them. While a child prof
 that gives content leaves out what it may not see: the lists and their `total`, and a `404` for one item, its
 subtitles, its images and its stream ([profiles.md](profiles.md#what-a-child-profile-sees)). `progress` is where the active profile
 stands in the file: `resume_position_ms` (`null`: start from the beginning), `duration_ms` and
-`watched` ([progress.md](progress.md)). A metadata value TMDB did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the TMDB notice to display with the data, `null` when the answer holds no TMDB data ([enrichment.md](enrichment.md)). Images are daemon URLs too (`/images/{id}?size=thumb` for `poster`, `size=large` for `poster_large` and `backdrop`), `null` when TMDB gave none ([image-cache.md](image-cache.md)). Where the rows come from:
+`watched` ([progress.md](progress.md)). A metadata value that TMDB, or the extension that completed the item, did not give is `null` (an empty list for `genres` and `cast`); `attribution` is the notice to display with the data (of TMDB or of the extension), `null` when the answer holds none ([enrichment.md](enrichment.md#attribution)). Images are daemon URLs too (`/images/{id}?size=thumb` for `poster`, `size=large` for `poster_large` and `backdrop`), `null` when there is none ([image-cache.md](image-cache.md)). Where the rows come from:
 [catalogue.md](catalogue.md).
 
 ## Errors

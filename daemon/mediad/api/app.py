@@ -14,7 +14,7 @@ import secrets
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -35,7 +35,7 @@ from ..db import open_database
 from ..extensions.manager import ExtensionError, ExtensionManager
 from ..extensions.methods import daemon_methods
 from ..extensions.runtime import find_deno
-from ..library import extension_videos, images, local, music, tmdb
+from ..library import extension_metadata, extension_videos, images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
@@ -188,7 +188,7 @@ class EnrichmentProgress(BaseModel):
     """The TMDB enrichment that follows each index run (docs/daemon/enrichment.md)."""
 
     state: Literal["idle", "running", "done", "no_token", "unavailable", "failed"] = "idle"
-    matched: int = 0  # lookups of this run that found the item on TMDB
+    matched: int = 0  # lookups of this run that found the item, on TMDB or by an extension
     not_found: int = 0
     left: int = 0  # lookups still to do: the next run asks them
 
@@ -298,9 +298,9 @@ def create_app(
         finally:
             if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
-            for task in [starting, *listings]:
+            for task in [starting, *tasks]:
                 task.cancel()
-            await asyncio.gather(starting, *listings, return_exceptions=True)
+            await asyncio.gather(starting, *tasks, return_exceptions=True)
             await extensions.shutdown()
             db.close()
             if not db_path:  # in memory: the extension folders were temporary too
@@ -344,14 +344,31 @@ def create_app(
         events.publish,
         daemon_methods(db, player),
         playing=lambda: player.playback,
-        running=lambda extension_id: first_listing(extension_id),
+        running=lambda extension_id: extension_runs(extension_id),
     )
     add_extension_routes(app, extensions, any_token, local_only)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
     # Downloads and eviction work on the whole image table, not on one source: one run at a time.
     image_lock = asyncio.Lock()
-    listings: set[asyncio.Task] = set()  # the first listings of source extensions, outside any request
+    tasks: set[asyncio.Task] = set()  # what an extension that starts leads to, outside any request
+
+    def in_background(work: Coroutine) -> None:
+        task = asyncio.create_task(work)
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    def extension_runs(extension_id: str) -> None:
+        first_listing(extension_id)
+        if extension_metadata.ask_again(db, extension_id):
+            in_background(enrich_all())
+
+    async def enrich_all() -> None:
+        """Ask for the pending titles of every source, one source after the other (#465)."""
+        for (source_id,) in db.execute("SELECT CAST(id AS TEXT) FROM source WHERE kind != 'extension'").fetchall():
+            if count_pending(db, source_id):  # 0 too when the source was removed meanwhile
+                indexing.setdefault(source_id, IndexProgress())
+                await run_enrichment(source_id)
 
     def first_listing(extension_id: str) -> None:
         """Index the source of an extension that starts, if it was never listed completely (#463)."""
@@ -361,9 +378,7 @@ def create_app(
         if row is None or indexing.get(row[0], IndexProgress()).state == "running":
             return
         indexing[row[0]] = IndexProgress(state="running")
-        task = asyncio.create_task(run_index(get_source(row[0])))
-        listings.add(task)
-        task.add_done_callback(listings.discard)
+        in_background(run_index(get_source(row[0])))
 
     async def list_videos(source_id: str, progress: IndexProgress) -> None:
         """The index run of an extension source: its videos from `source.list`, then their posters.
@@ -404,21 +419,23 @@ def create_app(
                     images.evict(db, image_folder, image_cache_bytes)
 
     async def run_enrichment(source_id: str) -> None:
-        """Ask TMDB for what the index run found; a run that is already going takes it in turn."""
+        """Ask TMDB, then the metadata extensions, for what the index run found; a run that is already going
+        takes it in turn."""
         progress = indexing[source_id].enrichment
         if progress.state == "running":
             enrich_again.add(source_id)
             return
-        if not tmdb_token:  # the library stays usable without metadata
+        if not tmdb_token and not extension_metadata.providers(db):  # the library stays usable without metadata
             progress.state, progress.left = "no_token", count_pending(db, source_id)
             return
         with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as http:
-            api = tmdb.Tmdb(http, tmdb_token, tmdb_language)
+            api = tmdb.Tmdb(http, tmdb_token, tmdb_language) if tmdb_token else None
+            ask_extensions = partial(extension_metadata.find, db, extensions.call, tmdb_language)
             while (current := indexing.get(source_id)) is not None:  # None: the source was removed
                 progress = current.enrichment = EnrichmentProgress(state="running")
                 try:
-                    await enrich_source(db, source_id, api, progress)
-                    progress.state = "done"
+                    await enrich_source(db, source_id, api, ask_extensions, progress)
+                    progress.state = "done" if api else "no_token"  # what is left waits for TMDB
                 except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
                     progress.state = "unavailable"
                     log.warning("enrichment %s stopped: %s", source_id, exc)
@@ -429,10 +446,10 @@ def create_app(
                     # Images are asked only from a provider that answered; a failed download fails nothing.
                     # A second source waits here, then finds the files the first one fetched.
                     async with image_lock:
-                        if progress.state == "done" and not await images.download(
-                            db, http, image_folder, image_cache_bytes
-                        ):
-                            progress.state = "unavailable"
+                        if progress.state in ("done", "no_token"):
+                            downloaded = await images.download(db, http, image_folder, image_cache_bytes)
+                            if api and not downloaded:
+                                progress.state = "unavailable"
                         images.evict(db, image_folder, image_cache_bytes)
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",

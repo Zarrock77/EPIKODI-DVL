@@ -14,7 +14,7 @@ from mediad.api.app import create_app
 from mediad.db import open_database
 from mediad.extensions.manager import ExtensionManager
 from mediad.extensions.methods import daemon_methods
-from mediad.library import extension_videos
+from mediad.library import extension_metadata, extension_videos
 from mediad.playback.player import Playback, PlayerChannel, Volume
 
 PAGE = Path(__file__).resolve().parents[2] / "docs" / "extensions" / "api-reference.md"
@@ -83,6 +83,11 @@ def test_every_example_runs(tmp_path, deno, caplog):
                 partial(manager.call, REFERENCE, "source.list"), REFERENCE, permissions, lambda found: None
             )
             assert [v.id for v in videos] == ["big-buck-bunny", "sintel"]
+
+            asked = {"kind": "movie", "title": "Sintel", "year": 2010, "language": "en-US"}
+            [film], notice = await extension_metadata.candidates(db, manager.call, REFERENCE, asked)
+            assert (film.title, film.year, film.overview) == ("Sintel", 2010, "Sintel, a film of 2010.")
+            assert notice == "Film data from Example Films."
 
             manager.listen("playback.started", {"media_id": "1", "title": "Alien", "kind": "movie", "duration_ms": 60})
             manager.listen("playback.paused", {"position_ms": 10})

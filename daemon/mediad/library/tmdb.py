@@ -5,6 +5,7 @@
 
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import httpx
@@ -46,7 +47,7 @@ def image_sizes(url: str) -> dict[str, str]:
 class Details:
     """What the enrichment stores for a movie or a series."""
 
-    tmdb_id: int
+    tmdb_id: int | None
     overview: str | None = None
     runtime_ms: int | None = None  # movies only
     age_rating: int | None = None
@@ -55,6 +56,10 @@ class Details:
     backdrop_path: str | None = None
     genres: list[str] = field(default_factory=list)
     cast: list[tuple[str, str | None]] = field(default_factory=list)  # (name, character), billing order
+    # Instead of the id and the paths of TMDB, for the answer of an extension (`extension_metadata`).
+    poster_url: str | None = None
+    extension_id: str | None = None
+    attribution: str | None = None  # the notice to show with it
 
 
 @dataclass
@@ -80,6 +85,22 @@ def age_rating(certification: str) -> int | None:
         return _NAMED_AGES[cert]
     if cert.isdigit():
         return next((age for age in AGES if age >= int(cert)), AGES[-1])
+    return None
+
+
+def of_year[T](results: list[T], year: int | None, year_of: Callable[[T], str]) -> T | None:
+    """The best of the results of a search, given best first; None when there is no good one.
+
+    Without a year: the first result. With a year: the first result of that year, else of the year
+    before or after (a release date that differs by country); never a result of another year, since
+    a wrong match is stored as found and not asked again (a remake, a wrong year in the file name).
+    """
+    if year is None:
+        return results[0] if results else None
+    for near in (year, year - 1, year + 1):
+        for result in results:
+            if year_of(result) == str(near):
+                return result
     return None
 
 
@@ -128,12 +149,7 @@ class Tmdb:
             raise TmdbUnavailable(f"TMDB cannot be reached ({type(exc).__name__})") from None
 
     def _search(self, kind: str, title: str, year: int | None) -> int | None:
-        """The id of the best result, None when there is no good one.
-
-        Without a year: the first result. With a year: the first result of that year, else of the year
-        before or after (a release date that differs by country); never a result of another year, since
-        a wrong match is stored as found and not asked again (a remake, a wrong year in the file name).
-        """
+        """The id of the best result (`of_year`), None when there is no good one."""
         found = (self._get(f"/search/{kind}", query=title) or {}).get("results") or []
         results = (
             [r for r in found if isinstance(r, dict) and isinstance(r.get("id"), int)]
@@ -142,14 +158,9 @@ class Tmdb:
         )
         if found and not results:  # an answer we cannot read is not "not found", which is never asked again
             raise TmdbUnavailable("TMDB answered a search without any usable result")
-        if year is None:
-            return results[0]["id"] if results else None
         date = "release_date" if kind == "movie" else "first_air_date"
-        for near in (year, year - 1, year + 1):
-            for result in results:
-                if str(result.get(date) or "")[:4] == str(near):
-                    return result["id"]
-        return None
+        best = of_year(results, year, lambda r: str(r.get(date) or "")[:4])
+        return None if best is None else best["id"]
 
     def movie(self, title: str, year: int | None) -> Details | None:
         """Search then details (two calls); None when TMDB has no such movie."""

@@ -98,6 +98,14 @@ on("source.list", ({ cursor }) => {
   };
 });
 
+on("metadata.search", ({ kind, title }) => {
+  const found = kind === "movie" ? CATALOGUE.filter((film) => film.title === title) : [];
+  return {
+    candidates: found.map(({ title, year }) => ({ title, year, overview: `${title}, a film of ${year}.` })),
+    attribution: "Film data from Example Films.",
+  };
+});
+
 on("playback.started", ({ title, kind, duration_ms }) => console.log("started", title, kind, duration_ms));
 on("playback.paused", ({ position_ms }) => console.log("paused at", position_ms));
 on("playback.resumed", ({ position_ms }) => console.log("resumed at", position_ms));
