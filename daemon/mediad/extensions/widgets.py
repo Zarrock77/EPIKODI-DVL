@@ -31,6 +31,7 @@ ICONS = frozenset({
 MAX_BLOCKS = 6
 MAX_BYTES = 16 * 1024  # of one answer, as compact JSON in UTF-8
 MIN_REFRESH = 60  # seconds; also the wait before asking again an extension that never gave a valid card
+MAX_REFRESH = 24 * 3600  # a larger delay would never refresh the card, and a huge one does not fit a float
 # An action id comes back in the address of POST /widgets/{extension_id}/actions/{action_id}.
 ACTION_ID = r"^[a-z0-9][a-z0-9_-]{0,31}$"
 
@@ -89,7 +90,7 @@ Block = Annotated[TextBlock | IconBlock | ImageBlock | ValueBlock | ActionBlock,
 class Widget(_Strict):
     """An answer to `widget.render`."""
 
-    refresh_seconds: Annotated[int, Field(ge=MIN_REFRESH)]
+    refresh_seconds: Annotated[int, Field(ge=MIN_REFRESH, le=MAX_REFRESH)]
     blocks: Annotated[list[Block], Field(min_length=1, max_length=MAX_BLOCKS)]
 
     @model_validator(mode="after")

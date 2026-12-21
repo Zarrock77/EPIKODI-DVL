@@ -23,7 +23,16 @@ from mediad.api.app import create_app
 from mediad.db import open_database
 from mediad.extensions import manager as manager_module
 from mediad.extensions.manager import ExtensionError, ExtensionManager
-from mediad.extensions.widgets import ICONS, MAX_BYTES, MIN_REFRESH, Widget, WidgetBoard, WidgetRefused, check
+from mediad.extensions.widgets import (
+    ICONS,
+    MAX_BYTES,
+    MAX_REFRESH,
+    MIN_REFRESH,
+    Widget,
+    WidgetBoard,
+    WidgetRefused,
+    check,
+)
 
 FAKE = Path(__file__).with_name("fake_extension.py")
 UI_SPEC = Path(__file__).resolve().parents[2] / "docs" / "design" / "ui-spec.md"
@@ -100,6 +109,8 @@ def test_every_kind_of_block_is_accepted_with_its_longest_texts(code):
         (card(*[text()] * 7), "blocks: List should have at most 6 items"),
         (card(), "blocks: List should have at least 1 item"),
         (card(text(), refresh=59), "refresh_seconds: Input should be greater than or equal to 60"),
+        (card(text(), refresh=MAX_REFRESH + 1), "refresh_seconds: Input should be less than or equal to 86400"),
+        (card(text(), refresh=10**400), "refresh_seconds: Input should be less than or equal to 86400"),
         (card(text(), refresh="900"), "refresh_seconds: Input should be a valid integer"),
         (card(text(), refresh=True), "refresh_seconds: Input should be a valid integer"),
         (card(text(), refresh=900.0), "refresh_seconds: Input should be a valid integer"),
