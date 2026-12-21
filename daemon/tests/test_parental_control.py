@@ -249,6 +249,43 @@ def test_a_child_plays_nothing_by_another_name(client, location):
         assert player.receive_json()["url"] == allowed  # the first message: none of the others was sent
 
 
+def test_a_child_plays_the_video_of_an_extension_it_may_see_by_its_address_only(client, tmp_path):
+    """A video of an extension (#463) has no source route: the player opens the https address the extension gave."""
+    change(tmp_path, "INSERT INTO source (kind, url, name, content) VALUES ('extension', '', 'Films', 'movies')")
+    for title, rating in (("Clip", 10), ("Late", 16)):
+        change(
+            tmp_path,
+            "INSERT INTO media (source_id, path, size, status, added_at, recognized_path, url) "
+            "SELECT max(id), ?, 0, 'ok', '2026-12-21T00:00:00Z', ?, ? FROM source",
+            title,
+            title,
+            f"https://videos.example/{title}.mp4",
+        )
+        change(
+            tmp_path,
+            "INSERT INTO movie (media_id, title, sort_title, age_rating) SELECT max(id), ?, ?, ? FROM media",
+            title,
+            title.lower(),
+            rating,
+        )
+    watch_as_child(client, MAXIMUM)
+    shown = [movie["title"] for movie in client.get("/movies").json()["items"]]
+    assert "Clip" in shown and "Late" not in shown
+    with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+        for url in [
+            "https://videos.example/Late.mp4",  # above the rating of the child
+            "https://videos.example/clip.mp4",
+            "https://videos.example/Clip.mp4?other",
+            "https://videos.example/Other.mp4",
+        ]:
+            assert client.post("/player/play", json={"url": url, "title": "Clip"}).status_code == 404, url
+        assert (
+            client.post("/player/play", json={"url": "https://videos.example/Clip.mp4", "title": "Clip"}).status_code
+            == 200
+        )
+        assert player.receive_json()["url"] == "https://videos.example/Clip.mp4"
+
+
 def test_a_lowered_rating_applies_to_the_next_request(client):
     def shown() -> list[str]:
         return [movie["title"] for movie in client.get("/movies").json()["items"]]

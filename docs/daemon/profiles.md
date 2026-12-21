@@ -121,7 +121,8 @@ index knows, by their exact path. An image is shown when something the profile m
 
 **A play command** (`POST /player/play`) carries a free URL or file path, so it is checked too. A child
 profile only plays a file of the index it may see, named by its real location: the folder or the address
-of its source, then its path. Everything else is the `404` of an unknown media: a file above the rating,
+of its source, then its path. A video of an extension has no file: it is played from the address the
+extension gave, written exactly as in the index. Everything else is the `404` of an unknown media: a file above the rating,
 another spelling, another server. The stream URL of the daemon is refused as well, as the daemon cannot tell
 which addresses lead to itself; the `media_id` of #163 will be the way to play an item from a phone. An
 adult profile plays any URL, as before.
@@ -263,7 +264,8 @@ The images are SVG: a client draws them with an SVG renderer. The desktop app us
   video not recognised, the music, the totals, the images, the streams by path),
   `tests/test_parental_control.py` (every `GET` route with the token of the TV and of a phone, the ways out
   without the code, with a wrong one, after too many, after a restart and from a phone, a lowered rating, the
-  play commands for each file of a folder and of a share, and other names for a hidden file; the
+  play commands for each file of a folder and of a share, other names for a hidden file, and the videos of
+  an extension by their address; the
   filter of each route was removed once by hand, and a test failed each time, on 2026-12-14), and the
   permission tables of `tests/test_auth.py`. The separation of the data is tested in
   `tests/test_progress.py` (two profiles, read by the TV and a phone, and a deletion that keeps the
