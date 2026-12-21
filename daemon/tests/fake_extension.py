@@ -7,7 +7,8 @@ writes a line that is not JSON, `exit` exits with code 4, `stderr` writes `text`
 before it reads an answer, and returns the answers in the order of the calls. Hostile ones:
 `flood` calls the daemon forever and never reads its input again, `deaf` answers then stops reading,
 `stderr_flood` writes `count` lines to stderr, `raw` writes `line` as it is to stdout.
-`notified` returns the messages received without an `id`, in order.
+`notified` returns the messages received without an `id`, in order, and `initialized` the parameters of
+`initialize`.
 """
 
 import json
@@ -24,13 +25,15 @@ def main() -> None:
     for stream in (sys.stdin, sys.stdout, sys.stderr):  # the protocol is UTF-8 whatever the locale
         stream.reconfigure(encoding="utf-8")
     next_id = 0
-    notified = []
+    notified, initialized = [], None
     for line in sys.stdin:
         request = json.loads(line)
         method, params = request.get("method"), request.get("params", {})
         if "id" not in request:  # a notification: no answer
             notified.append([method, params])
             continue
+        if method == "initialize":
+            initialized = params
         if method == "hang":
             continue
         if method == "big":
@@ -54,7 +57,7 @@ def main() -> None:
             sys.stdout.write(params["line"] + "\n")
             sys.stdout.flush()
             continue
-        result = notified if method == "notified" else params
+        result = {"notified": notified, "initialized": initialized}.get(method, params)
         if method == "stderr":
             sys.stderr.write(params["text"] + "\n")
             sys.stderr.flush()

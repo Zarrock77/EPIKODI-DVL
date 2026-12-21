@@ -174,8 +174,10 @@ The daemon waits for the answer. Too slow, and the process is killed ([limits](#
 ### initialize
 
 The SDK answers it and fills `context`: **do not register your own `initialize` handler**, it would
-replace that one and leave `context` empty. `settings` holds the default of every setting of the
-manifest (of a `choice` without one, its first choice); what the user sets is not stored yet (#461).
+replace that one and leave `context` empty. `settings` holds the value of every setting of the
+manifest: what the user chose, or its default (of a `choice` without one, its first choice). A `number`
+is always sent as a number, a `text` and a `choice` as a text. `context.settings` follows the changes
+([`settings.changed`](#messages-without-an-answer)).
 
 ```ts
 function greeting() {
@@ -239,7 +241,11 @@ whole run `failed`: nothing is added or removed. What the library does with the 
 
 ## Messages without an answer
 
-Sent to the running extensions that hold `playback.read`. The handler's result is dropped.
+The handler's result is dropped, and an exception in it is ignored.
+
+### Playback events
+
+Sent to the running extensions that hold `playback.read`.
 
 | Method | Parameters |
 |---|---|
@@ -257,6 +263,18 @@ on("playback.stopped", ({ reason, position_ms }) => console.log("stopped:", reas
 
 The position every second, the tracks, the volume and the player errors are not sent. An extension that
 starts while something plays receives `playback.started`, then `playback.paused` if it is paused.
+
+### settings.changed
+
+Sent to a running extension when the user changes at least one of its settings, with no permission
+needed. `{settings}` holds every value, not only the changed one. The SDK has already put them in
+`context.settings` when your handler runs: register one only to act on the change at once.
+
+```ts
+on("settings.changed", () => console.log("greeting is now", context.settings.greeting));
+```
+
+A stopped extension is not told: it gets the new values in `initialize` at its next start.
 
 ## Limits
 
@@ -303,6 +321,5 @@ async function pauseIfPossible() {
 
 The daemon does not send or support these yet; this page will describe them when they exist.
 
-- Settings the user changes (#461): an extension only receives the defaults.
 - Metadata providers (#465).
 - Home-screen widgets (#466).

@@ -103,6 +103,7 @@ NO_CONTENT = {
     "/avatars",
     "/avatars/{name}",
     "/extensions",
+    "/extensions/{extension_id}/settings",  # what an extension asks for and the values chosen (#461)
 }
 
 

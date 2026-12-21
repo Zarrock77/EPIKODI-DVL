@@ -52,6 +52,8 @@ HTTP routes (also described by the generated OpenAPI schema, served at `/openapi
 | POST | `/extensions` | Multipart: `package` (the `.dvlx` file) and `permissions` (repeated, the ones the user accepted). Local token only. `201` with the extension, `running`; `422` `invalid_package` with every problem as `{"loc", "msg"}`, or `permissions_not_accepted`; `409` already installed; `413` over 10 MB; `502` it did not start; `503` `runtime_missing`. See [extension-runtime.md](extension-runtime.md). |
 | POST | `/extensions/{id}/start`, `/extensions/{id}/stop` | Local token only. The extension with its new state; `404` unknown id. |
 | DELETE | `/extensions/{id}` | Local token only. Stops it and deletes its rows, code and data. `204`; `404` unknown id. |
+| GET | `/extensions/{id}/settings` | `{"items": [...]}`: the settings its manifest declares, in order: `id`, `type` (`text`, `number`, `choice`), `label`, `value`, `default`, and `min`, `max` (a number) or `choices` (`{value, label}`). Any token. `404` unknown id; `502` its files are damaged. See [extension-runtime.md](extension-runtime.md#settings). |
+| PATCH | `/extensions/{id}/settings` | A JSON object `{setting id: value}`: only the settings sent change, `null` gives one its default. Local token only. The settings as `GET` gives them; `422` `invalid_body` with one `{"type": "setting", "loc": ["body", id], "msg"}` per refused setting, and nothing saved; `404` unknown id. |
 | WebSocket | `/ws/player` | Where the desktop app registers as the player. Protocol in [player-channel.md](player-channel.md). |
 | WebSocket | `/ws/events` | Real-time state for any client (local or device token): a snapshot, then every event. See [events.md](events.md). |
 
