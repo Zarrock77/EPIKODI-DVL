@@ -22,7 +22,7 @@ commit: review the change, `git add` it and commit again.
 
 | Hook | Files | Checks |
 |---|---|---|
-| File hygiene (`pre-commit-hooks`) | all | merge markers, valid YAML and TOML, files over 500 kB, final newline, trailing spaces |
+| File hygiene (`pre-commit-hooks`) | all | merge markers, valid YAML (syntax only, `--unsafe`, for the `!!python/name` tag of `mkdocs.yml`) and TOML, files over 500 kB, final newline, trailing spaces |
 | `ruff-check`, `ruff-format` | `daemon/` | lint (pycodestyle, pyflakes, import order, bugbear, pyupgrade, simplify) with fixes, then formatting |
 | `gitleaks` | all | secrets (API keys, tokens) in the staged changes |
 | `dart format` | `*.dart` | formatting, at the default width of 80 columns |

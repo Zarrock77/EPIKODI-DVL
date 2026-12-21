@@ -25,6 +25,16 @@ that holds the package.
 Pinned versions: Flutter and uv as in [the CI](pipeline.md#jobs), Inno Setup 6.7.1 (Chocolatey).
 The workflow uses no secret: nothing in it or in the packages comes from `.env` or holds a token.
 
+```mermaid
+flowchart LR
+  accTitle: From main to the packages
+  accDescr: A push to main or a manual run starts the Version job, then three jobs build the Linux package, the Windows installer and the Android APK.
+  push["Push to main<br/>or manual run"] --> version["Version"]
+  version --> linux["Linux package"] --> deb[".deb"]
+  version --> windows["Windows installer"] --> setup["setup.exe"]
+  version --> android["Android APK"] --> apk[".apk"]
+```
+
 ## Layout of a package
 
 | | Linux `.deb` | Windows installer |

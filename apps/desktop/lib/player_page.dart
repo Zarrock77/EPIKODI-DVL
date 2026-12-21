@@ -783,9 +783,15 @@ class PlayerOverlay extends StatelessWidget {
         const CharacterActivator('+'): () => _changeVolume(context, volumeStep),
         const CharacterActivator('-'): () =>
             _changeVolume(context, -volumeStep),
-        const CharacterActivator('m'): () => _toggleMute(context),
-        const CharacterActivator('M'): () => _toggleMute(context),
-        const SingleActivator(LogicalKeyboardKey.mediaPlayPause): () =>
+        // Held down, these two act once, as Enter does.
+        const CharacterActivator('m', includeRepeats: false): () =>
+            _toggleMute(context),
+        const CharacterActivator('M', includeRepeats: false): () =>
+            _toggleMute(context),
+        const SingleActivator(
+          LogicalKeyboardKey.mediaPlayPause,
+          includeRepeats: false,
+        ): () =>
             _playPause(context),
         // The tracks in 2 key presses from the player (ui-spec 10, « Media »): the first key shows a
         // hidden overlay, Menu opens the panel (Menu opens the options, ui-spec 8).

@@ -17,6 +17,16 @@ review.
 Give the file and line, the concrete case that goes wrong, and a fix when there is one. Approve once
 the change makes the code better, not when it is perfect.
 
+## Where the findings go
+
+- Every finding that points at a line is an inline review comment on that line of the head commit.
+  One comment per **Blocking** or **Should fix** finding, labelled as such, with the concrete case
+  and a fix when there is one.
+- Nits stay in the single comment described above, anchored on the first line concerned.
+- A finding outside the diff is anchored on the nearest changed line, and the comment says so.
+- The review body only holds the verdict, a short summary, what was run and what was only read, and
+  the findings that have no line.
+
 ## Proof
 
 The author shows that the change works: the "How to check" steps, an honest "Not checked" section, CI
