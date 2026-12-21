@@ -23,7 +23,16 @@ from mediad.api.app import create_app
 from mediad.db import open_database
 from mediad.extensions import manager as manager_module
 from mediad.extensions.manager import ExtensionError, ExtensionManager
-from mediad.extensions.widgets import ICONS, MAX_BYTES, MIN_REFRESH, Widget, WidgetBoard, WidgetRefused, check
+from mediad.extensions.widgets import (
+    ICONS,
+    MAX_BYTES,
+    MAX_REFRESH,
+    MIN_REFRESH,
+    Widget,
+    WidgetBoard,
+    WidgetRefused,
+    check,
+)
 
 FAKE = Path(__file__).with_name("fake_extension.py")
 UI_SPEC = Path(__file__).resolve().parents[2] / "docs" / "design" / "ui-spec.md"
@@ -100,6 +109,8 @@ def test_every_kind_of_block_is_accepted_with_its_longest_texts(code):
         (card(*[text()] * 7), "blocks: List should have at most 6 items"),
         (card(), "blocks: List should have at least 1 item"),
         (card(text(), refresh=59), "refresh_seconds: Input should be greater than or equal to 60"),
+        (card(text(), refresh=MAX_REFRESH + 1), "refresh_seconds: Input should be less than or equal to 86400"),
+        (card(text(), refresh=10**400), "refresh_seconds: Input should be less than or equal to 86400"),
         (card(text(), refresh="900"), "refresh_seconds: Input should be a valid integer"),
         (card(text(), refresh=True), "refresh_seconds: Input should be a valid integer"),
         (card(text(), refresh=900.0), "refresh_seconds: Input should be a valid integer"),
@@ -175,8 +186,18 @@ class FakeClock:
 
 
 async def settle() -> None:
+    """A few turns of the event loop: enough for the in-process `Scripted` render, and to give what must not
+    happen a chance to happen. A real child needs `until`."""
     for _ in range(10):
         await asyncio.sleep(0)
+
+
+async def until(condition, timeout: float = 10.0) -> None:
+    """Wait for `condition()`: a real child answers after as many turns of the event loop as the load of the
+    machine asks, never a fixed number."""
+    async with asyncio.timeout(timeout):
+        while not condition():
+            await asyncio.sleep(0.01)
 
 
 class Scripted:
@@ -332,11 +353,18 @@ async def _install(manager, tmp_path, extension_id=HELLO, permissions=("widget",
     fields = manifest(id=extension_id, permissions=list(permissions), settings=SETTINGS[:1])
     _card_file(manager, extension_id, answer)
     await manager.install(build(folder, fields, {"assets/sky.png": PNG}), list(permissions))
-    await settle()  # its first call of widget.render is written
+    if "widget" in permissions:
+        await _rendered(manager, extension_id, at_least=1)  # its first call of widget.render
+    else:
+        await settle()  # a call that must not come has its chance to come
 
 
-async def _rendered(manager, extension_id=HELLO) -> list:
-    return await manager.call(extension_id, "rendered")
+async def _rendered(manager, extension_id=HELLO, at_least=0) -> list:
+    """The calls of `widget.render` the fake child got, once it got `at_least` of them."""
+    async with asyncio.timeout(10):
+        while len(calls := await manager.call(extension_id, "rendered")) < at_least:
+            await asyncio.sleep(0.01)
+    return calls
 
 
 def test_a_running_holder_is_asked_with_its_settings_and_its_card_is_listed(tmp_path, fake_child):
@@ -345,7 +373,7 @@ def test_a_running_holder_is_asked_with_its_settings_and_its_card_is_listed(tmp_
     async def body(manager, clock, published):
         await _install(manager, tmp_path, answer={**WEATHER, "blocks": [*WEATHER["blocks"], image]})
         assert await _rendered(manager) == [{"settings": {"city": "Lyon"}}]
-        await settle()
+        await until(lambda: clock.delays)
         (item,) = manager.widget_list()
         assert (item["extension_id"], item["name"], item["stale"]) == (HELLO, "Hello", False)
         assert item["blocks"][:2] == [
@@ -367,8 +395,7 @@ def test_a_change_of_its_settings_asks_for_the_card_again(tmp_path, fake_child):
     async def body(manager, clock, published):
         await _install(manager, tmp_path)
         manager.change_settings(HELLO, {"city": "Paris"})
-        await settle()
-        assert await _rendered(manager) == [{"settings": {"city": "Lyon"}}, {"settings": {"city": "Paris"}}]
+        assert await _rendered(manager, at_least=2) == [{"settings": {"city": "Lyon"}}, {"settings": {"city": "Paris"}}]
         manager.change_settings(HELLO, {"city": "Paris"})  # no change: no call
         await settle()
         assert len(await _rendered(manager)) == 2
@@ -392,16 +419,13 @@ def test_a_widget_that_fails_changes_nothing_for_the_others(tmp_path, fake_child
     async def body(manager, clock, published):
         await _install(manager, tmp_path)
         await _install(manager, tmp_path, "org.dvl.broken", answer=card(*[text()] * 7))
-        await _rendered(manager, "org.dvl.broken")
-        await settle()
+        await until(manager.widget_list)
         assert [w["extension_id"] for w in manager.widget_list()] == [HELLO]
         assert manager.get("org.dvl.broken")["state"] == "running"
 
         _card_file(manager, HELLO, None)  # Hello's service is down: its last card stays, stale
         manager.widgets.refresh(HELLO)
-        await settle()
-        await _rendered(manager)
-        await settle()
+        await until(lambda: manager.widget_list()[0]["stale"])
         (item,) = manager.widget_list()
         assert item["stale"] and item["blocks"][0]["text"] == "Lyon"
 
@@ -413,8 +437,7 @@ def test_an_action_is_sent_with_the_settings_then_the_card_is_asked_again(tmp_pa
 
     async def body(manager, clock, published):
         await _install(manager, tmp_path, answer=card(text(), action))
-        await _rendered(manager)
-        await settle()
+        await until(manager.widget_list)
         await manager.widget_action(HELLO, "next")  # returns once the card was asked again
         assert len(await _rendered(manager)) == 2
         assert await manager.call(HELLO, "actions") == [{"id": "next", "settings": {"city": "Lyon"}}]
@@ -428,16 +451,13 @@ def test_an_action_is_sent_with_the_settings_then_the_card_is_asked_again(tmp_pa
 def test_a_stop_or_a_removal_takes_the_card_away_and_says_so(tmp_path, fake_child):
     async def body(manager, clock, published):
         await _install(manager, tmp_path)
-        await _rendered(manager)
-        await settle()
+        await until(manager.widget_list)
         published.clear()
         await manager.stop(HELLO)
         assert manager.widget_list() == []
         assert ("widget.changed", {"extension_id": HELLO}) in published
         await manager.start(HELLO)
-        await settle()
-        await _rendered(manager)
-        await settle()
+        await until(manager.widget_list)
         assert len(manager.widget_list()) == 1
         await manager.remove(HELLO)
         assert manager.widget_list() == []

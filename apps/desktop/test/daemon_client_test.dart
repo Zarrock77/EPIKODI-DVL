@@ -887,11 +887,12 @@ void main() {
             ),
       ),
     );
-    expect(body, {'name': 'Sam', 'avatar': 'fox'});
+    const adult = {'is_child': false, 'max_age_rating': null, 'pin': null};
+    expect(body, {'name': 'Sam', 'avatar': 'fox', ...adult});
 
     // A change sends both fields: a null avatar goes back to the initial.
     expect((await client.changeProfile(2, name: 'Sam')).avatarUrl, isNull);
-    expect(body, {'name': 'Sam', 'avatar': null});
+    expect(body, {'name': 'Sam', 'avatar': null, ...adult});
 
     await client.deleteProfile(2);
     final avatar = (await client.avatars()).single;
@@ -900,6 +901,112 @@ void main() {
       ['fox', 'Fox', '/avatars/fox'],
     );
     expect(seen, contains('DELETE /profiles/2'));
+  });
+
+  test('leaving a child profile: the code goes in its header, a refusal gives its code and the time to wait', () async {
+    final pins = <Object?>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        if (request.method == 'GET') {
+          return reply({
+            'items': [
+              {
+                'id': 3,
+                'name': 'Léa',
+                'avatar': null,
+                'avatar_url': null,
+                'is_child': true,
+                'max_age_rating': 12,
+                'created_at': '2026-12-14T10:00:00+00:00',
+              },
+            ],
+          }, 200);
+        }
+        pins.add(request.headers['X-Profile-Pin']);
+        if (pins.length == 1) {
+          return reply({
+            'detail': 'the code of this child profile is needed',
+            'code': 'pin_required',
+          }, 403);
+        }
+        return ResponseBody.fromString(
+          '{"detail": "too many attempts", "code": "too_many_attempts"}',
+          429,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+            'retry-after': ['300'],
+          },
+        );
+      }),
+    );
+    Matcher refusal(String code, Duration? wait) => throwsA(
+      isA<DaemonException>()
+          .having((e) => e.code, 'code', code)
+          .having((e) => e.retryAfter, 'retryAfter', wait),
+    );
+
+    expect((await client.profiles()).single.isChild, isTrue);
+    await expectLater(client.activateProfile(1), refusal('pin_required', null));
+    await expectLater(
+      client.activateProfile(1, code: '0258'),
+      refusal('too_many_attempts', const Duration(minutes: 5)),
+    );
+    expect(pins, [null, '0258']);
+  });
+
+  test('a child profile is saved with its rating and its new code, and changed or deleted with the present one', () async {
+    final sent = <(String, Object?, Object?)>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        sent.add((
+          request.method,
+          request.headers['X-Profile-Pin'],
+          request.data,
+        ));
+        if (request.method == 'DELETE') return ResponseBody.fromString('', 204);
+        return reply({
+          'id': 3,
+          'name': 'Léa',
+          'avatar': null,
+          'avatar_url': null,
+          'is_child': true,
+          'max_age_rating': 12,
+          'created_at': '2026-12-14T10:00:00+00:00',
+        }, 200);
+      }),
+    );
+
+    final created = await client.createProfile(
+      'Léa',
+      isChild: true,
+      maxAgeRating: 12,
+      newCode: '0258',
+    );
+    expect([created.maxAgeRating, created.role], [12, 'Child, up to 12']);
+    await client.changeProfile(
+      3,
+      name: 'Léa',
+      isChild: true,
+      maxAgeRating: 0,
+      code: '0258',
+    );
+    await client.deleteProfile(3, code: '0258');
+
+    Map<String, Object?> child(int rating, String? pin) => {
+      'name': 'Léa',
+      'avatar': null,
+      'is_child': true,
+      'max_age_rating': rating,
+      'pin': pin,
+    };
+    expect(sent.map((request) => request.$1), ['POST', 'PATCH', 'DELETE']);
+    expect(sent.map((request) => request.$2), [null, '0258', '0258']);
+    expect(sent[0].$3, child(12, '0258'));
+    expect(sent[1].$3, child(0, null)); // null keeps the present code
   });
 
   test(

@@ -6,6 +6,9 @@ Lists are paginated (`items`, `total`, `limit`, `offset`) and only hold files th
 it, so a client never builds a path or an id itself, and the `progress` of the active profile in it
 (docs/daemon/progress.md). Images come the same way, as daemon URLs (`/images/{id}?size=thumb` in
 lists, `size=large` for the detail screens), null when the item has none.
+
+Every query that gives content holds a condition of `profiles/parental.py`: what the active profile may
+not see is not listed, not counted, and a 404 by its id, as if it were not in the library (#454).
 """
 
 import sqlite3
@@ -21,6 +24,7 @@ from pydantic import BaseModel
 from ..library import images, queries
 from ..library.subtitles import describe
 from ..library.tmdb import ATTRIBUTION
+from ..profiles.parental import image_allowed, media_allowed, rating_allowed
 from ..profiles.progress import Progress, as_progress, progress_of
 from .profiles import active_profile_id
 
@@ -193,6 +197,8 @@ def _order_by(sort: str, order: str, columns: dict[str, str]) -> str:
 
 
 def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callable, image_folder: Path | None) -> None:
+    # Every route is async, with nothing to await: `db` is one connection, used on the event loop thread only
+    # (docs/daemon/database.md).
     read = {"dependencies": [Depends(any_token)], "tags": ["catalogue"]}
 
     def page(select: str, count: str, params: tuple, order_by: str, limit: int, offset: int) -> tuple[list, int]:
@@ -201,7 +207,9 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return rows, total
 
     @app.get("/movies", **read)
-    def list_movies(limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc") -> MoviePage:
+    async def list_movies(
+        limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc"
+    ) -> MoviePage:
         rows, total = page(
             f"SELECT * FROM ({queries.MOVIES})",
             f"SELECT count(*) FROM ({queries.MOVIES})",
@@ -214,7 +222,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": [_movie(r, progress, r[16]) for r in rows], "total": total, "limit": limit, "offset": offset}
 
     @app.get("/movies/{movie_id}", **read)
-    def get_movie(movie_id: int) -> MovieDetail:
+    async def get_movie(movie_id: int) -> MovieDetail:
         row = queries.movie_row(db, movie_id)
         if row is None:
             raise HTTPException(404, "no such movie")
@@ -235,7 +243,9 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         }
 
     @app.get("/series", **read)
-    def list_series(limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc") -> SeriesPage:
+    async def list_series(
+        limit: int = Limit, offset: int = Offset, sort: Sort = "title", order: Order = "asc"
+    ) -> SeriesPage:
         rows, total = page(
             f"SELECT * FROM ({queries.SERIES})",
             f"SELECT count(*) FROM ({queries.SERIES})",
@@ -259,7 +269,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     @app.get("/series/{series_id}", **read)
-    def get_series(series_id: int) -> SeriesDetail:
+    async def get_series(series_id: int) -> SeriesDetail:
         row = queries.series_row(db, series_id)
         if row is None:
             raise HTTPException(404, "no such series")
@@ -277,12 +287,17 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         }
 
     @app.get("/seasons/{season_id}/episodes", **read)
-    def list_episodes(season_id: int, limit: int = Limit, offset: int = Offset, order: Order = "asc") -> EpisodePage:
+    async def list_episodes(
+        season_id: int, limit: int = Limit, offset: int = Offset, order: Order = "asc"
+    ) -> EpisodePage:
         present = db.execute(
-            "SELECT 1 FROM episode e JOIN media m ON m.id = e.media_id AND m.status = 'ok' WHERE e.season_id = ?",
+            "SELECT 1 FROM episode e JOIN media m ON m.id = e.media_id AND m.status = 'ok' "
+            "JOIN season n ON n.id = e.season_id JOIN series s ON s.id = n.series_id "
+            f"WHERE e.season_id = ? AND {rating_allowed('s.age_rating')}",
             (season_id,),
         ).fetchone()
-        if present is None:  # like /series/{id}: a season whose files are all gone is not listed
+        # Like /series/{id}: a season whose files are all gone, or of a series above the rating, is not listed.
+        if present is None:
             raise HTTPException(404, "no such season")
         rows, total = page(
             "SELECT * FROM (SELECT e.id, e.number, e.title, e.overview, e.air_date, e.tmdb_id, m.id AS media_id, "
@@ -319,20 +334,21 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         responses={200: {"content": {"image/*": {}}, "description": "The image file"}},
         **read,
     )
-    async def get_image(image_id: int, size: images.Size) -> FileResponse:  # async: it writes last_used_at
+    async def get_image(image_id: int, size: images.Size) -> FileResponse:
         """One cached image; 404 when it was never downloaded or was evicted (the UI shows a placeholder)."""
-        path = images.file_for(db, image_folder, image_id, size) if image_folder else None
+        shown = db.execute(f"SELECT 1 FROM image i WHERE i.id = ? AND {image_allowed('i.id')}", (image_id,)).fetchone()
+        path = images.file_for(db, image_folder, image_id, size) if image_folder and shown else None
         if path is None:
             raise HTTPException(404, "this image is not in the cache")
         # The content of an id never changes; private: the answer needs a token.
         return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000, immutable"})
 
     @app.get("/media", **read)
-    def list_media(
+    async def list_media(
         to_review: bool | None = None, limit: int = Limit, offset: int = Offset, order: Order = "asc"
     ) -> MediaPage:
         """The present files; `to_review=true` keeps the ones no recognition rule knew (#104)."""
-        where = "status = 'ok'" + ("" if to_review is None else " AND to_review = ?")
+        where = f"status = 'ok' AND {media_allowed('media.id')}" + ("" if to_review is None else " AND to_review = ?")
         params = () if to_review is None else (int(to_review),)
         rows, total = page(
             f"SELECT id, source_id, path, to_review, url FROM media WHERE {where}",
@@ -349,9 +365,12 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         return {"items": items, "total": total, "limit": limit, "offset": offset}
 
     @app.get("/media/{media_id}/subtitles", **read)
-    def list_subtitles(media_id: int) -> list[ExternalSubtitle]:
+    async def list_subtitles(media_id: int) -> list[ExternalSubtitle]:
         """The subtitle files next to a present video, by language (none last), then by file name."""
-        video = db.execute("SELECT source_id, path FROM media WHERE id = ? AND status = 'ok'", (media_id,)).fetchone()
+        video = db.execute(
+            f"SELECT source_id, path FROM media WHERE id = ? AND status = 'ok' AND {media_allowed('media.id')}",
+            (media_id,),
+        ).fetchone()
         if video is None:
             raise HTTPException(404, "unknown media")
         source_id, video_path = video
@@ -378,11 +397,12 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
         "JOIN media m ON m.id = p.media_id AND m.status = 'ok' "
         "LEFT JOIN movie v ON v.media_id = m.id LEFT JOIN episode e ON e.media_id = m.id "
         "LEFT JOIN season n ON n.id = e.season_id LEFT JOIN series s ON s.id = n.series_id "
-        "WHERE p.profile_id = ? AND p.position_ms > 0 AND (v.id IS NOT NULL OR e.id IS NOT NULL))"
+        "WHERE p.profile_id = ? AND p.position_ms > 0 AND (v.id IS NOT NULL OR e.id IS NOT NULL) "
+        f"AND {media_allowed('m.id')})"
     )
 
     @app.get("/continue-watching", **read)
-    def continue_watching(limit: int = Limit, offset: int = Offset) -> ResumePage:
+    async def continue_watching(limit: int = Limit, offset: int = Offset) -> ResumePage:
         """What the active profile stopped in the middle of, last saved first; `409` without an active profile."""
         rows, total = page(
             resume_select,

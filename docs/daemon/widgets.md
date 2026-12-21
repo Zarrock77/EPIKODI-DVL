@@ -37,7 +37,7 @@ Against a closed format; **one broken rule refuses the whole answer**, logged wi
 (`extension org.dvl.weather: widget not updated: blocks.2.icon.name: is not a widget icon...`):
 
 - the answer is at most 16 KB, as compact JSON in UTF-8;
-- `refresh_seconds`, a whole number of at least 60; `blocks`, 1 to 6, nothing else;
+- `refresh_seconds`, a whole number from 60 to 86 400 (a day); `blocks`, 1 to 6, nothing else;
 - each block is one of `text` (`style` `title` or `body`, `text` ≤ 80), `icon` (`name` from the
   [widget icons](../design/ui-spec.md#5-icons), `label` ≤ 40), `image` (`path` of a PNG or JPEG of the
   `assets/` folder of the package, `label` ≤ 40), `value` (`label` ≤ 40, `value` ≤ 16, optional
@@ -92,3 +92,6 @@ uv run pytest tests/test_extension_widgets.py tests/test_extension_reference.py
   the local token.
 - The format allows cards taller than the slot of the home screen; the lines that do not fit are left
   out of the picture there ([home-screen.md](../desktop/home-screen.md#the-widget-slot)).
+- A card is shown to every profile, a child one included: it is never an item of the library, so
+  parental control does not filter it ([profiles.md](profiles.md#what-a-child-profile-sees)). A
+  widget is only what its extension writes, and the person who installs an extension chooses it.

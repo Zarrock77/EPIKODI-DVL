@@ -12,19 +12,15 @@ run: [database.md](database.md).
 ## Entity diagrams
 
 Three diagrams, one per area, so that each stays readable. Only the keys and a few main fields are
-drawn; every field is in the dictionary below. The pictures are SVG files rendered from the Mermaid
-source kept under each one ("Mermaid source"): when the model changes, edit the source, then render
-it again (for example on [mermaid.live](https://mermaid.live), exported as SVG) into `images/`.
+drawn; every field and link is also in the dictionary below, which is the text alternative. When the
+model changes, edit the diagram with it ([diagram rules](../diagrams.md)).
 
 ### Library
 
-![Library entity diagram](images/data-model-library.svg)
-
-<details>
-<summary>Mermaid source</summary>
-
 ```mermaid
 erDiagram
+    accTitle: Library entities
+    accDescr: A source contains media files. A media file is a movie, an episode, a track or a podcast episode. Series have seasons and episodes, artists have albums and tracks, genres link movies, series and albums.
     source ||--o{ media : contains
     media |o--o| movie : "is a"
     media |o--o| episode : "is a"
@@ -104,21 +100,16 @@ erDiagram
     }
 ```
 
-</details>
-
 The genre links are junction tables (`movie_genre`, `series_genre`, `album_genre`), drawn as
 many-to-many links. Images are not drawn: `movie`, `series`, `season`, `album` and `podcast` point to `image`
 through their image columns (`poster_image_id`, `cover_image_id`, `image_id`...; see the dictionary).
 
 ### Profiles
 
-![Profiles entity diagram](images/data-model-profiles.svg)
-
-<details>
-<summary>Mermaid source</summary>
-
 ```mermaid
 erDiagram
+    accTitle: Profiles entities
+    accDescr: A profile keeps playback progress, favourites, playlists and settings. A playlist lists media.
     profile ||--o{ progress : keeps
     media ||--o{ progress : "resumed at"
     profile ||--o{ favourite : marks
@@ -165,20 +156,15 @@ erDiagram
     }
 ```
 
-</details>
-
 `favourite` points to an item of several kinds (`item_kind`, `item_id`), so it has no foreign key to
 the library: see the cleaning rules.
 
 ### Extensions and devices
 
-![Extensions and devices entity diagram](images/data-model-extensions.svg)
-
-<details>
-<summary>Mermaid source</summary>
-
 ```mermaid
 erDiagram
+    accTitle: Extensions and devices entities
+    accDescr: An extension has granted permissions. Paired devices stand alone.
     extension ||--o{ extension_permission : granted
     extension ||--o{ extension_setting : set
 
@@ -203,8 +189,6 @@ erDiagram
         blob token_hash
     }
 ```
-
-</details>
 
 `devices` (ADR 0004) links to nothing. Neither does `daemon` (one row, the daemon id), which is not drawn.
 
@@ -271,7 +255,7 @@ erDiagram
 | `profile` | `name` | Shown on the profile screen; unique whatever the case (`COLLATE NOCASE`) |
 | | `avatar` | Name of an avatar shipped with the daemon, `NULL` for the initial of the name ([profiles.md](profiles.md)); not an `image` row |
 | | `is_child`, `max_age_rating` | Parental control (#131) |
-| | `pin_hash` | Hash of the code needed to leave a child profile, never the code |
+| | `pin_hash` | Salt and `scrypt` hash of the code of a child profile, never the code ([profiles.md](profiles.md#child-profiles-and-their-code)) |
 | | `created_at` | |
 | `progress` | `profile_id`, `media_id` | Primary key of the table (one row per profile and file); deleted with either |
 | | `position_ms` | Where to resume; `0` for none (under 30 s, or watched). Rules in [progress.md](progress.md) |

@@ -11,7 +11,8 @@ from starlette.websockets import WebSocketDisconnect
 from mediad import config
 from mediad.api import mdns
 from mediad.api.app import create_app, create_app_from_settings
-from mediad.api.auth import Auth, PairingBlocked
+from mediad.api.attempts import TooManyAttempts
+from mediad.api.auth import Auth
 
 IP = "192.168.0.7"
 PLAY = {"url": "http://nas/a.mp4", "title": "A"}
@@ -321,11 +322,11 @@ def test_five_wrong_codes_block_that_address_for_five_minutes():
     code = auth.new_code()
     for _ in range(5):
         assert auth.pair(_wrong(code), "Phone", IP) is None
-    with pytest.raises(PairingBlocked) as blocked:
+    with pytest.raises(TooManyAttempts) as blocked:
         auth.pair(code, "Phone", IP)  # even the right code is refused now
     assert blocked.value.retry_after == 300
     clock.now += 299
-    with pytest.raises(PairingBlocked) as blocked:
+    with pytest.raises(TooManyAttempts) as blocked:
         auth.pair(code, "Phone", IP)
     assert blocked.value.retry_after == 1
     clock.now += 1
@@ -339,7 +340,7 @@ def test_retry_after_is_not_rounded_up_by_float_error():
     code = auth.new_code()
     for _ in range(5):
         auth.pair(_wrong(code), "Phone", IP)
-    with pytest.raises(PairingBlocked) as blocked:
+    with pytest.raises(TooManyAttempts) as blocked:
         auth.pair(code, "Phone", IP)
     assert blocked.value.retry_after == 300
 

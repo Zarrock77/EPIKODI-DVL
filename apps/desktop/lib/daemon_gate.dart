@@ -68,6 +68,7 @@ class _DaemonGateState extends State<DaemonGate> {
     if (stopped != null) return _fail(stopped.message);
     setState(() => _reloads++);
     ScaffoldMessenger.of(context).showSnackBar(
+      snackBarAnimationStyle: DvlMotion.styleOf(context),
       SnackBar(
         duration: const Duration(seconds: 10),
         content: Row(
@@ -130,6 +131,7 @@ class _DaemonGateState extends State<DaemonGate> {
                   ? Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Not a LoadingSign: its label would repeat the sentence below.
                         if (!MediaQuery.disableAnimationsOf(context))
                           const CircularProgressIndicator(),
                         const SizedBox(height: 24),

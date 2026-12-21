@@ -126,7 +126,7 @@ when the daemon dies and reconnects by itself, with the new token, within `retry
 once). `runApp` happens before the daemon answers, so the window is never empty:
 
 - while `start` runs: a sentence (« Starting the daemon, this takes a few seconds. ») and a progress
-  indicator, left out when the system turns animations off;
+  indicator, left out when animations are off ([settings.md](settings.md#reduce-animations));
 - when `start` throws `DaemonException`: a full-screen error, with an icon and the title « The daemon
   is not available » in the theme `error` colour, the message of the exception, and two buttons:
   **Retry** (focused, runs `start` again in the same app) and **Quit** (through

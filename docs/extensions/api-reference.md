@@ -244,7 +244,7 @@ whole run `failed`: nothing is added or removed. What the library does with the 
 ### widget.render
 
 Asked for the card of the extension on the home screen: once it runs, then every `refresh_seconds`
-(at least 60), at once when its settings change, and after one of its actions. `settings` holds every
+(60 to 86 400, a day), at once when its settings change, and after one of its actions. `settings` holds every
 value, as in `initialize`. The answer is data: the TV draws it with its own components, colours and
 focus.
 

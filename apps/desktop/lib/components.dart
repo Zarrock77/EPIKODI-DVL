@@ -49,6 +49,30 @@ class ScreenTitle extends StatelessWidget {
   }
 }
 
+/// Opens a dialog over the screen, at once with « Reduce animations »: [showDialog] does not read
+/// [MediaQuery.disableAnimationsOf], so every dialog of the app opens with this one.
+Future<T?> showDvlDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) => showDialog<T>(
+  context: context,
+  animationStyle: DvlMotion.styleOf(context),
+  builder: builder,
+);
+
+/// Something is on its way: an indicator that turns, named [label] for the screen reader. With
+/// « Reduce animations », [label] written, and nothing turns.
+class LoadingSign extends StatelessWidget {
+  const LoadingSign(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.disableAnimationsOf(context)
+      ? Text(label)
+      : Semantics(label: label, child: const CircularProgressIndicator());
+}
+
 /// A section title of a panel or a dialog (ui-spec 4, Eyebrow): bold, upper case, letter spacing 3, accent.
 class Eyebrow extends StatelessWidget {
   const Eyebrow(this.text, {super.key});
@@ -183,13 +207,14 @@ class _DvlButtonState extends State<DvlButton> {
 
 /// Something could not be done (ui-spec 6.13, E03): a box with an error edge, an icon and a title (never
 /// the colour alone), a [message] that says what happened and what to do, and its [actions]. The
-/// title and the message are announced at once; the first action should take the focus.
+/// title and the message are announced at once; the first action should take the focus. Without
+/// [actions], what fixes it is elsewhere on the screen and takes the focus (E06, a wrong code).
 class ErrorAlert extends StatelessWidget {
   const ErrorAlert({
     super.key,
     required this.title,
     required this.message,
-    required this.actions,
+    this.actions = const [],
   });
 
   final String title;
@@ -240,12 +265,14 @@ class ErrorAlert extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: ScreenMeasures.alertGap),
-          Wrap(
-            spacing: ScreenMeasures.alertGap,
-            runSpacing: ScreenMeasures.alertGap,
-            children: actions,
-          ),
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: ScreenMeasures.alertGap),
+            Wrap(
+              spacing: ScreenMeasures.alertGap,
+              runSpacing: ScreenMeasures.alertGap,
+              children: actions,
+            ),
+          ],
         ],
       ),
     );
