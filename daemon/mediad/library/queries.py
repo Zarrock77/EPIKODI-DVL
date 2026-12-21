@@ -1,17 +1,19 @@
 """What a client sees of the catalogue, for the API routes (`api/catalogue.py`) and the extension methods
 (`extensions/methods.py`): only the items whose file is present.
 
-`MOVIES` and `SERIES` are the only place that says which items are visible: a new condition (the child
-profile, #454) goes there. Both are used as a subquery: `SELECT ... FROM (MOVIES) WHERE ...`.
+`MOVIES` and `SERIES` are the only place that says which items are visible, the filter of a child profile
+included (`rating_allowed`, #454). Both are used as a subquery: `SELECT ... FROM (MOVIES) WHERE ...`.
 """
 
 import sqlite3
 from typing import Literal
 
+from ..profiles.parental import rating_allowed
+
 MOVIES = (
     "SELECT v.id, v.title, v.year, m.id AS media_id, m.source_id, m.path, m.added_at, v.poster_image_id, "
     "v.runtime_ms, v.overview, v.age_rating, v.rating, v.match, v.backdrop_image_id, v.tmdb_id, v.sort_title, m.url "
-    "FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok'"
+    f"FROM movie v JOIN media m ON m.id = v.media_id WHERE m.status = 'ok' AND {rating_allowed('v.age_rating')}"
 )
 # A series is listed while one of its episode files is present.
 SERIES = (
@@ -19,7 +21,8 @@ SERIES = (
     "max(m.added_at) AS added_at, s.poster_image_id, s.overview, s.age_rating, s.rating, s.match, "
     "s.backdrop_image_id, s.tmdb_id, s.sort_title FROM series s "
     "JOIN season n ON n.series_id = s.id JOIN episode e ON e.season_id = n.id "
-    "JOIN media m ON m.id = e.media_id AND m.status = 'ok' GROUP BY s.id"
+    "JOIN media m ON m.id = e.media_id AND m.status = 'ok' "
+    f"WHERE {rating_allowed('s.age_rating')} GROUP BY s.id"
 )
 
 

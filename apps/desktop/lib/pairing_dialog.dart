@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'components.dart';
 import 'daemon_client.dart';
 import 'speech.dart';
 import 'theme.dart';
@@ -97,10 +98,7 @@ class _PairingDialogState extends State<PairingDialog> {
                 ],
               )
             : code == null
-            ? Semantics(
-                label: 'Requesting a pairing code',
-                child: const CircularProgressIndicator(),
-              )
+            ? const LoadingSign('Requesting a pairing code')
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
