@@ -130,7 +130,10 @@ adult profile plays any URL, as before.
 **What stays open to any token** under a child profile, on purpose, as it gives no content:
 `GET /sources` (names and addresses), `POST` and `GET /sources/{id}/index` (start an index, counts of files),
 `GET /player` (what plays now) and the other playback commands and keys, which act on what the TV
-shows, and `GET /extensions` with `GET /extensions/{id}/settings` (the installed extensions and their settings). The `GET` ones are listed in `NO_CONTENT` of `tests/test_parental_control.py`.
+shows, and `GET /extensions` with `GET /extensions/{id}/settings` (the installed extensions and their settings),
+`GET /widgets` with `GET /extensions/{id}/assets/{name}` (their home-screen cards and the images of these;
+a card is not filtered, see [widgets.md](widgets.md)). The `GET` ones are listed in `NO_CONTENT` of
+`tests/test_parental_control.py`.
 
 Without a TMDB token nothing has a rating, so a child profile has no movie and no series, only the music.
 

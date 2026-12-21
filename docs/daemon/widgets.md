@@ -92,3 +92,6 @@ uv run pytest tests/test_extension_widgets.py tests/test_extension_reference.py
   the local token.
 - The format allows cards taller than the slot of the home screen; the lines that do not fit are left
   out of the picture there ([home-screen.md](../desktop/home-screen.md#the-widget-slot)).
+- A card is shown to every profile, a child one included: it is never an item of the library, so
+  parental control does not filter it ([profiles.md](profiles.md#what-a-child-profile-sees)). A
+  widget is only what its extension writes, and the person who installs an extension chooses it.
