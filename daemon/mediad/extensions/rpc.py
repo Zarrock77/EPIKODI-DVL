@@ -24,6 +24,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ValidationError
 
 from ..playback.player import CommandRefused
+from . import limits
+from .runtime import HEAP_MB
 
 log = logging.getLogger("mediad.extensions")
 
@@ -35,6 +37,8 @@ NOTIFY_QUEUE = 32  # notifications waiting to be written; one more and the proce
 RATE = 20  # calls per second an extension may make; the next ones are refused
 STDERR_LINE = 500  # characters of one stderr line kept in the daemon log
 STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others are counted, then dropped
+
+OUT_OF_MEMORY = b"Fatal JavaScript out of memory"  # what Deno writes to stderr before it stops, its heap full
 
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INTERNAL_ERROR = -32700, -32600, -32601, -32603
 INVALID_PARAMS = -32602
@@ -70,7 +74,8 @@ class ExtensionFailed(Exception):
 
 
 class Channel:
-    """The protocol over the pipes of `process`; `on_failure` is told once why it broke, unless it was closed."""
+    """The protocol over the pipes of `process`, which is held to its `limits`; `on_failure` is told once why it
+    broke, unless it was closed."""
 
     def __init__(
         self,
@@ -91,8 +96,11 @@ class Channel:
         self.failure: str | None = None  # why it broke, and its `Reason`
         self.failure_reason: Reason | None = None
         self._notifications: asyncio.Queue[dict] = asyncio.Queue(NOTIFY_QUEUE)
+        self._out_of_memory = False
         self._writer = asyncio.create_task(self._write_notifications())
-        self._tasks = [asyncio.create_task(self._read_stdout()), asyncio.create_task(self._read_stderr()), self._writer]
+        self._watcher = asyncio.create_task(limits.watch(process, self.fail))
+        self._stderr = asyncio.create_task(self._read_stderr())
+        self._tasks = [asyncio.create_task(self._read_stdout()), self._stderr, self._writer, self._watcher]
 
     async def call(self, method: str, params: dict | None = None, timeout: float | None = None) -> Any:
         """The result of `method`, RpcError for an error answer, ExtensionFailed when the process broke."""
@@ -154,8 +162,9 @@ class Channel:
         await self._kill()
         self._reject(ExtensionFailed(detail))
         self._cancel_answering()
-        if self._writer is not asyncio.current_task():  # it waits on its queue for ever otherwise
-            self._writer.cancel()
+        for task in (self._writer, self._watcher):  # they would wait, on a queue and for the next measure
+            if task is not asyncio.current_task():
+                task.cancel()
         self._on_failure(reason, detail)
 
     def _cancel_answering(self) -> list[asyncio.Task]:
@@ -223,7 +232,11 @@ class Channel:
                 return
             if not line:
                 await self.process.wait()
-                await self.fail("crashed", f"it exited with code {self.process.returncode}")
+                await asyncio.wait({self._stderr}, timeout=1.0)  # its last words
+                if self._out_of_memory:
+                    await self.fail("too_much_memory", f"its JavaScript memory is full (the limit is {HEAP_MB} MB)")
+                else:
+                    await self.fail("crashed", f"it exited with code {self.process.returncode}")
                 return
             if len(line) > MAX_LINE:
                 await self.fail("invalid_messages", f"a message is longer than {MAX_LINE} bytes")
@@ -324,6 +337,7 @@ class Channel:
                 for line in lines:
                     if not line.strip():
                         continue
+                    self._out_of_memory = self._out_of_memory or OUT_OF_MEMORY in line
                     if self._clock() - window >= 1.0:
                         self._report_dropped(dropped)
                         window, kept, dropped = self._clock(), 0, 0

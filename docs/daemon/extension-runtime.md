@@ -108,7 +108,8 @@ errors. With the SDK: `on("playback.started", ({ title }) => ...)`; what the han
   call): without this, one that calls the daemon in a loop and never reads would hold its stop, the
   other extensions and the daemon's own stop. The same goes for the playback events, and for an
   extension with 32 of them waiting;
-- the process exiting by itself.
+- the process exiting by itself;
+- using more memory or CPU than its [limits](#memory-and-cpu).
 
 The empty lines of stdout are skipped, and the reader yields to the other requests after each line.
 
@@ -204,14 +205,39 @@ is for the developer; the clients say the `reason` in plain words:
 | `crashed` | The process exited by itself |
 | `no_answer` | A call without an answer in time, or an input it does not read |
 | `invalid_messages` | A line that is not the protocol, or longer than 1 MiB |
-| `too_much_memory`, `too_much_cpu` | Reserved for the limits of the process (#473) |
+| `too_much_memory` | The process is above 256 MB, or its JavaScript memory is full (128 MB) |
+| `too_much_cpu` | More than half a core on average over 30 s |
+
+### Memory and CPU
+
+An extension that fills the memory or keeps the processor busy must not disturb the film. The daemon
+measures each process every 2 s from its start (`limits.py`), in the same way on Windows and Linux, and
+stops the ones above a limit; it is a failure like the others.
+
+| Limit | Value | Measured with |
+|---|---|---|
+| Memory of the process | 256 MB | Windows: the larger of the working set and the private bytes (`K32GetProcessMemoryInfo`). Linux: `VmRSS` and `VmSwap` in `/proc/<pid>/status` |
+| CPU | 50 % of one core, on average over 30 s | Windows: `GetProcessTimes`. Linux: `/proc/<pid>/stat` |
+| JavaScript memory | 128 MB | Not measured: Deno stops by itself (`--max-old-space-size`) and says it on stderr, which the daemon recognises |
+
+A short peak is accepted: 14 s of a full core is under the average. A process that keeps a core busy
+from its start is stopped after 30 s, or after 5 s if a call of the daemon waits for its answer.
+
+A normal extension is far below. Measured on 2026-12-22 with the one of the API reference (videos, card,
+settings, storage), Deno 2.9.8:
+
+| When | Windows 11 | Ubuntu 24.04 (WSL 2) |
+|---|---|---|
+| Just started | 31 MB, 0.06 s of CPU | 32 MB, 0.05 s of CPU |
+| 10 s later, idle | 35 MB, 0.09 s of CPU | 35 MB, 0.09 s of CPU |
+| After 3000 calls of `widget.render` | 47 MB, 0.20 s of CPU | 50 MB, 0.35 s of CPU |
 
 ## Running the tests
 
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -244,6 +270,8 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_failures.py`: the restarts, with the same fake child and a fake clock: one failure, three
   within 5 minutes and over a longer time, a restart that fails, a start by the user, a stop, a removal
   and the end of the daemon during a restart, an extension that hangs at its start.
+- `test_extension_limits.py`: the memory and CPU limits, with fake measures and a fake clock, and the
+  measures themselves on a real process.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).
@@ -264,8 +292,9 @@ hand-run prototypes behind ADR 0006 are in
 From the consequences of ADR 0006 and what is left to later stories:
 
 - Deno's permissions are checks inside one process, not an OS sandbox: a Deno or V8 bug is an escape.
-  The CPU and memory caps, the restart policy and stopping the extensions when the daemon is killed
-  are #144; only the heap cap is set.
+  The limits of the process are checked from outside, not enforced by the system. Stopping the
+  extensions when the daemon is killed is #474.
+- shortcut: the memory is measured every 2 s, so a process may go far above its limit in between.
 - Private IPv6 ranges cannot be denied with Deno 2.9.8: only `[::1]` and `[::]` are.
 - A name granted by `network:` that resolves to a private address is blocked by `--deny-net`; this
   needs DNS, so it is checked by the prototype, not by the offline tests.

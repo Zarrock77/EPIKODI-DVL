@@ -386,6 +386,8 @@ A stopped extension is not told: it gets the new values in `initialize` at its n
 | Calls of the extension | 20 within one second | The call answers `-32002` |
 | One message (one line) | 1 MiB | The process is killed: a failure |
 | JavaScript heap | 128 MB | Deno stops the process: a failure |
+| Memory of the process | 256 MB | The process is killed: a failure |
+| CPU | 50 % of one core, on average over 30 s | The process is killed: a failure |
 | Failures | 3 within 5 minutes | The extension is not started again: it stays `failed` until the user starts it ([failures](../daemon/extension-runtime.md#failures)) |
 | `source.list` | 100 videos a page, 200 pages | The run is `failed` |
 | `source.list` | 10 000 videos | The next ones are not read |
