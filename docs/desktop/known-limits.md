@@ -92,8 +92,9 @@ Limits found by reading the code (not marked in the code yet):
     when an assistive technology first asks for them and never turns off: another accessibility tool
     (a magnifier, some automation tools) also keeps the overlay from hiding, and it stays so after the
     screen reader quits. With NVDA running it was not checked by hand.
-  - There is no « Reduce animations » setting in the app yet: on Windows the fade always runs and the
-    overlay always hides by itself.
+  - On Windows the animation setting of the system is not followed, for the reason above: only
+    « Reduce animations » of DVL ([settings.md](settings.md#reduce-animations)) stops the fade and the
+    automatic hiding there.
   - « Loading » is libmpv's `buffering`: a stream that buffers again during the playback brings the
     overlay back. The mouse cursor stays visible over a hidden overlay.
   - Checked by the widget tests only, not by hand with a real video.
@@ -152,6 +153,23 @@ Limits found by reading the code (not marked in the code yet):
   ui-spec 6.10, was not measured on screen; Down past the last button scrolls the page without
   moving the focus, so the focused button can be out of view until Up brings it back.
 
+## Device settings
+
+- `device_settings.dart` (`shortcut:`): `device.json` is written in place, not through a temporary file:
+  a crash in the middle of a save loses the settings of the device, and the app starts with the defaults
+  ([settings.md](settings.md)).
+
+## Animations
+
+With « Reduce animations » ([default-theme.md](default-theme.md#motion)), a few things are still not
+instant, and Flutter has no setting for them. A tooltip fades in over 150 ms and out over 75 ms, without
+moving; it only opens with the mouse or a long press, never with the keys. In a text field, the cursor
+blinks once per second, the edge takes 167 ms to change colour when the field gets or loses the focus,
+and an error message under it fades in and slides by a quarter of its height, in 167 ms too.
+
+The setting was checked in the real app on Windows on 2026-12-14 (page changes, the grid, a restart), by
+counting the pictures drawn after a key. Not on Linux, nor on a TV, nor over a film that plays.
+
 ## Home screen
 
 Notes written in the code (`shortcut:`):
@@ -194,12 +212,17 @@ Limits found by reading the code:
 
 - `profile_form.dart` (`shortcut:`): the name is typed in a plain text field, so it needs a physical
   keyboard. The on-screen keyboard driven by the arrows comes with #117.
-- `profile_menu.dart` (`shortcut:`): the profile menu has no role line under the name (adult or
-  child): it comes with parental control (#131).
+- The form has no tab of its own in the settings for the parental control (T25 of the mockup): it is in
+  the profile form only, as decided by the product owner on 9 December 2026.
+- A profile changed from elsewhere (the API) while the TV is in the app is seen by the TV only at the
+  next choice of a profile. What the TV shows meanwhile may be out of date, but the daemon already
+  refuses to play what the active profile cannot see.
 - The specification gives the option rows of the profile menu a width of 528, which does not fit in
   its 560 wide box with a padding of 32: the rows take the 496 left. It gives no gap between the
   avatar and the name, nor between the rows: the menu reuses those of the header chip (12) and of
   the menu entries (12).
+- The interface specification draws no code box for screen T02: a box is 68 high (a button) with the
+  radius 14 of an option row of the profile menu, and the gap of 20 between two buttons.
 - The chip is reached with Up from the first menu entry, or with Tab; Up from the top of a section
   does not reach it.
 - « Who is watching? » opened from the profile menu goes back to the app with Back even in the

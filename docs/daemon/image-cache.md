@@ -49,7 +49,8 @@ executable alike. With an in-memory database (tests only), no image is kept.
 
 - `200` with the file, its type from the extension (`image/jpeg`), and
   `Cache-Control: private, max-age=31536000, immutable`: the content of an id never changes.
-- `404` `not_found` when the image was never fetched, was evicted, or the id is unknown. The UI then
+- `404` `not_found` when the image was never fetched, was evicted, or the id is unknown, and when the active
+  child profile may see nothing that uses it ([profiles.md](profiles.md#what-a-child-profile-sees)). The UI then
   shows a neutral placeholder with the title (desktop: #115), never a broken image.
 - `422` when `size` is missing or is another word.
 

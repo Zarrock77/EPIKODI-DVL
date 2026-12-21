@@ -28,19 +28,14 @@ Future<ProfileMenuChoice?> showProfileMenu(
   BuildContext context, {
   required DaemonClient client,
   required Profile profile,
-}) => showDialog<ProfileMenuChoice>(
-  context: context,
-  // The `background` role at 70 % (ui-spec 6.11).
-  barrierColor: DvlTheme.of(context)
-      .color(ColorRole.background)
-      .withValues(alpha: 0.7),
+}) => showDvlDialog<ProfileMenuChoice>(
+  context,
   builder: (_) => ProfileMenu(client: client, profile: profile),
 );
 
-/// The menu of the header chip (ui-spec 6.11, D1): the active profile, then « Switch profile » and
+/// The menu of the header chip (ui-spec 6.11, D1): the active profile and its role, then « Switch profile » and
 /// « Manage profiles », then Close. The focus starts on « Switch profile »; Back closes the menu and
 /// the focus goes back to the chip.
-// shortcut: no role line under the name (adult or child): it comes with parental control (#131).
 class ProfileMenu extends StatelessWidget {
   const ProfileMenu({super.key, required this.client, required this.profile});
 
@@ -62,7 +57,7 @@ class ProfileMenu extends StatelessWidget {
         scopesRoute: true,
         namesRoute: true,
         explicitChildNodes: true,
-        label: '${profile.name}, profile menu',
+        label: '${profile.name}, ${profile.role}, profile menu',
         child: SizedBox(
           width: _Measures.width,
           child: SingleChildScrollView(
@@ -81,14 +76,25 @@ class ProfileMenu extends StatelessWidget {
                     ),
                     const SizedBox(width: _Measures.nameGap),
                     Expanded(
-                      child: Semantics(
-                        header: true,
-                        headingLevel: 1,
-                        child: Text(
-                          profile.name,
-                          // Label 30 in ui-spec 6.11, a size the type scale lacks: Label.
-                          style: DvlTheme.of(context).text.label,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Semantics(
+                            header: true,
+                            headingLevel: 1,
+                            child: Text(
+                              profile.name,
+                              // Label 30 in ui-spec 6.11, a size the type scale lacks: Label.
+                              style: DvlTheme.of(context).text.label,
+                            ),
+                          ),
+                          Text(
+                            profile.role,
+                            style: DvlTheme.of(context).text.bodySmall.copyWith(
+                              color: color(ColorRole.textSecondary),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],

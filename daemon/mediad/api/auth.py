@@ -7,7 +7,6 @@ runs each one atomically and no lock is needed.
 
 import hashlib
 import logging
-import math
 import secrets
 import sqlite3
 import time
@@ -19,6 +18,7 @@ from fastapi import HTTPException, WebSocketException
 from starlette.requests import HTTPConnection
 
 from ..db import open_database
+from .attempts import AttemptLimit
 
 log = logging.getLogger("mediad.auth")  # events only: never a token or a code
 
@@ -32,14 +32,6 @@ Role = Literal["local", "device"]
 
 def _digest(token: str) -> bytes:
     return hashlib.sha256(token.encode()).digest()
-
-
-class PairingBlocked(Exception):
-    """This address sent too many wrong codes; it may try again in `retry_after` seconds."""
-
-    def __init__(self, retry_after: int) -> None:
-        super().__init__(f"too many wrong codes, retry in {retry_after} s")
-        self.retry_after = retry_after
 
 
 @dataclass
@@ -69,7 +61,7 @@ class Auth:
         self._failures = 0  # wrong codes from anywhere, for the active code
         # shortcut: per address, so many phones behind one NAT share a budget and a spoofed
         # X-Forwarded-For is not read; entries are dropped when they expire or on success.
-        self._ip_failures: dict[str, tuple[int, float]] = {}  # ip -> (wrong codes, blocked until)
+        self._ip_attempts = AttemptLimit(IP_MAX_FAILURES, IP_BLOCK_TTL, clock)
 
     def role(self, conn: HTTPConnection) -> Role | None:
         return self.identify(conn)[0]
@@ -97,30 +89,22 @@ class Auth:
     def pair(self, code: str, name: str, ip: str) -> tuple[Device, str] | None:
         """Burn the code and return the new device with its token, or None for a wrong code.
 
-        Raises PairingBlocked when `ip` already sent IP_MAX_FAILURES wrong codes.
+        Raises TooManyAttempts when `ip` already sent IP_MAX_FAILURES wrong codes.
         """
-        now = self._clock()
-        count, blocked_until = self._ip_failures.get(ip, (0, 0.0))
-        if blocked_until > now:
-            # round first: (t + 300) - t can be 300.0000000000009 and ceil would give 301
-            raise PairingBlocked(math.ceil(round(blocked_until - now, 3)))
-        if blocked_until:  # the block is over: start again
-            count = 0
-            del self._ip_failures[ip]
-        if self._code is not None and now >= self._code_expires:
+        self._ip_attempts.check(ip)
+        if self._code is not None and self._clock() >= self._code_expires:
             self._code = None
         if self._code is None:
             return None
         if not secrets.compare_digest(code.encode(), self._code.encode()):
-            count += 1
-            self._ip_failures[ip] = (count, now + IP_BLOCK_TTL if count >= IP_MAX_FAILURES else 0.0)
+            self._ip_attempts.fail(ip)
             self._failures += 1
             if self._failures >= MAX_CODE_FAILURES:
                 self._code = None
                 log.warning("pairing code cancelled after %d wrong attempts", MAX_CODE_FAILURES)
             return None
         self._code = None
-        self._ip_failures.pop(ip, None)
+        self._ip_attempts.clear(ip)
         token = secrets.token_urlsafe(32)
         device = Device(secrets.token_hex(4), name, _digest(token))
         self._db.execute("INSERT INTO devices VALUES (?, ?, ?)", (device.id, device.name, device.token_hash))

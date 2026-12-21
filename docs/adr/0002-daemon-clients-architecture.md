@@ -27,21 +27,23 @@ whereas a daemon has no window.
 
 **Daemon + clients**, with playback on the desktop app side.
 
-```
-Daemon (Python, FastAPI)  <-- HTTP + WebSocket -->  Desktop app (Flutter): UI + media_kit player
-  library, SQLite                              \--> Mobile app (Flutter): remote control
-  profiles, resume, parental control
-  extensions (child processes)
-  mDNS announcement
+Both apps talk to the daemon over HTTP and WebSocket; they never talk to each other.
+
+```mermaid
+flowchart LR
+  accTitle: Daemon and clients
+  accDescr: The desktop app and the mobile app both talk to the daemon over HTTP and WebSocket. The daemon holds the library in SQLite, profiles, resume, parental control, the extensions as child processes and the mDNS announcement.
+  desktop["Desktop app (Flutter)<br/>UI + media_kit player"] <-->|HTTP + WebSocket| daemon["Daemon<br/>Python, FastAPI<br/>library, SQLite<br/>profiles, resume, parental control<br/>extensions (child processes)<br/>mDNS announcement"]
+  mobile["Mobile app (Flutter)<br/>remote control"] <-->|HTTP + WebSocket| daemon
 ```
 
 Architecture rules:
 
 1. **The daemon is the single authority** over the library, profiles, playback state and extensions.
    Clients keep no durable business state. The only exception is a setting of the device itself, not
-   of a person: the built-in speech synthesis of the desktop app, which must work before a profile is
-   chosen and before the daemon answers; it is a small file in the user's configuration folder
-   (`docs/desktop/settings.md`, #398).
+   of a person: the built-in speech synthesis (#398) and « Reduce animations » (#484) of the desktop
+   app, which must work before a profile is chosen and before the daemon answers; they are in a small
+   file in the user's configuration folder (`docs/desktop/settings.md`).
 2. **The desktop app is the player.** It registers with the daemon as the "player" on a dedicated
    WebSocket channel. The daemon sends it commands (`play`, `pause`, `resume` today; `seek`, `volume`, audio
    track and subtitle choice, and the navigation commands that let the phone drive the 10-foot interface
