@@ -232,6 +232,18 @@ def test_without_a_token_nothing_is_asked_and_the_library_works():
     assert client.get("/movies").json()["total"] == 4
 
 
+@pytest.mark.parametrize(("token", "expected"), [(None, ("no_token", 5)), (TOKEN, ("idle", 0))])
+def test_after_a_restart_only_the_missing_token_is_still_told(tmp_path, token, expected):
+    first = authed(create_app(LOCAL, webdav_transport=flat_share(*FILES), db_path=tmp_path / "mediad.db"))
+    source = first.post("/sources", json=webdav("http://nas/m")).json()["id"]
+
+    restarted = authed(create_app(LOCAL, tmdb_token=token, db_path=tmp_path / "mediad.db"))
+
+    progress = restarted.get(f"/sources/{source}/index").json()
+    assert progress["state"] == "idle"  # no run since
+    assert (progress["enrichment"]["state"], progress["enrichment"]["left"]) == expected
+
+
 def test_tmdb_down_stops_the_run_and_the_next_run_takes_the_rest(caplog):
     fake = FakeTmdb()
     fake.down = True
@@ -303,3 +315,13 @@ def test_the_attribution_stays_with_tmdb_data_after_a_rename(tmp_path):
         other.execute("UPDATE movie SET match = NULL")
     alien = _movie(client, "Alien", 1979)
     assert (alien["match"], alien["overview"][:8], alien["attribution"]) == (None, "In space", tmdb.ATTRIBUTION)
+
+
+def test_the_lists_carry_the_notice_only_when_the_page_holds_tmdb_data():
+    client, source, _ = _app(FakeTmdb())
+    _index(client, source)
+    # By title: Alien (twice) and Big Buck Bunny are on TMDB, Nothing Like It is not.
+    assert client.get("/movies").json()["attribution"] == tmdb.ATTRIBUTION
+    assert client.get("/movies", params={"offset": 3}).json()["attribution"] is None
+    assert client.get("/series").json()["attribution"] == tmdb.ATTRIBUTION  # Show, then Unknown Show
+    assert client.get("/series", params={"offset": 1}).json()["attribution"] is None

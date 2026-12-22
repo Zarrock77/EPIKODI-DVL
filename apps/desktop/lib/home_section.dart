@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_shell.dart' show ShellSection;
 import 'components.dart';
 import 'daemon_client.dart';
+import 'detail_page.dart' show Attribution;
 import 'player_link.dart';
 import 'poster_row.dart';
 import 'theme.dart';
@@ -105,7 +106,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// that are there from the start would take it before the first poster (the initial focus).
   var _read = false;
 
-  /// The next reading of the index progress, while an index runs.
+  /// The next reading of the index progress, while an index or its enrichment runs.
   Timer? _indexWatch;
 
   /// The resume dialog is open: a reading of the rows (an index that ends, a source that changes)
@@ -159,24 +160,31 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     _followIndex();
   }
 
-  /// The items of an index reach the catalogue only when it ends: while one runs, its progress is
-  /// read every second, and the rows are read again once it is over.
+  /// The items of an index reach the catalogue only when it ends, and their posters when the
+  /// enrichment that follows ends: while one runs, its progress is read every second, and the rows
+  /// are read again at each of these ends.
   // shortcut: the daemon publishes no event for the end of an index, nor for a profile change; with
   // `/ws/events`, these readings would go.
-  Future<void> _followIndex({bool wasRunning = false}) async {
+  Future<void> _followIndex({
+    bool wasIndexing = false,
+    bool wasEnriching = false,
+  }) async {
     _indexWatch?.cancel();
     try {
-      var running = false;
+      var indexing = false, enriching = false;
       for (final source in await widget.client.sources()) {
         final progress = await widget.client.indexProgress(source.id);
-        running = running || progress.state == 'running';
+        indexing = indexing || progress.indexing;
+        enriching = enriching || progress.enriching;
       }
       if (!mounted) return;
-      if (running) {
-        _indexWatch = Timer(_indexPoll, () => _followIndex(wasRunning: true));
-      } else if (wasRunning) {
-        _loadAll();
+      if (indexing || enriching) {
+        _indexWatch = Timer(
+          _indexPoll,
+          () => _followIndex(wasIndexing: indexing, wasEnriching: enriching),
+        );
       }
+      if (wasIndexing && !indexing || wasEnriching && !enriching) _loadAll();
     } on DaemonException {
       // The rows say it when they are read; the end of the index is then not followed.
     }
@@ -217,14 +225,16 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
 
   Future<void> _loadResume() async {
     try {
-      final entries = await widget.client.continueWatching(limit: homeRowLimit);
+      final resume = await widget.client.continueWatching(limit: homeRowLimit);
       _show(
         HomeRow.resume,
-        entries.isEmpty
+        resume.items.isEmpty
             ? const RowEmpty(
                 'Nothing to continue yet: a movie or an episode stopped before its end shows here.',
               )
-            : RowPosters([for (final entry in entries) _resumePoster(entry)]),
+            : RowPosters([
+                for (final entry in resume.items) _resumePoster(entry),
+              ], attribution: resume.attribution),
       );
     } on DaemonException catch (e) {
       _show(
@@ -254,7 +264,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
             : RowPosters([
                 for (final (item, isSeries) in recent)
                   _cataloguePoster(item, isSeries: isSeries, sayKind: true),
-              ]),
+              ], attribution: movies.attribution ?? series.attribution),
       );
     } on DaemonException catch (e) {
       _show(HomeRow.recent, RowFailed(e.message, _loadRecent));
@@ -293,6 +303,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                 ],
                 total: page.total,
                 link: all,
+                attribution: page.attribution,
               ),
       );
     } on DaemonException catch (e) {
@@ -366,6 +377,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
         ?spokenState(entry.watch),
       ].join(', '),
       icon: entry.isEpisode ? Icons.tv_outlined : Icons.movie_outlined,
+      image: entry.poster,
       progress: entry.watch,
       onOpen: () => _resume(entry, title),
     );
@@ -412,6 +424,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ?spokenState(item.progress),
     ].join(', '),
     icon: isSeries ? Icons.tv_outlined : Icons.movie_outlined,
+    image: item.poster,
     progress: item.progress,
     onOpen: () =>
         isSeries ? widget.onOpenSeries(item) : widget.onOpenMovie(item),
@@ -481,6 +494,12 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
               )
               .firstOrNull
         : null;
+    final attribution = _order
+        .map(_contentOf)
+        .whereType<RowPosters>()
+        .map((row) => row.attribution)
+        .nonNulls
+        .firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -519,6 +538,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                             HomeRow.extensions => 'Extensions',
                           },
                           content: _contentOf(row),
+                          headers: widget.client.authHeaders,
                           autofocus: row == first,
                         ),
                       ),
@@ -529,6 +549,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
             ),
           ),
         ),
+        // Under the rows, not at their end: nothing there takes the focus, so it would stay out of view.
+        if (attribution != null) Attribution(attribution),
       ],
     );
   }

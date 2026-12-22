@@ -228,7 +228,9 @@ listed. Sizes are canvas pixels.
 - Radius 18, image `cover`. When there is no image: a diagonal gradient from the item's colour to a
   dark tone, a white 13 % circle « motif » and the type icon (film, music...) 35 at top left.
 - Bottom veil: gradient from transparent to black 82 % on the lower 55 %. Title Poster title 24
-  white, at 14 from the left and bottom, 2 lines max with ellipsis.
+  white, at 14 from the left and bottom, 2 lines max with ellipsis. Over an image, the veil is at its
+  full 82 % from a third of its height: with the plain gradient, a title of two lines falls to 2:1 on
+  a white poster, under the 4.5:1 of [section 10](#10-accessibility-rules).
 - **Badge** at top left, 10 from the edges: height 37, radius 20, `scrim` (black 78 %), padding
   10 left / 14 right, icon 22 + Label small 24 white, gap 6. Variants: « ✓ Vu » (check), « ▷ En
   cours » (play outline).
@@ -454,8 +456,9 @@ Target **WCAG 2.2 AA** on both apps. Every pull request that touches the interfa
 - Errors: what happened, since when, what to do (« Dernier contact à 20:31. Vérifiez que le NAS est
   allumé et sur le même réseau. »).
 - Credits: « This product uses the TMDB API but is not endorsed or certified by TMDB. » (the notice
-  of the daemon, word for word, rule 5) at the end of every page that shows TMDB data, and the film
-  licence on its page.
+  of the daemon, word for word, rule 5) at the end of every page that shows TMDB data (on Home and in
+  the grids, which scroll with the focus: under them, always in view), and the film licence on its
+  page.
 
 ## 13. Mockup fixes still to make
 

@@ -134,38 +134,47 @@ class _SettingRowState extends State<SettingRow> {
                 color: color(ColorRole.surface),
                 borderRadius: BorderRadius.circular(SettingRow.radius),
               ),
-              child: Row(
-                children: [
-                  if (widget.icon case final icon?) ...[
-                    Icon(
-                      icon,
-                      size: _Measures.rowIconSize,
-                      color: color(ColorRole.text),
-                    ),
-                    const SizedBox(width: _Measures.rowIconGap),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(widget.name, style: text.label),
-                        if (description != null) ...[
-                          const SizedBox(height: _Measures.descriptionGap),
-                          Text(
-                            description,
-                            style: text.bodySmall.copyWith(
-                              color: color(ColorRole.textSecondary),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    if (widget.icon case final icon?) ...[
+                      Icon(
+                        icon,
+                        size: _Measures.rowIconSize,
+                        color: color(ColorRole.text),
+                      ),
+                      const SizedBox(width: _Measures.rowIconGap),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.name, style: text.label),
+                          if (description != null) ...[
+                            const SizedBox(height: _Measures.descriptionGap),
+                            Text(
+                              description,
+                              style: text.bodySmall.copyWith(
+                                color: color(ColorRole.textSecondary),
+                              ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                  if (trailing != null) ...[
-                    const SizedBox(width: _Measures.rowIconGap),
-                    trailing,
+                    if (trailing != null) ...[
+                      const SizedBox(width: _Measures.rowIconGap),
+                      // At most half of the row: a long value (a voice name) wraps, the name keeps
+                      // its room.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth / 2,
+                        ),
+                        child: trailing,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
