@@ -15,7 +15,8 @@ Favourites, Extensions, then Search and Settings at the bottom. The app opens on
 
 A section that is not built yet shows its title and an empty state that says so. Movies and Series
 are poster grids ([library-and-player.md](library-and-player.md)). Settings shows the settings screen
-([settings.md](settings.md)), whose panel goes back to its tab list before the menu. Home is the
+([settings.md](settings.md)), whose panel goes back to its tab list before the menu. Extensions lists
+the installed extensions ([extensions.md](extensions.md)). Home is the
 [home screen](home-screen.md).
 
 When a source is added or removed (from the Sources tab of Settings, or from the empty or error state

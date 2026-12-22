@@ -195,7 +195,8 @@ focus the open tab: the default move of Left would go to the tab nearest to the 
 
 ## Look
 
-Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (canvas pixels):
+Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` and, for the setting
+row shared with the [extension pages](extensions.md), of `setting_row.dart` (canvas pixels):
 
 - Tab 360 wide, at least 59 high, radius 16, icon 28, gap 16, padding 24; the open tab has the
   `surface2` fill, a 6 × 36 marker bar in `accent` (radius 3) and a bold label. The other tabs have
@@ -205,7 +206,8 @@ Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (
   name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row.
 - Value picker (ui-spec 6.8, `ValuePicker` in `lib/components.dart`): « ‹ 125 % › » at the right of
   the row, chevrons 24 in `text`, the value bold in `accent`, gap 16. The chevron of an end is left
-  out, its room kept. A click on a chevron changes the value.
+  out, its room kept. A click on a chevron changes the value. The picker takes at most half the row:
+  a longer value (an extension's choice at a large text size) wraps between its chevrons.
 - Each section of the panel starts with an Eyebrow title (bold, upper case, letter spacing 3,
   `accent`).
 - The focus is the ring of ui-spec 6.1 (`FocusRing`, 5 px, 6 px away) around the whole row or tab.

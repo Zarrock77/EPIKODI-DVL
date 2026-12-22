@@ -370,6 +370,39 @@ class FakeClient implements DaemonClient {
     return avatarChoices;
   }
 
+  /// The answer of `widgets`, read again at each call; [widgetReads] counts the calls.
+  List<HomeWidget> homeWidgets = [];
+  String? widgetsError;
+  var widgetReads = 0;
+
+  /// When set, `widgets` and `runWidgetAction` answer only once it completes, `widgets` with the cards
+  /// of when it was asked.
+  Completer<void>? widgetsHeld;
+
+  /// Set: `runWidgetAction` refuses with it. [ranActions]: the actions run, as (extension, action).
+  String? actionRefusal;
+  final ranActions = <(String, String)>[];
+
+  /// What an action changes: called once it runs, before it returns (the daemon asks the card again).
+  void Function(String extensionId, String actionId)? onAction;
+
+  @override
+  Future<List<HomeWidget>> widgets() async {
+    widgetReads++;
+    if (widgetsError != null) throw DaemonException(widgetsError!);
+    final cards = homeWidgets;
+    if (widgetsHeld case final held?) await held.future;
+    return cards;
+  }
+
+  @override
+  Future<void> runWidgetAction(String extensionId, String actionId) async {
+    if (widgetsHeld case final held?) await held.future;
+    if (actionRefusal != null) throw DaemonException(actionRefusal!);
+    ranActions.add((extensionId, actionId));
+    onAction?.call(extensionId, actionId);
+  }
+
   /// The answers of `subtitles` by media id; none for a media missing here.
   Map<int, List<SubtitleFile>> subtitleFiles = {};
 
@@ -607,6 +640,64 @@ class FakeClient implements DaemonClient {
           ? null
           : 'mediad://pair?v=1&host=192.168.1.10&port=8000&code=$code',
     );
+  }
+
+  /// The installed extensions, and the settings of each one by extension id.
+  List<InstalledExtension> installed = const [];
+
+  /// When set, `extensions` answers only once it completes.
+  Completer<void>? extensionsHeld;
+  Map<String, List<ExtensionSetting>> settingsOf = {};
+
+  /// When set, `extensionSettings` answers only once it completes, with the settings of when it was asked.
+  Completer<void>? settingsHeld;
+
+  /// Refuses `extensions` and `extensionSettings`, as a daemon that does not answer.
+  String? extensionsError;
+
+  /// Refuses `changeExtensionSetting` with this reason.
+  String? settingRefusal;
+
+  /// Each setting changed, as `(extension id, setting id, value)`, in order.
+  final changedSettings = <(String, String, Object)>[];
+
+  @override
+  Future<List<InstalledExtension>> extensions() async {
+    if (extensionsHeld case final held?) await held.future;
+    if (extensionsError != null) throw DaemonException(extensionsError!);
+    return installed;
+  }
+
+  @override
+  Future<List<ExtensionSetting>> extensionSettings(String id) async {
+    if (extensionsError != null) throw DaemonException(extensionsError!);
+    final settings = settingsOf[id];
+    if (settingsHeld case final held?) await held.future;
+    return settings ?? (throw DaemonException('unknown extension'));
+  }
+
+  @override
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  ) async {
+    if (settingRefusal != null) throw DaemonException(settingRefusal!);
+    changedSettings.add((id, settingId, value));
+    settingsOf[id] = [
+      for (final s in settingsOf[id]!)
+        s.id != settingId
+            ? s
+            : ExtensionSetting(
+                id: s.id,
+                type: s.type,
+                label: s.label,
+                value: value,
+                min: s.min,
+                max: s.max,
+                choices: s.choices,
+              ),
+    ];
   }
 }
 

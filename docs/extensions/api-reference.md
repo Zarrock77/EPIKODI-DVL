@@ -83,8 +83,8 @@ async function protocolVersion() {
 | `offset` | 0 or more, 0 by default |
 
 `items` are ordered by title, `year` may be `null`, and `total` counts every match, not only the page.
-Only movies and series whose file is present are found (no music). The child profile does not filter
-the results yet (#454). Errors: `-32602`.
+Only movies and series whose file is present are found (no music). The active child profile filters
+the results as it does the API: a movie or series above its rating, or with no rating, is not found. Errors: `-32602`.
 
 ```ts
 async function findSeries() {

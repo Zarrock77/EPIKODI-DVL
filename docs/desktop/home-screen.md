@@ -7,8 +7,8 @@ Part of the [desktop app documentation](README.md). Screen T04 of the
 Home is the section of the [app shell](app-shell.md) the app opens on. The theme orders its rows and
 may hide some (`home.rows` of the [theme format](../design/theme-format.md#home-rows)); both shipped
 themes show the seven rows, in this order: « Continue watching », « Recently added », then one row per section: Movies, Series, Music,
-Podcasts and Extensions. The [slot of the extension widgets](#the-widget-slot) is reserved between
-« Recently added » and Movies. « Continue watching » is the one of the active profile, shown in the
+Podcasts and Extensions. The [cards of the extensions](#the-widget-slot) stand between « Recently
+added » and Movies. « Continue watching » is the one of the active profile, shown in the
 header of the [app shell](app-shell.md#how-it-works).
 
 ## The rows (`lib/home_section.dart`)
@@ -18,7 +18,7 @@ header of the [app shell](app-shell.md#how-it-works).
 | Continue watching | `GET /continue-watching`: the movies and episodes the active profile stopped in the middle of, the last saved first ([progress](../daemon/progress.md)) | Asks « Resume » or « Start over », then plays from there ([resume-choice.md](resume-choice.md)) |
 | Recently added | `GET /movies` and `GET /series` with `sort=added_at&order=desc`, merged newest first. A series counts from its newest episode file | A movie opens its page ([detail-pages.md](detail-pages.md)), a series too ([series-page.md](series-page.md)) |
 | Movies, Series | `GET /movies` or `GET /series` by title: the first ones of the section, in its order, then the entry « All movies » or « All series » | A movie or a series opens its page; the entry opens the section |
-| Music, Podcasts, Extensions | Nothing: their sections are not built yet | « Open Music », « Open Podcasts », « Open Extensions » open the section, as its menu entry does |
+| Music, Podcasts, Extensions | Nothing: Music and Podcasts are not built yet, and no extension draws on Home yet | « Open Music », « Open Podcasts », « Open Extensions » open the section, as its menu entry does |
 
 - Each row shows 20 posters at most (`homeRowLimit`). For « Recently added » the app asks for the 20
   newest movies and the 20 newest series, and keeps the 20 newest of the two lists.
@@ -46,6 +46,8 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 | An index started there ends, then the enrichment that follows it | Every row, once more at each end | Their progress (`GET /sources/{id}/index`) is read every second while they run: the items reach the catalogue at the end of the index, their posters at the end of the enrichment |
 | A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page; not a dialog, which changes no progress | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`), which follows pages only: the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
 | « Retry » | Its row | The alert stays until the answer |
+| Home is shown again: opened from the menu or from another section | The [cards of the extensions](#the-widget-slot) | The app shell stops the tickers of the sections it hides (`TickerMode`); Home reads the cards when its own start again |
+| A button of a card runs | The cards | The daemon answers once it asked the extension for its new card |
 
 When the new content takes away the focused element (« Retry », or a poster that left « Continue
 watching »), the focus goes to the element the row focused last, or its first one. Left to Flutter,
@@ -128,29 +130,48 @@ title.
 A theme does not move the slot: it follows « Recently added » wherever the theme puts that row, and comes
 first when the theme hides it ([theme format](../design/theme-format.md#home-rows)).
 
-The place of the widgets of the extensions (ADR 0006, section 5), reserved now and drawn with the
-first widget (#153). No extension can draw one yet, so the slot is empty: nothing is drawn (no
-gap), nothing is read and nothing takes the focus. The place is written in `_Row`
-(`lib/home_section.dart`).
+The home-screen cards of the extensions that hold `widget` (ADR 0006, section 5): `GET /widgets`,
+drawn by `WidgetBand` (`lib/widget_band.dart`) with the components, colours and focus ring of the
+app, never markup of the extension ([daemon: widgets](../daemon/widgets.md)). Without a card nothing
+is drawn (no gap), nothing is read and nothing takes the focus.
 
-- **Place**: a band between « Recently added » and the Movies row, as wide as the content, without a
-  title.
-- **Size**: each widget is a card of at most 384 × 246 (two posters of a row and their gap wide, one
-  poster high), padding 24, radius 18 (ui-spec 6.6), on `surface`. The cards stand side by side, 24
-  apart, and the band scrolls sideways like a row of posters.
-- **Blocks** (ADR 0006): from top to bottom, one line each, cut with an ellipsis; an `icon` (32)
-  stands at the start of the line of the block after it; an `action` is a dialog button (height 64,
-  ui-spec 6.2).
-- **Focus order**: the band is a row for Up and Down, after « Recently added » and before Movies.
-  Each widget is one focus stop, read as one text (its blocks in order); Left and Right go from a
-  widget to its actions and to the next widget. Up and Down skip the band while it is empty.
-- **Fit with ADR 0006**: the weather example (a title, then an icon and a value) takes two lines and
-  fits. The longest widget the format allows does not: 6 blocks, texts of up to 80 characters and an
-  action need more than the 198 inside the card. Lines that do not fit are left out of the picture
-  and stay in the spoken label; whether to lower the limits of the ADR is to decide with #153, on
-  screen.
+- **Place**: a band after « Recently added » (before Movies in the shipped themes), as wide as the
+  content, without a title. The cards stand in the order of the daemon (the names of the extensions).
+- **Size**: each card is 384 × 246 (two posters of a row and their gap wide, one poster high),
+  padding 24, radius 18 (ui-spec 6.6), on `surface`. The cards stand side by side, 24 apart, and the
+  band scrolls sideways like a row of posters; it starts where the posters of the rows start.
+- **Blocks**, from top to bottom, one line each, cut with an ellipsis:
+  - `text`: Label 26 bold for `title`, Body 26 for `body`;
+  - `icon` (32, the Material icon of its [widget icon name](../design/ui-spec.md#5-icons)) and `image`
+    (32, read from the daemon with the token) stand at the start of the line of the block after them;
+  - `value`: its label in Body `textSecondary`, then its value and unit in Label;
+  - `action`: a button 64 high with Label small 24 (ui-spec 6.2, `DvlButton(compact: true)`). The
+    buttons are drawn under the other lines, so that they stay usable when the card is full.
+- **Out of date** (`stale`): « Not up to date » with a history icon on the first line, in Body small
+  `textSecondary`. A failed action writes « <button> did not work: <reason> » there instead, with an
+  error icon, until the next action of that card works.
+- **What fits**: the height of each line is known before the layout (one line of text at the text
+  size of the device, 32 with an icon, 76 for a button and its gap above), so a line that does not fit
+  in the 198 inside the card is left out, never cut; it stays in the spoken text. Then the buttons
+  that do not fit at all are left out too. The weather example of ADR 0006 fits with its button, at
+  100 % and at 150 % text.
+- **Focus**: the band is a row for Up and Down, after « Recently added », with the memory of the row.
+  Each card is one focus stop; Left and Right go from a card to its buttons (top to bottom), then to
+  the next card; Left from the first card goes to the menu. Enter on a button runs its action
+  (`POST /widgets/{id}/actions/{action}`); the focus stays on it, the card is read again, and its new
+  text is announced. An answer older than the cards shown (a slower reading that was running when the
+  button was pressed) is dropped. When the focused card goes (its extension was removed), the band keeps the focus;
+  with no card left, the first row takes it.
+- **Spoken**: a card is a list item of the list « Extension widgets », read as one text: the name of
+  its extension, its blocks in order (text, the label of an icon or an image, « label value unit »),
+  then « not up to date » or the failed action. Its buttons are read on their own, as buttons.
 
 ## Tests
+
+`test/home_widgets_test.dart`: no card; two cards in their place, each block, the
+spoken text; the arrows through the cards and their buttons; a button that runs, and one that fails,
+also once Home is closed; a late answer that does not bring the old cards back; a card out of date; a refresh while a card has the focus, a card that goes and the last card that
+goes; the cards read again when Home is shown again; a theme without « Recently added »; 150 % text.
 
 `test/home_section_test.dart` (24 widget tests), with the fake client of `test/fake_client.dart` on the
 TV canvas: the marks and spoken states of the movies in the rows; the image of every poster and the TMDB notice; both rows filled, newest first,

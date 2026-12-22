@@ -508,6 +508,72 @@ class SubtitleFile {
   final bool hearingImpaired;
 }
 
+/// The home-screen card of a running extension (`GET /widgets`, ADR 0006 section 5): its [blocks],
+/// from top to bottom. [stale]: the extension's last answer failed, these are the blocks before it.
+class HomeWidget {
+  const HomeWidget({
+    required this.extensionId,
+    required this.name,
+    required this.blocks,
+    this.stale = false,
+  });
+
+  factory HomeWidget.from(api.WidgetOut w, String Function(String) absolute) =>
+      HomeWidget(
+        extensionId: w.extensionId,
+        name: w.name,
+        stale: w.stale,
+        blocks: [
+          for (final b in w.blocks)
+            WidgetBlock(
+              type: b.type.json ?? '',
+              style: b.style?.json,
+              text: b.text,
+              icon: b.name,
+              label: b.label,
+              imageUrl: b.url == null ? null : absolute(b.url!),
+              value: b.value,
+              unit: b.unit,
+              actionId: b.id,
+            ),
+        ],
+      );
+
+  final String extensionId;
+
+  /// The name of the extension.
+  final String name;
+  final List<WidgetBlock> blocks;
+  final bool stale;
+}
+
+/// A block of a [HomeWidget]: the fields of its [type] are set. `text` has [style] and [text];
+/// `icon` has [icon] (a name of ui-spec 5) and [label]; `image` has [imageUrl] and [label]; `value`
+/// has [label], [value] and maybe [unit]; `action` has [actionId] and [label].
+class WidgetBlock {
+  const WidgetBlock({
+    required this.type,
+    this.style,
+    this.text,
+    this.icon,
+    this.label,
+    this.imageUrl,
+    this.value,
+    this.unit,
+    this.actionId,
+  });
+
+  final String type;
+  final String? style;
+  final String? text;
+  final String? icon;
+  final String? label;
+  final String? imageUrl;
+  final String? value;
+  final String? unit;
+  final String? actionId;
+}
+
 /// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
 class AvatarChoice {
   const AvatarChoice(this.name, this.label, this.url);
@@ -520,6 +586,62 @@ class AvatarChoice {
 
   /// The image, relative to the daemon, as it returned it.
   final String url;
+}
+
+/// An installed extension (`GET /extensions`).
+class InstalledExtension {
+  const InstalledExtension(this.id, this.name, this.version, this.state);
+
+  factory InstalledExtension.from(api.ExtensionOut e) =>
+      InstalledExtension(e.id, e.name, e.version, e.state.json ?? '');
+
+  final String id;
+  final String name;
+  final String version;
+
+  /// `installed`, `running`, `stopped` or `failed`; empty for a state this app does not know.
+  final String state;
+}
+
+/// A setting of an extension (`GET /extensions/{id}/settings`), with the value it has now.
+class ExtensionSetting {
+  const ExtensionSetting({
+    required this.id,
+    required this.type,
+    required this.label,
+    required this.value,
+    this.min,
+    this.max,
+    this.choices = const [],
+  });
+
+  factory ExtensionSetting.from(api.ExtensionSetting s) => ExtensionSetting(
+    id: s.id,
+    type: s.type.json ?? '',
+    label: s.label,
+    value: s.value is num ? (s.value as num).toDouble() : '${s.value}',
+    min: s.min?.toDouble(),
+    max: s.max?.toDouble(),
+    choices: [for (final c in s.choices) (c.value, c.label)],
+  );
+
+  final String id;
+
+  /// `text`, `number` or `choice`.
+  final String type;
+
+  /// Written by the author of the extension: shown as plain text.
+  final String label;
+
+  /// A [double] for a `number`, a [String] for a `text` or a `choice`.
+  final Object value;
+
+  /// The bounds of a `number`, null when there is none.
+  final double? min;
+  final double? max;
+
+  /// The choices of a `choice` as `(value, label)`, in the order of the manifest.
+  final List<(String, String)> choices;
 }
 
 abstract class DaemonClient {
@@ -632,6 +754,13 @@ abstract class DaemonClient {
   Future<void> deleteProfile(int id, {String? code});
   Future<List<AvatarChoice>> avatars();
 
+  /// The home-screen cards of the running extensions (`GET /widgets`).
+  Future<List<HomeWidget>> widgets();
+
+  /// Runs the action [actionId] of the card of [extensionId]; returns once the daemon asked the
+  /// extension for its card again, so [widgets] then gives the new one.
+  Future<void> runWidgetAction(String extensionId, String actionId);
+
   /// The subtitle files next to the video of library media [mediaId].
   Future<List<SubtitleFile>> subtitles(int mediaId);
 
@@ -647,6 +776,20 @@ abstract class DaemonClient {
 
   /// Saves [style] for profile [id]: its four `subtitle_*` keys, the other settings stay as they are.
   Future<void> saveSubtitleStyle(int id, SubtitleStyle style);
+
+  /// The installed extensions, by name.
+  Future<List<InstalledExtension>> extensions();
+
+  /// The settings of extension [id], in the order of its manifest.
+  Future<List<ExtensionSetting>> extensionSettings(String id);
+
+  /// Gives setting [settingId] of extension [id] the [value] (a [String] or a [double]); the other
+  /// settings stay as they are. Throws [DaemonException] with the daemon's reason when it refuses.
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  );
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -1064,6 +1207,20 @@ class HttpDaemonClient implements DaemonClient {
   ];
 
   @override
+  Future<List<HomeWidget>> widgets() async => [
+    for (final w in (await _send(_api.extensions.listWidgets)).items)
+      HomeWidget.from(w, _absolute),
+  ];
+
+  @override
+  Future<void> runWidgetAction(String extensionId, String actionId) => _send(
+    () => _api.extensions.runWidgetAction(
+      extensionId: extensionId,
+      actionId: actionId,
+    ),
+  );
+
+  @override
   Future<List<SubtitleFile>> subtitles(int mediaId) async => [
     for (final f in await _send(
       () => _api.catalogue.listSubtitles(mediaId: mediaId),
@@ -1114,6 +1271,32 @@ class HttpDaemonClient implements DaemonClient {
         'subtitle_background': style.background.hex,
         'subtitle_delay_ms': style.delay.inMilliseconds,
       },
+    ),
+  );
+
+  @override
+  Future<List<InstalledExtension>> extensions() async => [
+    for (final e in (await _send(_api.extensions.listExtensions)).items)
+      InstalledExtension.from(e),
+  ];
+
+  @override
+  Future<List<ExtensionSetting>> extensionSettings(String id) async => [
+    for (final s in (await _send(
+      () => _api.extensions.extensionSettings(extensionId: id),
+    )).items)
+      ExtensionSetting.from(s),
+  ];
+
+  @override
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  ) => _send(
+    () => _api.extensions.changeExtensionSettings(
+      extensionId: id,
+      body: {settingId: value},
     ),
   );
 
