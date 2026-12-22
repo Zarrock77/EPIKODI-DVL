@@ -154,7 +154,11 @@ class Tmdb:
     def movie(self, title: str, year: int | None) -> Details | None:
         """Search then details (two calls); None when TMDB has no such movie."""
         movie_id = self._search("movie", title, year)
-        body = None if movie_id is None else self._get(f"/movie/{movie_id}", append_to_response="credits,release_dates")
+        return None if movie_id is None else self.movie_details(movie_id)
+
+    def movie_details(self, movie_id: int) -> Details | None:
+        """The details of a movie by its TMDB id (one call, also to refresh it); None when TMDB has none."""
+        body = self._get(f"/movie/{movie_id}", append_to_response="credits,release_dates")
         if body is None or not isinstance(body.get("id"), int):  # a details answer without its id: skip it
             return None
         certifications = {
@@ -169,8 +173,11 @@ class Tmdb:
     def series(self, title: str, year: int | None) -> Details | None:
         """Search then details (two calls); None when TMDB has no such series."""
         series_id = self._search("tv", title, year)
-        extra = "credits,content_ratings"
-        body = None if series_id is None else self._get(f"/tv/{series_id}", append_to_response=extra)
+        return None if series_id is None else self.series_details(series_id)
+
+    def series_details(self, series_id: int) -> Details | None:
+        """The details of a series by its TMDB id (one call, also to refresh it); None when TMDB has none."""
+        body = self._get(f"/tv/{series_id}", append_to_response="credits,content_ratings")
         if body is None or not isinstance(body.get("id"), int):
             return None
         certifications = {

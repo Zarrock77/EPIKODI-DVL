@@ -5,7 +5,8 @@ Part of the [daemon documentation](README.md).
 After each index run, the daemon asks TheMovieDB (TMDB) for the details of the movies and series it
 recognised, and stores them in the [database](database.md): synopsis, runtime, genres, main cast,
 rating, age rating, and the poster and backdrop, whose files go to the [image cache](image-cache.md).
-Nobody has to ask for it, and a client never waits for TMDB.
+Nobody has to ask for it, and a client never waits for TMDB. The data is refreshed before it is 6
+months old, and deleted if it could not be ([how long it is kept](#how-long-tmdb-data-is-kept)).
 
 ## Provider and key
 
@@ -36,18 +37,20 @@ episodes when one of its items carries TMDB data. It is `null` otherwise. A scre
 ## When an item is asked
 
 The job runs at the end of an index run (`POST /sources/{id}/index`), in the background, for the
-source just indexed. Each catalogue row has a `match`:
+source just indexed, and when the [daily check](#how-long-tmdb-data-is-kept) finds work in a source.
+Each catalogue row has a `match`:
 
 | `match` | Meaning | Asked again? |
 |---|---|---|
 | `NULL` | Not asked yet | Yes, at the next run |
-| `auto` | Found on TMDB | No |
-| `none` | TMDB has nothing for this title | No, unless the file is renamed to another title, or corrected by the user (#104) |
-| `manual` | Corrected by the user (#104) | No |
+| `auto` | Found on TMDB | By its TMDB id once its data is 150 days old |
+| `none` | TMDB has nothing for this title | When the file is renamed to another title, corrected by the user (#104), or 180 days later |
+| `manual` | Corrected by the user (#104) | By its TMDB id once its data is 150 days old |
 
 - A movie whose file is renamed to another title or year goes back to `NULL`. A rename that keeps
   the title and the year changes nothing.
-- A `locked` row (a user correction) is never written, even when its `match` is `NULL`.
+- A `locked` row (a user correction) is never searched, even when its `match` is `NULL`. A refresh
+  only changes its TMDB details, never its title, year or TMDB id.
 - Movies are asked once per distinct title and year: two files of the same movie make one lookup.
 - Series are asked once each. Then each season of a found series is asked in **one call**, which
   gives all its episodes (never one call per episode). A season is asked again only when an
@@ -61,6 +64,36 @@ kept for good. A result or a details answer without its id is skipped.
 
 Calls go one after the other: a search, then the details (with the credits and the age ratings in
 the same call) for a movie or a series, and one call per season.
+
+## How long TMDB data is kept
+
+The TMDB terms forbid keeping their data more than 6 months. The decision and its reasons are in
+[ADR 0011](../adr/0011-keeping-tmdb-data-6-months-at-most.md); the limits are in
+`mediad/library/freshness.py`.
+
+- **Dates**: each movie, series and season row has a `fetched_at` (ISO 8601 UTC), the time of the run
+  that last asked TMDB for it, found or not. Episodes follow their season. Images have their own
+  ([image cache](image-cache.md#how-long-tmdb-images-are-kept)). Data from before migration `0014`
+  is dated 2026-10-19, the start of the project, never later than its real date.
+- **Daily check**: at startup, then every 24 hours while the daemon runs, it first deletes what is
+  too old, then starts an enrichment run in each source that holds data fetched more than **150 days**
+  ago, or items still to ask (a run that stopped, a deletion). A source being indexed is skipped: its
+  index starts its own run. Without a token only the deletion happens.
+- **Refresh**: a found movie or series (`auto`, `manual`) is asked by its TMDB id, one call and no
+  search, so a refresh never changes the match. Each season is asked again in one call. The run then
+  downloads both sizes of each image again. A row renamed or corrected during the call is left as
+  it is. When TMDB no longer has the id, the data stays until it expires.
+- **Deletion after 180 days** (shorter than any 6 months), also without internet or token: the
+  details, genres and cast go, and the genre names no movie, series or album uses any more. An
+  unlocked movie or series goes back to `match` `NULL` and loses its TMDB id: the next run searches it
+  again by its title. A correction keeps its title, year, TMDB id and `match`, and the next run
+  refreshes it by that id. Seasons lose their title, synopsis and poster, and their episodes take
+  back the title of their file name. The image files go too.
+- **Kept**: titles and years read from the files, playback progress, profiles, sources. A season or
+  an episode that TMDB no longer lists loses its TMDB data at once.
+
+After a deletion the library shows the names of the files and the gradient posters; without an age
+rating, a film is hidden from child profiles ([profiles](profiles.md#what-a-child-profile-sees)).
 
 ## Failures
 
@@ -85,7 +118,8 @@ progress:
 "enrichment": {"state": "done", "matched": 5, "not_found": 2, "left": 0}
 ```
 
-`matched` and `not_found` count the lookups of the last run, `left` the lookups still to do.
+`matched` and `not_found` count the lookups of the last run (a refresh whose id TMDB no longer has
+counts as not found), `left` the lookups still to do, refreshes included.
 
 | `state` | Meaning |
 |---|---|
@@ -103,8 +137,9 @@ runs, `enrichment` is still the one of the run before. The desktop app writes th
 ## Stored data
 
 The columns are in the [data model](data-model.md): `overview`, `runtime_ms`, `age_rating`,
-`rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id` and `match` on `movie` and `series`;
-`title`, `overview`, `poster_image_id` and `match` on `season`; `overview`, `air_date` and `tmdb_id` on `episode`;
+`rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match` and `fetched_at` on `movie` and
+`series`; `title`, `overview`, `poster_image_id`, `match` and `fetched_at` on `season`; `overview`,
+`air_date` and `tmdb_id` on `episode`;
 the `genre`, `movie_genre`, `series_genre`, `movie_cast` and `series_cast` tables. Titles read from
 the file names are kept for movies and series (they decide how the library is sorted and grouped);
 episodes take the TMDB title.
@@ -116,9 +151,16 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 ## Code and tests
 
 - `mediad/library/tmdb.py`: `Tmdb` (search, movie, series and season details) and `age_rating`.
-- `mediad/library/enrich.py`: what is pending, the run, and the writes (one short transaction per
-  item, on the event loop thread like the index).
-- `mediad/api/app.py`: starts the run after an index run and keeps its progress.
+- `mediad/library/enrich.py`: what is pending or old, the run, the writes (one short transaction per
+  item, on the event loop thread like the index), and `expire`.
+- `mediad/library/freshness.py`: the 150 and 180 days, the daily interval, the form of the dates.
+- `mediad/api/app.py`: starts the run after an index run and at the daily check (`keep_fresh`, from
+  the lifespan), and keeps its progress. `create_app` takes the wall clock (`wall_clock`) the tests
+  replace.
+- `daemon/tests/test_freshness.py`, with a fake clock: what is due, a refresh by id without a scan
+  (no search, the images again, an episode TMDB dropped), a correction refreshed, TMDB unreachable
+  until the deletion and the data back afterwards, the deletion without a token, the progress kept,
+  a genre an album uses, the image refresh and deletion, and migration `0014`.
 - `daemon/tests/test_enrich.py`, with the fake TMDB of `daemon/tests/tmdb_mock.py`: several results
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks
@@ -131,8 +173,10 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 
 - No retry inside a run beyond one short `429` wait, and no rate limiting beyond calls one after the
   other: the next index run asks what is left.
-- shortcut: `none` is never asked again on its own, even if TMDB adds the title later: only a rename
-  to another title, or a user correction (#104), asks again.
-- The state is in memory: after a restart, an `unavailable` or `failed` run is `idle` again, and the
-  lookups it left are only asked at the next index run.
+- shortcut: `none` is not asked again before it expires, 180 days later, even if TMDB adds the title
+  meanwhile: a rename to another title, or a user correction (#104), asks sooner.
+- The state is in memory: after a restart, an `unavailable` or `failed` run is `idle` again; the
+  lookups it left are asked at the next startup, daily check or index run.
+- The daily check only runs while DVL is open (ADR 0007): data of a DVL closed for more than 180 days
+  is deleted at its next start, then asked again right away when TMDB answers.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.

@@ -17,7 +17,8 @@ metadata itself is in the [database](database.md) (see [enrichment.md](enrichmen
    for each row that misses a file: `w185` (thumbnail, for lists) and `w780` (large, for detail
    screens). Nothing is resized in the daemon. A file is named after the SHA-256 of its URL plus its
    extension, and is written to a temporary name first, so a half written file is never served. A
-   file already on disk is not downloaded again.
+   file already on disk is not downloaded again, until it is 150 days old
+   ([below](#how-long-tmdb-images-are-kept)).
 3. **Serve.** `GET /images/{id}?size=thumb|large` sends the file and marks the image used
    (`last_used_at`).
 4. **Evict.** Above the cap, the least recently used images lose their files (see below).
@@ -70,6 +71,22 @@ the id is an integer and the size one of two words, so no request can read anoth
   The downloads go from the most recently used image to the oldest, and stop when the cache is full
   and holds nothing older: an image nobody asked for is not fetched only to be evicted again.
 
+## How long TMDB images are kept
+
+The TMDB terms forbid keeping their data, images included, more than 6 months
+([ADR 0011](../adr/0011-keeping-tmdb-data-6-months-at-most.md)).
+
+- `image.fetched_at` is the time of the run that downloaded the files of a row (`NULL` while it has
+  none). Files from before migration `0014` are dated 2026-10-19, the start of the project.
+- **Refresh**: a download run fetches again both sizes of each image older than **150 days**, like a
+  missing one: the new file replaces the old one, and `fetched_at` moves on. A size the host no longer
+  gives loses its old file, so no file stays that no row knows of.
+- **Deletion after 180 days**: the [daily check](enrichment.md#how-long-tmdb-data-is-kept) deletes the
+  files of each image not refreshed in time, as an eviction does: the row stays without files, so the
+  items keep pointing to it and it answers `404`, until a download fetches it again.
+- Only TMDB images are dated and deleted (their URL starts with `https://image.tmdb.org/`): a cover
+  read from an audio file is not TMDB's and never expires.
+
 ## Failures
 
 - A host that cannot be reached, times out or answers `5xx` stops the downloads of the run: one
@@ -86,7 +103,8 @@ the id is an integer and the size one of two words, so no request can read anoth
 
 ## Code and tests
 
-- `mediad/library/images.py`: `link`, `download`, `evict`, `file_for`.
+- `mediad/library/images.py`: `link`, `download`, `evict`, `expire`, `file_for`.
+- `mediad/migrations/0014_tmdb_fetched_at.sql`: `fetched_at`.
 - `mediad/library/tmdb.py`: `image_url` and `image_sizes` (the TMDB URLs of each size).
 - `mediad/migrations/0009_images.sql`: the `image` table; the file paths of `0007` become image rows.
 - `mediad/api/catalogue.py`: the route and the image URLs of the catalogue answers.
@@ -95,7 +113,8 @@ the id is an integer and the size one of two words, so no request can read anoth
   database, the migration, the eviction order, the rows that stay, an evicted image that comes back,
   the eviction at startup, the route on the event loop, a body that is not an image or is too large,
   a download cut halfway (no `.part` left), one size deleted while the other could not be, and two
-  sources enriched at the same time.
+  sources enriched at the same time. `daemon/tests/test_freshness.py`: an old image downloaded again,
+  a size the host dropped, only TMDB images deleted after 180 days.
 
 ## Known limits
 

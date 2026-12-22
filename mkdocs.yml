@@ -156,6 +156,7 @@ nav:
       - adr/0008-share-credential-storage.md
       - adr/0009-network-share-protocol.md
       - adr/0010-shipping-a-tmdb-token.md
+      - adr/0011-keeping-tmdb-data-6-months-at-most.md
   - Extensions:
       - extensions/README.md
       - extensions/package-format.md

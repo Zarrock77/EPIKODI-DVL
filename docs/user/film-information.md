@@ -55,6 +55,16 @@ The sources page says why, under each source:
 | Information incomplete: some of it could not be fetched from TMDB | Check the internet connection and that the token was copied whole, then « Scan again » later. What was already fetched is kept |
 | Information and posters up to date, but a film has none | TMDB does not know the title DVL reads in the name of the file. Rename the file with the title and the year, such as `Sintel (2010).mkv`, then « Scan again » |
 
-Without internet, DVL keeps working with what it already fetched.
+Without internet, DVL keeps working with what it already fetched, for up to 6 months (see below).
+
+## Information kept 6 months at most
+
+TMDB lets DVL keep its information 6 months at most. DVL fetches it again on its own before then,
+while it is open and connected to the internet: there is nothing to do.
+
+If DVL could not reach TMDB for 6 months (no internet, or a token TMDB refuses), it removes the
+posters, synopses and ratings. The films and series keep the names of their files, and you keep where
+you stopped in each of them. A film that loses its age rating is hidden from child profiles until it
+gets one again. Everything comes back on its own once DVL reaches TMDB again.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

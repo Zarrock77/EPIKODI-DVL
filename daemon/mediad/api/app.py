@@ -34,10 +34,11 @@ from ..config import Settings
 from ..db import open_database
 from ..extensions.manager import ExtensionManager
 from ..extensions.runtime import find_deno
-from ..library import images, local, music, tmdb
+from ..library import enrich, images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
+from ..library.freshness import CHECK_EVERY, KEEP_AT_MOST, REFRESH_AFTER, stamp, utc_now
 from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
@@ -279,6 +280,7 @@ def create_app(
     port: int = 8000,
     image_cache_bytes: int = Settings.image_cache_mb * MB,
     deno: Path | None = None,  # MEDIAD_DENO; None: next to mediad, else daemon/bin (extensions/runtime.py)
+    wall_clock: Callable[[], datetime] = utc_now,  # the dates of the TMDB data (ADR 0011)
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None).
 
@@ -309,13 +311,15 @@ def create_app(
             await registrar.register({"api": str(API_VERSION), "id": daemon_id})
         # The extensions that were running before the stop, in the background: /health never waits for them.
         starting = asyncio.create_task(extensions.startup())
+        fresh = asyncio.create_task(keep_fresh())  # the TMDB data, at startup then every day (ADR 0011)
         try:
             yield
         finally:
             if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
-            starting.cancel()
-            await asyncio.gather(starting, return_exceptions=True)
+            for task in (starting, fresh):
+                task.cancel()
+            await asyncio.gather(starting, fresh, return_exceptions=True)
             await extensions.shutdown()
             db.close()
             if not db_path:  # in memory: the extension folders were temporary too
@@ -372,8 +376,9 @@ def create_app(
             while (current := indexing.get(source_id)) is not None:  # None: the source was removed
                 progress = current.enrichment = EnrichmentProgress(state="running")
                 outcome = "failed"  # published once the images are there too: a client then reads the library again
+                moment = wall_clock()
                 try:
-                    await enrich_source(db, source_id, api, progress)
+                    await enrich_source(db, source_id, api, progress, stamp(moment), stamp(moment - REFRESH_AFTER))
                     outcome = "done"
                 except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
                     outcome = "unavailable"
@@ -386,7 +391,7 @@ def create_app(
                         # A second source waits here, then finds the files the first one fetched.
                         async with image_lock:
                             if outcome == "done" and not await images.download(
-                                db, http, image_folder, image_cache_bytes
+                                db, http, image_folder, image_cache_bytes, moment
                             ):
                                 outcome = "unavailable"
                             images.evict(db, image_folder, image_cache_bytes)
@@ -401,6 +406,32 @@ def create_app(
                 if source_id not in enrich_again:
                     return
                 enrich_again.discard(source_id)
+
+    def expire_old() -> None:
+        """Delete the TMDB data and image files that could not be refreshed within 6 months (ADR 0011)."""
+        before = stamp(wall_clock() - KEEP_AT_MOST)
+        rows = enrich.expire(db, before)
+        files = images.expire(db, image_folder, before) if image_folder else 0
+        if rows or files:
+            log.info("TMDB data older than 6 months deleted: %d rows, %d images", rows, files)
+
+    async def keep_fresh() -> None:
+        """At startup, then every day: delete what is too old, then ask TMDB for what is old or still to ask.
+
+        A source being indexed is left out: its index starts its enrichment when it ends.
+        """
+        while True:
+            try:
+                expire_old()
+                old = stamp(wall_clock() - REFRESH_AFTER)
+                for (source_id,) in db.execute("SELECT CAST(id AS TEXT) FROM source").fetchall():
+                    running = indexing.get(source_id, IndexProgress()).state == "running"
+                    if tmdb_token and not running and count_pending(db, source_id, old):
+                        indexing.setdefault(source_id, IndexProgress())
+                        await run_enrichment(source_id)
+            except Exception:
+                log.exception("the daily check of the TMDB data failed")
+            await asyncio.sleep(CHECK_EVERY.total_seconds())
 
     # The routes that touch `db` are async: the database stays on the event loop thread.
 

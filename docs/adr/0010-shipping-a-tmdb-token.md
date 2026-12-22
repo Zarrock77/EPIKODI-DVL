@@ -119,9 +119,9 @@ Steps:
 5. On a computer without `TMDB_READ_TOKEN`, a member installs the new package, scans a source and
    checks that the posters appear.
 6. The new packages go to users like the others (ADR 0007). Installing over the old version keeps the
-   library, the profiles and the progress. Users then choose « Scan again » on each source: the
-   lookups left after a refused token are only asked at the next scan
-   ([enrichment](../daemon/enrichment.md#known-limits)).
+   library, the profiles and the progress. The lookups left after a refused token are asked at the
+   first start of the new version, or at once with « Scan again » on a source
+   ([enrichment](../daemon/enrichment.md#how-long-tmdb-data-is-kept)).
 
 Packages built before the change keep the old token: they get new information only while TMDB
 accepts it.

@@ -324,7 +324,7 @@ def test_a_rename_during_the_lookup_wins():
     _catalogue(db, "/Films/Sintel.2010.mkv", "f1")
     (movie_id,) = db.execute("SELECT id FROM movie").fetchone()
     _catalogue(db, "/Films/Spring (2019).mkv", "f1")  # renamed while TMDB answered for Sintel
-    enrich._save_movies(db, [movie_id], "Sintel", 2010, tmdb.Details(tmdb_id=45745, overview="Sintel"))
+    enrich._save_movies(db, [movie_id], "Sintel", 2010, tmdb.Details(tmdb_id=45745, overview="Sintel"), "2027-01-01")
     assert db.execute("SELECT title, match, overview FROM movie").fetchall() == [("Spring", None, None)]
 
 
