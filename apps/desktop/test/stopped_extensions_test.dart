@@ -4,15 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/components.dart' show DvlButton;
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/event_link.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
+import 'package:salon_desktop/poster_row.dart' show PosterRow;
 import 'package:salon_desktop/stopped_extensions.dart';
 
 import 'app_shell_test.dart' show focusedLabel, focusedTile, openSection, press;
 import 'fake_client.dart';
+import 'home_section_test.dart' show focusedOn;
 import 'home_widgets_test.dart' as cards show weather;
 import 'semantics_check.dart';
 
@@ -430,6 +433,46 @@ void main() {
             extension(letter * 40, reason: 'invalid_messages'),
         ]);
         expect(tester.takeException(), isNull);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'the buttons of Home scroll out from behind a message at 150 % text',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await open(tester);
+        await stop(tester, [extension('Weather', reason: 'crashed')]);
+
+        // Down to the last row, then up again: each one is in the part of the rows that shows.
+        final rows = find
+            .ancestor(
+              of: find.byType(PosterRow).first,
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        final area = find
+            .ancestor(of: rows, matching: find.byType(CustomScrollView))
+            .first;
+        for (final (key, section) in [
+          (LogicalKeyboardKey.arrowDown, 'Music'),
+          (LogicalKeyboardKey.arrowDown, 'Podcasts'),
+          (LogicalKeyboardKey.arrowDown, 'Extensions'),
+          (LogicalKeyboardKey.arrowUp, 'Podcasts'),
+          (LogicalKeyboardKey.arrowUp, 'Music'),
+        ]) {
+          final button = find.widgetWithText(DvlButton, 'Open $section');
+          for (var i = 0; i < 6 && !focusedOn(tester, 'Open $section'); i++) {
+            await tester.sendKeyEvent(key);
+            await tester.pumpAndSettle();
+          }
+          expect(focusedOn(tester, 'Open $section'), isTrue, reason: section);
+          final rect = tester.getRect(button);
+          final shown = tester.getRect(rows).intersect(tester.getRect(area));
+          expect(rect.top, greaterThanOrEqualTo(shown.top), reason: section);
+          expect(rect.bottom, lessThanOrEqualTo(shown.bottom), reason: section);
+        }
       },
       variant: windows,
     );
