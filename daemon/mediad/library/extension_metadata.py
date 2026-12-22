@@ -22,6 +22,10 @@ log = logging.getLogger("mediad.extensions")
 Kind = Literal["movie", "series"]
 Call = Callable[[str, str, dict], Awaitable[Any]]  # ExtensionManager.call: extension id, method, parameters
 
+# How many times an extension started (`ask_again`). A search that sees it change asks the providers once more:
+# the one that started may know its title, and the reset of `ask_again` did not cover a title being searched.
+_starts = 0
+
 
 class CastMember(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -84,29 +88,32 @@ async def find(
 ) -> Details | None:
     """Ask the metadata extensions one after the other; the details of the first candidate of the right year."""
     params = {"kind": kind, "title": title, "year": year, "language": language}
-    failed = []
-    for extension_id, name in providers(db):
-        try:
-            found, notice = await candidates(db, call, extension_id, params)
-        except ValidationError:
-            log.warning("extension %s: metadata.search did not answer a list of candidates", extension_id)
-            continue
-        except ExtensionError as exc:  # stopped, or broken
-            failed.append((extension_id, exc))
-            continue
-        best = of_year(found, year, lambda c: str(c.year))
-        if best is not None:
-            return Details(
-                tmdb_id=None,
-                overview=best.overview,
-                age_rating=best.age_rating,
-                rating=best.rating,
-                genres=best.genres,
-                cast=[(member.name, member.character) for member in best.cast],
-                poster_url=best.poster,
-                extension_id=extension_id,
-                attribution=notice or f"Information given by the extension {name}.",
-            )
+    while True:
+        starts, failed = _starts, []
+        for extension_id, name in providers(db):
+            try:
+                found, notice = await candidates(db, call, extension_id, params)
+            except ValidationError:
+                log.warning("extension %s: metadata.search did not answer a list of candidates", extension_id)
+                continue
+            except ExtensionError as exc:  # stopped, or broken
+                failed.append((extension_id, exc))
+                continue
+            best = of_year(found, year, lambda c: str(c.year))
+            if best is not None:
+                return Details(
+                    tmdb_id=None,
+                    overview=best.overview,
+                    age_rating=best.age_rating,
+                    rating=best.rating,
+                    genres=best.genres,
+                    cast=[(member.name, member.character) for member in best.cast],
+                    poster_url=best.poster,
+                    extension_id=extension_id,
+                    attribution=notice or f"Information given by the extension {name}.",
+                )
+        if _starts == starts:
+            break
     for extension_id, exc in failed:  # no await from here to the write of "not found": `ask_again` sees both
         if db.execute(
             "UPDATE extension SET titles_missed = 1 WHERE id = ? AND titles_missed = 0", (extension_id,)
@@ -116,7 +123,12 @@ async def find(
 
 
 def ask_again(db: sqlite3.Connection, extension_id: str) -> bool:
-    """Make the titles nobody knew pending again, if `extension_id` is a provider that missed some."""
+    """Make the titles nobody knew pending again, if `extension_id` is a provider that missed some.
+
+    Called each time an extension starts: a search that is running then asks the providers again.
+    """
+    global _starts
+    _starts += 1
     missed = db.execute("SELECT 1 FROM extension WHERE id = ? AND titles_missed = 1", (extension_id,)).fetchone()
     if missed is None or extension_id not in dict(providers(db)):
         return False

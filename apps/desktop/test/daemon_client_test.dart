@@ -122,11 +122,13 @@ void main() {
                 'stream_url': '/sources/1/stream?path=/Films/Spring.mp4',
                 'added_at': '2026-11-20T10:00:00Z',
                 'progress': unwatched,
+                'poster': '/images/3?size=thumb',
               },
             ],
             'total': 120,
             'limit': 50,
             'offset': 50,
+            'attribution': 'The TMDB notice.',
           }, 200),
           _ => reply({
             'items': [
@@ -159,7 +161,12 @@ void main() {
       'http://d:8000/sources/1/stream?path=/Films/Spring.mp4',
     );
 
-    final series = (await client.series(offset: 0, limit: 50)).items.single;
+    expect(movie.poster, 'http://d:8000/images/3?size=thumb');
+    expect(movies.attribution, 'The TMDB notice.');
+
+    final allSeries = await client.series(offset: 0, limit: 50);
+    final series = allSeries.items.single;
+    expect((series.poster, allSeries.attribution), (null, null));
     expect(
       (series.id, series.title, series.year, series.mediaId),
       (7, 'Demo Show', 2019, null),
@@ -364,16 +371,24 @@ void main() {
                 'watched': false,
               },
               'updated_at': '2026-11-25T20:00:00Z',
+              'poster': '/images/7?size=thumb',
             },
           ],
           'total': 2,
           'limit': 20,
           'offset': 0,
+          'attribution': 'The TMDB notice.',
         }, 200);
       }),
     );
 
-    final [episode, movie] = await client.continueWatching(limit: 20);
+    final resume = await client.continueWatching(limit: 20);
+    final [episode, movie] = resume.items;
+    expect(resume.attribution, 'The TMDB notice.');
+    expect(
+      (episode.poster, movie.poster),
+      (null, 'http://d:8000/images/7?size=thumb'),
+    );
 
     expect(
       (episode.isEpisode, episode.title, episode.season, episode.episode),
@@ -519,6 +534,164 @@ void main() {
     expect(calls, 2);
   });
 
+  test('the cards of the extensions are read with absolute image URLs, and an action is posted', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path}');
+        if (request.method == 'POST') return reply('', 204);
+        final none = {
+          'style': null,
+          'text': null,
+          'name': null,
+          'label': null,
+          'url': null,
+          'value': null,
+          'unit': null,
+          'id': null,
+        };
+        return reply({
+          'items': [
+            {
+              'extension_id': 'org.dvl.weather',
+              'name': 'Weather',
+              'updated_at': '2026-12-17T10:00:00+00:00',
+              'stale': true,
+              'blocks': [
+                {...none, 'type': 'text', 'style': 'title', 'text': 'Lyon'},
+                {
+                  ...none,
+                  'type': 'image',
+                  'label': 'Sky',
+                  'url': '/extensions/org.dvl.weather/assets/sky.png',
+                },
+                {...none, 'type': 'action', 'label': 'Next', 'id': 'next'},
+              ],
+            },
+          ],
+        }, 200);
+      }),
+    );
+
+    final card = (await client.widgets()).single;
+    await client.runWidgetAction('org.dvl.weather', 'next');
+
+    expect(
+      (card.extensionId, card.name, card.stale),
+      ('org.dvl.weather', 'Weather', true),
+    );
+    final [title, image, action] = card.blocks;
+    expect((title.type, title.style, title.text), ('text', 'title', 'Lyon'));
+    expect(
+      image.imageUrl,
+      'http://d:8000/extensions/org.dvl.weather/assets/sky.png',
+    );
+    expect((action.actionId, action.label), ('next', 'Next'));
+    expect(calls, [
+      'GET /widgets',
+      'POST /widgets/org.dvl.weather/actions/next',
+    ]);
+  });
+
+  test('extensions are listed, their settings read as numbers and choices, and one changed with PATCH', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path} ${request.data}');
+        if (request.method == 'PATCH') return reply({'items': []}, 200);
+        if (request.path == '/extensions') {
+          return reply({
+            'items': [
+              {
+                'id': 'org.dvl.weather',
+                'name': 'Weather',
+                'version': '1.2.0',
+                'type': 'widget',
+                'state': 'failed',
+                'permissions': <String>[],
+              },
+            ],
+          }, 200);
+        }
+        return reply({
+          'items': [
+            {
+              'id': 'refresh',
+              'type': 'number',
+              'label': 'Refresh',
+              'value': 15, // JSON has no « 15.0 »: still a double here
+              'default': 30,
+              'min': 5,
+              'max': 60,
+            },
+            {
+              'id': 'units',
+              'type': 'choice',
+              'label': 'Units',
+              'value': 'metric',
+              'default': 'metric',
+              'choices': [
+                {'value': 'metric', 'label': 'Metric'},
+                {'value': 'imperial', 'label': 'Imperial'},
+              ],
+            },
+          ],
+        }, 200);
+      }),
+    );
+
+    final weather = (await client.extensions()).single;
+    final [refresh, units] = await client.extensionSettings(weather.id);
+    await client.changeExtensionSetting(weather.id, 'units', 'imperial');
+
+    expect(
+      (weather.name, weather.version, weather.state),
+      ('Weather', '1.2.0', 'failed'),
+    );
+    expect((refresh.value, refresh.min, refresh.max), (15.0, 5.0, 60.0));
+    expect(refresh.value, isA<double>());
+    expect(units.choices, [('metric', 'Metric'), ('imperial', 'Imperial')]);
+    expect(calls, [
+      'GET /extensions null',
+      'GET /extensions/org.dvl.weather/settings null',
+      'PATCH /extensions/org.dvl.weather/settings {units: imperial}',
+    ]);
+  });
+
+  test(
+    'a refused setting reports the reason the daemon gives for it',
+    () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter(
+          (_) => reply({
+            'detail': [
+              {
+                'type': 'setting',
+                'loc': ['body', 'refresh'],
+                'msg': 'must be at most 120',
+              },
+            ],
+            'code': 'invalid_body',
+          }, 422),
+        ),
+      );
+
+      await expectLater(
+        client.changeExtensionSetting('org.dvl.weather', 'refresh', 500.0),
+        throwsA(
+          isA<DaemonException>()
+              .having((e) => e.message, 'message', 'must be at most 120')
+              .having((e) => e.code, 'code', 'invalid_body'),
+        ),
+      );
+    },
+  );
+
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
     final calls = <String>[];
     final client = HttpDaemonClient(
@@ -620,7 +793,11 @@ void main() {
           }, 200);
         }
         if (request.path.endsWith('/index')) {
-          return reply({'state': 'running', 'found': 4}, 200);
+          return reply({
+            'state': request.method == 'POST' ? 'running' : 'done',
+            'found': 4,
+            'enrichment': {'state': 'no_token', 'left': 3},
+          }, 200);
         }
         return reply([
           {
@@ -637,6 +814,8 @@ void main() {
 
     final source = (await client.sources()).single;
     final list = await client.folders(r'C:\');
+    final started = await client.startIndex('1');
+    final startCall = calls.last;
     final progress = await client.indexProgress('1');
     await client.removeSource('1');
 
@@ -648,7 +827,13 @@ void main() {
       (list.path, list.parent, list.folders.single.path),
       (r'C:\', null, r'C:\Films'),
     );
-    expect((progress.state, progress.found), ('running', 4));
+    expect(startCall, 'POST http://d/sources/1/index');
+    expect((started.state, started.indexing), ('running', true));
+    expect((progress.state, progress.found), ('done', 4));
+    expect(
+      (progress.enrichment.state, progress.enrichment.left),
+      ('no_token', 3),
+    );
     expect(calls.last, 'DELETE http://d/sources/1');
     expect(calls[1], contains('path=C%3A%5C'));
   });

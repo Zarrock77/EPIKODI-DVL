@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -158,7 +159,47 @@ class FakeDaemon implements HttpClientAdapter {
 
 /// A connector on [daemon] and [store].
 DaemonConnector connector(FakeDaemon daemon, FakeStore store) =>
-    DaemonConnector(store: store, httpAdapter: daemon);
+    DaemonConnector(store: store, httpAdapter: daemon, openSocket: openFake);
+
+/// The `snapshot` of a daemon where nothing happens.
+const idleSnapshot = {
+  'type': 'snapshot',
+  'seq': 0,
+  'player_connected': false,
+  'playback': null,
+  'volume': null,
+};
+
+/// An event socket without a network: [send] is what the daemon says.
+class FakeSocket extends Stream<dynamic> implements WebSocket {
+  final _messages = StreamController<dynamic>();
+
+  void send(Object json) => _messages.add(jsonEncode(json));
+
+  @override
+  StreamSubscription<dynamic> listen(
+    void Function(dynamic)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => _messages.stream.listen(onData, onError: onError, onDone: onDone);
+
+  @override
+  int? closeCode;
+
+  @override
+  Duration? pingInterval;
+
+  @override
+  Future<void> close([int? code, String? reason]) => _messages.close();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A daemon that answers the event socket with [idleSnapshot].
+Future<WebSocket> openFake(Uri url, Map<String, dynamic> headers) async =>
+    FakeSocket()..send(idleSnapshot);
 
 /// [home] in an app with the DVL theme, as `RemoteApp` builds it.
 Widget themed(Widget home) => MaterialApp(theme: dvlTheme(), home: home);

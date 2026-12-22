@@ -47,19 +47,60 @@ The switch is the one of ui-spec 6.8: a track of 84 × 44 with its knob (a check
 its state written at its left, « On » or « Off », so the state is never told by the knob or the
 colour alone. The row is read « Speech, switch, off » with its description as the hint.
 
+### Voice, speed and volume
+
+While « Speech » is on, three value pickers (ui-spec 6.8, as in [Subtitles](#subtitles)) follow the
+switch (#451):
+
+| Row | Values (Left, Right) | Default |
+|---|---|---|
+| Voice | Automatic, then the English voices of the system, by their short name (« Zira », « David ») | Automatic |
+| Speed | Very slow, Slow, Normal, Fast, Very fast | Normal |
+| Volume | 10 % to 100 % by 10; « The volume of the speech alone: the films keep theirs. » | 100 % |
+
+- **Automatic** is the English voice the app picks by itself (#446). With no English voice
+  installed, it is the only choice and the row says « No English voice is installed: one can be
+  added in the settings of the system. ».
+- Turned off, the speech hides the three rows (decision of the product owner, 2026-12-09); they come
+  back with their values when it is turned on. The focus stays on the switch both ways, and the
+  arrows never reach a hidden row.
+- A change applies at once and is announced with the row name and the new value (« Speed: Fast.
+  Setting applied. »), read with the new voice, speed and volume. It is saved in the device file
+  below; a file that cannot be written leaves the value applied until the app quits, and says so
+  under the rows, announced after the value.
+- The list of voices is asked from the system (`SystemVoice.englishVoices`, through
+  `BuiltInSpeech.voices`) once, when the page opens with the speech on or when it is turned on: the
+  rows do not wait for it, and the focus does not move when it comes. A list that cannot be read is
+  an empty one. Until then, a saved voice is shown by its full name. Once the list is
+  there, a saved voice that is no longer installed shows as « Automatic », the voice heard; it
+  stays saved, in case it comes back.
+- Each row is a slider for a screen reader: « Voice, Zira, slider », with the values Left and Right
+  would give. The value of a row takes at most half of it and wraps, so a long voice name does not
+  overflow at 150 % text.
+
 The setting belongs to **this device**, not to a profile and not to the daemon (`DeviceSettings`,
 `lib/device_settings.dart`): a blind person needs it before choosing a profile, and on the startup
-error screen, before the daemon answers. It is a small JSON file,
-`{"speech": true, "reduceAnimations": false}`, in the user's configuration folder:
-`%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json` (by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
-unreadable file gives the defaults, and so does a key that is not in it. Each change writes the whole
-file, with the other setting as it is. A file that cannot be written leaves the change on until the
+error screen, before the daemon answers. It is a small JSON file in the user's
+configuration folder: `%APPDATA%\DVL\device.json` on Windows, `$XDG_CONFIG_HOME/dvl/device.json`
+(by default `~/.config/dvl/device.json`) on Linux. It is read before the first screen; a missing or
+unreadable file gives the defaults. A file that cannot be written leaves the change on until the
 app quits, and says so under the rows, with an icon, announced (« The setting could not be saved:
 … »).
 
+The same file keeps the voice, the speed and the volume of the speech (#450, `VoiceOptions`), and
+« Reduce animations »:
+`{"speech": true, "voice": "Microsoft Zira Desktop", "speed": "fast", "volume": 80, "reduceAnimations": false}`.
+No `voice` is the automatic choice; `speed` is Very slow to Very fast (`verySlow`, `slow`, `normal`,
+`fast`, `veryFast`), `normal` by default; `volume` is 10 to 100 by 10, 100 by default. Each value
+missing or unknown gives its default and leaves the others, so the file of an older version
+(`{"speech": true}`) still works. Every change writes the whole file, with the other settings as they
+are: turning the speech off keeps the voice. Each save is written in one go, so quick changes (Left
+held on a picker) are saved in order and never mix. How the voice options are applied is in
+[screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis).
+
 ## Reduce animations
 
-Below Speech, a second switch row (user story #181, task #484): **Reduce animations**, « Nothing moves
+Below Speech and its voice options, a second switch row (user story #181, task #484): **Reduce animations**, « Nothing moves
 in the interface: every change is instant. The controls of the player stay on screen instead of hiding
 by themselves. », off by default. It is for a person whom movement makes unwell (WCAG 2.2, criterion
 2.3.3). It applies at once, « Setting applied. » is announced, and it is saved on this device with the
@@ -135,7 +176,7 @@ the theme and the subtitles of its own profile here without the code.
 | Opening Settings | Enter on the menu entry | The focus goes to the first row of the panel (« Speech »), as the specification asks (7, T20 to T27). |
 | Panel | Up, Down | Previous or next row. |
 | Panel | Left | To the open tab (not the tab nearest to the row); on a value picker, see below. |
-| Value picker (Subtitles) | Left, Right | The previous or next value; the focus stays on the row. At either end nothing happens. |
+| Value picker (Subtitles, speech) | Left, Right | The previous or next value; the focus stays on the row. At either end nothing happens. |
 | Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page, or shows a theme. |
 | Panel | Back | To the open tab. |
 | Tab list | Up, Down | Previous or next tab. |
@@ -154,7 +195,8 @@ focus the open tab: the default move of Left would go to the tab nearest to the 
 
 ## Look
 
-Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (canvas pixels):
+Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` and, for the setting
+row shared with the [extension pages](extensions.md), of `setting_row.dart` (canvas pixels):
 
 - Tab 360 wide, at least 59 high, radius 16, icon 28, gap 16, padding 24; the open tab has the
   `surface2` fill, a 6 × 36 marker bar in `accent` (radius 3) and a bold label. The other tabs have
@@ -164,7 +206,8 @@ Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (
   name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row.
 - Value picker (ui-spec 6.8, `ValuePicker` in `lib/components.dart`): « ‹ 125 % › » at the right of
   the row, chevrons 24 in `text`, the value bold in `accent`, gap 16. The chevron of an end is left
-  out, its room kept. A click on a chevron changes the value.
+  out, its room kept. A click on a chevron changes the value. The picker takes at most half the row:
+  a longer value (an extension's choice at a large text size) wraps between its chevrons.
 - Each section of the panel starts with an Eyebrow title (bold, upper case, letter spacing 3,
   `accent`).
 - The focus is the ring of ui-spec 6.1 (`FocusRing`, 5 px, 6 px away) around the whole row or tab.
@@ -206,6 +249,10 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
   of the system alone stops them too. `device_settings_test.dart` checks the file: read again after a
   restart, the other setting kept, a file of an older version;
 - turned on, the speech reads the switch at once; turned off, it is silent;
+- the voice, the speed and the volume, with a fake list of voices: shown only while the speech is
+  on, hidden and shown again with their values, the focus kept on the switch; Left and Right change
+  each one, saved, and the sentence heard with the new values; an empty list; a list that comes
+  late or that cannot be read; a saved voice no longer installed; a save that fails; a long voice name at 150 % text;
 - a setting that cannot be saved (Speech, « Reduce animations ») is written and announced, and still
   applies;
 - the list, each row named « Revoke <name> » with its position, the focus on « Pair a phone » once

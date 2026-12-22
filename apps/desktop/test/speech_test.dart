@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -19,7 +20,7 @@ String spokenFor(WidgetTester tester, Finder finder) =>
 void main() {
   // The real process, silent. A voice that no longer reads its input does not see it close either.
   test('the Windows voice still reads its input after the first sentence, and stops with the app', () async {
-    final voice = WindowsVoice(volume: 0);
+    final voice = WindowsVoice(() => const VoiceOptions(), silent: true);
     for (final text in ['Home, link', 'Veillée, button', 'Settings, link']) {
       await voice.speak(text);
       // Long enough for the voice to wait for the next line.
@@ -45,13 +46,216 @@ void main() {
     if (hasEnglish == 'True') expect(language, 'en');
   }, skip: Platform.isWindows ? false : 'the Windows voice only');
 
-  test('speech-dispatcher is asked for an English voice', () {
-    expect(speechDispatcherArguments('Home, link'), [
-      '--language',
-      'en',
-      '--',
-      'Home, link',
-    ]);
+  // A change of voice and speed between two sentences, without a restart; a voice that is not
+  // installed gives the automatic one.
+  test(
+    'the Windows voice takes the options of each sentence, silently',
+    () async {
+      var options = const VoiceOptions();
+      final voice = WindowsVoice(() => options, silent: true);
+      final used = <String>[];
+      voice.used.listen(used.add);
+      Future<void> say(VoiceOptions next) async {
+        options = next;
+        final count = used.length;
+        await voice.speak('Home, link');
+        while (used.length == count) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+      }
+
+      final installed = await voice.englishVoices();
+      expect(
+        installed.map((v) => v.label),
+        everyElement(isNot(contains('Microsoft'))),
+      );
+
+      await say(const VoiceOptions());
+      final automatic = used.last.split('|').first;
+      expect(used.last, '$automatic|0|0');
+      if (installed.isNotEmpty) {
+        final chosen = installed.last.name;
+        await say(
+          VoiceOptions(voice: chosen, speed: SpeechSpeed.fast, volume: 50),
+        );
+        expect(used.last, '$chosen|3|0');
+      }
+      await say(
+        const VoiceOptions(
+          voice: 'Microsoft Nobody Desktop',
+          speed: SpeechSpeed.verySlow,
+        ),
+      );
+      expect(used.last, '$automatic|-5|0');
+      await say(const VoiceOptions());
+      expect(used.last, '$automatic|0|0');
+      await voice.close().timeout(const Duration(seconds: 10));
+    },
+    skip: Platform.isWindows ? false : 'the Windows voice only',
+  );
+
+  test('the Windows voice names keep their accents', () async {
+    final result = await Process.run('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      '${WindowsVoice.utf8Output}\n'
+          r'$out.WriteLine("Andr$([char]0xE9)")',
+    ], stdoutEncoding: utf8);
+    expect(result.stderr, isEmpty);
+    expect((result.stdout as String).trim(), 'André');
+  }, skip: Platform.isWindows ? false : 'the Windows voice only');
+
+  test('a Windows voice is shown by its short name', () {
+    expect(windowsVoiceLabel('Microsoft Zira Desktop'), 'Zira');
+    expect(windowsVoiceLabel('Microsoft David'), 'David');
+    expect(windowsVoiceLabel('Eloquence Reed'), 'Eloquence Reed');
+  });
+
+  group('speech-dispatcher', () {
+    const zira = (name: 'English (America)', label: 'English (America)');
+
+    test('is asked for an English voice, at the speed and the volume of the system', () {
+      expect(
+        speechDispatcherArguments('Home, link', const VoiceOptions(), [zira]),
+        ['--language', 'en', '--', 'Home, link'],
+      );
+    });
+
+    test('is given the voice, the rate and the volume chosen', () {
+      expect(
+        speechDispatcherArguments(
+          'Home, link',
+          VoiceOptions(voice: zira.name, speed: SpeechSpeed.fast, volume: 10),
+          [zira],
+        ),
+        [
+          '--synthesis-voice',
+          'English (America)',
+          '--rate',
+          '30',
+          '--volume',
+          '-80',
+          '--',
+          'Home, link',
+        ],
+      );
+      expect(
+        speechDispatcherArguments(
+          'Home',
+          const VoiceOptions(speed: SpeechSpeed.verySlow, volume: 50),
+          const [],
+        ),
+        ['--language', 'en', '--rate', '-60', '--volume', '0', '--', 'Home'],
+      );
+    });
+
+    test('a voice that is no longer installed gives the automatic choice', () {
+      expect(
+        speechDispatcherArguments(
+          'Home',
+          VoiceOptions(voice: zira.name),
+          const [],
+        ),
+        ['--language', 'en', '--', 'Home'],
+      );
+    });
+
+    test('lists the English voices of its output once each', () {
+      const output = '''
+                     NAME                 LANGUAGE                  VARIANT
+                Afrikaans                       af                     none
+        English (America)                    en-US                     none
+        English (America)                    en-US                     klatt
+  English (Great Britain)                       en                     none
+               en-scottish                   en_GB                     none
+                   French                    fr-FR                     none
+     Englishvoicenamelongerthan25characters                    en-us                     none
+''';
+      expect(speechDispatcherVoices(output).map((v) => v.name), [
+        'English (America)',
+        'English (Great Britain)',
+        'en-scottish',
+        'Englishvoicenamelongerthan25characters',
+      ]);
+      expect(speechDispatcherVoices(''), isEmpty);
+    });
+
+    // The voices of the Pico module, in the columns `spd-say` prints for every module (25 characters
+    // each): both come from the sources of speech-dispatcher.
+    final pico =
+        [
+              ('NAME', 'LANGUAGE', 'VARIANT'),
+              ('samantha', 'en-US', 'none'),
+              ('serena', 'en-GB', 'none'),
+              ('sabrina', 'de-DE', 'none'),
+              ('virginie', 'fr-FR', 'none'),
+            ]
+            .map(
+              (v) =>
+                  '${v.$1.padLeft(25)}${v.$2.padLeft(25)}${v.$3.padLeft(25)}\n',
+            )
+            .join();
+
+    test('lists the English voices of another engine', () {
+      expect(speechDispatcherVoices(pico).map((v) => v.name), [
+        'samantha',
+        'serena',
+      ]);
+      expect(speechDispatcherVoices('Failed to get voice list.\n'), isEmpty);
+    });
+
+    /// What `spd-say` is run with to read « Home » with [voice], when it answers [list] for its voices.
+    Future<List<String>> runs(String voice, String Function() list) async {
+      final commands = <String>[];
+      await SpeechDispatcherVoice(
+        () => VoiceOptions(voice: voice),
+        run: (command, arguments) async {
+          commands.add([command, ...arguments].join(' '));
+          final asked = arguments.first == '--list-synthesis-voices';
+          return ProcessResult(0, 0, asked ? list() : '', '');
+        },
+      ).speak('Home');
+      return commands;
+    }
+
+    test('reads with the voice chosen, or the automatic one when it is not in the list', () async {
+      expect(await runs('serena', () => pico), [
+        'spd-say --list-synthesis-voices',
+        'spd-say --cancel',
+        'spd-say --synthesis-voice serena -- Home',
+      ]);
+      expect(await runs('English (America)', () => pico), [
+        'spd-say --list-synthesis-voices',
+        'spd-say --cancel',
+        'spd-say --language en -- Home',
+      ]);
+    });
+
+    test('still reads when the list cannot be read', () async {
+      expect(
+        await runs('serena', () => throw const FormatException('not UTF-8')),
+        [
+          'spd-say --list-synthesis-voices',
+          'spd-say --cancel',
+          'spd-say --language en -- Home',
+        ],
+      );
+    });
+  });
+
+  test('every speed has its own rate, Normal none', () {
+    for (final rates in [
+      SpeechSpeed.values.map((s) => s.windowsRate),
+      SpeechSpeed.values.map((s) => s.speechDispatcherRate),
+    ]) {
+      expect(rates.toList(), orderedEquals([...rates]..sort()));
+      expect(rates.toSet(), hasLength(SpeechSpeed.values.length));
+    }
+    expect(SpeechSpeed.values, hasLength(greaterThanOrEqualTo(4)));
+    expect(SpeechSpeed.normal.windowsRate, 0);
+    expect(SpeechSpeed.normal.speechDispatcherRate, 0);
+    expect(speechVolumes, isNot(contains(0)));
   });
 
   testWidgets('says the label, the value, the role, the state and the hint', (

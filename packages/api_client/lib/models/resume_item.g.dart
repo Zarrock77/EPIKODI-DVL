@@ -19,6 +19,7 @@ ResumeItem _$ResumeItemFromJson(Map<String, dynamic> json) => ResumeItem(
   streamUrl: json['stream_url'] as String,
   progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
   updatedAt: json['updated_at'] as String,
+  poster: json['poster'] as String?,
 );
 
 Map<String, dynamic> _$ResumeItemToJson(ResumeItem instance) =>
@@ -35,6 +36,7 @@ Map<String, dynamic> _$ResumeItemToJson(ResumeItem instance) =>
       'stream_url': instance.streamUrl,
       'progress': instance.progress,
       'updated_at': instance.updatedAt,
+      'poster': instance.poster,
     };
 
 const _$ResumeItemKindEnumMap = {
