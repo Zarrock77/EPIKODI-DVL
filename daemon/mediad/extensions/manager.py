@@ -4,6 +4,7 @@
 through a `rpc.Channel`. Its code is copied to `extensions/<id>/` of the data folder and its own data
 folder is `extension-data/<id>/`; nothing is shared between extensions. Every change of state is
 published as `extension.changed` (ADR 0003, section 6). docs/daemon/extension-runtime.md explains it.
+The home-screen cards of the extensions that hold `widget` are kept by `widgets.WidgetBoard`.
 """
 
 # The method `list` hides the built-in inside the class: Python 3.12 and 3.13 would evaluate `list[str]`
@@ -19,14 +20,15 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
+from urllib.parse import quote
 
 from ..playback.player import Playback
-from . import settings
-from .manifest import MANIFEST, Manifest
+from . import settings, widgets
+from .manifest import ASSETS, MANIFEST, Manifest
 from .package import validate_package
 from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, RpcError
 from .runtime import info_command, launch_command, outside_modules
@@ -63,6 +65,7 @@ class ExtensionManager:
         methods: dict[str, Method] = METHODS,
         running: Callable[[str], None] = lambda extension_id: None,  # told once an extension runs
         playing: Callable[[], Playback | None] = lambda: None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,  # the clock of the widget refresh
     ) -> None:
         """`folder` is the daemon data folder; `deno` None means no runtime: nothing can start."""
         self._db, self._deno, self._publish, self._methods = db, deno, publish, methods
@@ -76,6 +79,7 @@ class ExtensionManager:
         )
         self._running: dict[str, Channel] = {}
         self._lock = asyncio.Lock()  # one install, start, stop or remove at a time
+        self.widgets = widgets.WidgetBoard(self._render_widget, publish, sleep)
 
     # --- Reading ------------------------------------------------------------------------------
 
@@ -104,6 +108,32 @@ class ExtensionManager:
         manifest = self._manifest(extension_id)
         values = settings.current(self._db, extension_id, manifest)
         return [{**s.model_dump(), "value": values[s.id], "default": settings.default(s)} for s in manifest.settings]
+
+    def widget_list(self) -> list[dict]:
+        """The cards of the running extensions that gave one, in the order of `list`. The path of an image
+        becomes the address of its route."""
+        items = []
+        for extension in self.list():
+            card = self.widgets.card(extension["id"])
+            if card is None:
+                continue
+            blocks = [block.model_dump(exclude_none=True) for block in card.widget.blocks]
+            for block in blocks:
+                if "path" in block:
+                    block["url"] = f"/extensions/{quote(extension['id'])}/{quote(block.pop('path'))}"
+            items.append(
+                {"extension_id": extension["id"], "name": extension["name"], "blocks": blocks,
+                 "updated_at": card.updated_at, "stale": card.stale}
+            )  # fmt: skip
+        return items
+
+    def asset(self, extension_id: str, name: str) -> Path:
+        """The file of the image `assets/<name>` of an installed extension."""
+        self.get(extension_id)
+        found = widgets.asset(self._code(extension_id), ASSETS + name)
+        if found is None:
+            raise ExtensionError(404, "not_found", "the extension has no such image")
+        return found
 
     # --- Changing -----------------------------------------------------------------------------
 
@@ -172,7 +202,19 @@ class ExtensionManager:
             log.info("extension %s: settings changed (%s)", extension_id, ", ".join(changes))
             if channel is not None:
                 channel.notify("settings.changed", {"settings": after})
+                self.widgets.refresh(extension_id)  # its card may show them
         return self.get_settings(extension_id)
+
+    async def widget_action(self, extension_id: str, action_id: str) -> None:
+        """Run an action of the card of an extension (`widget.action`), then ask it for its card again and
+        return once it answered, so the card read next shows what the action changed."""
+        self.get(extension_id)
+        card = self.widgets.card(extension_id)
+        if card is None or action_id not in card.widget.actions:
+            raise ExtensionError(404, "not_found", "the widget of this extension has no such action")
+        values = settings.current(self._db, extension_id, self._manifest(extension_id))
+        await self.call(extension_id, "widget.action", {"id": action_id, "settings": values})
+        await self.widgets.refreshed(extension_id)
 
     async def call(self, extension_id: str, method: str, params: dict | None = None):
         """Call a method of a running extension (the extension points of #139 go through here)."""
@@ -183,6 +225,16 @@ class ExtensionManager:
             return await channel.call(method, params)
         except (ExtensionFailed, RpcError) as exc:
             raise ExtensionError(502, "source_unreachable", f"{extension_id} did not answer {method}: {exc}") from None
+
+    async def _render_widget(self, extension_id: str) -> widgets.Widget:
+        """The card of a running extension (`widget.render`), checked; widgets.WidgetRefused otherwise."""
+        try:
+            code = self._code(extension_id)
+            values = settings.current(self._db, extension_id, self._manifest(extension_id))
+            result = await self.call(extension_id, "widget.render", {"settings": values})
+        except ExtensionError as exc:
+            raise widgets.WidgetRefused(str(exc)) from None
+        return widgets.check(result, code)
 
     def listen(self, type_: str, fields: dict) -> None:
         """Pass a playback event on to the running extensions; never waits for one."""
@@ -316,6 +368,8 @@ class ExtensionManager:
         self._set_state(extension_id, "running")
         log.info("extension started: %s", extension_id)
         self._on_running(extension_id)
+        if widgets.PERMISSION in permissions:
+            self.widgets.start(extension_id)
 
     def _tell_what_plays(self, channel: Channel) -> None:
         playback = self._playing()
@@ -365,10 +419,12 @@ class ExtensionManager:
     def _failed(self, extension_id: str) -> None:
         """The process of a running extension broke (crash, timeout, oversized line): `failed`, no restart (#144)."""
         if self._running.pop(extension_id, None) is not None:
+            self.widgets.stop(extension_id)
             self._set_state(extension_id, "failed")
 
     async def _stop_process(self, extension_id: str) -> None:
         """`shutdown`, then kill after STOP_GRACE seconds if the process is still there."""
+        self.widgets.stop(extension_id)  # first: no call of its card while it stops
         channel = self._running.pop(extension_id, None)
         if channel is not None:
             await channel.stop(STOP_GRACE)

@@ -485,10 +485,11 @@ class ValuePicker extends StatelessWidget {
       children: [
         chevron(Icons.chevron_left, forward: false),
         const SizedBox(width: gap),
-        // Wraps when its row leaves it less room than it needs (a long value at a large text size).
+        // Wraps when its row gives it a width (a long voice name), as ui-spec 2 asks at 150 % text.
         Flexible(
           child: Text(
             choices.written,
+            textAlign: TextAlign.center,
             style: theme.text.label.copyWith(
               color: theme.color(ColorRole.accent),
             ),

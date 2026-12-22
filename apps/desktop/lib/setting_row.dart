@@ -175,7 +175,8 @@ class _SettingRowState extends State<SettingRow> {
                     ),
                     if (trailing != null) ...[
                       const SizedBox(width: SettingRow.iconGap),
-                      // At most half the row: the name keeps room, a long value wraps.
+                      // At most half of the row: a long value (a voice name) wraps, the name keeps
+                      // its room.
                       ConstrainedBox(
                         constraints: BoxConstraints(
                           maxWidth: constraints.maxWidth / 2,

@@ -32,8 +32,8 @@ enum PlaybackFailure {
   notFound(
     'not_found',
     'This media cannot be found',
-    'It was moved or deleted after the library was scanned. To scan the library again, open '
-        'Sources and come back to it.',
+    'It was moved or deleted after the library was scanned. To update the library, open Settings, '
+        'Sources, Manage the sources, and choose Scan again.',
   ),
   unauthorized(
     'unauthorized',

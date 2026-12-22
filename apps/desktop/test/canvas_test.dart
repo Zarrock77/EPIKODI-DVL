@@ -4,12 +4,13 @@ import 'package:salon_desktop/canvas.dart';
 
 void main() {
   /// Lays a box that fills the canvas out in a window of [window] pixels; returns its size on the
-  /// screen and the size the widgets inside see.
-  Future<(Size, Size)> layOut(WidgetTester tester, Size window) async {
+  /// screen, and the size and the pixel ratio the widgets inside see.
+  Future<(Size, Size, double)> layOut(WidgetTester tester, Size window) async {
     tester.view.physicalSize = window;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     late Size inside;
+    late double ratio;
     final box = GlobalKey();
     await tester.pumpWidget(
       MediaQuery(
@@ -18,13 +19,14 @@ void main() {
           child: Builder(
             builder: (context) {
               inside = MediaQuery.sizeOf(context);
+              ratio = MediaQuery.devicePixelRatioOf(context);
               return SizedBox.expand(key: box);
             },
           ),
         ),
       ),
     );
-    return (tester.getRect(find.byKey(box)).size, inside);
+    return (tester.getRect(find.byKey(box)).size, inside, ratio);
   }
 
   final windows = {
@@ -38,9 +40,10 @@ void main() {
     testWidgets(
       '$name: the canvas is ${canvas.width} × ${canvas.height}, scaled to the window',
       (tester) async {
-        final (onScreen, inside) = await layOut(tester, window);
+        final (onScreen, inside, ratio) = await layOut(tester, window);
         expect(inside, canvas);
         expect(onScreen, window);
+        expect(ratio, window.height / 1080); // screen pixels of a canvas pixel
       },
     );
   }

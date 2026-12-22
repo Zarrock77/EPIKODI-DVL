@@ -31,7 +31,8 @@ what it knew with it.
                "position_ms": 120000, "duration_ms": 464000, "playing": true,
                "tracks": {"audio": [{"id": "1", "language": "eng", "title": null}],
                           "subtitles": [{"id": "3", "language": "fra", "title": null}],
-                          "audio_id": "1", "subtitle_id": null}},
+                          "audio_id": "1", "subtitle_id": null},
+               "artwork": "/images/7?size=thumb"},
   "volume": {"level": 70, "muted": false},
   "queue": {"items": [{"media_id": "42", "title": "Spring"}], "index": 0},
   "profile_id": 1
@@ -41,6 +42,11 @@ what it knew with it.
 - `playback` is `null` when nothing plays. `media_id`, `title` and `kind` are `null` while the player
   only reports a position (it has not said what it plays). `tracks` is `null` until the player reports
   them for this media (the same fields as `playback.tracks` below).
+- `artwork` is the small poster of what plays (`/images/{id}?size=thumb`, opened with any token): the
+  poster of the film, or of the series for an episode. It is found when the media starts and is `null`
+  without a poster, outside the library, or if the database cannot be read. `playback.started` carries
+  the same value. No music covers yet (#125). The image may answer 404 when it is not in the cache: show
+  a placeholder.
 - `volume` is `null` until the player reports one; the last value is kept when the player leaves.
 - `queue` holds the item that plays, or nothing (`"items": [], "index": null`).
 - `profile_id` is the active profile ([profiles.md](profiles.md#active-profile)), `null` before the TV chose one.
@@ -54,7 +60,7 @@ what it knew with it.
 |---|---|---|
 | `player.connected` | The desktop app registers on `/ws/player` | `{"type": "player.connected", "seq": 1}` |
 | `player.disconnected` | It leaves | `{"type": "player.disconnected", "seq": 9}` |
-| `playback.started` | A media starts. When it replaces one that played, `playback.stopped` (reason `stopped`) comes first | `{"type": "playback.started", "seq": 2, "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000}` |
+| `playback.started` | A media starts. When it replaces one that played, `playback.stopped` (reason `stopped`) comes first | `{"type": "playback.started", "seq": 2, "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000, "artwork": "/images/7?size=thumb"}` |
 | `playback.paused`, `playback.resumed` | Pause or resume | `{"type": "playback.paused", "seq": 4, "position_ms": 1500}` |
 | `playback.position` | About once per second while playing, and after a seek | `{"type": "playback.position", "seq": 3, "position_ms": 1000, "duration_ms": 464000}` |
 | `playback.stopped` | Stopped by the user, end of the media, or an error | `{"type": "playback.stopped", "seq": 7, "reason": "ended", "position_ms": 464000}` |
@@ -63,6 +69,8 @@ what it knew with it.
 | `volume` | Volume or mute changed | `{"type": "volume", "seq": 5, "level": 40, "muted": false}` |
 | `queue` | The queue changed (a media starts or stops) | `{"type": "queue", "seq": 8, "items": [], "index": null}` |
 | `profile.changed` | The active profile is another one (activated, or the previous one was deleted), or was itself changed (renamed, or made a child). The client reads `GET /profiles/active` and what it shows of the library again | `{"type": "profile.changed", "seq": 11, "profile_id": 2}` |
+| `extension.changed` | An extension is installed, starts, stops, fails or is removed | `{"type": "extension.changed", "seq": 12, "extension_id": "org.dvl.weather", "state": "running"}` (`installed`, `running`, `stopped`, `failed`, `removed`) |
+| `widget.changed` | The home-screen card of an extension appears, changes, turns stale or goes. The client reads `GET /widgets` again ([widgets.md](widgets.md)) | `{"type": "widget.changed", "seq": 13, "extension_id": "org.dvl.weather"}` |
 | `profile.settings_changed` | `PATCH /profiles/{profile_id}/settings` changed at least one key of a profile. The client reads `GET /profiles/{profile_id}/settings` again (the TV applies the theme of the active profile) | `{"type": "profile.settings_changed", "seq": 10, "profile_id": 1}` |
 
 `reason` is `stopped`, `ended` or `error`. The reason `error` also covers a player that disconnects,
@@ -89,7 +97,7 @@ playback.stopped    seq 8   reason "stopped"
 queue               seq 9   empty
 ```
 
-The other event types of the ADR (`library.changed`, `scan.progress`, `extension.changed`) are added by the stories that produce them.
+The other event types of the ADR (`library.changed`, `scan.progress`) are added by the stories that produce them.
 
 ## Extensions
 

@@ -68,6 +68,9 @@ export 'models/tracks.dart';
 export 'models/validation_error.dart';
 export 'models/volume.dart';
 export 'models/volume_request.dart';
+export 'models/widget_block.dart';
+export 'models/widget_list.dart';
+export 'models/widget_out.dart';
 export 'models/sort.dart';
 export 'models/order.dart';
 export 'models/size.dart';
@@ -84,5 +87,7 @@ export 'models/source_in_kind.dart';
 export 'models/source_in_content.dart';
 export 'models/source_out_kind.dart';
 export 'models/source_out_content.dart';
+export 'models/widget_block_type.dart';
+export 'models/widget_block_style.dart';
 // Root client
 export 'rest_client.dart';

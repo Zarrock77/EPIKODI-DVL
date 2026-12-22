@@ -9,6 +9,9 @@ import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
 import 'package:salon_desktop/subtitle_style.dart';
 
+const tmdbNotice =
+    'This product uses the TMDB API but is not endorsed or certified by TMDB.';
+
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(
   id: 1,
@@ -55,7 +58,7 @@ const demoShowDetail = SeriesDetail(
     SeasonSummary(id: 10, number: 1, episodeCount: 2),
     SeasonSummary(id: 20, number: 2, episodeCount: 1),
   ],
-  attribution: 'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+  attribution: tmdbNotice,
 );
 
 /// The episodes of each season of [demoShowDetail], by season id.
@@ -174,6 +177,10 @@ class FakeClient implements DaemonClient {
 
   /// How many times the lists newest first and `continueWatching` were asked (the home screen).
   int askedNewest = 0, askedResume = 0;
+
+  /// The sources scanned again, and the refusal of the next scans.
+  final scanned = <String>[];
+  DaemonException? scanRefusal;
 
   /// Answers of `indexProgress`, one per call; the last one stays.
   List<IndexProgress> progress = [const IndexProgress('done', found: 3)];
@@ -418,6 +425,10 @@ class FakeClient implements DaemonClient {
     }
   }
 
+  /// The TMDB notice of a list, as the daemon gives it: here, what came from TMDB is the poster.
+  static String? _notice(Iterable<String?> posters) =>
+      posters.nonNulls.isEmpty ? null : tmdbNotice;
+
   CataloguePage _page(
     List<CatalogueItem> items,
     int offset,
@@ -434,7 +445,12 @@ class FakeClient implements DaemonClient {
     } else {
       asked.add((offset, limit));
     }
-    return CataloguePage(items.skip(offset).take(limit).toList(), items.length);
+    final page = items.skip(offset).take(limit).toList();
+    return CataloguePage(
+      page,
+      items.length,
+      attribution: _notice(page.map((item) => item.poster)),
+    );
   }
 
   @override
@@ -452,7 +468,7 @@ class FakeClient implements DaemonClient {
   }) async => _page(seriesItems, offset, limit, newestFirst);
 
   @override
-  Future<List<ResumeEntry>> continueWatching({required int limit}) async {
+  Future<ResumeList> continueWatching({required int limit}) async {
     _reach();
     askedResume++;
     if (noActiveProfile) {
@@ -462,7 +478,10 @@ class FakeClient implements DaemonClient {
       );
     }
     if (resumeError != null) throw DaemonException(resumeError!);
-    return resumeEntries.take(limit).toList();
+    return ResumeList(
+      resumeEntries.take(limit).toList(),
+      attribution: _notice(resumeEntries.map((entry) => entry.poster)),
+    );
   }
 
   @override
@@ -560,6 +579,13 @@ class FakeClient implements DaemonClient {
     if (removeError != null) throw DaemonException(removeError!);
     removed.add(id);
     known = [...known.where((s) => s.id != id)];
+  }
+
+  @override
+  Future<IndexProgress> startIndex(String sourceId) async {
+    if (scanRefusal case final refusal?) throw refusal;
+    scanned.add(sourceId);
+    return const IndexProgress('running');
   }
 
   @override
