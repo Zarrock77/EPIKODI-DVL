@@ -50,7 +50,10 @@ class _TrackSheetState extends State<TrackSheet> {
   /// Only for a film that stops: opened with nothing playing, the list says so instead.
   void _closeWhenStopped() {
     final playing = widget.session.player.value.playback != null;
-    if (_wasPlaying && !playing) Navigator.of(context).pop();
+    // A list already closing still listens: popping then would remove the remote.
+    if (_wasPlaying && !playing && ModalRoute.isCurrentOf(context) == true) {
+      Navigator.of(context).pop();
+    }
     _wasPlaying = playing;
   }
 

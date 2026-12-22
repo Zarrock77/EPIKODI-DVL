@@ -180,6 +180,22 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a film that stops while the list closes keeps the remote', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final tv = _Tv(tester);
+    await tv.pump(_film());
+    await tv.open('Audio');
+
+    await tester.tap(find.text('Close'));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tv.send('playback.stopped', {'reason': 'stopped', 'position_ms': 0});
+
+    expect(find.text('Audio'), findsOneWidget);
+    handle.dispose();
+  });
+
   testWidgets('the list is readable at 200 % with 48 dp rows', (tester) async {
     tester.view
       ..physicalSize = const Size(360, 740)
