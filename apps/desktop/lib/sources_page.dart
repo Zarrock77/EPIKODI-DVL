@@ -17,8 +17,8 @@ Future<bool> showAddSource(
   required String defaultShareUrl,
 }) async {
   final navigator = Navigator.of(context);
-  final kind = await showDialog<String>(
-    context: context,
+  final kind = await showDvlDialog<String>(
+    context,
     builder: (_) => const _ChoiceDialog(
       title: 'Add a source',
       choices: {
@@ -37,8 +37,8 @@ Future<bool> showAddSource(
     return added ?? false;
   }
   if (!context.mounted) return false;
-  final content = await showDialog<String>(
-    context: context,
+  final content = await showDvlDialog<String>(
+    context,
     builder: (_) => const _ChoiceDialog(
       title: 'What does this folder hold?',
       choices: {
@@ -135,8 +135,8 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   Future<void> _remove(Source source) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
+    final confirmed = await showDvlDialog<bool>(
+      context,
       builder: (_) => _ConfirmRemove(name: source.name),
     );
     if (confirmed != true) return;
@@ -200,10 +200,7 @@ class _SourcesPageState extends State<SourcesPage> {
                         ],
                       )
                     : sources == null
-                    ? Semantics(
-                        label: 'Loading the sources',
-                        child: const Center(child: CircularProgressIndicator()),
-                      )
+                    ? const Center(child: LoadingSign('Loading the sources'))
                     : sources.isEmpty
                     ? const Text('No source yet: the library is empty.')
                     : ListView(
@@ -489,11 +486,8 @@ class _FolderPickerState extends State<FolderPicker> {
                 child: list == null
                     ? (_error != null
                           ? const SizedBox.shrink()
-                          : Semantics(
-                              label: 'Loading the folders',
-                              child: const Center(
-                                child: CircularProgressIndicator(),
-                              ),
+                          : const Center(
+                              child: LoadingSign('Loading the folders'),
                             ))
                     // A new key per folder: the list is rebuilt, so its autofocus applies again.
                     : ListView(

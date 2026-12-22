@@ -22,66 +22,62 @@ void main() {
     await file.writeAsString(json);
   }
 
-  test('no file yet: the defaults, speech off', () async {
+  test('no file yet: the defaults, everything off', () async {
     final settings = await DeviceSettings.load(file);
     expect(settings.speech, isFalse);
     expect(settings.voiceOptions, const VoiceOptions());
     expect(settings.voiceOptions.voice, isNull); // the automatic choice
     expect(settings.voiceOptions.speed, SpeechSpeed.normal);
     expect(settings.voiceOptions.volume, 100);
+    expect(settings.reduceAnimations, isFalse);
     expect(settings.file, file);
   });
 
-  test(
-    'a change is saved, folder included, and read at the next start',
-    () async {
-      final settings = await DeviceSettings.load(file);
-      var notified = 0;
-      settings.addListener(() => notified++);
+  test('a change is saved, folder included, and read at the next start', () async {
+    final settings = await DeviceSettings.load(file);
+    var notified = 0;
+    settings.addListener(() => notified++);
 
-      await settings.setSpeech(true);
-      expect(notified, 1);
-      expect(
-        await file.readAsString(),
-        '{"speech":true,"speed":"normal","volume":100}',
-      );
-      expect((await DeviceSettings.load(file)).speech, isTrue);
+    settings.setSpeech(true);
+    expect(notified, 1);
+    expect(
+      await file.readAsString(),
+      '{"speech":true,"speed":"normal","volume":100,"reduceAnimations":false}',
+    );
+    expect((await DeviceSettings.load(file)).speech, isTrue);
 
-      await settings.setSpeech(true); // no change: nothing written, nobody told
-      expect(notified, 1);
+    settings.setSpeech(true); // no change: nothing written, nobody told
+    expect(notified, 1);
 
-      const options = VoiceOptions(
-        voice: 'Microsoft Zira Desktop',
-        speed: SpeechSpeed.fast,
-        volume: 60,
-      );
-      await settings.setVoiceOptions(options);
-      expect(notified, 2);
-      expect(settings.voiceOptions, options);
-      final read = await DeviceSettings.load(file);
-      expect(read.speech, isTrue);
-      expect(read.voiceOptions, options);
+    const options = VoiceOptions(
+      voice: 'Microsoft Zira Desktop',
+      speed: SpeechSpeed.fast,
+      volume: 60,
+    );
+    settings.setVoiceOptions(options);
+    expect(notified, 2);
+    expect(settings.voiceOptions, options);
+    final read = await DeviceSettings.load(file);
+    expect(read.speech, isTrue);
+    expect(read.voiceOptions, options);
 
-      await settings.setVoiceOptions(options); // no change
-      expect(notified, 2);
-    },
-  );
+    settings.setVoiceOptions(options); // no change
+    expect(notified, 2);
+  });
 
   test('quick changes are saved in order, and none of them fails', () async {
     final settings = DeviceSettings(speech: true, file: file);
-    final saves = <Future<void>>[];
-    // Left held on « Volume », without waiting for the saves.
+    // Left held on « Volume ».
     for (final volume in speechVolumes.reversed.skip(1)) {
       final options = VoiceOptions(
         voice: volume % 20 == 0 ? 'Microsoft Zira Desktop' : null,
         volume: volume,
       );
-      saves.add(settings.setVoiceOptions(options));
+      settings.setVoiceOptions(options);
       // Already whole in the file: the next change cannot mix with it.
       final saved = jsonDecode(file.readAsStringSync()) as Map;
       expect((saved['voice'], saved['volume']), (options.voice, volume));
     }
-    await Future.wait(saves);
     final read = await DeviceSettings.load(file);
     expect(read.speech, isTrue);
     expect(read.voiceOptions, const VoiceOptions(volume: 10));
@@ -94,7 +90,7 @@ void main() {
         '{"speech":true,"voice":"Microsoft David Desktop","speed":"slow","volume":30}',
       );
       final settings = await DeviceSettings.load(file);
-      await settings.setSpeech(false);
+      settings.setSpeech(false);
       final read = await DeviceSettings.load(file);
       expect(read.speech, isFalse);
       expect(
@@ -115,6 +111,7 @@ void main() {
       final settings = await DeviceSettings.load(file);
       expect(settings.speech, isTrue);
       expect(settings.voiceOptions, const VoiceOptions());
+      expect(settings.reduceAnimations, isFalse);
     },
   );
 
@@ -145,6 +142,26 @@ void main() {
       }
     },
   );
+
+  test('« Reduce animations » is saved and read at the next start', () async {
+    (await DeviceSettings.load(file)).setReduceAnimations(true);
+    final restarted = await DeviceSettings.load(file);
+    expect(restarted.reduceAnimations, isTrue);
+
+    restarted.setReduceAnimations(false);
+    expect((await DeviceSettings.load(file)).reduceAnimations, isFalse);
+  });
+
+  test('each save keeps the other setting', () async {
+    (await DeviceSettings.load(file)).setSpeech(true);
+    (await DeviceSettings.load(file)).setReduceAnimations(true);
+    var settings = await DeviceSettings.load(file);
+    expect((settings.speech, settings.reduceAnimations), (true, true));
+
+    settings.setSpeech(false);
+    settings = await DeviceSettings.load(file);
+    expect((settings.speech, settings.reduceAnimations), (false, true));
+  });
 
   test('an unreadable file gives the defaults: the app still starts', () async {
     await file.parent.create(recursive: true);

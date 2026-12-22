@@ -14,6 +14,17 @@ hand: `lib/` is rebuilt from the OpenAPI schema that FastAPI produces.
    one data class per schema.
 3. `build_runner` writes the `.g.dart` files (JSON serialization and the Retrofit calls).
 
+```mermaid
+flowchart TB
+  accTitle: Generation of the Dart client
+  accDescr: The FastAPI routes are exported to openapi.json, swagger_parser turns it into Dart classes, build_runner completes them, and both apps use the result.
+  routes["FastAPI routes"] -->|export_openapi.py| schema["openapi.json"]
+  schema -->|swagger_parser| classes["Retrofit clients<br/>and data classes"]
+  classes -->|build_runner| lib["packages/api_client/lib"]
+  lib --> desktop["Desktop app"]
+  lib --> mobile["Mobile app"]
+```
+
 ## Regenerate
 
 From `daemon/`, with the Dart SDK on the PATH:
