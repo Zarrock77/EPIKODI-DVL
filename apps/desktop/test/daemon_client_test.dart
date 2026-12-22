@@ -732,12 +732,13 @@ void main() {
                   'author': 'DVL team',
                   'description': 'Shows the weather of a city.',
                   'installed_version': '1.1.0',
+                  'sha256': 'a1b2',
                 }, 200);
         }),
       );
 
       final read = await client.inspectExtension(package);
-      await client.installExtension(package, read.permissions);
+      await client.installExtension(package, read);
 
       expect(
         (read.name, read.version, read.author, read.description),
@@ -756,6 +757,7 @@ void main() {
         ('POST /extensions', 'weather.dvlx'),
       );
       expect(installed.$2, [
+        ('sha256', 'a1b2'),
         ('permissions', 'widget'),
         ('permissions', 'network:api.example.org'),
       ]);
@@ -811,7 +813,17 @@ void main() {
         gone,
       );
       await expectLater(
-        client.installExtension('${folder.path}/no.dvlx', []),
+        client.installExtension(
+          '${folder.path}/no.dvlx',
+          const ExtensionPackage(
+            name: 'Gone',
+            version: '1.0.0',
+            author: 'DVL team',
+            description: 'Gone.',
+            permissions: [],
+            sha256: 'a1b2',
+          ),
+        ),
         gone,
       );
     });

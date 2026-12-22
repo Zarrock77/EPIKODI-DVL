@@ -9,15 +9,17 @@ const _network = 'network:';
 /// The sentence of each permission but `network:<host>`, in the order they are shown when refused.
 const _sentences = {
   'storage': 'Keep its own files on this computer',
-  'library.read': 'See the titles of your library',
+  'library.read': 'See the films and series of your library',
   'library.write': 'Change the information of your films and series',
   'library.add': 'Add videos to your library',
   'playback.read': 'Know what you play, and when',
-  'player.control': 'Pause, stop and change the volume of what plays',
+  'player.control':
+      'Pause, resume, stop and move within what plays, and change its volume',
   'widget': 'Show a card on the home screen',
 };
 
-/// What no permission gives (ADR 0006, section 2).
+/// What no permission gives (ADR 0006, section 2). shortcut: the devices of the house are those of IPv4
+/// and `[::1]`: Deno 2.9.8 cannot deny the private IPv6 ranges (docs/desktop/extensions.md).
 const neverAllowed =
     'No extension can read your files, start programs or reach the other devices of the house.';
 

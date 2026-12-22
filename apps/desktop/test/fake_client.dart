@@ -677,8 +677,8 @@ class FakeClient implements DaemonClient {
   /// Refuses `installExtension` with this reason.
   String? installError;
 
-  /// Each installation asked, as `(path, permissions accepted)`.
-  final installs = <(String, List<String>)>[];
+  /// Each installation asked, as `(path, package accepted)`.
+  final installs = <(String, ExtensionPackage)>[];
 
   @override
   Future<ExtensionPackage> inspectExtension(String path) async =>
@@ -686,11 +686,10 @@ class FakeClient implements DaemonClient {
       (throw DaemonException('the package has no manifest.json'));
 
   @override
-  Future<void> installExtension(String path, List<String> permissions) async {
-    installs.add((path, permissions));
+  Future<void> installExtension(String path, ExtensionPackage package) async {
+    installs.add((path, package));
     if (installHeld case final held?) await held.future;
     if (installError != null) throw DaemonException(installError!);
-    final package = packages[path]!;
     installed = [
       ...installed,
       InstalledExtension(path, package.name, package.version, 'running'),

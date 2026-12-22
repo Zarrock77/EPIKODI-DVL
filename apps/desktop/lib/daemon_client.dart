@@ -614,6 +614,7 @@ class ExtensionPackage {
     required this.author,
     required this.description,
     required this.permissions,
+    required this.sha256,
     this.installedVersion,
   });
 
@@ -623,6 +624,7 @@ class ExtensionPackage {
     author: p.author,
     description: p.description,
     permissions: p.permissions,
+    sha256: p.sha256,
     installedVersion: p.installedVersion,
   );
 
@@ -633,6 +635,9 @@ class ExtensionPackage {
 
   /// As the manifest writes them: `storage`, `network:api.example.org`...
   final List<String> permissions;
+
+  /// The digest of the file that was read: the daemon installs no other one.
+  final String sha256;
 
   /// The version of the same extension already installed; null when it is not.
   final String? installedVersion;
@@ -819,9 +824,10 @@ abstract class DaemonClient {
   /// problem of a package that is not valid.
   Future<ExtensionPackage> inspectExtension(String path);
 
-  /// Installs the package at [path] and starts it. [permissions] are the ones the user accepted: exactly
-  /// those the package declares.
-  Future<void> installExtension(String path, List<String> permissions);
+  /// Installs the package at [path] and starts it, once the user accepted what [inspectExtension] gave:
+  /// [package]. Its permissions are sent as accepted, and its digest so that a file replaced since is
+  /// refused.
+  Future<void> installExtension(String path, ExtensionPackage package);
 
   /// The settings of extension [id], in the order of its manifest.
   Future<List<ExtensionSetting>> extensionSettings(String id);
@@ -1332,11 +1338,12 @@ class HttpDaemonClient implements DaemonClient {
       );
 
   @override
-  Future<void> installExtension(String path, List<String> permissions) =>
+  Future<void> installExtension(String path, ExtensionPackage package) =>
       _upload(
         () => _api.extensions.installExtension(
           package: File(path),
-          permissions: permissions,
+          permissions: package.permissions,
+          sha256: package.sha256,
         ),
       );
 

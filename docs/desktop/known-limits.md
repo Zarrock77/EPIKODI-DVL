@@ -259,13 +259,14 @@ Limits found by reading the code:
 
 ## Extensions
 
-Notes written in `lib/extensions_section.dart` and `lib/downloads.dart` (`shortcut:`), details in
-[extensions.md](extensions.md#known-limits):
+Notes written in `lib/extensions_section.dart`, `lib/downloads.dart` and `lib/extension_permissions.dart`
+(`shortcut:`), details in [extensions.md](extensions.md#known-limits):
 
 - Removing, starting, stopping and replacing an extension are not on the screen yet.
 - An extension is installed from the Downloads folder only; on Windows, one moved to another place is
   not followed.
 - A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
+- No extension reaches the devices of the house over IPv4; a private IPv6 address is not denied.
 
 ## App shell
 

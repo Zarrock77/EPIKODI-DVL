@@ -50,6 +50,7 @@ class _ExtensionsClient implements ExtensionsClient {
   @override
   Future<ExtensionOut> installExtension({
     required File package,
+    String? sha256,
     List<String>? permissions = const [],
   }) async {
     final _extra = <String, dynamic>{};
@@ -66,6 +67,9 @@ class _ExtensionsClient implements ExtensionsClient {
         ),
       ),
     );
+    if (sha256 != null) {
+      _data.fields.add(MapEntry('sha256', sha256));
+    }
     permissions?.forEach((i) {
       _data.fields.add(MapEntry('permissions', i));
     });

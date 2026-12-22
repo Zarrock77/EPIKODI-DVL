@@ -134,7 +134,7 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
     _installing = true;
     show(Icons.hourglass_empty, 'Installing ${package.name}…');
     try {
-      await widget.client.installExtension(path, package.permissions);
+      await widget.client.installExtension(path, package);
       show(
         Icons.check_circle_outline,
         '${package.name} is installed and running.',

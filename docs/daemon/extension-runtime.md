@@ -163,14 +163,17 @@ refused. Nothing of the package is run, recorded nor kept, and Deno is not neede
    package limit plus 64 KB of form (`413`, also for a chunked upload that gives no length): FastAPI
    would otherwise spool the whole form to disk before it checks anything (`UploadGuard` in
    `api/extensions.py`);
-1. validate the package (#135): an invalid one answers `422` `invalid_package` with every problem;
-2. the accepted permissions must be exactly the declared ones, all or nothing (`422`
-   `permissions_not_accepted`): an author never has to guess which ones they got, and a file that changed
-   since the user read its permissions is refused;
-3. refuse an id already installed (`409`);
-4. copy the files to `extensions/<id>/` through a temporary folder;
-5. write `extension` and `extension_permission` in one transaction: `installed`;
-6. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
+1. with the `sha256` that `POST /extensions/inspect` gave, the package must be the one shown to the
+   user, byte for byte (`422` `package_changed`): a file replaced since, by another extension or new code
+   asking for the same permissions, is not installed. Without it, as from a script, the steps below still
+   apply;
+2. validate the package (#135): an invalid one answers `422` `invalid_package` with every problem;
+3. the accepted permissions must be exactly the declared ones, all or nothing (`422`
+   `permissions_not_accepted`): an author never has to guess which ones they got;
+4. refuse an id already installed (`409`);
+5. copy the files to `extensions/<id>/` through a temporary folder;
+6. write `extension` and `extension_permission` in one transaction: `installed`;
+7. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
    `running`.
 
 A failure at 4 or 5 leaves nothing. A failure at 6 kills the process, deletes the rows and the files,

@@ -2303,6 +2303,18 @@
             "title": "Permissions",
             "description": "the permissions the user accepted",
             "default": []
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256",
+            "description": "the digest POST /extensions/inspect gave: another package is refused"
           }
         },
         "type": "object",
@@ -2650,6 +2662,10 @@
               }
             ],
             "title": "Installed Version"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
           }
         },
         "type": "object",
@@ -2661,7 +2677,8 @@
           "description",
           "type",
           "permissions",
-          "installed_version"
+          "installed_version",
+          "sha256"
         ],
         "title": "ExtensionPackage",
         "description": "What a package says of itself, for the user to accept its permissions before it is installed."
