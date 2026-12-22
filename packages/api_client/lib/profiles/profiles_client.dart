@@ -30,9 +30,14 @@ abstract class ProfilesClient {
   @GET('/profiles/active')
   Future<Profile> activeProfile();
 
-  /// Activate Profile
+  /// Activate Profile.
+  ///
+  /// Make a profile active for every client. Leaving a child profile needs its code.
   @POST('/profiles/{profile_id}/activate')
-  Future<Profile> activateProfile({@Path('profile_id') required int profileId});
+  Future<Profile> activateProfile({
+    @Path('profile_id') required int profileId,
+    @Header('X-Profile-Pin') String? xProfilePin,
+  });
 
   /// Profile Settings
   @GET('/profiles/{profile_id}/settings')
@@ -47,16 +52,24 @@ abstract class ProfilesClient {
     @Body() required ProfileSettingsChange body,
   });
 
-  /// Change Profile
+  /// Change Profile.
+  ///
+  /// Change a profile. Changing a child profile needs its code; `pin` in the body is a new one.
   @PATCH('/profiles/{profile_id}')
   Future<Profile> changeProfile({
     @Path('profile_id') required int profileId,
     @Body() required ProfileIn body,
+    @Header('X-Profile-Pin') String? xProfilePin,
   });
 
-  /// Delete Profile
+  /// Delete Profile.
+  ///
+  /// Delete a profile and its data. Deleting a child profile needs its code.
   @DELETE('/profiles/{profile_id}')
-  Future<void> deleteProfile({@Path('profile_id') required int profileId});
+  Future<void> deleteProfile({
+    @Path('profile_id') required int profileId,
+    @Header('X-Profile-Pin') String? xProfilePin,
+  });
 
   /// List Avatars
   @GET('/avatars')

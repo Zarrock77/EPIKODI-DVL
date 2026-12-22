@@ -2,16 +2,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
 
 /// The settings of this device, not of a profile: they are needed before a profile is chosen, and
 /// even before the daemon answers (its error screen is read out too). Kept in a small JSON file of
 /// the user's configuration folder, never on the daemon (see `docs/desktop/settings.md`).
 ///
-/// [speech]: the built-in speech synthesis ([BuiltInSpeech]), off by default.
+/// [speech]: the built-in speech synthesis ([BuiltInSpeech]), off by default. [reduceAnimations]: no
+/// movement in the interface ([ReduceAnimations]), off by default.
 class DeviceSettings extends ChangeNotifier {
   /// Settings kept in memory only, unless [file] is given.
-  DeviceSettings({this._speech = false, this.file});
+  DeviceSettings({
+    this._speech = false,
+    this._reduceAnimations = false,
+    this.file,
+  });
 
   /// Reads [file]. A missing or unreadable file gives the defaults: the app always starts.
   static Future<DeviceSettings> load(File file) async {
@@ -19,6 +26,7 @@ class DeviceSettings extends ChangeNotifier {
       final json = jsonDecode(await file.readAsString());
       return DeviceSettings(
         speech: json is Map && json['speech'] == true,
+        reduceAnimations: json is Map && json['reduceAnimations'] == true,
         file: file,
       );
     } on FileSystemException {
@@ -46,14 +54,35 @@ class DeviceSettings extends ChangeNotifier {
 
   /// Turns the built-in speech on or off at once, then saves it. Throws a [FileSystemException] when
   /// it cannot be saved: the setting still applies until the app quits.
-  Future<void> setSpeech(bool on) async {
+  void setSpeech(bool on) {
     if (on == _speech) return;
     _speech = on;
+    _changed();
+  }
+
+  bool _reduceAnimations;
+  bool get reduceAnimations => _reduceAnimations;
+
+  /// Stops or allows the animations at once, then saves it, as [setSpeech] does.
+  void setReduceAnimations(bool on) {
+    if (on == _reduceAnimations) return;
+    _reduceAnimations = on;
+    _changed();
+  }
+
+  /// Applies a change, then writes every setting: the file is replaced whole. Written in one go, so two
+  /// quick changes never mix in it.
+  // shortcut: the write holds the interface and is not atomic: fine for a file this small, but a crash
+  // in the middle of it loses the settings ([load] then gives the defaults). If the file grows, write a
+  // temporary file and rename it.
+  void _changed() {
     notifyListeners();
     final file = this.file;
     if (file == null) return;
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode({'speech': on}));
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      jsonEncode({'speech': _speech, 'reduceAnimations': _reduceAnimations}),
+    );
   }
 
   /// [speech] as a listenable, for [BuiltInSpeech].
@@ -87,4 +116,34 @@ class DeviceSettingsScope extends InheritedNotifier<DeviceSettings> {
   static DeviceSettings of(BuildContext context) => context
       .dependOnInheritedWidgetOfExactType<DeviceSettingsScope>()!
       .notifier!;
+}
+
+/// Turns [MediaQuery.disableAnimationsOf] on below it when « Reduce animations » is on, or when the
+/// system asks for it: the whole app reads that one value ([DvlMotion.of]). The theme follows it too
+/// ([DvlTheme.stillData]), for the page changes and the Material widgets that do not read it, and the
+/// scroll bars are left out: they only fade in and out.
+class ReduceAnimations extends StatelessWidget {
+  const ReduceAnimations({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final theme = DvlTheme.of(context);
+    final still =
+        media.disableAnimations ||
+        DeviceSettingsScope.of(context).reduceAnimations;
+    return MediaQuery(
+      data: media.copyWith(disableAnimations: still),
+      child: Theme(
+        data: still ? theme.stillData : theme.data,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context)
+              .copyWith(scrollbars: !still),
+          child: child,
+        ),
+      ),
+    );
+  }
 }
