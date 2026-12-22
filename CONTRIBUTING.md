@@ -11,11 +11,13 @@ This repository is public, but only the three members of the group contribute to
 - **`dev`**: the integration branch. Every feature branch starts from it and goes back into it.
 - **One branch per user story** (or per standalone issue), named `<type>/<issue number>-<short-slug>`,
   for example `feat/72-pair-a-phone` or `docs/31-poc-report`. The type is one of the commit types
-  below. The sub-issues (tasks) of a story are done as commits on the story branch, not on branches
-  of their own.
-- Exception: when several members work in parallel on one large story, each may branch from the
-  story branch and open a small pull request back into it; only the story branch goes to `dev`. A
-  story too large for one pull request is better split into two stories.
+  below.
+- **Sub-issues (tasks) of a story**:
+  - One member alone on the story: one commit per sub-issue on the story branch, no branch of their own.
+  - Two or more members: one branch per sub-issue, from the story branch, named as above with the
+    number of the sub-issue (`feat/461-save-settings`). Its pull request goes **into the story
+    branch**, is reviewed by another member and is merged there. Only the story branch goes to `dev`.
+  - A story too large for one pull request is better split into two stories.
 
 ```
 git fetch origin
