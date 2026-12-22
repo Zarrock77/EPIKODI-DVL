@@ -47,10 +47,11 @@ refresh in time: a computer offline for months, or a blocked token nobody replac
    (2026-10-19): no DVL database holds older TMDB data, so its 6 months never end later than they
    should.
 2. **Refresh after 150 days** (about 5 months), without a scan: at startup and then every day while it
-   runs, the daemon starts an enrichment for each source that holds data older than that, or items it
-   still has to ask. A found film or series is asked by its TMDB id (one call, no search, so a refresh
-   never changes what was matched), each season in one call, and both sizes of each image are
-   downloaded again. That leaves a month of daily tries before the limit.
+   runs, the daemon starts an enrichment for each source that holds data older than that, items it
+   still has to ask, or images of its films, series and seasons that are older than that or were
+   deleted. A found film or series is asked by its TMDB id (one call, no search, so a refresh never
+   changes what was matched), each season in one call, and both sizes of each image are downloaded
+   again. That leaves a month of daily tries before the limit, for the images too.
 3. **Deletion after 180 days**, shorter than any 6 months, at the same check, also without a token or
    without internet: the TMDB details go, with the genres and cast, the genre names nothing uses any
    more, and the image files (their rows stay, like evicted images). Episodes take back the title of
@@ -98,7 +99,8 @@ Negative:
 
 - Reviewed by another member.
 - The tests of `daemon/tests/test_freshness.py` (a fake clock): data that is recent, getting old and
-  expired, TMDB unreachable, a correction, the progress kept, the migration.
+  expired, TMDB or its image host unreachable, a correction refreshed and deleted, the progress kept,
+  the migration.
 
 ## Related decisions
 

@@ -82,8 +82,9 @@ The TMDB terms forbid keeping their data more than 6 months. The decision and it
   is dated 2026-10-19, the start of the project, never later than its real date.
 - **Daily check**: at startup, then every 24 hours while the daemon runs, it first deletes what is
   too old, then starts an enrichment run in each source that holds data fetched more than **150 days**
-  ago, or items still to ask (a run that stopped, a deletion). A source being indexed is skipped: its
-  index starts its own run. Without a token only the deletion happens.
+  ago, items still to ask (a run that stopped, a deletion), or TMDB images of its movies, series and
+  seasons downloaded more than 150 days ago or deleted (a host that did not answer). A source being
+  indexed is skipped: its index starts its own run. Without a token only the deletion happens.
 - **Refresh**: a found movie or series (`auto`, `manual`) is asked by its TMDB id, one call and no
   search, so a refresh never changes the match. Each season is asked again in one call. The run then
   downloads both sizes of each image again. A row renamed or corrected during the call is left as
@@ -170,9 +171,11 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   the lifespan), and keeps its progress. `create_app` takes the wall clock (`wall_clock`) the tests
   replace.
 - `daemon/tests/test_freshness.py`, with a fake clock: what is due, a refresh by id without a scan
-  (no search, the images again, an episode TMDB dropped), a correction refreshed, TMDB unreachable
-  until the deletion and the data back afterwards, the deletion without a token, the progress kept,
-  a genre an album uses, the image refresh and deletion, and migration `0014`.
+  (no search, the images again, an episode TMDB dropped), a correction refreshed, and deleted with its
+  title and TMDB id kept, TMDB unreachable until the deletion and the data back afterwards, the
+  deletion without a token, the progress kept, a genre an album uses, the image refresh and deletion,
+  old images asked every day while their image host is down, only in their own source, and migration
+  `0014`.
 - `daemon/tests/test_enrich.py`, with the fake TMDB of `daemon/tests/tmdb_mock.py`: several results
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks

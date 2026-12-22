@@ -423,17 +423,23 @@ def create_app(
             log.info("TMDB data older than 6 months deleted: %d rows, %d images", rows, files)
 
     async def keep_fresh() -> None:
-        """At startup, then every day: delete what is too old, then ask TMDB for what is old or still to ask.
+        """At startup, then every day: delete what is too old, then ask TMDB for what is old or still to ask,
+        and the image host for the images of a source that are old or were deleted.
 
         A source being indexed is left out: its index starts its enrichment when it ends.
         """
+        # shortcut: an image the host refuses, or that a full cache leaves out, stays due: its source then
+        # gets a run every day, which asks TMDB nothing more and the image host at most for that image.
         while True:
             try:
                 expire_old()
                 old = stamp(wall_clock() - REFRESH_AFTER)
                 for (source_id,) in db.execute("SELECT CAST(id AS TEXT) FROM source").fetchall():
                     running = indexing.get(source_id, IndexProgress()).state == "running"
-                    if tmdb_token and not running and count_pending(db, source_id, old):
+                    due = count_pending(db, source_id, old) or (
+                        image_folder and enrich.count_stale_images(db, source_id, old)
+                    )
+                    if tmdb_token and not running and due:
                         indexing.setdefault(source_id, IndexProgress())
                         await run_enrichment(source_id)
             except Exception:

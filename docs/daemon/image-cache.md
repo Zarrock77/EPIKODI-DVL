@@ -80,10 +80,13 @@ The TMDB terms forbid keeping their data, images included, more than 6 months
   none). Files from before migration `0014` are dated 2026-10-19, the start of the project.
 - **Refresh**: a download run fetches again both sizes of each image older than **150 days**, like a
   missing one: the new file replaces the old one, and `fetched_at` moves on. A size the host no longer
-  gives loses its old file, so no file stays that no row knows of.
-- **Deletion after 180 days**: the [daily check](enrichment.md#how-long-tmdb-data-is-kept) deletes the
-  files of each image not refreshed in time, as an eviction does: the row stays without files, so the
-  items keep pointing to it and it answers `404`, until a download fetches it again.
+  gives loses its old file, so no file stays that no row knows of. The
+  [daily check](enrichment.md#how-long-tmdb-data-is-kept) starts a run in each source whose movies,
+  series or seasons point to such an image, even when their details are not due: an image the host
+  did not give back with its film is asked again every day.
+- **Deletion after 180 days**: the daily check deletes the files of each image not refreshed in time,
+  as an eviction does: the row stays without files, so the items keep pointing to it and it answers
+  `404`. The same check then asks for it again, every day until the host answers.
 - Only TMDB images are dated and deleted (their URL starts with `https://image.tmdb.org/`): a cover
   read from an audio file is not TMDB's and never expires.
 
@@ -114,10 +117,14 @@ The TMDB terms forbid keeping their data, images included, more than 6 months
   the eviction at startup, the route on the event loop, a body that is not an image or is too large,
   a download cut halfway (no `.part` left), one size deleted while the other could not be, and two
   sources enriched at the same time. `daemon/tests/test_freshness.py`: an old image downloaded again,
-  a size the host dropped, only TMDB images deleted after 180 days.
+  a size the host dropped, only TMDB images deleted after 180 days, old or deleted images asked every
+  day with no film due, only by the source whose items point to them.
 
 ## Known limits
 
+- shortcut: an image the host refuses (`404`), or that a full cache leaves out, stays due: its source
+  gets an enrichment run at every daily check, which asks TMDB nothing more and the host at most for
+  that image.
 - shortcut: an image no item points to any more (the poster changed on TMDB, the item was
   deleted) keeps its row and its files until it is evicted; a cleanup can come with the corrections
   of #104.

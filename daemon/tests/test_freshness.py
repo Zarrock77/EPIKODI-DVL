@@ -139,6 +139,62 @@ def test_a_correction_keeps_its_title_and_its_tmdb_id_when_it_is_refreshed(tmp_p
     assert _sql(tmp_path, "SELECT tmdb_id, locked FROM movie") == [(348, 1)]
 
 
+def test_a_correction_keeps_its_title_and_its_tmdb_id_when_its_data_is_deleted(tmp_path):
+    fake, clock = FakeTmdb(), Clock()
+    source, _ = _first_run(tmp_path, fake, clock)
+    with closing(sqlite3.connect(tmp_path / "mediad.db")) as conn, conn:
+        conn.execute("UPDATE movie SET title = 'My Alien', sort_title = 'my alien', locked = 1, match = 'manual'")
+    fake.down = True
+    clock.now = START + KEEP_AT_MOST + timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "unavailable")
+        alien = _alien(client)
+        assert (alien["title"], alien["match"], alien["overview"]) == ("My Alien", "manual", None)
+    assert _sql(tmp_path, "SELECT tmdb_id, locked FROM movie") == [(348, 1)]
+
+    fake.down = False
+    fake.calls.clear()
+    clock.now += timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "done")
+        assert "/movie/348" in fake.calls and "/search/movie" not in fake.calls  # by its id, not by its title
+        alien = _alien(client)
+        assert (alien["title"], alien["match"]) == ("My Alien", "manual")
+        assert alien["overview"].startswith("In space")
+
+
+def test_old_images_are_asked_every_day_without_a_film_due_until_the_host_answers(tmp_path):
+    fake, clock = FakeTmdb(), Clock()
+    source, _ = _first_run(tmp_path, fake, clock)
+    fake.images_down = True
+
+    clock.now = START + REFRESH_AFTER + timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "unavailable")  # the films are refreshed, not the images
+    assert _sql(tmp_path, "SELECT fetched_at FROM movie") == [(stamp(clock.now),)]
+    assert _sql(tmp_path, "SELECT DISTINCT fetched_at FROM image") == [(stamp(START),)]
+
+    fake.images.clear()
+    clock.now += timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "unavailable")  # nothing but the images is due
+    assert fake.images
+
+    clock.now = START + KEEP_AT_MOST + timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "unavailable")  # their files are deleted, then asked
+        alien = _alien(client)
+        assert alien["overview"].startswith("In space")  # refreshed on day 151: kept
+        assert client.get(alien["poster_large"]).status_code == 404
+    assert list((tmp_path / "cache" / "images").iterdir()) == []
+
+    fake.images_down = False
+    clock.now += timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "done")
+        assert client.get(_alien(client)["poster_large"]).content == image_bytes("/t/p/w780/alien.jpg")
+
+
 def test_data_tmdb_cannot_refresh_is_kept_until_6_months_then_deleted_and_fetched_again(tmp_path):
     fake, clock = FakeTmdb(), Clock()
     source, media_id = _first_run(tmp_path, fake, clock)
@@ -199,6 +255,25 @@ def test_a_genre_an_album_uses_stays_when_the_movies_lose_theirs():
     conn.execute("INSERT INTO album_genre (album_id, genre_id) VALUES (1, 1)")
     assert enrich.expire(conn, stamp(START + timedelta(seconds=1))) == 1
     assert conn.execute("SELECT name FROM genre").fetchall() == [("Drama",)]
+
+
+def test_a_source_is_due_for_the_old_images_of_its_own_films_only():
+    conn = db.open_database(None)
+    conn.execute("INSERT INTO source (kind, url, name, content) VALUES ('webdav', 'http://nas/m', 'NAS', 'mixed'), "
+                 "('webdav', 'http://nas/n', 'Other', 'mixed')")  # fmt: skip
+    conn.execute("INSERT INTO media (id, source_id, path, size, added_at) VALUES (1, 1, '/a.mkv', 1, 't')")
+    conn.execute(
+        "INSERT INTO image (id, url, last_used_at, fetched_at) VALUES (1, ?, 't', ?), (2, ?, 't', NULL)",
+        (tmdb.image_url("/a.jpg"), stamp(START), tmdb.image_url("/nothing-uses-it.jpg")),
+    )
+    conn.execute(
+        "INSERT INTO movie (media_id, title, sort_title, match, poster_image_id) VALUES (1, 'A', 'a', 'auto', 1)"
+    )
+    assert enrich.count_stale_images(conn, "1", stamp(START)) == 0  # downloaded since then
+    assert enrich.count_stale_images(conn, "1", stamp(START + timedelta(seconds=1))) == 1
+    assert enrich.count_stale_images(conn, "2", stamp(START + timedelta(seconds=1))) == 0
+    conn.execute("UPDATE image SET fetched_at = NULL WHERE id = 1")  # its files deleted by `images.expire`
+    assert enrich.count_stale_images(conn, "1", stamp(START)) == 1
 
 
 def _image_cache(tmp_path):

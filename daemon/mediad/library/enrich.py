@@ -28,7 +28,7 @@ from typing import Literal, Protocol
 
 from .images import link
 from .recognize import recognize
-from .tmdb import Details, SeasonInfo, Tmdb, TmdbUnavailable, image_url
+from .tmdb import IMAGES, Details, SeasonInfo, Tmdb, TmdbUnavailable, image_url
 
 log = logging.getLogger("mediad.enrich")
 
@@ -117,6 +117,20 @@ def count_pending(db: sqlite3.Connection, source_id: str, before: str = "") -> i
         + len(stale_series(db, source_id, before))
         + len(pending_seasons(db, source_id, before))
     )
+
+
+def count_stale_images(db: sqlite3.Connection, source_id: str, before: str) -> int:
+    """The TMDB images of the movies, series and seasons of `source_id` that `images.download` fetches again:
+    downloaded before `before`, or emptied by `images.expire`. They are not lookups: `left` leaves them out."""
+    return db.execute(
+        "SELECT count(*) FROM image i WHERE i.url LIKE ? AND (i.fetched_at IS NULL OR i.fetched_at < ?) AND ("
+        "EXISTS (SELECT 1 FROM movie v JOIN media m ON m.id = v.media_id WHERE m.source_id = ? AND m.status = 'ok' "
+        "AND i.id IN (v.poster_image_id, v.backdrop_image_id)) OR "
+        "EXISTS (SELECT 1 FROM season n JOIN series s ON s.id = n.series_id JOIN episode e ON e.season_id = n.id "
+        "JOIN media m ON m.id = e.media_id WHERE m.source_id = ? AND m.status = 'ok' "
+        "AND i.id IN (s.poster_image_id, s.backdrop_image_id, n.poster_image_id)))",
+        (IMAGES + "%", before, source_id, source_id),
+    ).fetchone()[0]
 
 
 async def _ask(call, *args):
