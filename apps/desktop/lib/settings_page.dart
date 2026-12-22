@@ -394,17 +394,21 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 FocusTraversalOrder(
                   order: const NumericFocusOrder(2),
-                  child: Column(
-                    children: [
-                      for (final section in _Section.values)
-                        _Tab(
-                          label: section.label,
-                          icon: section.icon,
-                          node: _tabs[section]!,
-                          open: section == _open,
-                          onOpen: () => _openSection(section),
-                        ),
-                    ],
+                  // Scrolls when the screen has less room: large text, or the message of a stopped
+                  // extension above it. The focused tab is scrolled into view.
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final section in _Section.values)
+                          _Tab(
+                            label: section.label,
+                            icon: section.icon,
+                            node: _tabs[section]!,
+                            open: section == _open,
+                            onOpen: () => _openSection(section),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
                 // The tab already leaves room for its ring on the right.

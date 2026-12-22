@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
@@ -187,6 +188,10 @@ class _AppShellState extends State<AppShell> with RouteAware {
   /// « Close » of the messages about the stopped extensions.
   final _closeMessages = FocusNode(debugLabel: 'Message: close');
 
+  /// The area below the header: the messages, then the sections.
+  final _pane = ScrollController();
+  final _paneKey = GlobalKey();
+
   /// A page is above the shell (told by [AppShell.routes]).
   var _covered = false;
 
@@ -247,6 +252,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
   void _onStopped() {
     setState(() {});
     _readStopped();
+    _keepFocusInSight();
   }
 
   /// Reads out the messages not read yet, once nothing covers the shell. After the frame: a play command
@@ -335,7 +341,35 @@ class _AppShellState extends State<AppShell> with RouteAware {
       node.dispose();
     }
     _sourcesChanged.dispose();
+    _pane.dispose();
     super.dispose();
+  }
+
+  /// While the messages make the area below the header scroll, brings what has the focus into sight
+  /// after the frame, in the middle as a focus ring does: not every move of the focus scrolls, and a
+  /// message that comes may push it out.
+  void _keepFocusInSight() {
+    if (!_hasMessages) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final node = FocusManager.instance.primaryFocus;
+      final object = node?.context?.findRenderObject();
+      final area = _paneKey.currentContext?.findRenderObject();
+      if (!mounted || !_pane.hasClients || object == null || area == null) {
+        return;
+      }
+      final inArea =
+          node == _closeMessages ||
+          _contents.values.any((c) => node == c || node!.ancestors.contains(c));
+      if (!inArea || !object.attached || area is! RenderBox) return;
+      // With its ring, which is drawn around it.
+      final shown = MatrixUtils.transformRect(
+        object.getTransformTo(area),
+        object.paintBounds,
+      ).inflate(DvlTheme.of(context).focus.extent);
+      if (shown.top >= 0 && shown.bottom <= area.size.height) return;
+      // In the scroll view of its section too, which has less room now.
+      Scrollable.ensureVisible(node!.context!, alignment: 0.5);
+    });
   }
 
   /// Plays [media] full screen from [start], over the page it was started from. The daemon is told
@@ -420,6 +454,7 @@ class _AppShellState extends State<AppShell> with RouteAware {
   }
 
   void _followFocus() {
+    _keepFocusInSight();
     if (_contents[_active]!.hasFocus) _focusedOnce.add(_active);
     final onProfile = _profileChip.hasPrimaryFocus;
     final inMenu =
@@ -595,6 +630,22 @@ class _AppShellState extends State<AppShell> with RouteAware {
   }
 
   Widget _content() {
+    // Built once per frame, not again at each scroll of the area below the header.
+    final sections = Actions(
+      actions: {
+        DirectionalFocusIntent: _ContentDirectionalAction(
+          onLeftEdge: _focusMenu,
+          onTopEdge: () {
+            if (_hasMessages) _closeMessages.requestFocus();
+          },
+        ),
+        BackIntent: BackAction(_focusMenu),
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [for (final section in _opened) _section(section)],
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.only(
         left: _Frame.contentLeft,
@@ -634,49 +685,64 @@ class _AppShellState extends State<AppShell> with RouteAware {
               ),
             ),
           ),
-          if (_hasMessages) ...[
-            const SizedBox(height: ScreenMeasures.alertGap),
-            Actions(
-              actions: {
-                DirectionalFocusIntent: CallbackAction<DirectionalFocusIntent>(
-                  onInvoke: (intent) {
-                    switch (intent.direction) {
-                      case TraversalDirection.up:
-                        _profileChip.requestFocus();
-                      case TraversalDirection.down:
-                        _enter(_active);
-                      case TraversalDirection.left:
-                        _focusMenu();
-                      case TraversalDirection.right:
-                        break; // nothing there: the focus stays
-                    }
-                    return null;
-                  },
-                ),
-                BackIntent: BackAction(_focusMenu),
-              },
-              child: StoppedExtensionsNotice(
-                messages: widget.stopped!.messages,
-                closeNode: _closeMessages,
-                onClose: _closeStopped,
-              ),
-            ),
-          ],
           Expanded(
-            child: Actions(
-              actions: {
-                DirectionalFocusIntent: _ContentDirectionalAction(
-                  onLeftEdge: _focusMenu,
-                  onTopEdge: () {
-                    if (_hasMessages) _closeMessages.requestFocus();
-                  },
+            // The sections keep at least two thirds of this area: a long message at large text makes it
+            // scroll, instead of leaving them no room. What has the focus is kept in sight.
+            child: CustomScrollView(
+              key: _paneKey,
+              controller: _pane,
+              primary: false,
+              slivers: [
+                if (_hasMessages)
+                  SliverToBoxAdapter(
+                    key: const ValueKey('messages'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: ScreenMeasures.alertGap),
+                        Actions(
+                          actions: {
+                            DirectionalFocusIntent:
+                                CallbackAction<DirectionalFocusIntent>(
+                                  onInvoke: (intent) {
+                                    switch (intent.direction) {
+                                      case TraversalDirection.up:
+                                        _profileChip.requestFocus();
+                                      case TraversalDirection.down:
+                                        _enter(_active);
+                                      case TraversalDirection.left:
+                                        _focusMenu();
+                                      case TraversalDirection.right:
+                                        break; // nothing there: the focus stays
+                                    }
+                                    return null;
+                                  },
+                                ),
+                            BackIntent: BackAction(_focusMenu),
+                          },
+                          child: StoppedExtensionsNotice(
+                            messages: widget.stopped!.messages,
+                            closeNode: _closeMessages,
+                            onClose: _closeStopped,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                SliverLayoutBuilder(
+                  key: const ValueKey('sections'),
+                  builder: (context, area) => SliverToBoxAdapter(
+                    child: SizedBox(
+                      height: math.max(
+                        area.viewportMainAxisExtent -
+                            area.precedingScrollExtent,
+                        area.viewportMainAxisExtent * 2 / 3,
+                      ),
+                      child: sections,
+                    ),
+                  ),
                 ),
-                BackIntent: BackAction(_focusMenu),
-              },
-              child: Stack(
-                fit: StackFit.expand,
-                children: [for (final section in _opened) _section(section)],
-              ),
+              ],
             ),
           ),
           _KeyHints(

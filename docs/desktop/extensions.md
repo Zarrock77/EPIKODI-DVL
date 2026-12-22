@@ -22,9 +22,9 @@ answers of the user.
 | `lib/downloads.dart` | `downloadsFolder` and `downloadedPackages`: the `.dvlx` files of the user |
 | `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow` (with its measures), `StatusLine`, `SettingSaves` |
 | `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionPackage`, `ExtensionSetting`, and `extensions()`, `inspectExtension(path)`, `installExtension(path, permissions)`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
-| `test/extensions_section_test.dart` | Widget tests: the list and its states, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
+| `test/extensions_section_test.dart` | Widget tests: the list and its states, reads that answer out of order or fail after an event, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
 | `test/install_page_test.dart` | The sentences, the Downloads folder, and the installation with the keyboard: accept, Cancel, Back, an invalid package, an extension already installed, a refusal of the daemon, an empty or unreadable folder, a description made to push the lists away, sentences longer than the screen |
-| `test/stopped_extensions_test.dart` | The messages with a fake channel: one per failure, several extensions, an old failure, another connection, a film, the keys, the speech, 150 % text; the section and Home read again |
+| `test/stopped_extensions_test.dart` | The messages with a fake channel: one per failure, several extensions, an old failure, another connection, a film, the keys, the speech; every section under one, three and five messages at 150 % and 200 % text, without overflow and with the focus in sight; the section and Home read again |
 
 ## The list
 
@@ -107,6 +107,9 @@ shows nothing.
 | `too_much_cpu` | it slowed this computer down |
 | any other (a newer daemon) | something went wrong in it |
 
+- **A list on screen stays.** The section reads the list again at each change of an extension; a read
+  that fails then keeps the list shown and the focus on its row, as Home keeps its cards. An answer
+  older than the one shown is dropped.
 - **Once per failure.** `StoppedExtensions` reads the extensions again at each change and keeps the
   failures it told, by extension and time. It lives as long as the app, so an extension stopped
   before a profile is chosen is told once the app shell opens. A failure older than the app is only
@@ -114,6 +117,10 @@ shows nothing.
 - **Not in the way.** The box is in the app shell, between the header and the content: it covers
   nothing and takes no focus. While a page covers the shell (a film, the page of a movie), nothing is
   shown nor said; the message waits for its end.
+- **Room for the content.** The content shrinks under the box, but keeps at least two thirds of the
+  area below the header: a longer box (several extensions, large text) makes that area scroll
+  instead. What has the focus is then scrolled into sight, also when the box comes
+  ([app-shell.md](app-shell.md)).
 - **Until it is closed.** Up from the top of the content, or Down from the profile chip, reaches
   « Close »; the focus then goes back to the content ([app-shell.md](app-shell.md#keys)).
 - **Several extensions** share the box, the last one at the end. Past three, which happens when they

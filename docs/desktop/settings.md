@@ -6,6 +6,8 @@ The settings screen (`lib/settings_page.dart`, `SettingsPage`) is the content of
 the [app shell](app-shell.md). It follows the
 [interface specification](../design/ui-spec.md) (6.8, screens T20 to T27): the list of sections
 on the left (one tab per section), a 2 px separator, and the panel of the open section on the right.
+The tabs scroll when they do not fit (large text, or the message of a stopped extension above them);
+the focused tab is scrolled into view.
 
 ## Sections
 

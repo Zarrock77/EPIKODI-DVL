@@ -113,7 +113,14 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
         _error = null;
       });
     } on DaemonException catch (e) {
-      if (mounted && reading == _asked) setState(() => _error = e.message);
+      if (!mounted || reading != _asked) return;
+      // A list on screen stays, as the cards of Home do: a read after an event failed, not the
+      // section, and the focus stays on its row.
+      if (_extensions == null) {
+        setState(() => _error = e.message);
+      } else {
+        debugPrint('Extensions: not read again: ${e.message}');
+      }
     }
   }
 
