@@ -820,9 +820,6 @@ class FakeLink implements PlayerLink {
   String? token;
 
   @override
-  Duration get retryDelay => Duration.zero;
-
-  @override
   void start() {}
 
   /// Every volume reported, as `(level, muted)`.
@@ -840,6 +837,24 @@ class FakeLink implements PlayerLink {
 
   @override
   Future<void> close() async {}
+}
+
+/// Loads the real fonts of the app, for the tests of a text that has to fit: every character of the font
+/// of the tests is as wide as it is high.
+Future<void> loadFonts() async {
+  for (final (family, files) in [
+    ('Fraunces', ['Fraunces-Variable']),
+    (
+      'Atkinson Hyperlegible Next',
+      ['AtkinsonHyperlegibleNext-Regular', 'AtkinsonHyperlegibleNext-Bold'],
+    ),
+  ]) {
+    final loader = FontLoader(family);
+    for (final file in files) {
+      loader.addFont(rootBundle.load('assets/fonts/$file.ttf'));
+    }
+    await loader.load();
+  }
 }
 
 final windows = TargetPlatformVariant.only(TargetPlatform.windows);

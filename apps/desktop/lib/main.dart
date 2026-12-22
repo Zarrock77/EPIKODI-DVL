@@ -14,11 +14,13 @@ import 'daemon_client.dart';
 import 'daemon_gate.dart';
 import 'daemon_launcher.dart';
 import 'device_settings.dart';
+import 'event_link.dart';
 import 'focus_navigation.dart';
 import 'player_link.dart';
 import 'player_page.dart';
 import 'profiles_page.dart';
 import 'speech.dart';
+import 'stopped_extensions.dart';
 import 'subtitle_style.dart';
 import 'theme.dart';
 
@@ -50,12 +52,13 @@ Future<void> main() async {
   final settings = await DeviceSettings.load(DeviceSettings.defaultFile());
   // It retries until the daemon answers and the token below is set, and reconnects after a restart.
   final link = PlayerLink(daemonUrl)..start();
-  void useToken() => client.token = link.token = launcher.token;
+  final events = EventLink(daemonUrl)..start();
+  void useToken() => client.token = link.token = events.token = launcher.token;
   AppLifecycleListener(
     onExitRequested: () async {
       // Bounded: a daemon that cannot be stopped must not keep the app open. It quits by itself
       // once our stdin pipe closes (MEDIAD_EXIT_WITH_PARENT).
-      await Future.wait([link.close(), launcher.stop()])
+      await Future.wait([link.close(), events.close(), launcher.stop()])
           .timeout(const Duration(seconds: 5), onTimeout: () => const []);
       return AppExitResponse.exit;
     },
@@ -74,6 +77,7 @@ Future<void> main() async {
         useToken();
         return stopped;
       }),
+      changes: events.changes,
       settings: settings,
       speak: systemSpeak(),
     ),
@@ -126,6 +130,7 @@ class SalonApp extends StatefulWidget {
     this.speak,
     this.start,
     this.events,
+    this.changes,
   });
 
   final DaemonClient client;
@@ -136,6 +141,9 @@ class SalonApp extends StatefulWidget {
 
   /// [DaemonLauncher.events], for the notice after a restart and the error when the daemon stopped.
   final Stream<DaemonException?>? events;
+
+  /// What changes on the daemon ([EventLink.changes]). Null: the screens only read it when they open.
+  final Stream<DaemonChange>? changes;
 
   /// The settings of this device (the built-in speech, « Reduce animations »). Null: the defaults, kept
   /// in memory.
@@ -175,6 +183,9 @@ class _SalonAppState extends State<SalonApp> {
 
   /// The subtitle style of the active profile, also for a video sent from the phone.
   final _subtitles = SubtitleStyleSelection();
+
+  /// From the start of the app: an extension may stop before a profile is chosen.
+  StoppedExtensions? _stopped;
   StreamSubscription<PlayCommand>? _commands;
   StreamSubscription<RemoteKey>? _keys;
   StreamSubscription<PlaybackCommand>? _volumeCommands;
@@ -187,6 +198,9 @@ class _SalonAppState extends State<SalonApp> {
     _volumeCommands = widget.link?.playback.listen((command) {
       if (command is VolumeCommand) _setVolume(command);
     });
+    if (widget.changes case final changes?) {
+      _stopped = StoppedExtensions(widget.client, changes);
+    }
     // The daemon keeps the volume even when nothing plays: it is reported from the start.
     _volume.addListener(_reportVolume);
     _reportVolume();
@@ -200,6 +214,7 @@ class _SalonAppState extends State<SalonApp> {
     _commands?.cancel();
     _keys?.cancel();
     _volumeCommands?.cancel();
+    _stopped?.dispose();
     _volume.dispose();
     _speech?.dispose();
     _themes.dispose();
@@ -307,6 +322,8 @@ class _SalonAppState extends State<SalonApp> {
             subtitles: _subtitles,
             routes: _routes,
             link: widget.link,
+            changes: widget.changes,
+            stopped: _stopped,
             playerBuilder: widget.playerBuilder,
           ),
         ),

@@ -178,8 +178,10 @@ class _PosterGridState extends State<PosterGrid> {
   void _move(DirectionalFocusIntent intent) {
     final target = _target(_current, intent.direction);
     if (target == null) {
-      // The first column: the screen around decides (the shell goes to the menu).
-      if (intent.direction == TraversalDirection.left) {
+      // The first column or the first row: the screen around decides (the shell goes to the menu, or to
+      // its message above).
+      if (intent.direction
+          case TraversalDirection.left || TraversalDirection.up) {
         Actions.maybeInvoke(context, intent);
       }
       return;

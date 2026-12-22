@@ -70,7 +70,7 @@ charset.
    No message contains a token. The daemon's output and error output are still forwarded to our
    console, line by line, with our token replaced by `<token>`.
 4. `token` is the token to send, valid once `ensureRunning()` returned; `main()` sets it on
-   `HttpDaemonClient` and `PlayerLink`.
+   `HttpDaemonClient`, `PlayerLink` and `EventLink`.
 5. `stop()` stops the daemon if this launcher started it (`stopProcess`). It first closes the
    daemon's standard input: with `MEDIAD_EXIT_WITH_PARENT=1` the daemon then shuts down cleanly and
    sends its mDNS goodbye, so the phones drop it at once ([discovery.md](../daemon/discovery.md#stop-and-goodbye)).
@@ -106,9 +106,9 @@ the daemon:
   not bring up the error screen while the daemon runs. The interval stays under uvicorn's keep-alive
   timeout (5 s) for the same reason: at 5 s, the two met and a running daemon was reported stopped.
 
-`main()` sets `launcher.token` on `HttpDaemonClient` (read on every call) and `PlayerLink` (read at
-each connection) on every event, before `DaemonGate` sees it. The player channel loses its socket
-when the daemon dies and reconnects by itself, with the new token, within `retryDelay` (2 s).
+`main()` sets `launcher.token` on `HttpDaemonClient` (read on every call), `PlayerLink` and `EventLink`
+(read at each connection) on every event, before `DaemonGate` sees it. Both channels lose their socket
+when the daemon dies and reconnect by themselves, with the new token, within `retryDelay` (2 s).
 
 `DaemonGate` (below) reacts to the events:
 
@@ -118,6 +118,24 @@ when the daemon dies and reconnects by itself, with the new token, within `retry
   `SnackBar` (10 s, the SnackBar theme: `surface2`, the icon in `text`), also announced with
   `announce` (`lib/speech.dart`);
 - an error: back to the first route too, then the error screen with Retry and Quit.
+
+## What changes on the daemon (`lib/event_link.dart`)
+
+`EventLink(baseUrl, {token, retryDelay})` listens to [`/ws/events`](../daemon/events.md) once for the
+whole app. It never gives the new state, only what to read again: `changes` is a broadcast stream of
+`DaemonChange`, which `SalonApp` hands to the screens.
+
+| `DaemonChange` | Event of the daemon | Who reads again |
+|---|---|---|
+| `extensions` | `extension.changed` | The Extensions section and the messages about [stopped extensions](extensions.md#a-stopped-extension) (`GET /extensions`) |
+| `widgets` | `widget.changed` | The cards of [Home](home-screen.md#reading-again), when it is in sight (`GET /widgets`) |
+
+- **Missed events.** The daemon does not replay them, so everything is read again after each
+  connection (its `snapshot`) and after a gap in `seq`. The number of a snapshot is not compared: a
+  daemon started again counts from zero.
+- The other events are ignored: what plays is known here already, since this app is the player.
+- The connection is the one of the [player channel](player-channel.md#connection): `DaemonChannel`
+  (`lib/daemon_channel.dart`) connects with the token and reconnects for both.
 
 ## Startup and error screens (`lib/daemon_gate.dart`)
 

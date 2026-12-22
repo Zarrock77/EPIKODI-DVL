@@ -104,6 +104,7 @@ class DvlButton extends StatefulWidget {
     this.autofocus = false,
     this.semanticsLabel,
     this.compact = false,
+    this.node,
   });
 
   final String label;
@@ -119,6 +120,9 @@ class DvlButton extends StatefulWidget {
 
   /// The spoken name when it says more than [label] (« Resume at 12 minutes »). Null: [label].
   final String? semanticsLabel;
+
+  /// Its focus, for a screen that moves it here. Null: its own.
+  final FocusNode? node;
 
   @override
   State<DvlButton> createState() => _DvlButtonState();
@@ -139,6 +143,7 @@ class _DvlButtonState extends State<DvlButton> {
     final radius = height / 2;
     final text = DvlTheme.of(context).text;
     return FocusableActionDetector(
+      focusNode: widget.node,
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
       actions: {

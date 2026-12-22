@@ -541,6 +541,11 @@ void main() {
                 'type': 'widget',
                 'state': 'failed',
                 'permissions': <String>[],
+                'failure': {
+                  'reason': 'no_answer',
+                  'detail': 'widget.render: no answer within 10 s',
+                  'at': '2026-12-22T10:00:00+00:00',
+                },
               },
             ],
           }, 200);
@@ -580,6 +585,10 @@ void main() {
       (weather.name, weather.version, weather.state),
       ('Weather', '1.2.0', 'failed'),
     );
+    expect(weather.failure, (
+      reason: 'no_answer',
+      at: DateTime.utc(2026, 12, 22, 10),
+    ));
     expect((refresh.value, refresh.min, refresh.max), (15.0, 5.0, 60.0));
     expect(refresh.value, isA<double>());
     expect(units.choices, [('metric', 'Metric'), ('imperial', 'Imperial')]);

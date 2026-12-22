@@ -45,6 +45,7 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 | A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page; not a dialog, which changes no progress | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`), which follows pages only: the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
 | « Retry » | Its row | The alert stays until the answer |
 | Home is shown again: opened from the menu or from another section | The [cards of the extensions](#the-widget-slot) | The app shell stops the tickers of the sections it hides (`TickerMode`); Home reads the cards when its own start again |
+| The card of an extension changes while Home is in sight | The cards | The daemon says so ([`widget.changed`](daemon-connection.md#what-changes-on-the-daemon-libevent_linkdart)) |
 | A button of a card runs | The cards | The daemon answers once it asked the extension for its new card |
 
 When the new content takes away the focused element (« Retry », or a poster that left « Continue

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_shell.dart' show ShellSection;
 import 'components.dart';
 import 'daemon_client.dart';
+import 'event_link.dart';
 import 'player_link.dart';
 import 'poster_row.dart';
 import 'theme.dart';
@@ -49,6 +50,7 @@ class HomeSection extends StatefulWidget {
     required this.onOpenSeries,
     required this.onOpenSection,
     required this.onLeftEdge,
+    this.changes,
     this.routes,
   });
 
@@ -60,6 +62,9 @@ class HomeSection extends StatefulWidget {
   /// Notifies when a source was added or removed: the rows are read again, and once more when the
   /// index it started ends.
   final Listenable sourcesChanged;
+
+  /// What changes on the daemon ([EventLink.changes]): the cards of the extensions are read again.
+  final Stream<DaemonChange>? changes;
 
   /// Tells when a page pushed above Home closes. Null: the rows are not read again then.
   final RouteObserver<PageRoute<void>>? routes;
@@ -84,8 +89,6 @@ class HomeSection extends StatefulWidget {
 // The rows and their order come from the theme (DvlTheme.homeRows). The slot of the extension widgets
 // goes after « Recently added » (`docs/desktop/home-screen.md`): without a card, it is neither drawn
 // nor focused.
-// shortcut: the cards are read when Home is shown, not when the daemon publishes `widget.changed` on
-// /ws/events: the app listens to no event yet (#475).
 
 /// The slot of the extension widgets, a band of Home as each [HomeRow] is.
 enum _Slot { widgets }
@@ -122,6 +125,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   /// Whether Home was shown at the last look: the cards are read again when it is shown again.
   bool? _visible;
 
+  StreamSubscription<DaemonChange>? _changes;
+
   /// Every row was read once. Until then nothing here takes the focus: the entries of the sections
   /// that are there from the start would take it before the first poster (the initial focus).
   var _read = false;
@@ -138,6 +143,12 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   void initState() {
     super.initState();
     widget.sourcesChanged.addListener(_onSourcesChanged);
+    // Out of sight, the cards wait: they are read when Home is shown again.
+    _changes = widget.changes
+        ?.where((change) => change == DaemonChange.widgets)
+        .listen((_) {
+          if (_visible ?? false) _loadWidgets();
+        });
   }
 
   @override
@@ -166,6 +177,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
   @override
   void dispose() {
     widget.sourcesChanged.removeListener(_onSourcesChanged);
+    _changes?.cancel();
     widget.routes?.unsubscribe(this);
     _indexWatch?.cancel();
     for (final node in _rows.values) {
@@ -515,7 +527,8 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
         ) {
           if (_focusRow(order[i])) return;
         }
-      // Nothing to focus beyond: the focus stays.
+        // Nothing beyond in Home: the screen around decides (the shell goes to its message above).
+        if (step < 0) Actions.maybeInvoke(context, intent);
     }
   }
 

@@ -116,7 +116,7 @@ Limits found by reading the code (not marked in the code yet):
   - The raised position of the subtitles is computed for 100 % text: at 150 % the times under the
     seek bar are taller and the subtitles may touch the bar.
   - The subtitle style (#377) was checked by hand on a computer screen, not on a TV. A style saved from another client is applied when the profile is
-    chosen again, like the theme (the app does not listen to `/ws/events` yet). The delay changed in
+    chosen again, like the theme (the app does not follow `profile.settings_changed` yet). The delay changed in
     the panel is for the video that plays only, on purpose.
   - The preview of « Subtitles » in Settings is under the rows and takes no focus, so the arrows do not
     scroll to it: from a rendering at 1080p, it fits at 100 %, and only its first line shows at 200 %.
@@ -181,10 +181,6 @@ Notes written in the code (`shortcut:`):
   ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `home_section.dart`: the cards of the extensions are read when Home is shown and after one of their
-  actions, not when the daemon publishes `widget.changed`: the app listens to no event of
-  `/ws/events` yet (#475). A card that changes while Home stays on screen (its refresh, a change of
-  its settings) shows at the next reading ([home-screen.md](home-screen.md#the-widget-slot)).
 - `home_section.dart`: a daemon that does not answer `GET /widgets` is not said on screen; the cards
   shown stay.
 
@@ -209,7 +205,7 @@ Notes written in the code (`shortcut:`), details in [themes.md](themes.md#known-
 Limits found by reading the code:
 
 - A theme changed from another client is applied only when the profile is chosen again: the app does
-  not listen to `/ws/events` yet.
+  not follow `profile.settings_changed` yet.
 
 ## Profiles
 
@@ -251,6 +247,8 @@ Notes written in `lib/extensions_section.dart` and `lib/downloads.dart` (`shortc
 - Removing, starting, stopping and replacing an extension are not on the screen yet.
 - An extension is installed from the Downloads folder only; on Windows, one moved to another place is
   not followed.
+- The message about a stopped extension waits until the app shell is in sight, so also while the page
+  of a movie is open.
 - A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
 
 ## App shell
