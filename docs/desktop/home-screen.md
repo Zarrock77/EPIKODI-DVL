@@ -18,7 +18,7 @@ header of the [app shell](app-shell.md#how-it-works).
 | Continue watching | `GET /continue-watching`: the movies and episodes the active profile stopped in the middle of, the last saved first ([progress](../daemon/progress.md)) | Asks « Resume » or « Start over », then plays from there ([resume-choice.md](resume-choice.md)) |
 | Recently added | `GET /movies` and `GET /series` with `sort=added_at&order=desc`, merged newest first. A series counts from its newest episode file | A movie opens its page ([detail-pages.md](detail-pages.md)), a series too ([series-page.md](series-page.md)) |
 | Movies, Series | `GET /movies` or `GET /series` by title: the first ones of the section, in its order, then the entry « All movies » or « All series » | A movie or a series opens its page; the entry opens the section |
-| Music, Podcasts, Extensions | Nothing: their sections are not built yet | « Open Music », « Open Podcasts », « Open Extensions » open the section, as its menu entry does |
+| Music, Podcasts, Extensions | Nothing: Music and Podcasts are not built yet, and no extension draws on Home yet | « Open Music », « Open Podcasts », « Open Extensions » open the section, as its menu entry does |
 
 - Each row shows 20 posters at most (`homeRowLimit`). For « Recently added » the app asks for the 20
   newest movies and the 20 newest series, and keeps the 20 newest of the two lists.

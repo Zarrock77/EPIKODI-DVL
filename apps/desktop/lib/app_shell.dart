@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'components.dart';
 import 'daemon_client.dart';
 import 'detail_page.dart';
+import 'extensions_section.dart';
 import 'focus_navigation.dart';
 import 'focus_style.dart';
 import 'home_section.dart';
@@ -606,6 +607,7 @@ class _AppShellState extends State<AppShell> {
       onOpen: _openSeries,
       routes: widget.routes,
     ),
+    ShellSection.extensions => ExtensionsSection(client: widget.client),
     ShellSection.settings => SettingsPage(
       client: widget.client,
       profile: widget.profile,

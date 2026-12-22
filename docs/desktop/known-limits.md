@@ -188,7 +188,8 @@ Limits found by reading the code:
 
 - The count of « Continue watching » and « Recently added » is the number of their posters (20 at
   most), not the total the daemon knows; Movies and Series show the total of the section.
-- The rows of Music, Podcasts and Extensions lead to sections that only say « Not available yet ».
+- The rows of Music and Podcasts lead to sections that only say « Not available yet »; the row of
+  Extensions leads to the list of the installed extensions ([extensions.md](extensions.md)).
 - The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
   grid does.
 - The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
@@ -237,6 +238,15 @@ Limits found by reading the code:
 - The avatar images are fetched again at each start (no disk cache), from the daemon on the same
   machine; an image that cannot be loaded shows the initial.
 - Not checked by hand with NVDA or Orca yet, nor on a TV.
+
+## Extensions
+
+Notes written in `lib/extensions_section.dart` (`shortcut:`), details in
+[extensions.md](extensions.md#known-limits):
+
+- The section only lists the installed extensions: installing, removing, starting and stopping one
+  are not on the screen yet.
+- A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
 
 ## App shell
 

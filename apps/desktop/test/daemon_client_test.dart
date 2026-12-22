@@ -519,6 +519,103 @@ void main() {
     expect(calls, 2);
   });
 
+  test('extensions are listed, their settings read as numbers and choices, and one changed with PATCH', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path} ${request.data}');
+        if (request.method == 'PATCH') return reply({'items': []}, 200);
+        if (request.path == '/extensions') {
+          return reply({
+            'items': [
+              {
+                'id': 'org.dvl.weather',
+                'name': 'Weather',
+                'version': '1.2.0',
+                'type': 'widget',
+                'state': 'failed',
+                'permissions': <String>[],
+              },
+            ],
+          }, 200);
+        }
+        return reply({
+          'items': [
+            {
+              'id': 'refresh',
+              'type': 'number',
+              'label': 'Refresh',
+              'value': 15, // JSON has no « 15.0 »: still a double here
+              'default': 30,
+              'min': 5,
+              'max': 60,
+            },
+            {
+              'id': 'units',
+              'type': 'choice',
+              'label': 'Units',
+              'value': 'metric',
+              'default': 'metric',
+              'choices': [
+                {'value': 'metric', 'label': 'Metric'},
+                {'value': 'imperial', 'label': 'Imperial'},
+              ],
+            },
+          ],
+        }, 200);
+      }),
+    );
+
+    final weather = (await client.extensions()).single;
+    final [refresh, units] = await client.extensionSettings(weather.id);
+    await client.changeExtensionSetting(weather.id, 'units', 'imperial');
+
+    expect(
+      (weather.name, weather.version, weather.state),
+      ('Weather', '1.2.0', 'failed'),
+    );
+    expect((refresh.value, refresh.min, refresh.max), (15.0, 5.0, 60.0));
+    expect(refresh.value, isA<double>());
+    expect(units.choices, [('metric', 'Metric'), ('imperial', 'Imperial')]);
+    expect(calls, [
+      'GET /extensions null',
+      'GET /extensions/org.dvl.weather/settings null',
+      'PATCH /extensions/org.dvl.weather/settings {units: imperial}',
+    ]);
+  });
+
+  test(
+    'a refused setting reports the reason the daemon gives for it',
+    () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter(
+          (_) => reply({
+            'detail': [
+              {
+                'type': 'setting',
+                'loc': ['body', 'refresh'],
+                'msg': 'must be at most 120',
+              },
+            ],
+            'code': 'invalid_body',
+          }, 422),
+        ),
+      );
+
+      await expectLater(
+        client.changeExtensionSetting('org.dvl.weather', 'refresh', 500.0),
+        throwsA(
+          isA<DaemonException>()
+              .having((e) => e.message, 'message', 'must be at most 120')
+              .having((e) => e.code, 'code', 'invalid_body'),
+        ),
+      );
+    },
+  );
+
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
     final calls = <String>[];
     final client = HttpDaemonClient(
