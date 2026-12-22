@@ -187,6 +187,7 @@ def test_an_extension_reaches_nothing_it_was_not_granted(tmp_path, deno, monkeyp
         "attack.spawn": {},
         "attack.fetch": {"url": f"http://127.0.0.1:{listening}/"},
         "attack.connect": {"host": "127.0.0.1", "port": listening},
+        "attack.listen": {},
         "attack.ffi": {},
         "attack.import_remote": {},
     }

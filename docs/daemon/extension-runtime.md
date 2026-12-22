@@ -260,7 +260,7 @@ settings, storage), Deno 2.9.8:
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_faulty.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_faulty.py tests/test_extension_malicious.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -311,6 +311,8 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   Each one is started again twice, then `failed`, with its events and no process left. Meanwhile
   `GET /health` and the healthy extension answer in less than 2 s, and that one is never started again. The
   time limits are shortened, so the file takes about 30 s.
+- `test_extension_malicious.py`: what a malicious extension is denied, see
+  [the attempts](#what-a-malicious-extension-tries).
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).
@@ -325,6 +327,23 @@ writing outside it, an environment variable, starting a process, the loopback (w
 package. They also check that a running extension whose files are gone never stops the daemon. The
 hand-run prototypes behind ADR 0006 are in
 [`prototypes/extension-isolation/`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md).
+
+### What a malicious extension tries
+
+`tests/extensions/malicious/` runs under Deno and makes each attempt; all of them are refused, on Windows
+and Linux. The tests are offline: Deno refuses before any connection.
+
+| Attempt | Refused by | Test |
+|---|---|---|
+| Read a file of the user, write outside its data folder, change its own code | Deno | `test_extension_lifecycle.py` |
+| Read an environment variable, start a program, load a native library | Deno | `test_extension_lifecycle.py` |
+| Reach or listen on this machine; import a remote module, or a file outside the package | Deno, and the daemon for the file | `test_extension_lifecycle.py` |
+| Reach a site that was not accepted, a name under an accepted one, another port, HTTP, an IP address; ask a DNS server for a name | Deno | `test_extension_malicious.py` |
+| Read the library without `library.read` | The daemon, `-32001` | `test_extension_malicious.py` |
+| Change the library: made-up methods, the database file. The rows are compared before and after | The daemon, `-32601`, and Deno | `test_extension_malicious.py` |
+| Offer false details for a film without `library.write` | The daemon never asks it; it does once the permission is accepted | `test_extension_malicious.py` |
+| Be installed with a link in the package, `network:localhost` or an IP address | The validation, `422`, by both routes | `test_extension_malicious.py` |
+| Be installed with fewer, or more, permissions than declared | The daemon, `422`; no row and no file is left | `test_extension_malicious.py` |
 
 ## Known limits
 
