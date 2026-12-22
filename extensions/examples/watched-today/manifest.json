@@ -1,0 +1,14 @@
+{
+  "id": "org.dvl.example.watched-today",
+  "name": "Watched today",
+  "version": "1.0.0",
+  "author": "DVL team",
+  "description": "Shows on the home screen how long this TV has played videos today, and how much is left before your limit.",
+  "type": "widget",
+  "permissions": ["widget", "playback.read", "storage"],
+  "api_version": 1,
+  "entry": "main.ts",
+  "settings": [
+    {"type": "number", "id": "limit", "label": "Limit per day (minutes)", "default": 120, "min": 10, "max": 1440}
+  ]
+}

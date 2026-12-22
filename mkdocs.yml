@@ -156,5 +156,6 @@ nav:
       - adr/0009-network-share-protocol.md
   - Extensions:
       - extensions/README.md
+      - extensions/tutorial.md
       - extensions/package-format.md
       - extensions/api-reference.md

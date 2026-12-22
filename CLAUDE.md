@@ -47,7 +47,7 @@ daemon/               FastAPI: library, auth, streaming, API, mDNS (extensions: 
 apps/desktop/         Flutter: living-room UI + player
 apps/mobile/          Flutter: remote control
 packages/api_client/  Dart client generated from the OpenAPI schema (used by both apps)
-extensions/           the 3 delivered extensions + examples (to do)
+extensions/           SDK and examples (the 3 delivered extensions: to do)
 packaging/            Linux .deb and Windows installer scripts (built on every merge into main)
 docs/                 MkDocs site (mkdocs.yml at the root): user guide, technical, ADRs, extension guide
 ```
@@ -64,6 +64,7 @@ uv run python scripts/install_demo_library.py --reduced   # free demo media in m
 uv run python scripts/demo_webdav.py   # WebDAV library on http://127.0.0.1:8080/media (empty files if not installed)
 uv run python -m mediad                # starts the API; prints MEDIAD_LOCAL_TOKEN if it is not set
 uv run python scripts/build_exe.py     # single executable (PyInstaller)
+uv run python scripts/pack_extension.py ../extensions/examples/watched-today   # the .dvlx package of an extension
 uv run python scripts/generate_api_client.py   # schema export + packages/api_client (needs dart)
 docker build -t mediad daemon          # container (see daemon/README.md)
 

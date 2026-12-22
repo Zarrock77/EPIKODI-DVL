@@ -1,5 +1,5 @@
 // DVL extension helper: JSON-RPC 2.0 with the daemon over stdin and stdout, one object per line
-// (ADR 0006, section 3). Copy this file into the package next to the entry file and import it:
+// (ADR 0006, section 3). `scripts/pack_extension.py` adds this file to the package; import it:
 //
 //   import { on, call, serve } from "./dvl.ts";
 //   on("widget.render", async () => ({ blocks: [] }));
