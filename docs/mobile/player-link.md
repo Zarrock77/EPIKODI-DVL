@@ -35,8 +35,9 @@ ignored.
 - The socket is `WebSocket` of `dart:io`, with the device token in the `Authorization` header.
 - After a cut, it retries after 0.5 s, then twice as long each time, up to 5 s. A snapshot brings
   the delay back to 0.5 s. A connection that takes more than 5 s is given up.
-- A gap in `seq` (an event was missed) or the close code `1013` (the daemon dropped a slow client)
-  reconnects at once.
+- A gap in `seq` (an event was missed) reconnects at once. The close code `1013` (the daemon dropped
+  a slow client) is a cut like another: it waits for the delay, so a phone that is dropped again
+  and again does not loop.
 - A lost Wi-Fi closes nothing by itself: `pingInterval` is 5 s, so a silent link is closed within
   about 10 s.
 - App hidden: the socket is closed. Back in front: it reconnects at once. Coming back from the
@@ -53,7 +54,7 @@ in a live region, so TalkBack announces the change.
 ## Tests
 
 - `test/player_link_test.dart`: against a WebSocket server on the loopback interface: snapshot and
-  events, a cut, a `seq` gap, `1013` (a fake socket: `dart:io` cannot send that code), a phone
+  events, a cut, a `seq` gap, `1013` and its delay (a fake socket: `dart:io` cannot send that code), a phone
   removed, a refused handshake, background and return, `stop`.
 - `test/remote_shell_test.dart`: the chip, its live region, and no retry left after the screen.
 - Widget tests pass `openSocket: openFake` (`test/fakes.dart`), so they open no real socket.

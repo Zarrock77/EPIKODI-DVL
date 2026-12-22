@@ -193,13 +193,13 @@ void main() {
     await connect(seq: 50, title: 'Sintel');
   });
 
-  test('the close code 1013 reconnects at once', () async {
+  test('the close code 1013 reconnects with the delay, not at once', () async {
     // dart:io refuses to send 1013 (the daemon does not), so the socket is a fake one here.
     final sockets = <FakeSocket>[];
     final slow = PlayerLink(
       session,
       'secret',
-      firstDelay: const Duration(minutes: 1),
+      firstDelay: const Duration(milliseconds: 400),
       openSocket: (url, headers) async {
         sockets.add(FakeSocket()..send(snapshot()));
         return sockets.last;
@@ -212,6 +212,9 @@ void main() {
     sockets.single.closeCode = 1013;
     await sockets.single.close();
 
+    // A phone the daemon keeps dropping must not loop on snapshot, drop, reconnect.
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    expect(sockets, hasLength(1));
     await until(
       () => sockets.length == 2 && slow.value.link == LinkState.connected,
     );

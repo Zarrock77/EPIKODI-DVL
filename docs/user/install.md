@@ -57,6 +57,9 @@ mDNS (5353/udp) on your home network.
 
 The phone can only connect while DVL is open on the PC.
 
+The posters and the film information need a free token: see
+[posters and film information](film-information.md).
+
 ## The remote control (Android)
 
 1. Copy the APK to the phone (USB cable, or download it on the phone) and open it.

@@ -48,6 +48,7 @@ nav:
       - user/install.md
       - user/network-share.md
       - user/phone-remote.md
+      - user/film-information.md
       - user/profiles.md
   - Technical:
       - Architecture overview: architecture.md
