@@ -27,9 +27,10 @@ has to ask for it, and a client never waits for it.
 The TMDB terms require the notice "This product uses the TMDB API but is not endorsed or certified
 by TMDB." (`ATTRIBUTION` in `mediad/library/tmdb.py`) wherever TMDB data is shown. The API returns it
 in an `attribution` field next to the data: on `GET /movies/{id}` and `GET /series/{id}` when the
-item was found on TMDB, and on a page of episodes when one of them carries TMDB data. An item
-completed by an extension has the notice of that extension instead, and `attribution` is `null` for an
-item without metadata. A screen that shows the data displays this text (see [api.md](api.md)).
+item was found on TMDB, and on a page of `GET /movies`, `GET /series`, `GET /continue-watching` or of
+episodes when one of its items carries TMDB data. An item completed by an extension has the notice of that
+extension instead, on its own route only: a page does not give it. `attribution` is `null` otherwise. A
+screen that shows the data displays this text (see [api.md](api.md)).
 
 ## When an item is asked
 
@@ -123,10 +124,21 @@ progress:
 "enrichment": {"state": "done", "matched": 5, "not_found": 2, "left": 0}
 ```
 
-`state` is `idle`, `running`, `done`, `no_token`, `unavailable` or `failed`. `matched` (on TMDB or by
-an extension) and `not_found` count the lookups of the last run, `left` the lookups still to do. With
-`no_token`, `matched` counts what the extensions found and `left` what waits for TMDB. A source indexed
-again while its enrichment runs gets one more run right after it.
+`matched` (on TMDB or by an extension) and `not_found` count the lookups of the last run, `left` the
+lookups still to do.
+
+| `state` | Meaning |
+|---|---|
+| `idle` | No run since the daemon started |
+| `running` | TMDB or the extensions are being asked, or the [images](image-cache.md) are being downloaded: the state leaves `running` only once both are over, so a client that reads the library again then finds the posters |
+| `done` | Everything was asked, and the images fetched |
+| `no_token` | No token is set: `matched` counts what the extensions found, `left` what waits for TMDB. Also given before any run since the daemon started, with the lookups that wait in `left`: the missing token is known without a run |
+| `unavailable` | TMDB or its image host stopped answering: the next run takes the rest |
+| `failed` | An unexpected error, with its traceback in the log |
+
+A source indexed again while its enrichment runs gets one more run right after it. While an index
+runs, `enrichment` is still the one of the run before. The desktop app writes this state on its
+[sources page](../desktop/sources.md), which can also start a new run.
 
 ## Stored data
 
@@ -152,7 +164,8 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 - `daemon/tests/test_enrich.py`, with the fake TMDB of `daemon/tests/tmdb_mock.py`: several results
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks
-  nothing, a file added later, a locked row, and the metadata in the API.
+  nothing, a file added later, a locked row, the missing token still told after a restart, and the
+  metadata in the API. `test_images.py` checks that the run lasts until its images are there.
 - `daemon/tests/test_extension_metadata.py`, with the same fake TMDB: refused fields, the year rule, who
   is asked, an extension that fails, a locked item, TMDB down, no token, then a real extension under
   Deno (`tests/extensions/metadata/`): installed, stopped, started again and removed.
@@ -167,4 +180,6 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   included: the titles it missed are not kept one by one.
 - An `age_rating` given by an extension decides what a child profile sees, like the one of TMDB: the
   person who installs an extension with `library.write` trusts it for that.
+- The state is in memory: after a restart, an `unavailable` or `failed` run is `idle` again, and the
+  lookups it left are only asked at the next index run.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.

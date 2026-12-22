@@ -61,7 +61,7 @@ from ..profiles.progress import ProgressRecorder
 from . import mdns
 from .attempts import TooManyAttempts
 from .auth import CODE_TTL, Auth, refuse
-from .catalogue import add_catalogue_routes
+from .catalogue import add_catalogue_routes, artwork_of
 from .errors import ApiError, install_error_codes
 from .extensions import add_extension_routes
 from .mdns import Registrar, ZeroconfRegistrar
@@ -334,7 +334,7 @@ def create_app(
         events.publish(type_, **fields)
         extensions.listen(type_, fields)  # queued, never waited for
 
-    player = PlayerChannel(publish)
+    player = PlayerChannel(publish, partial(artwork_of, db))
     # Extensions live in the data folder next to the database; in memory, in a temporary folder.
     data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
     extensions = ExtensionManager(
@@ -433,24 +433,29 @@ def create_app(
             ask_extensions = partial(extension_metadata.find, db, extensions.call, tmdb_language)
             while (current := indexing.get(source_id)) is not None:  # None: the source was removed
                 progress = current.enrichment = EnrichmentProgress(state="running")
+                outcome = "failed"  # published once the images are there too: a client then reads the library again
                 try:
                     await enrich_source(db, source_id, api, ask_extensions, progress)
-                    progress.state = "done" if api else "no_token"  # what is left waits for TMDB
+                    outcome = "done" if api else "no_token"  # what is left waits for TMDB
                 except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
-                    progress.state = "unavailable"
+                    outcome = "unavailable"
                     log.warning("enrichment %s stopped: %s", source_id, exc)
                 except Exception:
                     log.exception("enrichment %s failed", source_id)
-                    progress.state = "failed"
-                if image_folder:
-                    # Images are asked only from a provider that answered; a failed download fails nothing.
-                    # A second source waits here, then finds the files the first one fetched.
-                    async with image_lock:
-                        if progress.state in ("done", "no_token"):
-                            downloaded = await images.download(db, http, image_folder, image_cache_bytes)
-                            if api and not downloaded:
-                                progress.state = "unavailable"
-                        images.evict(db, image_folder, image_cache_bytes)
+                try:
+                    if image_folder:
+                        # Images are asked only from a provider that answered; a failed download fails nothing.
+                        # A second source waits here, then finds the files the first one fetched.
+                        async with image_lock:
+                            if outcome in ("done", "no_token"):
+                                downloaded = await images.download(db, http, image_folder, image_cache_bytes)
+                                if api and not downloaded:
+                                    outcome = "unavailable"
+                            images.evict(db, image_folder, image_cache_bytes)
+                except Exception:
+                    log.exception("images of the enrichment %s failed", source_id)
+                    outcome = "failed"
+                progress.state = outcome
                 log.info(
                     "enrichment %s: %d matched, %d not found, %d left, %s",
                     source_id, progress.matched, progress.not_found, progress.left, progress.state,
@@ -713,7 +718,13 @@ def create_app(
 
     @app.get("/sources/{source_id}/index", dependencies=[Depends(any_token)], tags=["sources"])
     async def index_progress(source_id: str) -> IndexProgress:
-        return indexing.get(get_source(source_id).id, IndexProgress())
+        source = get_source(source_id)
+        if source.id in indexing:
+            return indexing[source.id]
+        progress = IndexProgress()  # no run since the daemon started
+        if not tmdb_token:  # known without a run, unlike the other states
+            progress.enrichment = EnrichmentProgress(state="no_token", left=count_pending(db, source.id))
+        return progress
 
     @app.get("/folders", dependencies=[Depends(local_only)], tags=["sources"])
     def list_folders(path: str | None = None) -> FolderList:

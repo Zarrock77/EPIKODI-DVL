@@ -22,6 +22,7 @@ Widget grid(CataloguePage first, PageLoader load) => MaterialApp(
           first: first,
           load: load,
           icon: Icons.movie_outlined,
+          headers: const {'Authorization': 'Bearer t0k'},
           onOpen: null,
         ),
       ),

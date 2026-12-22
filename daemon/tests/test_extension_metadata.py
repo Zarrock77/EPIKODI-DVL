@@ -322,11 +322,14 @@ def test_a_film_unknown_to_tmdb_gets_its_information_from_an_extension(tmp_path,
                 break
             time.sleep(0.05)
         assert client.get(film["poster_large"]).content == PNG
-        [show] = client.get("/series").json()["items"]
+        page = client.get("/series").json()
+        assert page["attribution"] is None  # a page gives the notice of TMDB only
+        [show] = page["items"]
         show = client.get(f"/series/{show['id']}").json()
         assert (show["overview"], show["attribution"]) == ("A show from the extension.", "Data from Example Films.")
         alien = _wait(client, "Alien", "auto" if token else None)
         assert alien["attribution"] == (tmdb.ATTRIBUTION if token else None)
+        assert client.get("/movies").json()["attribution"] == alien["attribution"]
         progress = client.get(f"/sources/{source}/index").json()["enrichment"]
         assert (progress["state"], progress["left"]) == (("done", 0) if token else ("no_token", 1))
 

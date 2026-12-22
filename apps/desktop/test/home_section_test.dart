@@ -10,6 +10,7 @@ import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart' show PlayCommand;
 import 'package:salon_desktop/player_page.dart';
 import 'package:salon_desktop/subtitle_style.dart';
+import 'package:salon_desktop/poster_grid.dart' show Poster;
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
@@ -747,7 +748,7 @@ void main() {
   );
 
   testWidgets(
-    'when a source changes, the rows are read again, and once more when its index ends',
+    'when a source changes, the rows are read again, then when its index and its enrichment end',
     (tester) async {
       final client = homeClient()
         ..movieItems = []
@@ -755,7 +756,8 @@ void main() {
         ..progress = [
           const IndexProgress('running', found: 1),
           const IndexProgress('running', found: 2),
-          const IndexProgress('done', found: 2),
+          const IndexProgress('done', enrichment: Enrichment('running')),
+          const IndexProgress('done', enrichment: Enrichment('done')),
         ];
       final sourcesChanged = SourcesChanged();
       addTearDown(sourcesChanged.dispose);
@@ -792,8 +794,11 @@ void main() {
       await tester.pump(const Duration(seconds: 1)); // still running
       expect(client.askedNewest, 4);
       await tester.pump(const Duration(seconds: 1)); // done
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(client.askedNewest, 6);
+      await tester.pump(const Duration(seconds: 1)); // the posters are there
+      await tester.pumpAndSettle();
+      expect(client.askedNewest, 8);
       expect(countOf(tester, 'Recently added'), '1 item');
       expect(countOf(tester, 'Movies'), '1 item');
     },
@@ -844,4 +849,54 @@ void main() {
     },
     variant: windows,
   );
+
+  testWidgets(
+    'every row gives its posters their image and the token, with one TMDB notice, always in view',
+    (tester) async {
+      String image(int id) => 'http://daemon/images/$id?size=thumb';
+      final client = homeClient()
+        ..resumeEntries = [
+          ResumeEntry(
+            title: pilot.title,
+            season: pilot.season,
+            episode: pilot.episode,
+            mediaId: pilot.mediaId,
+            streamUrl: pilot.streamUrl,
+            resumeAt: pilot.resumeAt,
+            poster: image(1),
+          ),
+        ]
+        ..movieItems = [
+          CatalogueItem(id: 2, title: 'Alien', mediaId: 2, poster: image(2)),
+        ]
+        ..seriesItems = [CatalogueItem(id: 3, title: 'Show', poster: image(3))];
+      await openHome(tester, client);
+
+      final posters = tester.widgetList<Poster>(
+        find.byType(Poster, skipOffstage: false),
+      );
+      expect(
+        [for (final poster in posters) (poster.title, poster.image)],
+        [
+          ('Demo Show · S1 E1', image(1)), // Continue watching
+          ('Alien', image(2)), // Recently added
+          ('Show', image(3)),
+          ('Alien', image(2)), // Movies
+          ('Show', image(3)), // Series
+        ],
+      );
+      expect(posters.map((p) => p.headers), everyElement(client.authHeaders));
+      expect(find.text(tmdbNotice), findsOneWidget);
+      expect(
+        tester.getRect(find.text(tmdbNotice)).bottom,
+        lessThanOrEqualTo(1080),
+      );
+    },
+    variant: windows,
+  );
+
+  testWidgets('without TMDB data, Home shows no notice', (tester) async {
+    await openHome(tester, homeClient());
+    expect(find.text(tmdbNotice), findsNothing);
+  }, variant: windows);
 }
