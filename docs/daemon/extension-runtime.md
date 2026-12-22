@@ -152,7 +152,7 @@ through `PATCH /extensions/{id}/settings` ([api.md](api.md)); `settings.py` chec
 States (`extension.state`, and the `state` of the `extension.changed` event, ADR 0003):
 `installed`, `running`, `stopped`, `failed`, and `removed` in the event only.
 
-**Before an installation** (`POST /extensions/inspect`, local token): the package is checked as at step 1
+**Before an installation** (`POST /extensions/inspect`, local token): the package is checked as at step 2
 below, and its name, author, description, type and permissions are answered, for the user to accept them.
 `installed_version` tells that the same extension is already installed, so the installation would be
 refused. Nothing of the package is run, recorded nor kept, and Deno is not needed.
@@ -176,7 +176,7 @@ refused. Nothing of the package is run, recorded nor kept, and Deno is not neede
 7. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
    `running`.
 
-A failure at 4 or 5 leaves nothing. A failure at 6 kills the process, deletes the rows and the files,
+A failure at 5 or 6 leaves nothing. A failure at 7 kills the process, deletes the rows and the files,
 and publishes `removed`; the client gets `502` `source_unreachable` with the reason.
 
 **Stop** sends `shutdown` and kills the process 2 s later if it is still there: `stopped`.
