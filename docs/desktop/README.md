@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does eleven things:
+The desktop app is the living-room screen of the media center. In this POC it does twelve things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon, and
@@ -19,6 +19,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
   profile ([watch-marks.md](watch-marks.md));
 - its Settings screen pairs and revokes phones, opens the sources, and switches the theme at once,
   saved per profile ([settings.md](settings.md), [themes.md](themes.md));
+- it lists the installed extensions with their state, and changes the settings of one with the
+  keyboard ([extensions.md](extensions.md));
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
@@ -63,7 +65,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_code.dart` | `CodeField` (one box per digit) and `ProfileCodePage`, the code asked to leave a child profile; `withProfileCode` sends a request that may need it |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, child profile (maximum rating, code), save, delete after a confirmation |
-| `lib/setting_row.dart` | `SettingRow` and `SettingSwitch` (ui-spec 6.8): the rows of the settings and of the profile form |
+| `lib/setting_row.dart` | `SettingRow` and `SettingSwitch` (ui-spec 6.8: a link, a switch or a value picker), `StatusLine`, `SettingSaves` (the saves of one setting, in order): the rows of the settings, of the profile form and of the extension pages |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders, a held Enter or Back that acts once), `BackIntent`, `BackAction` |
@@ -76,6 +78,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/speech.dart` | `BuiltInSpeech`: the built-in speech synthesis that reads the focus and the announcements on every screen; `announce`; the voices of Linux and Windows (see [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)) |
 | `lib/device_settings.dart` | `DeviceSettings`: the settings of this device (the speech, « Reduce animations »), in a file of the user's configuration folder, `DeviceSettingsScope`, and `ReduceAnimations` that applies the second one to the app |
 | `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); « Accessibility » turns the built-in speech and « Reduce animations » on or off; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme; « Devices and remote » pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; « Sources » opens the sources page |
+| `lib/extensions_section.dart` | `ExtensionsSection`: the installed extensions; `ExtensionPage`: the page of one, its settings changed with the keyboard (see [extensions.md](extensions.md)) |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
@@ -84,7 +87,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/semantics_check.dart` | `expectReadableFocus`: the check of the semantics tree that the test of every screen runs (see [accessibility.md](accessibility.md#checked-by-the-tests)) |
-| `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones, cards of the extensions), the TV canvas, `pumpApp`, a fake player link |
+| `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones, extensions and their cards), the TV canvas, `pumpApp`, a fake player link |
 | `test/home_widgets_test.dart` | The cards of the extensions on Home: place, blocks, keys, a button, out of date, a refresh, 150 % text |
 | `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
 | `test/fake_images.dart` | The poster images of the widget tests (`FakeImages`): served, missing or held, with no request outside |
@@ -109,9 +112,10 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
-| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices, cards of the extensions |
+| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices, extensions, their settings and their cards |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
 | `test/settings_page_test.dart` | The settings screen with a fake client: the Speech and « Reduce animations » switches, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
+| `test/extensions_section_test.dart` | The Extensions section and the page of an extension with a fake client: states, the loading with « Reduce animations », each kind of setting, a refusal, the focus, labels, 150 % text |
 | `test/speech_test.dart` | The built-in speech: what it says for each role and state, an error with its button, a volume from the phone, silence when it is off |
 | `test/reduce_animations_test.dart` | « Reduce animations » over the whole app: nothing moves after a key, the page fade without it, the loading sign, the speech |
 | `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, the other setting kept, an unreadable file, the path of the file |

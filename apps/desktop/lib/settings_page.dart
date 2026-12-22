@@ -31,7 +31,6 @@ abstract final class _Measures {
   static const separatorLeft = 20.0; // the separator is at x 752
   static const separatorWidth = 2.0;
   static const panelLeft = 22.0; // the panel starts at x 776
-  static const chevronSize = 24.0;
   static const sectionGap = 40.0;
 }
 
@@ -113,7 +112,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Why the theme just chosen could not be saved.
   String? _themeError;
-  final _themeSaves = _Saves();
+  final _themeSaves = SettingSaves();
 
   /// The rows of « Subtitles », in order: size, colour, background, delay.
   final _subtitleRows = [
@@ -123,7 +122,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Why the subtitle style just chosen could not be saved.
   String? _subtitleError;
-  final _subtitleSaves = _Saves();
+  final _subtitleSaves = SettingSaves();
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
@@ -495,7 +494,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(icon: Icons.error_outline, text: error),
+          StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -616,7 +615,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: [
                       Icon(
                         Icons.check,
-                        size: _Measures.chevronSize,
+                        size: SettingRow.chevronSize,
                         color: color(ColorRole.accent),
                       ),
                       const SizedBox(width: SettingRow.gap),
@@ -633,7 +632,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(icon: Icons.error_outline, text: error),
+          StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -727,7 +726,7 @@ class _SettingsPageState extends State<SettingsPage> {
             // Under the rows, next to the focus: the preview may be out of sight.
             if (error != null) ...[
               const SizedBox(height: SettingRow.gap + SettingRow.gap),
-              _Status(icon: Icons.error_outline, text: error),
+              StatusLine(icon: Icons.error_outline, text: error),
             ],
             const SizedBox(height: _Measures.sectionGap),
             const Eyebrow('Preview'),
@@ -766,7 +765,7 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Add or remove a folder or a network share.',
           trailing: Icon(
             Icons.chevron_right,
-            size: _Measures.chevronSize,
+            size: SettingRow.chevronSize,
             color: DvlTheme.of(context).color(ColorRole.text),
           ),
           onPressed: _openSources,
@@ -793,7 +792,7 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Show a code and a QR code for the phone app.',
           trailing: Icon(
             Icons.chevron_right,
-            size: _Measures.chevronSize,
+            size: SettingRow.chevronSize,
             color: color(ColorRole.text),
           ),
           onPressed: _pairPhone,
@@ -802,7 +801,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const Eyebrow('Paired phones'),
         const SizedBox(height: SettingRow.gap + SettingRow.gap),
         if (_loadError != null) ...[
-          _Status(icon: Icons.error_outline, text: _loadError!),
+          StatusLine(icon: Icons.error_outline, text: _loadError!),
           const SizedBox(height: SettingRow.gap),
           SettingRow(
             node: _retryNode,
@@ -817,7 +816,10 @@ class _SettingsPageState extends State<SettingsPage> {
             child: LoadingSign('Loading the paired phones'),
           )
         else if (devices.isEmpty)
-          const _Status(icon: Icons.phonelink_off, text: 'No phone is paired.')
+          const StatusLine(
+            icon: Icons.phonelink_off,
+            text: 'No phone is paired.',
+          )
         else
           for (final (i, device) in devices.indexed) ...[
             if (device != devices.first) const SizedBox(height: SettingRow.gap),
@@ -836,7 +838,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Icon(
                     Icons.phonelink_erase,
-                    size: _Measures.chevronSize,
+                    size: SettingRow.chevronSize,
                     color: color(ColorRole.text),
                   ),
                   const SizedBox(width: SettingRow.gap),
@@ -848,51 +850,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         if (_notice != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(
+          StatusLine(
             icon: _refused ? Icons.error_outline : Icons.check_circle_outline,
             text: _notice!,
           ),
         ],
-      ],
-    );
-  }
-}
-
-/// Saves of one setting, one after the other: the daemon keeps the last choice, as the screen shows it.
-class _Saves {
-  var _choice = 0;
-  Future<void> _last = Future.value();
-
-  /// Runs [save] once the saves before it are done. Gives the daemon's reason when it refuses the
-  /// latest choice; null when it saved it, and for a choice already replaced (its refusal is not news).
-  Future<String?> run(Future<void> Function() save) async {
-    final choice = ++_choice;
-    final running = _last.then((_) => save());
-    _last = running.then<void>((_) {}, onError: (_) {});
-    try {
-      await running;
-      return null;
-    } on DaemonException catch (e) {
-      return choice == _choice ? e.message : null;
-    }
-  }
-}
-
-/// A line of text with its icon, so a state is never shown by colour alone.
-class _Status extends StatelessWidget {
-  const _Status({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = DvlTheme.of(context).text.body;
-    return Row(
-      children: [
-        Icon(icon, size: _Measures.chevronSize, color: style.color),
-        const SizedBox(width: SettingRow.gap),
-        Expanded(child: Text(text, style: style)),
       ],
     );
   }
