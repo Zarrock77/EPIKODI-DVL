@@ -6,6 +6,7 @@ the ones above a limit. docs/daemon/extension-runtime.md gives the measures of a
 
 import asyncio
 import ctypes
+import logging
 import os
 import sys
 import time
@@ -19,6 +20,7 @@ MAX_MEMORY = 256 * MB
 MAX_CPU = 0.5  # of one core, on average over CPU_WINDOW seconds
 CPU_WINDOW = 30.0
 INTERVAL = 2.0
+log = logging.getLogger("mediad.extensions")
 
 
 @dataclass(frozen=True)
@@ -37,20 +39,23 @@ async def watch(
     """Measure `process` until it ends; `fail(reason, detail)` once it is above a limit."""
     measure = measure or usage
     samples: deque[tuple[float, float]] = deque()  # (time, cpu)
-    while process.returncode is None and (used := measure(process.pid)) is not None:
-        if used.memory > MAX_MEMORY:
-            await fail("too_much_memory", f"it uses {used.memory // MB} MB, the limit is {MAX_MEMORY // MB} MB")
-            return
-        now = clock()
-        samples.append((now, used.cpu))
-        while len(samples) > 1 and now - samples[1][0] >= CPU_WINDOW:  # keep the last one that is old enough
-            samples.popleft()
-        then, before = samples[0]
-        if now - then >= CPU_WINDOW and (share := (used.cpu - before) / (now - then)) > MAX_CPU:
-            detail = f"it used {share:.0%} of a core over {now - then:.0f} s, the limit is {MAX_CPU:.0%}"
-            await fail("too_much_cpu", detail)
-            return
-        await sleep(INTERVAL)
+    try:
+        while process.returncode is None and (used := measure(process.pid)) is not None:
+            if used.memory > MAX_MEMORY:
+                await fail("too_much_memory", f"it uses {used.memory // MB} MB, the limit is {MAX_MEMORY // MB} MB")
+                return
+            now = clock()
+            samples.append((now, used.cpu))
+            while len(samples) > 1 and now - samples[1][0] >= CPU_WINDOW:  # keep the last one that is old enough
+                samples.popleft()
+            then, before = samples[0]
+            if now - then >= CPU_WINDOW and (share := (used.cpu - before) / (now - then)) > MAX_CPU:
+                detail = f"it used {share:.0%} of a core over {now - then:.0f} s, the limit is {MAX_CPU:.0%}"
+                await fail("too_much_cpu", detail)
+                return
+            await sleep(INTERVAL)
+    except Exception:  # the extension runs on without its limits: it must at least be told
+        log.exception("process %d: its memory and CPU are no longer measured", process.pid)
 
 
 if sys.platform == "win32":
@@ -112,6 +117,7 @@ else:
         sizes = dict(line.split(":", 1) for line in status.splitlines())
         if "VmRSS" not in sizes:  # it ended, and nobody has read its exit code yet
             return None
-        memory = sum(int(sizes[name].split()[0]) * 1024 for name in ("VmRSS", "VmSwap"))
+        # No VmSwap on a kernel built without swap.
+        memory = sum(int(sizes.get(name, "0").split()[0]) * 1024 for name in ("VmRSS", "VmSwap"))
         user, system = stat.rpartition(")")[2].split()[11:13]  # the name before « ) » may hold spaces
         return Usage(memory, (int(user) + int(system)) / os.sysconf("SC_CLK_TCK"))
