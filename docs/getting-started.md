@@ -8,6 +8,28 @@ daemon should be the same, the desktop app has not been built there). The comman
 unless a block says otherwise. For the details of each component, see the
 [daemon](daemon/README.md), [desktop app](desktop/README.md) and [mobile app](mobile/README.md) pages.
 
+The three paths differ by where the remote runs, so by the address that reaches the daemon:
+
+| Path | Remote | Address of the daemon for it | `MEDIAD_HOST` |
+|---|---|---|---|
+| 1 | none: desktop app only | `127.0.0.1:8000` (the desktop app) | default |
+| 2 | Android emulator on the PC | `10.0.2.2:8000` | default |
+| 3 | phone on the same Wi-Fi | `<PC address>:8000` | `0.0.0.0` |
+
+```mermaid
+flowchart LR
+  accTitle: What runs where in the three paths
+  accDescr: The desktop app starts the daemon on the PC. An emulator reaches it at 10.0.2.2, a phone at the address of the PC. The demo share of path 1 runs on the PC too.
+  subgraph pc["PC"]
+    desktop["Desktop app"] -->|"starts, 127.0.0.1:8000"| daemon["Daemon"]
+    daemon -->|"127.0.0.1:8080"| share["Demo share<br/>(path 1)"]
+    emulator["Path 2: emulator"]
+  end
+  phone["Path 3: phone"]
+  emulator -->|"10.0.2.2:8000"| daemon
+  phone -->|"PC address:8000 over Wi-Fi"| daemon
+```
+
 ## What you need
 
 | Tool | Needed for | Version used by the author | Notes |

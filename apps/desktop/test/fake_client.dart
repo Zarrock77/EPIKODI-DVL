@@ -202,12 +202,49 @@ class FakeClient implements DaemonClient {
 
   /// The reasons the daemon gives to refuse an activation, a creation or change, a deletion.
   String? activateError;
+  String? activateErrorCode;
+
+  /// The code of each child profile. Leaving one needs it, as on the daemon.
+  final codes = <int, String>{};
+
+  /// The wait of the daemon after too many wrong codes; null: it still takes one.
+  Duration? codeBlockedFor;
+
+  /// The wrong codes given, in order.
+  final wrongCodes = <String>[];
+
+  void _checkCode(int childId, String? code) {
+    if (code == null) {
+      throw DaemonException(
+        'the code of this child profile is needed',
+        code: 'pin_required',
+      );
+    }
+    if (codeBlockedFor case final wait?) {
+      throw DaemonException(
+        'too many attempts',
+        code: 'too_many_attempts',
+        retryAfter: wait,
+      );
+    }
+    if (code != codes[childId]) {
+      wrongCodes.add(code);
+      throw DaemonException('wrong code', code: 'wrong_pin');
+    }
+  }
+
   String? saveError;
+  String? saveErrorCode;
   String? deleteError;
+  String? deleteErrorCode;
   final activated = <int>[];
 
   /// The name and avatar of each profile created, in order.
   final created = <(String, String?)>[];
+
+  /// For each profile created or changed, in order: whether it is a child, its maximum rating and its
+  /// new code.
+  final savedAs = <(bool, int?, String?)>[];
 
   /// The id, name and avatar of each change, in order.
   final changed = <(int, String, String?)>[];
@@ -230,19 +267,60 @@ class FakeClient implements DaemonClient {
       household.where((p) => p.id == activeId).firstOrNull;
 
   @override
-  Future<Profile> activateProfile(int id) async {
-    if (activateError != null) throw DaemonException(activateError!);
+  Future<Profile> activateProfile(int id, {String? code}) async {
+    if (activateError != null) {
+      throw DaemonException(activateError!, code: activateErrorCode);
+    }
+    final active = await activeProfile();
+    if (active != null && active.isChild && active.id != id) {
+      _checkCode(active.id, code);
+    }
     activated.add(id);
     activeId = id;
     return household.firstWhere((p) => p.id == id);
   }
 
+  Profile _save(
+    int id,
+    String name, {
+    String? avatar,
+    required bool isChild,
+    int? maxAgeRating,
+    String? newCode,
+  }) {
+    savedAs.add((isChild, maxAgeRating, newCode));
+    if (!isChild) codes.remove(id);
+    if (newCode != null) codes[id] = newCode;
+    return Profile(
+      id,
+      name,
+      avatar: avatar,
+      isChild: isChild,
+      maxAgeRating: maxAgeRating,
+    );
+  }
+
   @override
-  Future<Profile> createProfile(String name, {String? avatar}) async {
-    if (saveError != null) throw DaemonException(saveError!);
+  Future<Profile> createProfile(
+    String name, {
+    String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+  }) async {
+    if (saveError != null) {
+      throw DaemonException(saveError!, code: saveErrorCode);
+    }
     created.add((name, avatar));
     final id = household.map((p) => p.id).fold(0, (a, b) => a > b ? a : b) + 1;
-    final profile = Profile(id, name, avatar: avatar);
+    final profile = _save(
+      id,
+      name,
+      avatar: avatar,
+      isChild: isChild,
+      maxAgeRating: maxAgeRating,
+      newCode: newCode,
+    );
     household = [...household, profile];
     return profile;
   }
@@ -252,17 +330,34 @@ class FakeClient implements DaemonClient {
     int id, {
     required String name,
     String? avatar,
+    bool isChild = false,
+    int? maxAgeRating,
+    String? newCode,
+    String? code,
   }) async {
-    if (saveError != null) throw DaemonException(saveError!);
+    if (household.any((p) => p.id == id && p.isChild)) _checkCode(id, code);
+    if (saveError != null) {
+      throw DaemonException(saveError!, code: saveErrorCode);
+    }
     changed.add((id, name, avatar));
-    final profile = Profile(id, name, avatar: avatar);
+    final profile = _save(
+      id,
+      name,
+      avatar: avatar,
+      isChild: isChild,
+      maxAgeRating: maxAgeRating,
+      newCode: newCode,
+    );
     household = [for (final p in household) p.id == id ? profile : p];
     return profile;
   }
 
   @override
-  Future<void> deleteProfile(int id) async {
-    if (deleteError != null) throw DaemonException(deleteError!);
+  Future<void> deleteProfile(int id, {String? code}) async {
+    if (household.any((p) => p.id == id && p.isChild)) _checkCode(id, code);
+    if (deleteError != null) {
+      throw DaemonException(deleteError!, code: deleteErrorCode);
+    }
     deleted.add(id);
     household = [...household.where((p) => p.id != id)];
     // As the daemon does: deleting the active profile makes the oldest remaining one active.

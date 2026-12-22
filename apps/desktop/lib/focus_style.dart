@@ -116,6 +116,8 @@ class _FocusableCardState extends State<FocusableCard> {
           autofocus: widget.autofocus,
           focusNode: widget.focusNode,
           onTap: widget.onPressed,
+          // How long its tint takes when it gets the focus. Null: the default of Material.
+          hoverDuration: DvlMotion.styleOf(context)?.duration,
           borderRadius: BorderRadius.circular(12),
           onFocusChange: (focused) {
             setState(() => _focused = focused);

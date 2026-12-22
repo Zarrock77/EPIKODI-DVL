@@ -17,6 +17,11 @@ screen.
 In a text field, Left and Right move the cursor and Backspace deletes a character; Up and Down leave the
 field.
 
+Held down, the arrows repeat. Enter and Back (and their other keys) act once: one press is one action.
+Otherwise the press that opens a dialog also presses its first button, then opens it again, and the
+screen flashes 15 times per second ([accessibility.md](accessibility.md#flashing)). Space and Backspace
+still repeat in a text field.
+
 In the player, the focus starts on Play/Pause. On the seek bar, Left and Right move by 10 seconds;
 Up and Down leave the bar. These keys work wherever the focus is in the player:
 
@@ -61,6 +66,10 @@ already maps the arrows, Enter and Tab (`WidgetsApp` default shortcuts); `FocusN
 - **The directional navigation mode** (`MediaQuery.navigationMode`, the mode meant for TVs): a slider
   then keeps only Left and Right (it takes the four arrows otherwise, a trap for arrow-only use), and a
   disabled control can still get the focus, so a screen reader can still read it.
+- **One action per press**: a `Focus` above every screen drops the repeats of the keys that activate or
+  go back, except Space and Backspace in a text field. It also stops a held Enter in a multi-line text
+  field and a held Space on a slider or a stepper (no screen has one today). A control that needs these
+  repeats handles the key in its own `onKeyEvent`, which is called first.
 
 When a page or a dialog closes, the focus goes back to the control that had it on the screen below
 (Flutter keeps it per route): the item that started the player, the button that opened the dialog.
@@ -122,8 +131,8 @@ Every value comes from the theme ([default theme](default-theme.md#focus)): Veil
   colour.
 - `FocusableCard` (the profiles of « Who is watching? », the sources of the sources page): an
   outline of the ring's width in `focus` (1 px in `border` otherwise) and a card grown to the focus
-  scale. The growth lasts 150 ms, and is instant when the system turns animations off
-  (`MediaQuery.disableAnimations`). The card is a button for a screen reader, with its spoken label
+  scale. The growth lasts 150 ms, and is instant when animations are off
+  (`MediaQuery.disableAnimations`, [settings.md](settings.md#reduce-animations)). The card is a button for a screen reader, with its spoken label
   and its focused and selected states (see [accessibility.md](accessibility.md)).
 - Material buttons (dialogs, forms): `buttonFocus`, a side of the ring's width in `focus` on the
   focused button, given by the app theme.
