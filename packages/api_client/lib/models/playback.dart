@@ -18,6 +18,7 @@ class Playback {
     this.title,
     this.kind,
     this.tracks,
+    this.artwork,
   });
 
   factory Playback.fromJson(Map<String, Object?> json) =>
@@ -33,6 +34,7 @@ class Playback {
   final int durationMs;
   final bool playing;
   final Tracks? tracks;
+  final String? artwork;
 
   Map<String, Object?> toJson() => _$PlaybackToJson(this);
 }

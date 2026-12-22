@@ -98,8 +98,9 @@ check that it exists before quoting it.
   written in **English**.
 - **Commits**: Conventional Commits. No `Co-Authored-By` line mentioning an AI; AI usage is declared
   in the README (tools and usages).
-- **Branches**: protected `main`, integration on `dev`, one branch and one PR per user story to `dev`
-  (its sub-issues are commits on that branch, no branch of their own), reviewed before merge.
+- **Branches**: protected `main`, integration on `dev`, one branch and one PR per user story to `dev`,
+  reviewed before merge. Its sub-issues are commits on that branch, or, when several members share the
+  story, one branch and one PR each into the story branch (see `CONTRIBUTING.md`).
   **Merge type**: PRs of a story (to `dev`) are **squashed**; PRs from
   `dev` to `main` use a **merge commit**, never a squash. Link the issues in the PR's Development box
   (`Closes #` does nothing toward `dev`). Details in `CONTRIBUTING.md`.

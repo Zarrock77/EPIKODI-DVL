@@ -66,6 +66,7 @@ class ExtensionPackage(BaseModel):
     type: str
     permissions: list[str]
     installed_version: str | None  # of the same extension: an installation answers 409 until it is removed
+    sha256: str  # of the package: to send with the installation, so that the one installed is the one shown
 
 
 class SettingChoice(BaseModel):
@@ -135,9 +136,12 @@ def add_extension_routes(
     async def install_extension(
         package: Annotated[UploadFile, File(description="the .dvlx package")],
         permissions: Annotated[list[str], Form(description="the permissions the user accepted")] = (),
+        sha256: Annotated[
+            str | None, Form(description="the digest POST /extensions/inspect gave: another package is refused")
+        ] = None,
     ) -> ExtensionOut:
         """Install a package and start it; 422 lists every problem of an invalid package."""
-        return await _with_package(package, lambda path: manager.install(path, permissions))
+        return await _with_package(package, lambda path: manager.install(path, permissions, sha256))
 
     @app.post(INSPECT, dependencies=[Depends(local_only)], tags=["extensions"])
     async def inspect_extension(

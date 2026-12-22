@@ -2,6 +2,7 @@
 the measures on a real process. test_extension_faulty.py runs the limits on real extensions."""
 
 import asyncio
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -9,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mediad.extensions import rpc
+from mediad.extensions import limits, rpc
 from mediad.extensions.limits import INTERVAL, MB, Usage, usage, watch
 from mediad.extensions.rpc import Channel, ExtensionFailed
 
@@ -73,6 +74,27 @@ def test_a_short_peak_of_cpu_is_accepted_and_a_long_one_after_a_quiet_time_is_no
 def test_a_process_that_ends_between_two_measures_is_not_a_failure():
     assert _watch([(60, 0.1), None]) == ([], 2)
     assert _watch([(60, 0.1)]) == ([], 1)
+
+
+def test_a_measure_that_breaks_is_told_in_the_log(caplog):
+    def measure(pid):
+        raise ValueError("a /proc file that cannot be read")
+
+    async def fail(reason, detail):
+        raise AssertionError(reason)
+
+    asyncio.run(watch(SimpleNamespace(pid=7, returncode=None), fail, measure))
+    assert "process 7: its memory and CPU are no longer measured" in caplog.text
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the measures of /proc")
+def test_a_kernel_without_swap_is_measured(monkeypatch):
+    files = {
+        "/proc/7/status": "Name:\tdeno\nVmRSS:\t    2048 kB\n",  # and no VmSwap line
+        "/proc/7/stat": "7 (de no) S 1 1 1 0 0 0 0 0 0 0 300 200 0 0",
+    }
+    monkeypatch.setattr(limits, "Path", lambda path: SimpleNamespace(read_text=lambda: files[path]))
+    assert usage(7) == Usage(2048 * 1024, 500 / os.sysconf("SC_CLK_TCK"))
 
 
 def test_the_measures_of_a_real_process():

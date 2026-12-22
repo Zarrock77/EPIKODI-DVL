@@ -389,7 +389,9 @@ class _InstallDialogState extends State<InstallDialog> {
   );
 }
 
-/// What a package asks for: its description, the two lists of sentences, and what no extension can do.
+/// What a package asks for: the two lists of sentences and what no extension can do, then its description.
+/// What the daemon enforces comes first; the description of the author comes last, on one line of words,
+/// so that no line break of it can push the lists away or draw a list of its own.
 class _Request extends StatelessWidget {
   const _Request({required this.package});
 
@@ -404,8 +406,6 @@ class _Request extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(package.description, style: text.body),
-        const SizedBox(height: _Measures.blockGap),
         _Sentences(
           title: 'It will be able to',
           spoken: 'It can',
@@ -441,6 +441,11 @@ class _Request extends StatelessWidget {
               Expanded(child: Text(neverAllowed, style: text.bodySmall)),
             ],
           ),
+        ),
+        const SizedBox(height: _Measures.blockGap),
+        Text(
+          package.description.replaceAll(RegExp(r'\s+'), ' ').trim(),
+          style: text.body,
         ),
       ],
     );

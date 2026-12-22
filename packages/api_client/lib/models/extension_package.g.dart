@@ -18,6 +18,7 @@ ExtensionPackage _$ExtensionPackageFromJson(Map<String, dynamic> json) =>
           .map((e) => e as String)
           .toList(),
       installedVersion: json['installed_version'] as String?,
+      sha256: json['sha256'] as String,
     );
 
 Map<String, dynamic> _$ExtensionPackageToJson(ExtensionPackage instance) =>
@@ -30,4 +31,5 @@ Map<String, dynamic> _$ExtensionPackageToJson(ExtensionPackage instance) =>
       'type': instance.type,
       'permissions': instance.permissions,
       'installed_version': instance.installedVersion,
+      'sha256': instance.sha256,
     };

@@ -17,7 +17,9 @@ the look is in [theme.md](theme.md).
   `textContrastGuideline` runs on every screen and a unit test checks the pairs the phone uses.
 - **No colour alone**: an error is an `AlertBox` with an icon and a written title ("Code refused",
   "No answer"), then what to do; the connection state is written ("Connected").
-- **Announcements**: alerts are live regions, announced when they appear.
+- **Announcements**: alerts are live regions, announced when they appear; so are the connection chip
+  and, when its title changes, the [now playing card](now-playing.md#accessibility), read as one
+  sentence.
 - **Headings**: the media center name of the status line, the tab titles and the Settings sections
   are headings.
 - **Tabs**: Material `NavigationBar`: each tab is announced with its position ("Remote, Tab 1 of

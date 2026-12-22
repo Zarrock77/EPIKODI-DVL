@@ -31,10 +31,13 @@ abstract class ExtensionsClient {
   /// [package] - the .dvlx package.
   ///
   /// [permissions] - the permissions the user accepted.
+  ///
+  /// [sha256] - the digest POST /extensions/inspect gave: another package is refused.
   @MultiPart()
   @POST('/extensions')
   Future<ExtensionOut> installExtension({
     @Part(name: 'package') required File package,
+    @Part(name: 'sha256') String? sha256,
     @Part(name: 'permissions') List<String>? permissions = const [],
   });
 

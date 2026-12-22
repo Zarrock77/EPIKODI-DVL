@@ -304,6 +304,29 @@ void main() {
   );
 
   testWidgets(
+    'a refused setting that the extension no longer has leaves the list',
+    (tester) async {
+      final client = extensionsClient()..settingRefusal = 'unknown setting';
+      await openExtensions(tester, client, extension: weather);
+      while (!fieldFocused(tester, 'City')) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      client.settingsOf[weather.id] = [
+        for (final s in client.settingsOf[weather.id]!)
+          if (s.id != 'city') s,
+      ]; // updated meanwhile, to a version without it
+      await type(tester, 'City', 'Paris');
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('City'), findsNothing);
+      expect(find.text('Units'), findsOne);
+      // The focus goes back to the row it came from.
+      expect(fieldFocused(tester, 'Altitude (metres)'), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'a change made while the kept value is read again is not replaced by it',
     (tester) async {
       final semantics = tester.ensureSemantics();

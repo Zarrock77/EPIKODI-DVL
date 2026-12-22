@@ -1,7 +1,8 @@
 # Desktop app: sources screen
 
 Part of the [desktop app documentation](README.md). User story #82, task #270; the share form
-is user story #89, task #364.
+is user story #89, task #364; « Scan again » and the state of the information are user story #442,
+task #444.
 
 The sources are the local folders and network shares the library is made of. They are saved by the
 daemon ([its API](../daemon/api.md)); the app only shows them and sends the user's choices.
@@ -24,8 +25,8 @@ their story (see [known-limits.md](known-limits.md)).
 
 | File | What is in it |
 |---|---|
-| `lib/sources_page.dart` | `SourcesPage` (list, progress, removal), `showAddSource` (the add steps), `FolderPicker`, `SharePage` (the network share form) |
-| `lib/daemon_client.dart` | `sources()`, `addSource()`, `checkSource()`, `removeSource()`, `indexProgress()`, `folders()` and their models `Source`, `IndexProgress`, `FolderList`, `Folder` |
+| `lib/sources_page.dart` | `SourcesPage` (list, progress, scan again, removal), `showAddSource` (the add steps), `FolderPicker`, `SharePage` (the network share form) |
+| `lib/daemon_client.dart` | `sources()`, `addSource()`, `checkSource()`, `removeSource()`, `startIndex()`, `indexProgress()`, `folders()` and their models `Source`, `IndexProgress`, `Enrichment`, `FolderList`, `Folder` |
 | `lib/settings_page.dart`, `lib/library_section.dart` | Where the page and the add steps are opened from, and the library read again after |
 
 ## How it works
@@ -34,8 +35,28 @@ their story (see [known-limits.md](known-limits.md)).
   location (the source of an extension reads "Videos of an extension · removed with the
   extension", with no address and no "Remove" button), the state of its scan written out with an icon ("Scan running: 12 files found so
   far", "Scan done", "Scan failed: reason", "No scan running") and the time of its last
-  complete scan. While a source is being indexed the page asks the daemon again every second
-  (`SourcesPage(pollEvery:)`) and stops once no index runs.
+  complete scan. While a source is being indexed, or its information fetched, the page asks the
+  daemon again every second (`SourcesPage(pollEvery:)`) and stops once nothing runs.
+- **State of the information** (synopses, posters): the index is followed by the
+  [enrichment](../daemon/enrichment.md#progress), whose state is written under the one of the scan,
+  with an icon:
+
+  | State of the daemon | What is written |
+  |---|---|
+  | `running` | « Fetching the information and the posters… » |
+  | `done` | « Information and posters up to date » |
+  | `no_token`, with titles left to look up | « Information missing: no TMDB token is set… », and what to do ([user guide](../user/film-information.md)) |
+  | `unavailable`, `failed` | « Information incomplete: some of it could not be fetched from TMDB… », and to scan again later |
+  | `idle`, `no_token` with nothing left, or a scan running | Nothing: no information is known to be missing, or the state is the one of the scan before |
+
+  A missing token is still told after a restart of the daemon, unlike the other states.
+- **Scan again**, on each source: starts its index (`POST /sources/{id}/index`) without removing it,
+  so the watch marks and the resume points stay ([progress](../daemon/progress.md)). It is what to do
+  after files were added or a TMDB token was set. Unavailable while a scan of this source runs; it is
+  available again while the information is fetched (the daemon then fetches once more after). A scan
+  started meanwhile from somewhere else answers `409`: « Films is already being scanned: wait for the
+  end of this scan. » is written on the page, and the row shows the scan that runs. The source of an
+  extension has it too, without « Remove »: the extension is asked for its videos again.
 - **Add** (`showAddSource`):
   1. a dialog asks the kind: "A folder of this computer" or "A network share (WebDAV)";
   2. for a folder, a dialog asks the content: "Movies", "Series" or "Movies and series"
@@ -74,6 +95,8 @@ The daemon lists only folders, never files, and only for the local token.
 Only the arrows, Enter and Back (Escape) are needed; the shared keys are described in
 [keyboard-navigation.md](keyboard-navigation.md).
 
+- On the sources page, Down from « Add a source » goes to « Scan again » of the first source, Right to
+  its « Remove ».
 - In the picker the first folder has the focus when a folder opens; in a folder without sub folders
   the focus is on "Up", and "Use this folder" is just above it.
 - Back closes the dialog or the page on top, at any step: nothing is saved before "Use this
@@ -90,8 +113,13 @@ Only the arrows, Enter and Back (Escape) are needed; the shared keys are describ
 
 - Every folder row is a button named after its folder and its place in the list (« Films, 1 of 2 »,
   `FocusableCard`), flagged focused for the screen reader.
-- The « Remove » button of a source is named « Remove <name>, 1 of 2 »: the name of the source is in
+- The buttons of a source are named « Scan <name> again, 1 of 2 » and « Remove <name>, 1 of 2 »: the name of the source is in
   the spoken label, not only in the tooltip, which NVDA does not read.
+- « Scan again » keeps the focus while it is unavailable, and is then read as such (in directional
+  navigation, a disabled button can be focused). The start of the scan is announced, then its end,
+  then the end of the fetching, each with the states written on the row: « Films. Scan done: 5 files
+  found. Fetching the information and the posters… ». The ends of several sources read at once make one
+  announcement.
 - The current folder ("Current folder: C:\Films") is a live region: it is read when it changes.
 - Errors are written out with an icon in a live region: an unreadable folder (403 from
   `GET /folders`; the folder shown stays), a folder or share the daemon refuses (the first reason of
@@ -123,6 +151,8 @@ its content type dialog, the list of sources and the share form (also after a re
 - the removal confirmation has the focus on Cancel, and Back returns to the « Sources » row; the
   « Remove » button is named after its source;
 - a removal refused by the daemon is written out;
+- scan again, with the keys only: unavailable while it runs, the focus kept, the start and the ends
+  announced, the `409` written out, the name of the action, each state of the information;
 - the share form: a full add with a login using the keys only (the name follows the host, a
   content chip, Enter), the connection test and its outcome, a refused login (under the user
   name, focused, announced), an unreachable share (under the address), Back without saving, a

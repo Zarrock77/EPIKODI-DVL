@@ -1,18 +1,22 @@
-// Grid benchmark (#290): the Movies section with 1000 movies served from memory (no daemon, no file),
-// full screen. The focus goes down the whole grid, then back up, at the repeat rate of a held arrow
+// Grid benchmark (#290, with images #443): the Movies section with 1000 movies served from memory (no
+// daemon, no file), full screen, each with a poster of its own asked over HTTP on this machine. The focus goes down the whole grid, then back up, at the repeat rate of a held arrow
 // key, through the same action as a key press; the frame times, the memory and the pages asked are
 // printed, then the app quits. Run it in profile mode, from apps/desktop/:
 //   flutter run --profile -d windows -t tool/grid_bench.dart
+// Without the posters: --dart-define=IMAGES=false.
 // See docs/desktop/grid-measurements.md.
 // ignore_for_file: avoid_print
 import 'dart:async';
+import 'dart:developer' show Timeline;
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:ui' show FramePhase;
+import 'dart:ui' as ui show Image, ImageByteFormat;
+import 'dart:ui' show FramePhase, PictureRecorder;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show Uint8List, rootBundle;
 import 'package:media_kit_video/media_kit_video.dart'
     show defaultEnterNativeFullscreen;
 import 'package:salon_desktop/daemon_client.dart';
@@ -25,6 +29,9 @@ const _items = int.fromEnvironment('ITEMS', defaultValue: 1000);
 /// Moves per second: Windows repeats a held key about 30 times a second with its default setting.
 const _rate = int.fromEnvironment('RATE', defaultValue: 30);
 
+/// Whether the movies have a poster.
+const _images = bool.fromEnvironment('IMAGES', defaultValue: true);
+
 /// The frame of the app shell around the content (ui-spec 3.2): menu 300 + 72, 96 on the right.
 const _contentLeft = 372.0;
 const _contentRight = 96.0;
@@ -32,7 +39,7 @@ const _contentRight = 96.0;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   ThemeCatalog.shipped = await ThemeCatalog.load(rootBundle);
-  final client = _MemoryClient(_items);
+  final client = _MemoryClient(_items, _images ? await _servePosters() : null);
   runApp(
     MaterialApp(
       theme: ThemeCatalog.shipped.defaultTheme.data,
@@ -61,6 +68,63 @@ Future<void> main() async {
   await Future<void>.delayed(const Duration(seconds: 3));
   await _Bench(client).run();
   exit(exitCode);
+}
+
+/// Serves the posters from another isolate, as the daemon does from another process, and returns the
+/// address. Every movie has a URL of its own, so an image of its own to fetch, decode and keep; the
+/// bytes are one of 40 pictures of the size of a TMDB thumbnail (185 × 278).
+Future<String> _servePosters() async {
+  final pictures = <Uint8List>[];
+  for (var i = 0; i < 40; i++) {
+    final image = await _picture(math.Random(i));
+    final png = await image.toByteData(format: ui.ImageByteFormat.png);
+    pictures.add(png!.buffer.asUint8List());
+    image.dispose();
+  }
+  final bytes = pictures.fold(0, (sum, png) => sum + png.length);
+  print(
+    '[grid] posters: PNG, ${bytes ~/ pictures.length ~/ 1024} KB on average',
+  );
+  final ready = ReceivePort();
+  await Isolate.spawn(_serve, (ready.sendPort, pictures));
+  return 'http://127.0.0.1:${await ready.first}';
+}
+
+Future<void> _serve((SendPort, List<Uint8List>) start) async {
+  final (ready, pictures) = start;
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  ready.send(server.port);
+  await for (final request in server) {
+    final id = int.parse(request.uri.pathSegments.last);
+    request.response.headers.contentType = ContentType('image', 'png');
+    request.response.add(pictures[id % pictures.length]);
+    unawaited(request.response.close());
+  }
+}
+
+/// Coloured discs on a gradient: no two pictures alike.
+Future<ui.Image> _picture(math.Random random) {
+  const size = Size(185, 278);
+  Color color() => Color(0xFF000000 | random.nextInt(0xFFFFFF));
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(colors: [color(), color()])
+            .createShader(Offset.zero & size),
+    );
+  for (var i = 0; i < 60; i++) {
+    canvas.drawCircle(
+      Offset(
+        random.nextDouble() * size.width,
+        random.nextDouble() * size.height,
+      ),
+      4 + random.nextDouble() * 30,
+      Paint()..color = color().withValues(alpha: 0.6),
+    );
+  }
+  return recorder.endRecording().toImage(185, 278);
 }
 
 /// The end of the spoken label of a poster: « Movie 57, 2006, 57 of 1000 ».
@@ -174,11 +238,15 @@ class _Bench {
     );
     final images = PaintingBinding.instance.imageCache;
     print(
-      '[grid] image cache: ${images.currentSize} images, ${mb(images.currentSizeBytes)} MB',
+      '[grid] image cache: ${images.currentSize} images, ${mb(images.currentSizeBytes)} MB '
+      '(at most ${mb(images.maximumSizeBytes)})',
     );
   }
 
   var _columns = 0;
+
+  /// When the last press of each trip was made, on the clock of the frame timings.
+  final _tripEnds = <int>[];
 
   void _onTimings(List<FrameTiming> timings) => _frames.addAll(timings);
 
@@ -205,6 +273,7 @@ class _Bench {
       presses++;
       await Future<void>.delayed(period);
     }
+    _tripEnds.add(Timeline.now);
     // The last press may still be moving: wait for it.
     await Future<void>.delayed(const Duration(milliseconds: 300));
     return presses;
@@ -267,6 +336,14 @@ class _Bench {
       '(a frame missed at 60 Hz): ${gaps.where((g) => g > 1000 / 60).length}, over 33.3 ms: '
       '${gaps.where((g) => g > 2000 / 60).length}',
     );
+    // The bench stops pressing between two trips, and waits at the end: nothing moves there.
+    String at(int frame) =>
+        ((shown[frame] - shown.first) / 1e6).toStringAsFixed(1);
+    print(
+      '[grid] gaps over 33.3 ms: ${[for (final (i, gap) in gaps.indexed)
+        if (gap > 2000 / 60) '${gap.round()} ms at ${at(i)} s'].join(', ')}; '
+      'trips ended at ${_tripEnds.map((end) => ((end - shown.first) / 1e6).toStringAsFixed(1)).join(', ')} s',
+    );
     print(stats('gap between frames', gaps));
     print(stats('build', [for (final f in _frames) ms(f.buildDuration)]));
     print(stats('raster', [for (final f in _frames) ms(f.rasterDuration)]));
@@ -275,9 +352,12 @@ class _Bench {
 
 /// The catalogue of [count] movies, in memory: what the daemon would answer, page by page.
 class _MemoryClient implements DaemonClient {
-  _MemoryClient(this.count);
+  _MemoryClient(this.count, this.posters);
 
   final int count;
+
+  /// The address of the posters; null: the movies have none.
+  final String? posters;
 
   /// The offset of each page asked, in order.
   final asked = <int>[];
@@ -295,16 +375,21 @@ class _MemoryClient implements DaemonClient {
     bool newestFirst = false, // the grid lists by title
   }) async {
     asked.add(offset);
-    return CataloguePage([
-      for (var i = offset; i < math.min(offset + limit, count); i++)
-        CatalogueItem(
-          id: i + 1,
-          title: 'Movie ${i + 1}',
-          year: 1950 + i % 70,
-          mediaId: i + 1,
-          streamUrl: '$baseUrl/sources/1/stream?path=/Movie.${i + 1}.mkv',
-        ),
-    ], count);
+    return CataloguePage(
+      [
+        for (var i = offset; i < math.min(offset + limit, count); i++)
+          CatalogueItem(
+            id: i + 1,
+            title: 'Movie ${i + 1}',
+            year: 1950 + i % 70,
+            mediaId: i + 1,
+            streamUrl: '$baseUrl/sources/1/stream?path=/Movie.${i + 1}.mkv',
+            poster: posters == null ? null : '$posters/images/${i + 1}',
+          ),
+      ],
+      count,
+      attribution: posters == null ? null : 'The TMDB notice.',
+    );
   }
 
   @override

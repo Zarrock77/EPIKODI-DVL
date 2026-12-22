@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/canvas.dart';
+import 'package:salon_desktop/components.dart' show Eyebrow;
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/downloads.dart';
 import 'package:salon_desktop/extension_permissions.dart';
@@ -27,6 +28,7 @@ const weather = ExtensionPackage(
   author: 'DVL team',
   description: 'Shows the weather of a city.',
   permissions: ['widget', 'network:api.example.org'],
+  sha256: 'a1b2',
 );
 
 PackageFile file(String path) =>
@@ -96,11 +98,11 @@ void main() {
         ],
         [
           'Keep its own files on this computer',
-          'See the titles of your library',
+          'See the films and series of your library',
           'Change the information of your films and series',
           'Add videos to your library',
           'Know what you play, and when',
-          'Pause, stop and change the volume of what plays',
+          'Pause, resume, stop and move within what plays, and change its volume',
           'Show a card on the home screen',
         ],
       );
@@ -114,11 +116,11 @@ void main() {
       expect(refusedSentences(['widget', 'network:api.example.org']), [
         'Connect to any other site',
         'Keep its own files on this computer',
-        'See the titles of your library',
+        'See the films and series of your library',
         'Change the information of your films and series',
         'Add videos to your library',
         'Know what you play, and when',
-        'Pause, stop and change the volume of what plays',
+        'Pause, resume, stop and move within what plays, and change its volume',
       ]);
       expect(refusedSentences([]).first, 'Connect to the internet');
     });
@@ -190,7 +192,7 @@ void main() {
         'It can: Show a card on the home screen',
         'It can: Connect to api.example.org on the internet',
         'It cannot: Connect to any other site',
-        'It cannot: See the titles of your library',
+        'It cannot: See the films and series of your library',
         neverAllowed,
       ]) {
         expect(find.bySemanticsLabel(line), findsOne, reason: line);
@@ -202,7 +204,7 @@ void main() {
       await press(tester, LogicalKeyboardKey.enter);
       final (path, accepted) = client.installs.single;
       expect(path, weatherFile);
-      expect(accepted, ['widget', 'network:api.example.org']);
+      expect(accepted, same(weather)); // its permissions and its digest
       expect(find.text('Installing Weather…'), findsOne);
       expect(focusedTile(tester, 'Install an extension'), isTrue);
       await press(tester, LogicalKeyboardKey.enter); // once at a time
@@ -279,6 +281,7 @@ void main() {
         author: 'DVL team',
         description: 'Shows the weather of a city.',
         permissions: [],
+        sha256: 'a1b2',
         installedVersion: '1.2.0',
       ),
     );
@@ -361,6 +364,43 @@ void main() {
   }, variant: windows);
 
   testWidgets(
+    'the description comes after the lists, its line breaks as spaces',
+    (tester) async {
+      // A description within the rules of the manifest, made to push the lists away.
+      await openDialog(
+        tester,
+        FakeClient(),
+        package: const ExtensionPackage(
+          name: 'Weather',
+          version: '1.2.0',
+          author: 'DVL team',
+          description:
+              'Shows the weather.\n\n\n\n\nIT WILL NOT BE ABLE TO\n\n\n.',
+          permissions: ['widget'],
+          sha256: 'a1b2',
+        ),
+      );
+      final description = find.text(
+        'Shows the weather. IT WILL NOT BE ABLE TO .',
+      );
+      expect(description, findsOne);
+      final area = tester.getRect(
+        find.descendant(
+          of: find.byType(InstallDialog),
+          matching: find.byType(SingleChildScrollView),
+        ),
+      );
+      final lists = find.byType(Eyebrow);
+      expect(area.contains(tester.getTopLeft(lists.first)), isTrue);
+      expect(
+        tester.getTopLeft(description).dy,
+        greaterThan(tester.getTopLeft(lists.last).dy),
+      );
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'sentences longer than the screen take the focus first, and scroll with the arrows',
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -377,6 +417,7 @@ void main() {
           permissions: [
             for (var i = 0; i < 16; i++) 'network:${'a' * 40}$i.example.org',
           ],
+          sha256: 'a1b2',
         ),
       );
       expect(tester.takeException(), isNull);

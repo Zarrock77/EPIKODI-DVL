@@ -163,14 +163,17 @@ refused. Nothing of the package is run, recorded nor kept, and Deno is not neede
    package limit plus 64 KB of form (`413`, also for a chunked upload that gives no length): FastAPI
    would otherwise spool the whole form to disk before it checks anything (`UploadGuard` in
    `api/extensions.py`);
-1. validate the package (#135): an invalid one answers `422` `invalid_package` with every problem;
-2. the accepted permissions must be exactly the declared ones, all or nothing (`422`
-   `permissions_not_accepted`): an author never has to guess which ones they got, and a file that changed
-   since the user read its permissions is refused;
-3. refuse an id already installed (`409`);
-4. copy the files to `extensions/<id>/` through a temporary folder;
-5. write `extension` and `extension_permission` in one transaction: `installed`;
-6. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
+1. with the `sha256` that `POST /extensions/inspect` gave, the package must be the one shown to the
+   user, byte for byte (`422` `package_changed`): a file replaced since, by another extension or new code
+   asking for the same permissions, is not installed. Without it, as from a script, the steps below still
+   apply;
+2. validate the package (#135): an invalid one answers `422` `invalid_package` with every problem;
+3. the accepted permissions must be exactly the declared ones, all or nothing (`422`
+   `permissions_not_accepted`): an author never has to guess which ones they got;
+4. refuse an id already installed (`409`);
+5. copy the files to `extensions/<id>/` through a temporary folder;
+6. write `extension` and `extension_permission` in one transaction: `installed`;
+7. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
    `running`.
 
 A failure at 4 or 5 leaves nothing. A failure at 6 kills the process, deletes the rows and the files,
@@ -224,7 +227,7 @@ is for the developer; the clients say the `reason` in plain words:
 
 | `reason` | What happened |
 |---|---|
-| `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error |
+| `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error (its text, cut at 200 characters, with `?` for a character UTF-8 cannot write) |
 | `crashed` | The process exited by itself |
 | `no_answer` | A call without an answer in time, or an input it does not read |
 | `invalid_messages` | A line that is not the protocol, or longer than 1 MiB, or more than 1000 messages in a second |
@@ -239,12 +242,13 @@ stops the ones above a limit; it is a failure like the others.
 
 | Limit | Value | Measured with |
 |---|---|---|
-| Memory of the process | 256 MB | Windows: the larger of the working set and the private bytes (`K32GetProcessMemoryInfo`). Linux: `VmRSS` and `VmSwap` in `/proc/<pid>/status` |
+| Memory of the process | 256 MB | Windows: the larger of the working set and the private bytes (`K32GetProcessMemoryInfo`). Linux: `VmRSS` and `VmSwap` (none on a kernel without swap) in `/proc/<pid>/status` |
 | CPU | 50 % of one core, on average over 30 s | Windows: `GetProcessTimes`. Linux: `/proc/<pid>/stat` |
 | JavaScript memory | 128 MB | Not measured: Deno stops by itself (`--max-old-space-size`) and says it on stderr, which the daemon recognises |
 
 A short peak is accepted: 14 s of a full core is under the average. A process that keeps a core busy
-from its start is stopped after 30 s, or after 5 s if a call of the daemon waits for its answer.
+from its start is stopped after 30 s, or after 5 s if a call of the daemon waits for its answer. A
+measure that breaks stops the measures of that process, and the log says it.
 
 A normal extension is far below. Measured on 2026-12-22 with the one of the API reference (videos, card,
 settings, storage), Deno 2.9.8:
@@ -285,8 +289,9 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_permissions.py`: the API permission by permission, with one Deno extension
   (`tests/extensions/probe/`) installed with other permissions and another type each time. Each method is
   accepted with its permission and refused with `-32001` without it; each extension gets exactly the
-  messages of its type and permissions; a child profile hides titles from an extension that runs; an
-  extension that holds its process does not delay the start, the calls, the events nor the card of
+  messages of its type and permissions, checked on what is written to it, and one that starts during a film
+  is told what plays only with `playback.read`; a child profile hides titles from an extension that runs;
+  an extension that holds its process does not delay the start, the calls, the events nor the card of
   another. **A new method or message goes in its `CALLS` or `SENT` table**, with the permission it
   needs: the tests fail until it is there. To run it alone:
   `uv run pytest tests/test_extension_permissions.py`.

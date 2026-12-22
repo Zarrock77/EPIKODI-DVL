@@ -157,7 +157,7 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
     _installing = true;
     show(Icons.hourglass_empty, 'Installing ${package.name}…');
     try {
-      await widget.client.installExtension(path, package.permissions);
+      await widget.client.installExtension(path, package);
       show(
         Icons.check_circle_outline,
         '${package.name} is installed and running.',
@@ -344,7 +344,9 @@ class _ExtensionPageState extends State<ExtensionPage> {
         widget.extension.id,
       );
       if (!mounted || saves.choice != choice) return;
-      final kept = settings.firstWhere((s) => s.id == refused.id);
+      final kept = settings.where((s) => s.id == refused.id).firstOrNull;
+      // Gone: the extension was updated to a version without it. The new list replaces the old one.
+      if (kept == null) return await _load();
       setState(() {
         _settings = [for (final s in _settings!) s.id == kept.id ? kept : s];
       });
