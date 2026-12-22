@@ -28,11 +28,16 @@ months old, and deleted if it could not be ([how long it is kept](#how-long-tmdb
 
 ## Attribution
 
-The TMDB terms require the notice "This product uses the TMDB API but is not endorsed or certified
-by TMDB." (`ATTRIBUTION` in `mediad/library/tmdb.py`) wherever TMDB data is shown. The API returns it
-in an `attribution` field next to the data: on `GET /movies/{id}` and `GET /series/{id}` when the
-item was found on TMDB, and on a page of `GET /movies`, `GET /series`, `GET /continue-watching` or of
-episodes when one of its items carries TMDB data. It is `null` otherwise. A screen that shows TMDB data displays this text (see [api.md](api.md)).
+The TMDB terms (section 3) require their logo and the notice "This product uses TMDB and the TMDB
+APIs but is not endorsed, certified, or otherwise approved by TMDB." (`ATTRIBUTION` in
+`mediad/library/tmdb.py`). Their FAQ gives a shorter wording, "This product uses the TMDB API but is
+not endorsed or certified by TMDB.", which DVL used until #518: the group keeps the one of the terms,
+the agreement it accepted. The API returns it in an `attribution` field next to the data: on
+`GET /movies/{id}` and `GET /series/{id}` when the item was found on TMDB, and on a page of
+`GET /movies`, `GET /series`, `GET /continue-watching` or of episodes when one of its items carries
+TMDB data. It is `null` otherwise. A screen that shows TMDB data displays this text (see
+[api.md](api.md)). The logo, with the same notice, is in the « Credits » section of the desktop
+settings, as the FAQ asks ([settings](../desktop/settings.md#sections)).
 
 ## When an item is asked
 

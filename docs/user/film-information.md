@@ -78,4 +78,5 @@ export TMDB_READ_TOKEN="paste the token here"
 Then choose « Scan again » on each source. To go back to the token of DVL, delete the variable and
 start DVL again.
 
-This product uses the TMDB API but is not endorsed or certified by TMDB.
+This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by
+TMDB. The TMDB logo and this notice are also in Settings, « Credits ».

@@ -13,7 +13,8 @@ API = "https://api.themoviedb.org/3"
 IMAGES = "https://image.tmdb.org/t/p/"
 IMAGE_SIZES = {"thumb": "w185", "large": "w780"}  # sizes TMDB offers: the daemon never resizes (ADR 0005)
 _FILE_PATH = re.compile(r"/[A-Za-z0-9_-]+\.[a-z0-9]{1,5}")  # what TMDB gives, e.g. "/abc.jpg"
-ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB."
+# The notice of the TMDB terms (section 3), word for word; the desktop app shows it in Settings too (#518).
+ATTRIBUTION = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
 LANGUAGE = "en-US"  # default of MEDIAD_TMDB_LANGUAGE
 CAST_SIZE = 10  # main cast members kept per movie or series
 RETRY_AFTER_MAX = 10  # seconds: a 429 asking to wait longer stops the run instead

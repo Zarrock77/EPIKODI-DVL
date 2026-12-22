@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/daemon_client.dart';
@@ -991,6 +993,95 @@ void main() {
         reason: '${text.name} on ${fill.name}',
       );
     }
+  });
+
+  group('Credits', () {
+    const notice =
+        'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by '
+        'TMDB.';
+
+    /// The picture of the asset [name], as `SvgPicture.asset` shows it.
+    Finder svg(String name) => find.byWidgetPredicate(
+      (widget) =>
+          widget is SvgPicture &&
+          widget.bytesLoader is SvgAssetLoader &&
+          (widget.bytesLoader as SvgAssetLoader).assetName == name,
+    );
+
+    testWidgets(
+      'reached with the arrows: the TMDB logo and the notice, read as one text that is no button',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await openSettingsScreen(tester);
+        await openSettingsTab(tester, 'Credits');
+
+        expect(focused(tester, row(notice)), isTrue);
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('TMDB logo. $notice')),
+          isSemantics(
+            isFocusable: true,
+            isFocused: true,
+            isImage: true,
+            isButton: false,
+          ),
+        );
+        expectReadableFocus(tester);
+        await press(
+          tester,
+          LogicalKeyboardKey.enter,
+        ); // nothing to do: it stays
+        expect(focused(tester, row(notice)), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        expect(focused(tester, row('Credits')), isTrue);
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets('the TMDB logo is smaller than the DVL logo of the menu', (
+      tester,
+    ) async {
+      await openSettingsScreen(tester);
+      await openSettingsTab(tester, 'Credits');
+      final tmdb = tester.getSize(
+        svg('assets/credits/tmdb-alt-short-blue.svg'),
+      );
+      final dvl = tester.getSize(svg('assets/logo/dvl-symbole-dark.svg'));
+      expect(tmdb.height, lessThan(dvl.height));
+    }, variant: windows);
+
+    test(
+      'the colours of the TMDB logo stand out on the rows of every theme',
+      () {
+        Color hex(String digits) => Color(int.parse('ff$digits', radix: 16));
+        final logo = File('assets/credits/tmdb-alt-short-blue.svg')
+            .readAsStringSync();
+        final stops = [
+          for (final m in RegExp(
+            'stop-color="#([0-9a-f]{6})"',
+          ).allMatches(logo))
+            hex(m[1]!),
+        ];
+        expect(
+          stops,
+          hasLength(3),
+        ); // the gradient of the logo, as TMDB gives it
+        final themes = Directory('assets/themes').listSync().whereType<File>();
+        expect(themes, hasLength(greaterThanOrEqualTo(2)));
+        for (final file in themes) {
+          final colors =
+              (jsonDecode(file.readAsStringSync()) as Map)['color'] as Map;
+          final surface = hex((colors['surface'] as String).substring(1));
+          for (final stop in stops) {
+            expect(
+              contrast(stop, surface),
+              greaterThanOrEqualTo(3), // a graphic (WCAG 1.4.11)
+              reason: '${file.path}: $stop',
+            );
+          }
+        }
+      },
+    );
   });
 
   group('Subtitles', () {

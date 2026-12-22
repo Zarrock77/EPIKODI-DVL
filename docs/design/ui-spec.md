@@ -28,8 +28,9 @@ literally by a developer or by an AI agent. The short version for people is the
    texts are not plain translations:
    - the « En cours » badge is « Started »: « In progress » does not fit a poster at the size of
      6.6; the spoken label says « in progress »;
-   - the TMDB credit is the notice the daemon gives, word for word: « This product uses the TMDB
-     API but is not endorsed or certified by TMDB. »
+   - the TMDB credit is the notice the daemon gives, word for word: « This product uses TMDB and
+     the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB. », the notice of the
+     TMDB terms (section 3), chosen over the shorter one of their FAQ on 2026-12-22 (#518).
 6. Never write « Kodi » or « Epitech » anywhere in the interface. The product name is **DVL**.
 
 ## 1. Principles
@@ -268,6 +269,10 @@ listed. Sizes are canvas pixels.
   gap 16. Left and Right change the value, the new value is announced. Semantics: slider or
   adjustable with `value`, `increasedValue`, `decreasedValue`.
 - **Link row** (opens a sub-page): leading icon 32, name Label 26, chevron right 24 at the right.
+- **Credit row** (« Credits », #518): a setting row that only shows. An approved TMDB logo, **24**
+  high (half the DVL symbol of the menu, so less prominent than the DVL logo, as the TMDB terms ask),
+  in the place of the icon, then the credit of 12 as its name. It takes the focus so the arrows reach
+  it; Enter does nothing. Semantics: an image named « TMDB logo. » followed by the credit, no button.
 - The focus ring is around the whole row. Settings apply at once (no « Save » button), announced
   « Réglage appliqué ». Back goes to the tab list, then to the menu.
 
@@ -455,8 +460,9 @@ Target **WCAG 2.2 AA** on both apps. Every pull request that touches the interfa
 - Counts with their noun: « 10 films · 2 non vus · 1 en cours ».
 - Errors: what happened, since when, what to do (« Dernier contact à 20:31. Vérifiez que le NAS est
   allumé et sur le même réseau. »).
-- Credits: « This product uses the TMDB API but is not endorsed or certified by TMDB. » (the notice
-  of the daemon, word for word, rule 5) at the end of every page that shows TMDB data (on Home and in
+- Credits: « This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise
+  approved by TMDB. » (the notice of the daemon, word for word, rule 5), with the TMDB logo in
+  Settings, « Credits » (6.8, credit row), and at the end of every page that shows TMDB data (on Home and in
   the grids, which scroll with the focus: under them, always in view), and the film licence on its
   page.
 

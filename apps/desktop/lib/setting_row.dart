@@ -24,7 +24,9 @@ abstract final class _Measures {
 /// A focusable row of the settings and of the profile form (ui-spec 6.8): Enter (or a click) runs
 /// [onPressed]. The ring is around the whole row. [label] is the spoken name, a button for a screen
 /// reader, or a switch with its state when [toggled] is set. A row with a [picker] is a value picker
-/// instead: Left and Right change its value, shown at the right.
+/// instead: Left and Right change its value, shown at the right. A row with neither only shows
+/// something (the credits): it takes the focus, so that it is reached with the arrows and read, and
+/// is no button; with a [leading] picture it is read as that image, [label] giving its text.
 class SettingRow extends StatefulWidget {
   const SettingRow({
     super.key,
@@ -32,13 +34,15 @@ class SettingRow extends StatefulWidget {
     required this.label,
     this.toggled,
     this.icon,
+    this.leading,
     required this.name,
     this.description,
     this.trailing,
     this.selected,
     this.onPressed,
     this.picker,
-  }) : assert((onPressed == null) != (picker == null));
+  }) : assert(onPressed == null || picker == null),
+       assert(icon == null || leading == null);
 
   static const radius = 16.0;
   static const padding = 28.0;
@@ -57,6 +61,9 @@ class SettingRow extends StatefulWidget {
 
   /// Null for a switch row: the mockup gives it no icon.
   final IconData? icon;
+
+  /// In the place of [icon], a picture (a logo), sized by its caller; [label] says what it shows.
+  final Widget? leading;
   final String name;
   final String? description;
   final Widget? trailing;
@@ -83,7 +90,8 @@ class _SettingRowState extends State<SettingRow> {
     Widget spoken(Widget child) => picker != null
         ? picker.semantics(label: widget.label, hint: description, child: child)
         : Semantics(
-            button: widget.toggled == null,
+            button: widget.toggled == null && onPressed != null,
+            image: onPressed == null && widget.leading != null,
             toggled: widget.toggled,
             selected: widget.selected,
             label: widget.label,
@@ -94,7 +102,7 @@ class _SettingRowState extends State<SettingRow> {
           );
     return FocusableActionDetector(
       focusNode: widget.node,
-      mouseCursor: picker == null
+      mouseCursor: onPressed != null
           ? SystemMouseCursors.click
           : MouseCursor.defer,
       shortcuts: picker == null ? const {} : adjustShortcuts,
@@ -143,6 +151,10 @@ class _SettingRowState extends State<SettingRow> {
                         size: _Measures.rowIconSize,
                         color: color(ColorRole.text),
                       ),
+                      const SizedBox(width: _Measures.rowIconGap),
+                    ],
+                    if (widget.leading case final leading?) ...[
+                      leading,
                       const SizedBox(width: _Measures.rowIconGap),
                     ],
                     Expanded(

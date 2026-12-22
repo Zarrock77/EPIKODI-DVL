@@ -17,7 +17,7 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 const attribution =
-    'This product uses the TMDB API but is not endorsed or certified by TMDB.';
+    'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
 
 /// [bunny] as TMDB details it.
 final bunnyDetail = MovieDetail(
