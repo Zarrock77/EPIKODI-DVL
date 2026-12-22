@@ -109,6 +109,32 @@ def test_more_than_20_calls_a_second_are_refused():
     _run(body, clock=lambda: now[0])
 
 
+def test_more_than_1000_messages_in_a_second_kill_the_process():
+    async def body(channel, failures):
+        # An answer the daemon waits for does not count: what the daemon asks cannot stop an extension.
+        for _ in range(3):
+            await asyncio.gather(*(channel.call("echo", {"x": 1}) for _ in range(500)))
+        assert failures == []
+        with pytest.raises(ExtensionFailed):
+            await channel.call("raw", {"line": "\n" * rpc.MAX_MESSAGES})  # the empty ones count too
+        assert failures == [("invalid_messages", "it sends more than 1000 messages a second")]
+        assert channel.process.returncode is not None
+
+    _run(body, clock=lambda: 0.0)
+
+
+def test_the_messages_are_counted_second_by_second():
+    now = [0.0]
+
+    async def body(channel, failures):
+        for second in range(3):
+            now[0] = float(second)
+            await channel.call("ask", {"method": "dvl.version", "count": 900})
+        assert failures == []
+
+    _run(body, clock=lambda: now[0])
+
+
 def test_stderr_goes_to_the_log_with_the_extension_id(caplog):
     async def body(channel, failures):
         await channel.call("stderr", {"text": "hello\rforged line"})
@@ -124,6 +150,7 @@ def test_stderr_goes_to_the_log_with_the_extension_id(caplog):
 
 def test_an_extension_that_never_reads_its_input_cannot_hold_a_call_or_a_stop(monkeypatch):
     monkeypatch.setattr(rpc, "SEND_TIMEOUT", 0.5)
+    monkeypatch.setattr(rpc, "MAX_MESSAGES", 1_000_000)  # the full pipe is what stops it here
 
     async def body(channel, failures):
         with pytest.raises(ExtensionFailed):
@@ -150,6 +177,8 @@ def test_notifications_past_the_queue_kill_the_process_without_waiting():
 
 
 def test_a_stop_ends_within_its_grace_whatever_the_extension_does(monkeypatch):
+    monkeypatch.setattr(rpc, "MAX_MESSAGES", 1_000_000)
+
     async def body(channel, failures):
         flood = asyncio.create_task(channel.call("flood", timeout=30))
         await asyncio.sleep(0.5)  # the pipe is full: the reader waits to answer

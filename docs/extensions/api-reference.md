@@ -385,6 +385,7 @@ A stopped extension is not told: it gets the new values in `initialize` at its n
 | Answer to a call of the daemon | 5 s (`initialize` 15 s, `shutdown` 2 s) | The process is killed: a failure |
 | Calls of the extension | 20 within one second | The call answers `-32002` |
 | One message (one line) | 1 MiB | The process is killed: a failure |
+| Messages sent, the answers to the daemon excepted | 1000 a second | The process is killed: a failure |
 | JavaScript heap | 128 MB | Deno stops the process: a failure |
 | Memory of the process | 256 MB | The process is killed: a failure |
 | CPU | 50 % of one core, on average over 30 s | The process is killed: a failure |

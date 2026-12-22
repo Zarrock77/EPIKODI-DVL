@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.faulty",
+  "name": "Test faulty",
+  "version": "1.0.0",
+  "author": "DVL tests",
+  "description": "Crashes, hangs or fills the memory when asked to.",
+  "type": "widget",
+  "permissions": [],
+  "api_version": 1,
+  "entry": "main.ts"
+}

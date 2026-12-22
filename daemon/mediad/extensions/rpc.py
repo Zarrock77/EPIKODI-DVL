@@ -35,6 +35,9 @@ CALL_TIMEOUT = 5.0  # seconds a call of the daemon waits for its answer; then th
 SEND_TIMEOUT = 5.0  # seconds a message waits for room in the input of the process; then it is killed
 NOTIFY_QUEUE = 32  # notifications waiting to be written; one more and the process is killed
 RATE = 20  # calls per second an extension may make; the next ones are refused
+# Messages per second an extension may send, the answers the daemon waits for excepted; one more and the
+# process is killed. Refusing them one by one would keep the daemon itself busy.
+MAX_MESSAGES = 1000
 STDERR_LINE = 500  # characters of one stderr line kept in the daemon log
 STDERR_RATE = 20  # stderr lines per second kept in the daemon log; the others are counted, then dropped
 
@@ -92,6 +95,7 @@ class Channel:
         self._next_id = 0
         self._answering: set[asyncio.Task] = set()  # the calls of the extension an async method still handles
         self._calls: deque[float] = deque()  # times of the extension's last calls, for the rate limit
+        self._second, self._messages = clock(), 0  # the messages it sent since `_second`, for MAX_MESSAGES
         self._closing = False
         self.failure: str | None = None  # why it broke, and its `Reason`
         self.failure_reason: Reason | None = None
@@ -242,6 +246,12 @@ class Channel:
                 await self.fail("invalid_messages", f"a message is longer than {MAX_LINE} bytes")
                 return
             await asyncio.sleep(0)  # a flood of buffered lines, even empty ones, never holds the event loop
+            if self._clock() - self._second >= 1.0:
+                self._second, self._messages = self._clock(), 0
+            self._messages += 1
+            if self._messages > MAX_MESSAGES:
+                await self.fail("invalid_messages", f"it sends more than {MAX_MESSAGES} messages a second")
+                return
             if not line.strip():
                 continue
             try:
@@ -263,6 +273,7 @@ class Channel:
             future = self._pending.get(message["id"])
             if future is None or future.done():
                 return  # an answer to a call that timed out, or a made-up id: nothing waits for it
+            self._messages -= 1
             error = message.get("error")
             if error is None:
                 future.set_result(message.get("result"))

@@ -108,6 +108,9 @@ errors. With the SDK: `on("playback.started", ({ title }) => ...)`; what the han
   call): without this, one that calls the daemon in a loop and never reads would hold its stop, the
   other extensions and the daemon's own stop. The same goes for the playback events, and for an
   extension with 32 of them waiting;
+- more than 1000 messages in a second (`MAX_MESSAGES`), empty lines included; the answers the daemon
+  waits for do not count. The calls past 20 a second are only refused, but refusing them without end
+  would keep the daemon busy;
 - the process exiting by itself;
 - using more memory or CPU than its [limits](#memory-and-cpu).
 
@@ -218,7 +221,7 @@ is for the developer; the clients say the `reason` in plain words:
 | `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error |
 | `crashed` | The process exited by itself |
 | `no_answer` | A call without an answer in time, or an input it does not read |
-| `invalid_messages` | A line that is not the protocol, or longer than 1 MiB |
+| `invalid_messages` | A line that is not the protocol, or longer than 1 MiB, or more than 1000 messages in a second |
 | `too_much_memory` | The process is above 256 MB, or its JavaScript memory is full (128 MB) |
 | `too_much_cpu` | More than half a core on average over 30 s |
 
@@ -251,7 +254,7 @@ settings, storage), Deno 2.9.8:
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_faulty.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -287,6 +290,21 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_limits.py`: the memory and CPU limits, with fake measures and a fake clock, and the
   measures themselves on a real process.
 - `test_extension_orphans.py`: a killed daemon leaves no extension process behind.
+- `test_extension_faulty.py`: the whole daemon with two Deno extensions, a healthy one and
+  `tests/extensions/faulty/`, which behaves until one of its faults is called:
+
+    | Fault | What it does | Stopped with |
+    |---|---|---|
+    | `crash` | Exits during a call | `crashed` |
+    | `hang` | Never answers | `no_answer` |
+    | `loop` | Keeps a core busy after its answer | `too_much_cpu` |
+    | `fill_heap`, `fill_buffers` | Fills the JavaScript memory, or the memory outside it | `too_much_memory` |
+    | `flood` | Sends calls without end | `invalid_messages` |
+    | `deaf` | Never reads its input again, for the test that kills the daemon | (killed with the daemon) |
+
+  Each one is started again twice, then `failed`, with its events and no process left. Meanwhile
+  `GET /health` and the healthy extension answer in less than 2 s, and that one is never started again. The
+  time limits are shortened, so the file takes about 30 s.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).
