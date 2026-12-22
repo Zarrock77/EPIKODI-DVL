@@ -81,7 +81,8 @@ kept.
 
 ### Permissions
 
-The user reads them, in plain language, before accepting the install (#142). Ask only for what the
+The user reads them, in plain language, before accepting the install (#142):
+[the sentence of each one](../desktop/extensions.md#installing-an-extension). Ask only for what the
 extension uses.
 
 | Permission | What the extension may do |

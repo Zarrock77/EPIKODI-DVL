@@ -19,8 +19,9 @@ The desktop app is the living-room screen of the media center. In this POC it do
   profile ([watch-marks.md](watch-marks.md));
 - its Settings screen pairs and revokes phones, opens the sources, and switches the theme at once,
   saved per profile ([settings.md](settings.md), [themes.md](themes.md));
-- it lists the installed extensions with their state, and changes the settings of one with the
-  keyboard ([extensions.md](extensions.md));
+- it lists the installed extensions with their state, installs one from its file once the user has
+  accepted its permissions, and changes the settings of one with the keyboard
+  ([extensions.md](extensions.md));
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
@@ -78,6 +79,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/device_settings.dart` | `DeviceSettings`: the settings of this device (the speech, « Reduce animations »), in a file of the user's configuration folder, `DeviceSettingsScope`, and `ReduceAnimations` that applies the second one to the app |
 | `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); « Accessibility » turns the built-in speech and « Reduce animations » on or off; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme; « Devices and remote » pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; « Sources » opens the sources page |
 | `lib/extensions_section.dart` | `ExtensionsSection`: the installed extensions; `ExtensionPage`: the page of one, its settings changed with the keyboard (see [extensions.md](extensions.md)) |
+| `lib/install_page.dart` | `InstallPage`: the extension packages of the Downloads folder; `InstallDialog`: what one will be able to do, before it is installed |
+| `lib/extension_permissions.dart` | The sentence of each extension permission |
+| `lib/downloads.dart` | The Downloads folder of the user and its extension packages |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |

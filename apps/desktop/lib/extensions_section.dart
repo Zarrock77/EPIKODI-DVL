@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'components.dart';
 import 'daemon_client.dart';
 import 'detail_page.dart' show DetailMeasures;
+import 'downloads.dart';
 import 'focus_style.dart';
+import 'install_page.dart';
 import 'setting_row.dart';
 import 'speech.dart';
 import 'theme.dart';
@@ -31,14 +33,24 @@ abstract final class _Measures {
 /// with its version and its state in words. Enter opens the page of one, with its settings
 /// ([ExtensionPage]); Back there comes back to its row.
 ///
-/// The list is read when the section opens and when an extension page closes.
+/// « Install an extension », above the list, opens [InstallPage]. The package the user accepted there is
+/// installed from here, so they may do something else meanwhile; the progress and the result are written
+/// under the button and read out.
 ///
-/// shortcut: the list only shows what is installed; installing, removing, starting and stopping an
-/// extension (the catalogue, T18) are not on this screen yet.
+/// The list is read when the section opens, when an extension page closes and after an installation.
+///
+/// shortcut: removing, starting and stopping an extension (the catalogue, T18) are not on this screen yet.
 class ExtensionsSection extends StatefulWidget {
-  const ExtensionsSection({super.key, required this.client});
+  const ExtensionsSection({
+    super.key,
+    required this.client,
+    this.findPackages = downloadedPackages,
+  });
 
   final DaemonClient client;
+
+  /// For [InstallPage]. Tests replace it.
+  final Future<PackageList> Function() findPackages;
 
   @override
   State<ExtensionsSection> createState() => _ExtensionsSectionState();
@@ -47,6 +59,10 @@ class ExtensionsSection extends StatefulWidget {
 class _ExtensionsSectionState extends State<ExtensionsSection> {
   List<InstalledExtension>? _extensions;
   String? _error;
+
+  /// The installation under way, or the result of the last one.
+  ({IconData icon, String text})? _installation;
+  var _installing = false;
 
   /// One node per extension, by id: the focus comes back to the row of the page that closes.
   final _rows = <String, FocusNode>{};
@@ -93,9 +109,51 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
     await _load(); // its state may have changed meanwhile
   }
 
+  Future<void> _install() async {
+    if (_installing) {
+      announce(context, _installation!.text);
+      return;
+    }
+    final accepted = await Navigator.of(context).push(
+      MaterialPageRoute<AcceptedPackage>(
+        builder: (_) => InstallPage(
+          client: widget.client,
+          findPackages: widget.findPackages,
+        ),
+      ),
+    );
+    if (accepted == null || !mounted) return;
+    // The result is read out even when the user went to another section meanwhile.
+    final say = announcerOf(context);
+    void show(IconData icon, String text) {
+      if (mounted) setState(() => _installation = (icon: icon, text: text));
+      say(text);
+    }
+
+    final (:path, :package) = accepted;
+    _installing = true;
+    show(Icons.hourglass_empty, 'Installing ${package.name}…');
+    try {
+      await widget.client.installExtension(path, package.permissions);
+      show(
+        Icons.check_circle_outline,
+        '${package.name} is installed and running.',
+      );
+      if (mounted) await _load();
+    } on DaemonException catch (e) {
+      show(
+        Icons.error_outline,
+        '${package.name} was not installed: ${e.message}',
+      );
+    } finally {
+      _installing = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = DvlTheme.of(context).color;
+    final ring = DvlTheme.of(context).focus.extent;
     final extensions = _extensions;
     final error = _error;
     return Column(
@@ -103,6 +161,26 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
       children: [
         const ScreenTitle('Extensions'),
         const SizedBox(height: _Measures.titleGap),
+        if (error == null && extensions != null)
+          Padding(
+            // Aligned with the rows, which leave room for their focus ring.
+            padding: EdgeInsets.fromLTRB(ring, 0, ring, SettingRow.iconGap),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DvlButton(
+                  label: 'Install an extension',
+                  icon: Icons.add,
+                  autofocus: extensions.isEmpty, // else the first extension
+                  onPressed: _install,
+                ),
+                if (_installation case final installation?) ...[
+                  const SizedBox(height: SettingRow.iconGap),
+                  StatusLine(icon: installation.icon, text: installation.text),
+                ],
+              ],
+            ),
+          ),
         Expanded(
           child: error != null
               ? Align(
@@ -123,14 +201,12 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
                   ),
                 )
               : extensions == null
-              ? const _Loading('Loading the extensions…')
+              ? const LoadingLine('Loading the extensions…')
               : extensions.isEmpty
-              ? _Empty(
+              ? EmptyState(
                   icon: Icons.extension_outlined,
                   title: 'No extension installed',
-                  sentence:
-                      'An extension adds videos, information about the library or a card on Home. '
-                      'Installing one from this screen comes in a later version.',
+                  sentence: 'An extension adds videos, information about the library or a card on Home.',
                 )
               : ListView(
                   // Room for the focus ring around the rows.
@@ -368,9 +444,9 @@ class _ExtensionPageState extends State<ExtensionPage> {
                       ),
                     )
                   : settings == null
-                  ? const _Loading('Loading the settings…')
+                  ? const LoadingLine('Loading the settings…')
                   : settings.isEmpty
-                  ? _Empty(
+                  ? EmptyState(
                       icon: Icons.tune,
                       title: 'No settings',
                       sentence: 'This extension has nothing to set.',
@@ -558,8 +634,8 @@ class _FieldRow extends StatelessWidget {
 
 /// Loading (ui-spec 6.13, E02): never a spinner alone, its text is written too. The indicator that
 /// turns is left out when « Reduce animations » is on; the text stays, read by the screen reader.
-class _Loading extends StatelessWidget {
-  const _Loading(this.text);
+class LoadingLine extends StatelessWidget {
+  const LoadingLine(this.text, {super.key});
 
   final String text;
 
@@ -581,8 +657,9 @@ class _Loading extends StatelessWidget {
 
 /// Nothing to show (ui-spec 6.13, E01): an icon, a title, one sentence and, when one fixes it, a
 /// button with the focus.
-class _Empty extends StatelessWidget {
-  const _Empty({
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
     required this.icon,
     required this.title,
     required this.sentence,

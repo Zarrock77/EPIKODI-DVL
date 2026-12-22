@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,10 @@ class FakeAdapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async => answer(options);
+  ) async {
+    await requestStream?.drain<void>(); // closes the file of an upload
+    return answer(options);
+  }
 
   @override
   void close({bool force = false}) {}
@@ -615,6 +619,127 @@ void main() {
       );
     },
   );
+
+  group('extension packages', () {
+    late Directory folder;
+    late String package;
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync('dvl-package-');
+      package = '${folder.path}${Platform.pathSeparator}weather.dvlx';
+      File(package).writeAsBytesSync([80, 75, 3, 4]);
+    });
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    test('a package is read, then installed with the permissions the user accepted', () async {
+      final calls = <(String, List<(String, String)>, String)>[];
+      final client = HttpDaemonClient(
+        'http://d',
+        token: 'abc',
+        adapter: FakeAdapter((request) {
+          final form = request.data as FormData;
+          calls.add((
+            '${request.method} ${request.path}',
+            [for (final f in form.fields) (f.key, f.value)],
+            form.files.single.value.filename!,
+          ));
+          final read = {
+            'id': 'org.dvl.weather',
+            'name': 'Weather',
+            'version': '1.2.0',
+            'type': 'widget',
+            'permissions': ['widget', 'network:api.example.org'],
+          };
+          return request.path == '/extensions'
+              ? reply({...read, 'state': 'running'}, 201)
+              : reply({
+                  ...read,
+                  'author': 'DVL team',
+                  'description': 'Shows the weather of a city.',
+                  'installed_version': '1.1.0',
+                }, 200);
+        }),
+      );
+
+      final read = await client.inspectExtension(package);
+      await client.installExtension(package, read.permissions);
+
+      expect(
+        (read.name, read.version, read.author, read.description),
+        ('Weather', '1.2.0', 'DVL team', 'Shows the weather of a city.'),
+      );
+      expect(read.permissions, ['widget', 'network:api.example.org']);
+      expect(read.installedVersion, '1.1.0');
+      final [inspected, installed] = calls;
+      expect(
+        (inspected.$1, inspected.$3),
+        ('POST /extensions/inspect', 'weather.dvlx'),
+      );
+      expect(inspected.$2, isEmpty);
+      expect(
+        (installed.$1, installed.$3),
+        ('POST /extensions', 'weather.dvlx'),
+      );
+      expect(installed.$2, [
+        ('permissions', 'widget'),
+        ('permissions', 'network:api.example.org'),
+      ]);
+    });
+
+    test(
+      'an invalid package gives its first problem, with its place',
+      () async {
+        for (final (loc, message) in [
+          ('version', 'version: must be a semantic version'),
+          ('package', 'the package must be a semantic version'),
+        ]) {
+          final client = HttpDaemonClient(
+            'http://d',
+            adapter: FakeAdapter(
+              (_) => reply({
+                'code': 'invalid_package',
+                'detail': [
+                  {'loc': loc, 'msg': 'must be a semantic version'},
+                  {'loc': 'name', 'msg': 'is missing'},
+                ],
+              }, 422),
+            ),
+          );
+          await expectLater(
+            client.inspectExtension(package),
+            throwsA(
+              isA<DaemonException>().having(
+                (e) => e.message,
+                'message',
+                message,
+              ),
+            ),
+          );
+        }
+      },
+    );
+
+    test('a file that is gone is a message, not a crash', () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter((_) => reply({}, 200)),
+      );
+      final gone = throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('The file cannot be read'),
+        ),
+      );
+      await expectLater(
+        client.inspectExtension('${folder.path}/no.dvlx'),
+        gone,
+      );
+      await expectLater(
+        client.installExtension('${folder.path}/no.dvlx', []),
+        gone,
+      );
+    });
+  });
 
   test('devices are listed and revoked with DELETE /devices/{id}', () async {
     final calls = <String>[];

@@ -609,6 +609,35 @@ class FakeClient implements DaemonClient {
     return installed;
   }
 
+  /// What `inspectExtension` answers, by path; another path is refused as an invalid package.
+  Map<String, ExtensionPackage> packages = {};
+
+  /// When set, `installExtension` answers only once it completes.
+  Completer<void>? installHeld;
+
+  /// Refuses `installExtension` with this reason.
+  String? installError;
+
+  /// Each installation asked, as `(path, permissions accepted)`.
+  final installs = <(String, List<String>)>[];
+
+  @override
+  Future<ExtensionPackage> inspectExtension(String path) async =>
+      packages[path] ??
+      (throw DaemonException('the package has no manifest.json'));
+
+  @override
+  Future<void> installExtension(String path, List<String> permissions) async {
+    installs.add((path, permissions));
+    if (installHeld case final held?) await held.future;
+    if (installError != null) throw DaemonException(installError!);
+    final package = packages[path]!;
+    installed = [
+      ...installed,
+      InstalledExtension(path, package.name, package.version, 'running'),
+    ];
+  }
+
   @override
   Future<List<ExtensionSetting>> extensionSettings(String id) async {
     if (extensionsError != null) throw DaemonException(extensionsError!);

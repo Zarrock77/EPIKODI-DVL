@@ -241,11 +241,12 @@ Limits found by reading the code:
 
 ## Extensions
 
-Notes written in `lib/extensions_section.dart` (`shortcut:`), details in
+Notes written in `lib/extensions_section.dart` and `lib/downloads.dart` (`shortcut:`), details in
 [extensions.md](extensions.md#known-limits):
 
-- The section only lists the installed extensions: installing, removing, starting and stopping one
-  are not on the screen yet.
+- Removing, starting, stopping and replacing an extension are not on the screen yet.
+- An extension is installed from the Downloads folder only; on Windows, one moved to another place is
+  not followed.
 - A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
 
 ## App shell
