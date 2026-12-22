@@ -99,15 +99,21 @@ rating, a film is hidden from child profiles ([profiles](profiles.md#what-a-chil
 
 A `429` (rate limited) whose `Retry-After` is at most 10 seconds is waited once and retried. When
 TMDB cannot be reached, times out (10 seconds) or answers another error, the job stops asking for
-this run: the items asked so far are kept, the others stay `NULL` and are asked at the next index
-run. An answer that misses an expected field (malformed JSON, another shape) counts the same. The
-index result is never lost, and nothing crashes: one warning in the log, no traceback, and the state
-says `unavailable`. The library keeps showing what is stored, with the images already cached
-([image-cache.md](image-cache.md#failures)).
+this run: the items asked so far are kept, the others stay `NULL` and are asked at the next run (an
+index, the next startup or the daily check). An answer that misses an expected field (malformed
+JSON, another shape) counts the same. The index result is never lost, and nothing crashes: one
+warning in the log, no traceback, and the state says `unavailable`. The library keeps showing what
+is stored, with the images already cached ([image-cache.md](image-cache.md#failures)).
 
-An answer that cannot be read counts as such a failure, not as "not found" (which is never asked
-again): a search whose results all miss their `id`, or a details answer missing a field the job
-reads. A search that mixes unreadable and good results keeps the good ones.
+A `401` is told apart (#519): TMDB refused the token, because it was blocked or copied badly, not
+because the network failed. The run stops the same way, and asks no image, but the state says
+`token_refused` and the warning says that a newer DVL (with a new shipped token,
+[ADR 0010](../adr/0010-shipping-a-tmdb-token.md)) or a valid `TMDB_READ_TOKEN` is needed, never the
+token itself. What is stored is kept; the next run with a good token takes the rest.
+
+An answer that cannot be read counts as such a failure, not as "not found" (which is not asked again
+before it expires): a search whose results all miss their `id`, or a details answer missing a field
+the job reads. A search that mixes unreadable and good results keeps the good ones.
 
 ## Progress
 
@@ -127,6 +133,7 @@ counts as not found), `left` the lookups still to do, refreshes included.
 | `running` | TMDB is being asked, or the [images](image-cache.md) are being downloaded: the state leaves `running` only once both are over, so a client that reads the library again then finds the posters |
 | `done` | Everything was asked, and the images fetched |
 | `no_token` | No token is set. Also given before any run since the daemon started, with the lookups that wait in `left`: the missing token is known without a run |
+| `token_refused` | TMDB refused the token (`401`): blocked or wrong. The next run with a good token takes the rest |
 | `unavailable` | TMDB or its image host stopped answering: the next run takes the rest |
 | `failed` | An unexpected error, with its traceback in the log |
 
@@ -165,7 +172,9 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks
   nothing, a file added later, a locked row, the missing token still told after a restart, the token
-  sent to TMDB (the variable, else the one of the executable, else none), and the metadata in the API.
+  sent to TMDB (the variable, else the one of the executable, else none), a refused token (its own
+  state, one warning without the token, a good token taking the rest), and the metadata in the API.
+  `test_offline.py` checks each failure, the refused token among them.
   `test_config.py` checks which token the settings keep. `test_images.py` checks that the run lasts
   until its images are there.
 
@@ -175,8 +184,8 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   other: the next index run asks what is left.
 - shortcut: `none` is not asked again before it expires, 180 days later, even if TMDB adds the title
   meanwhile: a rename to another title, or a user correction (#104), asks sooner.
-- The state is in memory: after a restart, an `unavailable` or `failed` run is `idle` again; the
-  lookups it left are asked at the next startup, daily check or index run.
+- The state is in memory: after a restart, a `token_refused`, `unavailable` or `failed` run is `idle`
+  again; the lookups it left are asked at the next startup, daily check or index run.
 - The daily check only runs while DVL is open (ADR 0007): data of a DVL closed for more than 180 days
   is deleted at its next start, then asked again right away when TMDB answers.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.

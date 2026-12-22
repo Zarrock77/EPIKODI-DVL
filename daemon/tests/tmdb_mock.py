@@ -88,7 +88,8 @@ class FakeTmdb:
     """`transport` answers like TMDB and its image host.
 
     `calls` lists the API paths asked and `images` the image paths; `down` makes every API call a 503,
-    `images_down` makes the image host unreachable.
+    `images_down` makes the image host unreachable, `refuse_token` answers every API call as TMDB does
+    for a blocked or wrong token.
     """
 
     def __init__(self) -> None:
@@ -97,6 +98,7 @@ class FakeTmdb:
         self.requests: list[httpx.Request] = []
         self.down = False
         self.images_down = False
+        self.refuse_token = False
         self.transport = httpx.MockTransport(self._handle)
 
     def _handle(self, request: httpx.Request) -> httpx.Response:
@@ -110,6 +112,9 @@ class FakeTmdb:
         self.requests.append(request)
         if self.down:
             return httpx.Response(503)
+        if self.refuse_token:
+            message = "Invalid API key: You must be granted a valid key."
+            return httpx.Response(401, json={"success": False, "status_code": 7, "status_message": message})
         query = request.url.params.get("query", "")
         parts = path.strip("/").split("/")
         match parts:

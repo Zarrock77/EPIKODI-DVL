@@ -83,7 +83,7 @@ class IndexProgress {
 class Enrichment {
   const Enrichment(this.state, {this.left = 0});
 
-  /// `idle`, `running`, `done`, `no_token`, `unavailable` or `failed`.
+  /// `idle`, `running`, `done`, `no_token`, `token_refused`, `unavailable` or `failed`.
   final String state;
 
   /// The titles and the seasons still to look up.

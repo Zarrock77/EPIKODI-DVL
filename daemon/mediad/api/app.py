@@ -204,7 +204,7 @@ class SourceOut(BaseModel):
 class EnrichmentProgress(BaseModel):
     """The TMDB enrichment that follows each index run (docs/daemon/enrichment.md)."""
 
-    state: Literal["idle", "running", "done", "no_token", "unavailable", "failed"] = "idle"
+    state: Literal["idle", "running", "done", "no_token", "token_refused", "unavailable", "failed"] = "idle"
     matched: int = 0  # lookups of this run that found the item on TMDB
     not_found: int = 0
     left: int = 0  # lookups still to do: the next run asks them
@@ -380,6 +380,13 @@ def create_app(
                 try:
                     await enrich_source(db, source_id, api, progress, stamp(moment), stamp(moment - REFRESH_AFTER))
                     outcome = "done"
+                except tmdb.TokenRefused:  # every lookup would be refused too: the items wait for a good token
+                    outcome = "token_refused"
+                    log.warning(
+                        "enrichment %s stopped: TMDB refused the token; a newer DVL, or a valid TMDB_READ_TOKEN, "
+                        "is needed",
+                        source_id,
+                    )
                 except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
                     outcome = "unavailable"
                     log.warning("enrichment %s stopped: %s", source_id, exc)

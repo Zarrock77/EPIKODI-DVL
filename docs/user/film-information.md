@@ -52,7 +52,8 @@ The sources page says why, under each source:
 | Message | What to do |
 |---|---|
 | Information missing: no TMDB token is set | Set the token as above, start DVL again, then « Scan again » |
-| Information incomplete: some of it could not be fetched from TMDB | Check the internet connection and that the token was copied whole, then « Scan again » later. What was already fetched is kept |
+| Information missing: TMDB refused the token of DVL | Install the latest version of DVL: it carries a new token. If you set your own token, check on TMDB that it is still valid and that it was copied whole, then « Scan again ». What was already fetched is kept |
+| Information incomplete: some of it could not be fetched from TMDB | Check the internet connection, then « Scan again » later. What was already fetched is kept |
 | Information and posters up to date, but a film has none | TMDB does not know the title DVL reads in the name of the file. Rename the file with the title and the year, such as `Sintel (2010).mkv`, then « Scan again » |
 
 Without internet, DVL keeps working with what it already fetched, for up to 6 months (see below).

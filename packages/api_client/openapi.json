@@ -2093,6 +2093,7 @@
               "running",
               "done",
               "no_token",
+              "token_refused",
               "unavailable",
               "failed"
             ],

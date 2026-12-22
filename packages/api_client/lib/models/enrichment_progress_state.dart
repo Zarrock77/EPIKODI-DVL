@@ -14,6 +14,8 @@ enum EnrichmentProgressState {
   done('done'),
   @JsonValue('no_token')
   noToken('no_token'),
+  @JsonValue('token_refused')
+  tokenRefused('token_refused'),
   @JsonValue('unavailable')
   unavailable('unavailable'),
   @JsonValue('failed')

@@ -130,6 +130,15 @@ def test_tmdb_down_raises_without_the_token():
     with pytest.raises(tmdb.TmdbUnavailable) as raised:
         api.movie("Alien", 1979)
     assert TOKEN not in str(raised.value) and "themoviedb" not in str(raised.value)
+    assert not isinstance(raised.value, tmdb.TokenRefused)  # down or unreachable is not a refused token
+
+
+def test_a_refused_token_is_told_apart_from_tmdb_being_down():
+    fake = FakeTmdb()
+    fake.refuse_token = True
+    with pytest.raises(tmdb.TokenRefused) as raised:  # a TmdbUnavailable too: the callers stop asking
+        _api(fake).movie("Alien", 1979)
+    assert str(raised.value) == "TMDB refused the token (401)"
 
 
 def test_a_series_and_its_season_in_one_call():
@@ -280,6 +289,24 @@ def test_tmdb_down_stops_the_run_and_the_next_run_takes_the_rest(caplog):
 
     fake.down = False
     assert _index(client, source)["enrichment"]["matched"] == 5
+
+
+def test_a_refused_token_has_its_own_state_and_a_run_with_a_good_one_takes_the_rest(caplog):
+    fake = FakeTmdb()
+    fake.refuse_token = True
+    client, source, _ = _app(fake)
+    with caplog.at_level(logging.INFO):
+        progress = _index(client, source)
+    assert progress["state"] == "done"  # the index result is kept, and the library works
+    assert (progress["enrichment"]["state"], progress["enrichment"]["left"]) == ("token_refused", 5)
+    assert fake.calls == ["/search/movie"]  # it stopped at once: every other call would be refused too
+    assert client.get("/movies").json()["total"] == 4
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(warnings) == 1 and "TMDB refused the token" in warnings[0]
+    assert TOKEN not in caplog.text and TOKEN not in str(progress)
+
+    fake.refuse_token = False  # a good token: a newer package, or a personal one
+    assert _index(client, source)["enrichment"] == {"state": "done", "matched": 5, "not_found": 2, "left": 0}
 
 
 def test_a_locked_movie_is_never_overwritten(tmp_path):

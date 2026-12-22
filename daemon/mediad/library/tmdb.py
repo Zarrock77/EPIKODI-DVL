@@ -29,7 +29,11 @@ _NAMED_AGES = {
 
 
 class TmdbUnavailable(Exception):
-    """TMDB cannot answer (offline, down, token rejected): callers should stop asking."""
+    """TMDB cannot answer (offline, down, token refused): callers should stop asking."""
+
+
+class TokenRefused(TmdbUnavailable):
+    """TMDB refused the token (401): blocked, or copied badly. Not a network problem (#519)."""
 
 
 def image_url(file_path: str | None) -> str | None:
@@ -87,7 +91,7 @@ class Tmdb:
     """Calls to TMDB, one after the other, with the read token in the Authorization header.
 
     Every failure (network, timeout, refused token, unexpected answer) raises TmdbUnavailable, with
-    a message that holds neither the token nor the URL.
+    a message that holds neither the token nor the URL; a refused token raises its kind TokenRefused.
     """
 
     def __init__(self, http: httpx.Client, token: str, language: str = LANGUAGE, sleep=time.sleep) -> None:
@@ -105,6 +109,8 @@ class Tmdb:
         if response.status_code == 429 and wait.isdigit() and int(wait) <= RETRY_AFTER_MAX:
             self._sleep(int(wait))
             response = self._send(path, params)
+        if response.status_code == 401:
+            raise TokenRefused("TMDB refused the token (401)")
         if response.status_code == 404:
             return None
         if response.status_code != 200:
