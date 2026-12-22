@@ -205,7 +205,7 @@ def test_a_failure_while_a_stop_waits_for_its_turn_starts_nothing(run):
             await asyncio.sleep(0)
             await daemon.crash()
         await stopping
-        await asyncio.sleep(0.1)
+        await asyncio.wait(daemon.manager._restarts.values())  # the one of the crash, cancelled
         assert (daemon.state, daemon.manager._running) == ("stopped", {})
 
     run(body)
