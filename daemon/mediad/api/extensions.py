@@ -1,5 +1,6 @@
-"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, install, start, stop, remove; the
-settings of an extension (#461); and the home-screen widgets, their actions and their images (#466).
+"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, read a package before its installation
+(#469), install, start, stop, remove; the settings of an extension (#461); and the home-screen widgets, their
+actions and their images (#466).
 
 Reads take any token; changes take the local token (the desktop app). The manager does the work
 (`mediad/extensions/manager.py`); this module maps its errors to the answers of ADR 0003.
@@ -26,6 +27,8 @@ from ..extensions.rpc import Reason
 from ..extensions.settings import SettingsRefused
 from .errors import CODES, ApiError
 
+INSPECT = "/extensions/inspect"
+UPLOADS = {"/extensions", INSPECT}  # the routes that take a package
 _MULTIPART_OVERHEAD = 64 * 1024  # the form fields and boundaries around the package
 MAX_UPLOAD_BYTES = MAX_PACKAGE_BYTES + _MULTIPART_OVERHEAD
 
@@ -50,6 +53,19 @@ class ExtensionOut(BaseModel):
 
 class ExtensionList(BaseModel):
     items: list[ExtensionOut]
+
+
+class ExtensionPackage(BaseModel):
+    """What a package says of itself, for the user to accept its permissions before it is installed."""
+
+    id: str
+    name: str
+    version: str
+    author: str
+    description: str
+    type: str
+    permissions: list[str]
+    installed_version: str | None  # of the same extension: an installation answers 409 until it is removed
 
 
 class SettingChoice(BaseModel):
@@ -121,16 +137,14 @@ def add_extension_routes(
         permissions: Annotated[list[str], Form(description="the permissions the user accepted")] = (),
     ) -> ExtensionOut:
         """Install a package and start it; 422 lists every problem of an invalid package."""
-        with tempfile.TemporaryDirectory(prefix="dvl-upload-") as folder:
-            path = Path(folder) / "package.dvlx"
-            await _save(package, path)
-            try:
-                return await manager.install(path, permissions)
-            except PackageError as exc:
-                problems = [{"loc": p.location, "msg": p.message} for p in exc.problems]
-                raise ApiError(422, problems, "invalid_package") from None
-            except ExtensionError as exc:
-                raise ApiError(exc.status, str(exc), exc.code) from None
+        return await _with_package(package, lambda path: manager.install(path, permissions))
+
+    @app.post(INSPECT, dependencies=[Depends(local_only)], tags=["extensions"])
+    async def inspect_extension(
+        package: Annotated[UploadFile, File(description="the .dvlx package")],
+    ) -> ExtensionPackage:
+        """What the package asks for, checked as an installation does; nothing is installed, run nor kept."""
+        return await _with_package(package, manager.inspect)
 
     @app.post("/extensions/{extension_id}/start", dependencies=[Depends(local_only)], tags=["extensions"])
     async def start_extension(extension_id: str) -> ExtensionOut:
@@ -202,7 +216,7 @@ def add_extension_routes(
 
 
 class UploadGuard:
-    """Checks the token and the size of `POST /extensions` before its body is read.
+    """Checks the token and the size of a POST to one of `UPLOADS` before its body is read.
 
     FastAPI parses a form, and spools it to disk, before it runs the dependencies of the route: without
     this, anyone on the network could make the daemon write gigabytes before hearing a 401. The body
@@ -214,7 +228,7 @@ class UploadGuard:
         self.app, self.check = app, check
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/extensions":
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in UPLOADS:
             await self.app(scope, receive, send)
             return
         connection = HTTPConnection(scope)
@@ -253,6 +267,18 @@ async def _answer(scope: Scope, receive: Receive, send: Send, status: int, detai
     """An error answer of ADR 0003, sent before the route runs."""
     code = CODES.get(status, "error")
     await JSONResponse({"detail": detail, "code": code}, status_code=status, headers=headers)(scope, receive, send)
+
+
+async def _with_package(upload: UploadFile, action: Callable[[Path], Awaitable[dict]]) -> dict:
+    """The answer of `action` for the uploaded package, whose copy is deleted once it ends."""
+    with tempfile.TemporaryDirectory(prefix="dvl-upload-") as folder:
+        path = Path(folder) / "package.dvlx"
+        await _save(upload, path)
+        try:
+            return await _run(action(path))
+        except PackageError as exc:
+            problems = [{"loc": p.location, "msg": p.message} for p in exc.problems]
+            raise ApiError(422, problems, "invalid_package") from None
 
 
 async def _save(upload: UploadFile, path: Path) -> None:

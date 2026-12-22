@@ -152,6 +152,11 @@ through `PATCH /extensions/{id}/settings` ([api.md](api.md)); `settings.py` chec
 States (`extension.state`, and the `state` of the `extension.changed` event, ADR 0003):
 `installed`, `running`, `stopped`, `failed`, and `removed` in the event only.
 
+**Before an installation** (`POST /extensions/inspect`, local token): the package is checked as at step 1
+below, and its name, author, description, type and permissions are answered, for the user to accept them.
+`installed_version` tells that the same extension is already installed, so the installation would be
+refused. Nothing of the package is run, recorded nor kept, and Deno is not needed.
+
 **Install** (`POST /extensions`, local token):
 
 0. before the body is read, the token is checked (`401`, `403`) and the upload is cut past the
@@ -159,8 +164,9 @@ States (`extension.state`, and the `state` of the `extension.changed` event, ADR
    would otherwise spool the whole form to disk before it checks anything (`UploadGuard` in
    `api/extensions.py`);
 1. validate the package (#135): an invalid one answers `422` `invalid_package` with every problem;
-2. the accepted permissions must be the declared ones (`422` `permissions_not_accepted`; the
-   permission screen is #142);
+2. the accepted permissions must be exactly the declared ones, all or nothing (`422`
+   `permissions_not_accepted`): an author never has to guess which ones they got, and a file that changed
+   since the user read its permissions is refused;
 3. refuse an id already installed (`409`);
 4. copy the files to `extensions/<id>/` through a temporary folder;
 5. write `extension` and `extension_permission` in one transaction: `installed`;
@@ -331,6 +337,4 @@ From the consequences of ADR 0006 and what is left to later stories:
 - Private IPv6 ranges cannot be denied with Deno 2.9.8: only `[::1]` and `[::]` are.
 - A name granted by `network:` that resolves to a private address is blocked by `--deny-net`; this
   needs DNS, so it is checked by the prototype, not by the offline tests.
-- shortcut: the accepted permissions must be exactly the declared ones until the permission screen
-  of #142 (`manager.py`).
 - Installing a new version over an installed one is refused: remove it first.

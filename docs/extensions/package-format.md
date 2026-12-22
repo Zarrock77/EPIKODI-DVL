@@ -152,7 +152,7 @@ come first: when one fails, nothing is decompressed and only those problems are 
 The validation is `validate_package()` of `daemon/mediad/extensions/package.py`, and the manifest
 models are in `manifest.py` of the same folder. Its tests (`daemon/tests/test_extension_package.py`)
 build every malicious package listed here in a temporary folder. Installing, accepting the
-permissions and running the extension come with #137 and #142.
+permissions and running the extension are in [the lifecycle](../daemon/extension-runtime.md#lifecycle).
 
 ## Complete example
 

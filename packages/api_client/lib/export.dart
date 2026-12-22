@@ -24,6 +24,7 @@ export 'models/episode_page.dart';
 export 'models/extension_failure.dart';
 export 'models/extension_list.dart';
 export 'models/extension_out.dart';
+export 'models/extension_package.dart';
 export 'models/extension_setting.dart';
 export 'models/extension_settings.dart';
 export 'models/external_subtitle.dart';

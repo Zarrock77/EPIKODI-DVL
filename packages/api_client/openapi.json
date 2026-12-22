@@ -1052,6 +1052,48 @@
         }
       }
     },
+    "/extensions/inspect": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Inspect Extension",
+        "description": "What the package asks for, checked as an installation does; nothing is installed, run nor kept.",
+        "operationId": "inspect_extension",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_extension"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionPackage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/extensions/{extension_id}/start": {
       "post": {
         "tags": [
@@ -2228,6 +2270,22 @@
         ],
         "title": "AvatarList"
       },
+      "Body_inspect_extension": {
+        "properties": {
+          "package": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Package",
+            "description": "the .dvlx package"
+          }
+        },
+        "type": "object",
+        "required": [
+          "package"
+        ],
+        "title": "Body_inspect_extension"
+      },
       "Body_install_extension": {
         "properties": {
           "package": {
@@ -2548,6 +2606,65 @@
           "failure"
         ],
         "title": "ExtensionOut"
+      },
+      "ExtensionPackage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "author": {
+            "type": "string",
+            "title": "Author"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Permissions"
+          },
+          "installed_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installed Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "version",
+          "author",
+          "description",
+          "type",
+          "permissions",
+          "installed_version"
+        ],
+        "title": "ExtensionPackage",
+        "description": "What a package says of itself, for the user to accept its permissions before it is installed."
       },
       "ExtensionSetting": {
         "properties": {

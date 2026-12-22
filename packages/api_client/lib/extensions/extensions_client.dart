@@ -10,6 +10,7 @@ import 'package:retrofit/retrofit.dart';
 
 import '../models/extension_list.dart';
 import '../models/extension_out.dart';
+import '../models/extension_package.dart';
 import '../models/extension_settings.dart';
 import '../models/widget_list.dart';
 
@@ -35,6 +36,17 @@ abstract class ExtensionsClient {
   Future<ExtensionOut> installExtension({
     @Part(name: 'package') required File package,
     @Part(name: 'permissions') List<String>? permissions = const [],
+  });
+
+  /// Inspect Extension.
+  ///
+  /// What the package asks for, checked as an installation does; nothing is installed, run nor kept.
+  ///
+  /// [package] - the .dvlx package.
+  @MultiPart()
+  @POST('/extensions/inspect')
+  Future<ExtensionPackage> inspectExtension({
+    @Part(name: 'package') required File package,
   });
 
   /// Start Extension

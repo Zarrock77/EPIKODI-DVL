@@ -156,13 +156,21 @@ class ExtensionManager:
             raise ExtensionError(404, "not_found", "the extension has no such image")
         return found
 
+    async def inspect(self, package: Path) -> dict:
+        """What the user must know before they install a package; nothing of it is kept nor run."""
+        manifest = await asyncio.to_thread(validate_package, package)  # PackageError: 422 with every problem
+        installed = self._db.execute("SELECT version FROM extension WHERE id = ?", (manifest.id,)).fetchone()
+        shown = manifest.model_dump(include={"id", "name", "version", "author", "description", "type", "permissions"})
+        return {**shown, "installed_version": installed[0] if installed else None}
+
     # --- Changing -----------------------------------------------------------------------------
 
     async def install(self, package: Path, accepted: list[str]) -> dict:
         """Validate, copy, record, spawn and initialize; any failure leaves no row, no file and no process."""
         manifest = await asyncio.to_thread(validate_package, package)  # PackageError: 422 with every problem
         if sorted(set(accepted)) != sorted(set(manifest.permissions)):
-            # shortcut: until the permission screen of #142, the user accepts all the declared ones or none.
+            # All of them or no installation (#142). It also refuses a file that changed since `inspect` showed
+            # its permissions to the user, and now asks for others.
             raise ExtensionError(
                 422, "permissions_not_accepted", "accept exactly the permissions the extension declares"
             )

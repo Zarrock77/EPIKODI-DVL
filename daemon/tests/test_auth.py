@@ -97,6 +97,7 @@ LOCAL_ONLY = [
     ("POST", "/profiles/1/activate", None),
     ("PATCH", "/profiles/1/settings", {"theme": "repere"}),
     ("POST", "/extensions", None),  # no package: a 422 for the local token
+    ("POST", "/extensions/inspect", None),
     ("POST", "/extensions/x/start", None),
     ("POST", "/extensions/x/stop", None),
     ("DELETE", "/extensions/x", None),
