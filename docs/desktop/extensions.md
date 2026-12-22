@@ -19,7 +19,7 @@ answers of the user.
 | `lib/extension_permissions.dart` | The sentence of each permission, `permissionSentence`, `refusedSentences` and `neverAllowed` |
 | `lib/downloads.dart` | `downloadsFolder` and `downloadedPackages`: the `.dvlx` files of the user |
 | `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow` (with its measures), `StatusLine`, `SettingSaves` |
-| `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionPackage`, `ExtensionSetting`, and `extensions()`, `inspectExtension(path)`, `installExtension(path, permissions)`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
+| `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionPackage`, `ExtensionSetting`, and `extensions()`, `inspectExtension(path)`, `installExtension(path, package)`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
 | `test/extensions_section_test.dart` | Widget tests: the list and its states, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
 | `test/install_page_test.dart` | The sentences, the Downloads folder, and the installation with the keyboard: accept, Cancel, Back, an invalid package, an extension already installed, a refusal of the daemon, an empty or unreadable folder, a description made to push the lists away, sentences longer than the screen |
 
