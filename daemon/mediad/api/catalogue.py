@@ -12,6 +12,7 @@ Every query that gives content holds a condition of `profiles/parental.py`: what
 not see is not listed, not counted, and a 404 by its id, as if it were not in the library (#454).
 """
 
+import logging
 import sqlite3
 from collections.abc import Callable, Iterable
 from pathlib import Path, PurePosixPath
@@ -26,8 +27,10 @@ from ..library import images
 from ..library.subtitles import describe
 from ..library.tmdb import ATTRIBUTION
 from ..profiles.parental import image_allowed, media_allowed, rating_allowed
-from ..profiles.progress import Progress, as_progress, progress_of
+from ..profiles.progress import LIBRARY_ID, Progress, as_progress, progress_of
 from .profiles import active_profile_id
+
+log = logging.getLogger("mediad.catalogue")
 
 Limit = Query(50, ge=1, le=200)
 Offset = Query(0, ge=0)
@@ -189,6 +192,23 @@ def stream_url(source_id: int | str, path: str) -> str:
 
 def image_url(image_id: int | None, size: images.Size) -> str | None:
     return None if image_id is None else f"/images/{image_id}?size={size}"
+
+
+def artwork_of(db: sqlite3.Connection, media_id: str | None) -> str | None:
+    """The small poster of what plays: the film's, or the series' for an episode; None without one."""
+    if media_id is None or not LIBRARY_ID.fullmatch(media_id):
+        return None
+    try:
+        row = db.execute(
+            "SELECT poster_image_id FROM movie WHERE media_id = ? UNION ALL "
+            "SELECT s.poster_image_id FROM episode e JOIN season n ON n.id = e.season_id "
+            "JOIN series s ON s.id = n.series_id WHERE e.media_id = ?",
+            (int(media_id), int(media_id)),
+        ).fetchone()
+    except sqlite3.Error as exc:  # the playback state is never lost for an image
+        log.warning("artwork of media %s not read: %s", media_id, exc)
+        return None
+    return None if row is None else image_url(row[0], "thumb")
 
 
 def _notice(tmdb_ids: Iterable[int | None]) -> str | None:

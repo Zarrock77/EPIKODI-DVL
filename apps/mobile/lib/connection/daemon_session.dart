@@ -1,9 +1,11 @@
 import 'package:api_client/export.dart' as api;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
 
 import 'app_error.dart';
 import 'discovery.dart';
+import 'player_link.dart';
 import 'token_store.dart';
 
 /// A [Dio] for [endpoint]: base URL, 5 s timeouts and, once paired, the device token.
@@ -30,13 +32,36 @@ Dio daemonDio(
 /// One paired daemon: its endpoint and the generated client, authenticated with the device token.
 /// Every screen after pairing calls the daemon through [call].
 class DaemonSession {
-  DaemonSession(this.endpoint, String token, {HttpClientAdapter? httpAdapter})
-    : _rest = api.RestClient(
-        daemonDio(endpoint, token: token, adapter: httpAdapter),
-      );
+  DaemonSession(
+    this.endpoint,
+    String token, {
+    HttpClientAdapter? httpAdapter,
+    OpenSocket? openSocket,
+  }) : _headers = {'Authorization': 'Bearer $token'},
+       _rest = api.RestClient(
+         daemonDio(endpoint, token: token, adapter: httpAdapter),
+       ) {
+    player = PlayerLink(this, token, openSocket: openSocket);
+  }
 
   final DaemonEndpoint endpoint;
   final api.RestClient _rest;
+  final Map<String, String> _headers;
+
+  /// An image of the daemon ([path] as it gives it, e.g. `/images/7?size=thumb`), read with the
+  /// token. Only the path and the query are used: the token never goes to another host.
+  ImageProvider image(String path) {
+    final asked = Uri.parse(path);
+    return NetworkImage(
+      endpoint.baseUrl
+          .replace(path: asked.path, query: asked.hasQuery ? asked.query : null)
+          .toString(),
+      headers: _headers,
+    );
+  }
+
+  /// The live state of the player; the remote shell starts and stops it.
+  late final PlayerLink player;
 
   /// Becomes true when the daemon refuses the token; the shell then goes back to pairing.
   final unpaired = ValueNotifier<bool>(false);
@@ -55,21 +80,28 @@ class DaemonSession {
 
 /// Opens sessions: pairs with a daemon, or reuses the token stored for it.
 class DaemonConnector {
-  DaemonConnector({required this.store, this.httpAdapter});
+  DaemonConnector({required this.store, this.httpAdapter, this.openSocket});
 
   final TokenStore store;
 
   /// Null in the app; tests give a fake one, so no screen needs a network.
   final HttpClientAdapter? httpAdapter;
+  final OpenSocket? openSocket;
 
   /// The session of a daemon this phone already paired with at this address, null otherwise.
   /// Calls nothing.
   Future<DaemonSession?> stored(DaemonEndpoint endpoint) async {
     final token = await store.read(endpoint);
-    return token == null
-        ? null
-        : DaemonSession(endpoint, token, httpAdapter: httpAdapter);
+    return token == null ? null : _session(endpoint, token);
   }
+
+  DaemonSession _session(DaemonEndpoint endpoint, String token) =>
+      DaemonSession(
+        endpoint,
+        token,
+        httpAdapter: httpAdapter,
+        openSocket: openSocket,
+      );
 
   /// The address this phone paired the id of [endpoint] at, when it is not [endpoint]'s: the
   /// daemon moved, or another device claims its id. Null otherwise. Calls nothing.
@@ -111,7 +143,7 @@ class DaemonConnector {
         ? endpoint.withId(await _idOrNull(endpoint))
         : endpoint;
     await store.write(known, token);
-    return DaemonSession(known, token, httpAdapter: httpAdapter);
+    return _session(known, token);
   }
 
   /// `GET /health` (open route): the daemon id at [endpoint], null when it gives none. Throws when

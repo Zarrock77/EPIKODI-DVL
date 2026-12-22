@@ -3021,6 +3021,17 @@
                 "type": "null"
               }
             ]
+          },
+          "artwork": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork"
           }
         },
         "type": "object",

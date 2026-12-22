@@ -11,8 +11,9 @@ from contextlib import closing
 
 import httpx
 import pytest
-from authed import LOCAL, authed, webdav
+from authed import LOCAL, LOCAL_HEADERS, authed, webdav
 from dav_mock import flat_share
+from test_profiles import phone
 from tmdb_mock import FakeTmdb, image_bytes
 
 from mediad import db
@@ -345,3 +346,47 @@ def test_the_eviction_runs_at_startup(tmp_path):
     create_app(LOCAL, db_path=tmp_path / "mediad.db", image_cache_bytes=total - 1)
     with sqlite3.connect(tmp_path / "mediad.db") as other:
         assert other.execute("SELECT id FROM image WHERE bytes = 0").fetchall() == [(1,)]
+
+
+def _plays(client, media_id):
+    """A player starts `media_id`: its artwork in GET /player, checked against the event and the snapshot."""
+    started = {"type": "started", "media_id": media_id, "title": "Now", "kind": "movie", "duration_ms": 90000}
+    with client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as events:
+        events.receive_json()
+        with client.websocket_connect("/ws/player", headers=LOCAL_HEADERS) as player:
+            player.send_json(started)
+            _, event, _ = [events.receive_json() for _ in range(3)]  # player.connected, playback.started, queue
+            state = client.get("/player").json()["state"]
+            with client.websocket_connect("/ws/events", headers=LOCAL_HEADERS) as late:
+                assert late.receive_json()["playback"] == state
+    assert event["type"] == "playback.started" and event["artwork"] == state["artwork"]
+    return state["artwork"]
+
+
+def test_what_plays_has_the_poster_of_the_film_or_of_the_series_which_a_phone_can_open(tmp_path):
+    client, _ = _app(tmp_path, FakeTmdb())
+    movie = client.get("/movies").json()["items"][0]
+    series = client.get("/series").json()["items"][0]
+    season = client.get(f"/series/{series['id']}").json()["seasons"][0]
+    episode = client.get(f"/seasons/{season['id']}/episodes").json()["items"][0]
+
+    assert series["poster"] != season["poster"]
+    with client:  # one event loop for every WebSocket session, see the fixture of test_events.py
+        assert _plays(client, str(movie["media_id"])) == movie["poster"]
+        assert _plays(client, str(episode["media_id"])) == series["poster"]
+        assert phone(client).get(series["poster"]).content == image_bytes("/t/p/w185/show.jpg")
+
+
+def test_what_plays_has_no_artwork_without_a_poster_a_library_video_or_a_readable_database(tmp_path, caplog):
+    client, _ = _app(tmp_path, FakeTmdb())
+    media_id = str(client.get("/movies").json()["items"][0]["media_id"])
+    with client:
+        for outside in (None, "999", "cast:abc", "9" * 40):
+            assert _plays(client, outside) is None
+        with sqlite3.connect(tmp_path / "mediad.db") as other:
+            other.execute("UPDATE movie SET poster_image_id = NULL")
+        assert _plays(client, media_id) is None
+        with sqlite3.connect(tmp_path / "mediad.db") as other:
+            other.execute("ALTER TABLE movie RENAME TO movie_gone")
+        assert _plays(client, media_id) is None  # and the state is there all the same
+        assert f"artwork of media {media_id} not read" in caplog.text
