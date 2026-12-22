@@ -1,32 +1,37 @@
-"""Enrichment: the TMDB details of the movies and series of a source (#99), docs/daemon/enrichment.md.
+"""Enrichment: the details of the movies and series of a source (#99), docs/daemon/enrichment.md.
 
 It runs after an index run, never inside a request. TMDB is asked from a worker thread, one call
 after the other and once per distinct title; the answers are written on the event loop thread in one
-short transaction per item, like the index (the database is only used from that thread).
+short transaction per item, like the index (the database is only used from that thread). A title TMDB
+does not know is then asked to the metadata extensions (`extension_metadata.find`, #465).
 
 Images are linked as `image` rows; `images.download` fetches their files after the run.
 
 An item is asked while its `match` is NULL: a new file, or a file whose recognised title changed.
 `auto` (found) and `none` (not found) are not asked again. A `locked` row is never written.
 
-shortcut: `none` is never retried on its own (a title TMDB adds later stays unknown until a rename or a
-user correction, #104).
+shortcut: `none` is not retried on its own (a title TMDB adds later stays unknown until a rename, a user
+correction (#104) or a metadata extension that starts for the first time).
 """
 
 import asyncio
 import logging
 import sqlite3
+from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
-from typing import Protocol
+from typing import Literal, Protocol
 
 from .images import link
 from .tmdb import Details, SeasonInfo, Tmdb, TmdbUnavailable, image_url
 
 log = logging.getLogger("mediad.enrich")
 
+# (kind, title, year): the details a metadata extension gives, None when no one knows the title.
+AskExtensions = Callable[[Literal["movie", "series"], str, int | None], Awaitable[Details | None]]
+
 
 class Progress(Protocol):
-    matched: int  # items found on TMDB in this run
+    matched: int  # items found in this run, on TMDB or by an extension
     not_found: int
     left: int  # lookups still to do
 
@@ -86,21 +91,35 @@ async def _ask(call, *args):
         raise TmdbUnavailable(f"TMDB answered something unexpected ({type(exc).__name__})") from None
 
 
-async def enrich_source(db: sqlite3.Connection, source_id: str, api: Tmdb, progress: Progress) -> None:
-    """Ask TMDB for what is pending in `source_id`. TmdbUnavailable stops the run (the rest waits)."""
+async def enrich_source(
+    db: sqlite3.Connection, source_id: str, api: Tmdb | None, ask_extensions: AskExtensions, progress: Progress
+) -> None:
+    """Ask TMDB for what is pending in `source_id`, then the extensions for a title it does not know.
+
+    TmdbUnavailable stops the run (the rest waits). Without TMDB (`api` None: no token) only the
+    extensions are asked, and what they do not know stays pending: TMDB may know it, once there is a token.
+    """
     movies = pending_movies(db, source_id)
     series = pending_series(db, source_id)
     progress.left = len(movies) + len(series) + len(pending_seasons(db, source_id))
     for (title, year), ids in movies.items():
-        details = await _ask(api.movie, title, year)
+        details = await _ask(api.movie, title, year) if api else None
+        details = details or await ask_extensions("movie", title, year)
+        if details is None and api is None:
+            continue
         with _transaction(db):
             _save_movies(db, ids, title, year, details)
         _count(progress, details)
     for series_id, title, year in series:
-        details = await _ask(api.series, title, year)
+        details = await _ask(api.series, title, year) if api else None
+        details = details or await ask_extensions("series", title, year)
+        if details is None and api is None:
+            continue
         with _transaction(db):
             _save_series(db, series_id, details)
         _count(progress, details)
+    if api is None:
+        return
     seasons = pending_seasons(db, source_id)  # the series matched above have seasons to ask now
     progress.left = len(seasons)
     for season_id, tmdb_id, number in seasons:
@@ -128,19 +147,21 @@ def _genre_ids(db: sqlite3.Connection, names: list[str]) -> list[int]:
 
 def _save_movies(db: sqlite3.Connection, ids: list[int], title: str, year: int | None, details: Details | None) -> None:
     """Only rows still pending under the title that was asked: a rename during the call wins."""
-    d = details or Details(tmdb_id=0)
+    d = details or Details(tmdb_id=None)
     for movie_id in ids:
         updated = db.execute(
             "UPDATE movie SET overview = ?, runtime_ms = ?, age_rating = ?, rating = ?, tmdb_id = ?, "
-            "poster_image_id = ?, backdrop_image_id = ?, match = ? "
+            "metadata_extension = ?, attribution = ?, poster_image_id = ?, backdrop_image_id = ?, match = ? "
             "WHERE id = ? AND locked = 0 AND match IS NULL AND title = ? AND year IS ?",
             (
                 d.overview,
                 d.runtime_ms,
                 d.age_rating,
                 d.rating,
-                details and d.tmdb_id,
-                link(db, image_url(d.poster_path)),
+                d.tmdb_id,
+                d.extension_id,
+                d.attribution,
+                link(db, d.poster_url or image_url(d.poster_path)),
                 link(db, image_url(d.backdrop_path)),
                 "auto" if details else "none",
                 movie_id,
@@ -163,16 +184,19 @@ def _save_movies(db: sqlite3.Connection, ids: list[int], title: str, year: int |
 
 
 def _save_series(db: sqlite3.Connection, series_id: int, details: Details | None) -> None:
-    d = details or Details(tmdb_id=0)
+    d = details or Details(tmdb_id=None)
     updated = db.execute(
-        "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, poster_image_id = ?, "
-        "backdrop_image_id = ?, match = ? WHERE id = ? AND locked = 0 AND match IS NULL",
+        "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, metadata_extension = ?, "
+        "attribution = ?, poster_image_id = ?, backdrop_image_id = ?, match = ? "
+        "WHERE id = ? AND locked = 0 AND match IS NULL",
         (
             d.overview,
             d.age_rating,
             d.rating,
-            details and d.tmdb_id,
-            link(db, image_url(d.poster_path)),
+            d.tmdb_id,
+            d.extension_id,
+            d.attribution,
+            link(db, d.poster_url or image_url(d.poster_path)),
             link(db, image_url(d.backdrop_path)),
             "auto" if details else "none",
             series_id,

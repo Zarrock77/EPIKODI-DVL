@@ -230,11 +230,12 @@ erDiagram
 | `movie` | `media_id` | The file (unique) |
 | | `title`, `sort_title`, `original_title`, `year` | Identity |
 | | `overview`, `runtime_ms`, `age_rating` | Details shown and used by parental control |
-| | `rating` | TMDB vote average, 0 to 10 (`NULL` without votes) |
+| | `rating` | TMDB vote average, or the rating of an extension, 0 to 10 (`NULL` without votes) |
 | | `tmdb_id`, `poster_image_id`, `backdrop_image_id` | Provider id and cached images ([image-cache.md](image-cache.md)) |
+| | `metadata_extension`, `attribution` | For details given by a metadata extension: its id and the notice to show with them, kept when it is removed; `NULL` for TMDB (`0016_extension_metadata.sql`, [enrichment.md](enrichment.md#metadata-extensions)) |
 | | `match` | `NULL` (not asked yet), `auto`, `none` (not found) or `manual`; see [enrichment.md](enrichment.md) |
 | | `locked` | User correction |
-| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series |
+| `series` | `title`, `sort_title`, `year`, `overview`, `age_rating`, `rating`, `tmdb_id`, `metadata_extension`, `attribution`, `poster_image_id`, `backdrop_image_id`, `match`, `locked` | One TV series |
 | `season` | `series_id`, `number`, `title`, `overview`, `poster_image_id`, `match` | Season `0` holds the specials; `match` goes back to `NULL` when an episode joins it |
 | `episode` | `season_id`, `media_id`, `number`, `title`, `overview`, `air_date`, `age_rating`, `tmdb_id`, `locked` | One episode file; `age_rating` `NULL` inherits the series one (not stored yet: TMDB gives none) |
 | `artist` | `name`, `sort_name`, `mbid` | MusicBrainz id when enriched (#101) |
@@ -277,6 +278,7 @@ erDiagram
 | | `path` | Install folder |
 | | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
+| | `titles_missed` | `1` when unknown titles may have been marked not found without this extension (just installed, stopped, failed): a metadata extension is asked for them when it starts ([enrichment.md](enrichment.md#metadata-extensions)) |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142); deleted with its extension. Created by `0013_extensions.sql` ([extension-runtime.md](extension-runtime.md)) |
 | `extension_setting` | `extension_id`, `setting_id`, `value` | The value the user gave to a setting of the manifest, as JSON (a text or a number); a setting without a row has its default. The same for every profile, in clear (no secret setting, ADR 0006 section 5); deleted with its extension. Created by `0015_extension_setting.sql` ([extension-runtime.md](extension-runtime.md#settings)) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |

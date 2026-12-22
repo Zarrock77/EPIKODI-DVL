@@ -78,8 +78,9 @@ Every method, message and error code is in the
 [API reference](../extensions/api-reference.md). The library methods see what the API shows, through the
 same queries (`mediad/library/queries.py`); the player methods do what the `POST /player/...` routes do
 ([player-channel.md](player-channel.md)). The daemon asks a `source` extension for its videos with
-`source.list` ([indexing.md](indexing.md#videos-of-an-extension)), and an extension that holds `widget`
-for its home-screen card with `widget.render` ([widgets.md](widgets.md)).
+`source.list` ([indexing.md](indexing.md#videos-of-an-extension)), a `metadata` extension for a title
+with `metadata.search` ([enrichment.md](enrichment.md#metadata-extensions)), and an extension that holds
+`widget` for its home-screen card with `widget.render` ([widgets.md](widgets.md)).
 
 **Playback events** (#460). A running extension that holds `playback.read` receives
 `playback.started`, `playback.paused`, `playback.resumed` and `playback.stopped`, with the fields of
@@ -182,7 +183,7 @@ absolute first: with a relative `MEDIAD_DB`, the process runs in another working
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -201,6 +202,7 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   routes with their tokens, and `context.settings` of the SDK under Deno.
 - `test_extension_widgets.py`: the home-screen widgets ([widgets.md](widgets.md#running-the-tests)).
 - `test_extension_videos.py`: the videos of a `source` extension ([indexing.md](indexing.md#videos-of-an-extension)).
+- `test_extension_metadata.py`: the metadata extensions ([enrichment.md](enrichment.md#metadata-extensions)).
 - `test_extension_reference.py`: the examples of the [API reference](../extensions/api-reference.md), under
   Deno.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,

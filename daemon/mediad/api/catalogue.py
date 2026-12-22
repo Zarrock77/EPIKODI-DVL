@@ -55,15 +55,15 @@ class CastMember(BaseModel):
 
 
 class Metadata(BaseModel):
-    """What TMDB gave (#99); every field is null until the item is enriched, or when TMDB has nothing."""
+    """What TMDB (#99) or a metadata extension (#465) gave; null until the item is enriched, or when none knows it."""
 
     overview: str | None
     age_rating: int | None  # 0, 10, 12, 16 or 18
-    rating: float | None  # TMDB vote average, 0 to 10
+    rating: float | None  # 0 to 10, the vote average on TMDB
     genres: list[str]
     cast: list[CastMember]  # main cast, in billing order
     match: Literal["auto", "none", "manual"] | None  # null: not asked yet
-    attribution: str | None  # the TMDB notice to show next to this data; null when there is none
+    attribution: str | None  # the notice to show next to this data; null when there is none
     poster_large: str | None
     backdrop: str | None  # large size
 
@@ -215,9 +215,10 @@ def artwork_of(db: sqlite3.Connection, media_id: str | None) -> str | None:
     return None if row is None else image_url(row[0], "thumb")
 
 
-def _notice(tmdb_ids: Iterable[int | None]) -> str | None:
-    """The TMDB notice of an answer, when one of its items carries TMDB data."""
-    return ATTRIBUTION if any(i is not None for i in tmdb_ids) else None
+def _notice(from_tmdb: Iterable[bool]) -> str | None:
+    """The TMDB notice of a page, when one of its items carries TMDB data. shortcut: never the notice of an
+    extension, the screens show one only (docs/daemon/enrichment.md)."""
+    return ATTRIBUTION if any(from_tmdb) else None
 
 
 def _order_by(sort: str, order: str, columns: dict[str, str]) -> str:
@@ -254,7 +255,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             "total": total,
             "limit": limit,
             "offset": offset,
-            "attribution": _notice(r[14] for r in rows),
+            "attribution": _notice(r[14] == ATTRIBUTION for r in rows),
         }
 
     @app.get("/movies/{movie_id}", **read)
@@ -302,7 +303,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             }
             for i, t, y, n, e, a, p, *_ in rows
         ]
-        attribution = _notice(r[12] for r in rows)
+        attribution = _notice(r[12] == ATTRIBUTION for r in rows)
         return {"items": items, "total": total, "limit": limit, "offset": offset, "attribution": attribution}
 
     @app.get("/series/{series_id}", **read)
@@ -361,7 +362,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             }
             for i, n, t, o, a, _, mid, src, p in rows
         ]
-        attribution = _notice(tmdb_id for *_, tmdb_id, _, _, _ in rows)
+        attribution = _notice(tmdb_id is not None for *_, tmdb_id, _, _, _ in rows)
         return {"items": items, "total": total, "limit": limit, "offset": offset, "attribution": attribution}
 
     @app.get(
@@ -455,7 +456,7 @@ def add_catalogue_routes(app: FastAPI, db: sqlite3.Connection, any_token: Callab
             "total": total,
             "limit": limit,
             "offset": offset,
-            "attribution": _notice(r[-1] for r in rows),
+            "attribution": _notice(r[-1] is not None for r in rows),
         }
 
 
@@ -495,8 +496,8 @@ def _resume_item(row: tuple) -> dict:
 
 def _metadata(db: sqlite3.Connection, kind: Literal["movie", "series"], item_id: int, *row) -> dict:
     """The Metadata fields of a movie or a series; `row` is (poster, overview, age_rating, rating, match, backdrop,
-    tmdb_id)."""
-    poster, overview, age_rating, rating, match, backdrop, tmdb_id = row
+    attribution)."""
+    poster, overview, age_rating, rating, match, backdrop, attribution = row
     genres, cast = queries.genres_and_cast(db, kind, item_id)
     return {
         "overview": overview,
@@ -505,8 +506,7 @@ def _metadata(db: sqlite3.Connection, kind: Literal["movie", "series"], item_id:
         "genres": genres,
         "cast": cast,
         "match": match,
-        # TMDB data stays shown after a rename (match back to NULL): so does its notice
-        "attribution": _notice([tmdb_id]),
+        "attribution": attribution,
         "poster_large": image_url(poster, "large"),
         "backdrop": image_url(backdrop, "large"),
     }

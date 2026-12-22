@@ -7,7 +7,7 @@ The addresses are checked here: only `https` on a host the user accepted. docs/d
 
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
@@ -29,6 +29,11 @@ MAX_URL = 2000
 
 class BadListing(Exception):
     """The answer of `source.list` is not a page: nothing of this listing is kept."""
+
+
+def accepted_hosts(permissions: Iterable[str]) -> set[str]:
+    """The hosts of the accepted `network:<host>` permissions: the `context` an `Address` is checked with."""
+    return {p.removeprefix(NETWORK) for p in permissions if p.startswith(NETWORK)}
 
 
 def _address(value: str, info: ValidationInfo) -> str:
@@ -79,7 +84,7 @@ async def listing(
     An invalid video is logged and skipped. BadListing for an answer that is not a page, and for
     an extension that never ends.
     """
-    hosts = {p.removeprefix(NETWORK) for p in permissions if p.startswith(NETWORK)}
+    hosts = accepted_hosts(permissions)
     found: dict[str, Video] = {}
     cursor = None
     for _ in range(MAX_PAGES):

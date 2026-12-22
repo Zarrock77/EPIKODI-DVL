@@ -42,8 +42,8 @@ From left to right and top to bottom:
 The title, the year and the state of the poster show at once; the rest comes with
 `GET /movies/{id}` or `GET /series/{id}` ([catalogue routes](../daemon/catalogue.md)).
 
-The TMDB notice ends the page when the item carries TMDB data, with the text the daemon gives
-(`attribution`, #278).
+The notice of the data source ends the page when the item carries metadata, with the text the daemon
+gives (`attribution`, #278): the one of TMDB, or of the extension that completed the item (#465).
 
 ## The movie page (`MoviePage`)
 

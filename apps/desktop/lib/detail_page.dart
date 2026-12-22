@@ -353,7 +353,8 @@ class _DetailPoster extends StatelessWidget {
   }
 }
 
-/// The TMDB notice, at the end of a page that shows TMDB data (ui-spec 12).
+/// The notice of TMDB, or of the extension that gave the data, at the end of a page that shows it
+/// (ui-spec 12).
 class Attribution extends StatelessWidget {
   const Attribution(this.text, {super.key});
 

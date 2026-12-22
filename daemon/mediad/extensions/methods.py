@@ -10,7 +10,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from ..library import queries
-from ..library.tmdb import ATTRIBUTION
 from ..playback.player import CommandRefused, PlayerChannel, SeekRequest, VolumeRequest
 from .manager import METHODS
 from .rpc import Method
@@ -44,10 +43,10 @@ def daemon_methods(db: sqlite3.Connection, player: PlayerChannel) -> dict[str, M
             what = "movie" if params.kind == "movie" else "series"
             raise CommandRefused(f"no such {what}", "not_found")
         if params.kind == "movie":
-            _, title, year, *_, runtime_ms, overview, age_rating, rating, _, _, tmdb_id, _, _ = row
+            _, title, year, *_, runtime_ms, overview, age_rating, rating, _, _, attribution, _, _ = row
             more = {"runtime_ms": runtime_ms}
         else:
-            _, title, year, *_, overview, age_rating, rating, _, _, tmdb_id, _ = row
+            _, title, year, *_, overview, age_rating, rating, _, _, attribution, _ = row
             seasons = queries.season_rows(db, params.id)
             more = {"seasons": [{"number": s[1], "episode_count": s[4]} for s in seasons]}
         genres, cast = queries.genres_and_cast(db, params.kind, params.id)
@@ -61,7 +60,7 @@ def daemon_methods(db: sqlite3.Connection, player: PlayerChannel) -> dict[str, M
             "rating": rating,
             "genres": genres,
             "cast": cast,
-            "attribution": ATTRIBUTION if tmdb_id is not None else None,
+            "attribution": attribution,
             **more,
         }
 

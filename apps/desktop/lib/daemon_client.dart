@@ -285,8 +285,8 @@ class CastMember {
 }
 
 /// What a detail page shows of a movie or a series (`GET /movies/{id}`, `GET /series/{id}`). Every
-/// field but [id], [title] and [year] comes from TMDB: empty until the item was looked up there, or
-/// when TMDB knows nothing of it.
+/// field but [id], [title] and [year] comes from TMDB, or from an extension: empty until the item was
+/// looked up there, or when none knows it.
 abstract class TitleDetail {
   const TitleDetail({
     required this.id,
@@ -321,7 +321,7 @@ abstract class TitleDetail {
   final String? poster;
   final String? backdrop;
 
-  /// The TMDB notice to show with the data, null when there is none.
+  /// The notice to show with the data (of TMDB or of an extension), null when there is none.
   final String? attribution;
 }
 

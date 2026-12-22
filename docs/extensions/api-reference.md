@@ -170,6 +170,7 @@ The daemon waits for the answer. Too slow, and the process is killed ([limits](#
 | [`initialize`](#initialize) | `{protocol, permissions, settings}` | `{}` | every extension, first |
 | [`shutdown`](#shutdown) | none | `{}` | every extension |
 | [`source.list`](#sourcelist) | `{cursor}` | `{videos, next_cursor}` | type `source` with `library.add` |
+| [`metadata.search`](#metadatasearch) | `{kind, title, year, language}` | `{candidates, attribution?}` | type `metadata` with `library.write` |
 | [`widget.render`](#widgetrender) | `{settings}` | `{refresh_seconds, blocks}` | holders of `widget` |
 | [`widget.action`](#widgetaction) | `{id, settings}` | `{}` | holders of `widget` |
 
@@ -240,6 +241,48 @@ Errors: an invalid video is skipped, logged with the names of its wrong fields, 
 kept. An error answer, an extension that is not running, or an answer that is not a page makes the
 whole run `failed`: nothing is added or removed. What the library does with the videos is in
 [indexing.md](../daemon/indexing.md#videos-of-an-extension).
+
+### metadata.search
+
+Asked for a film or a series of the library that TMDB does not know, one title at a time: while a
+source is indexed, and for the titles the extension missed when it starts (all the unknown ones after
+an install). `kind` is `movie` or `series`, `title` and `year` come from the file name (`year` may be
+`null`), and `language` is the one the user reads, for example `fr-FR`.
+
+```ts
+on("metadata.search", ({ kind, title }) => {
+  const found = kind === "movie" ? CATALOGUE.filter((film) => film.title === title) : [];
+  return {
+    candidates: found.map(({ title, year }) => ({ title, year, overview: `${title}, a film of ${year}.` })),
+    attribution: "Film data from Example Films.",
+  };
+});
+```
+
+`candidates` holds at most 10 candidates, the best one first, and is empty for a title you do not
+know. `attribution` is the notice your data source asks for (at most 200 characters), shown on the
+page of the film or the series, not yet under a list of posters; without it, the daemon names your
+extension.
+
+| Candidate field | Value |
+|---|---|
+| `title` | Required, at most 200 characters. It says what the candidate is: the library keeps the title of the file name |
+| `year` | 1870 to 2100. **Give it**: when the file name has a year, a candidate without one is not taken |
+| `overview` | At most 2000 characters, line breaks allowed |
+| `age_rating` | 0, 10, 12, 16 or 18; without it a child profile does not see the item |
+| `rating` | 0 to 10 |
+| `genres` | At most 10, of at most 50 characters |
+| `cast` | At most 20 `{name, character}` in billing order, of at most 200 characters each; `character` may be left out |
+| `poster` | An address, with the rules of [`source.list`](#sourcelist) |
+
+The daemon takes the first candidate of the year of the file, else of the year before or after, never
+another one; the first candidate when the file name has no year. The next extension is asked when
+there is none ([enrichment.md](../daemon/enrichment.md#metadata-extensions)). Texts follow the rules of
+the [manifest](package-format.md#the-manifest). Unknown fields are refused.
+
+Errors: an invalid candidate is skipped, logged with the names of its wrong fields, and the others are
+kept. An answer that is not a list of candidates is not used. After an error answer, the title is asked
+again the next time the extension starts.
 
 ### widget.render
 
@@ -346,6 +389,7 @@ A stopped extension is not told: it gets the new values in `initialize` at its n
 | `source.list` | 100 videos a page, 200 pages | The run is `failed` |
 | `source.list` | 10 000 videos | The next ones are not read |
 | `next_cursor` | 1000 characters | The run is `failed` |
+| `metadata.search` | 10 candidates | The answer is not used |
 
 The other bounds that kill a process (stdout that is not JSON, input not read) and the stderr limits are
 in the [runtime page](../daemon/extension-runtime.md#protocol).
@@ -375,9 +419,3 @@ async function pauseIfPossible() {
   }
 }
 ```
-
-## Not implemented yet
-
-The daemon does not send or support these yet; this page will describe them when they exist.
-
-- Metadata providers (#465).
