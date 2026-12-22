@@ -12,7 +12,7 @@ before anything starts, with a message naming the variable and exit code 2.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). Without it, nothing is asked to TMDB: scans return items with no metadata and `tmdb: "no_token"`, and the enrichment state is `no_token` ([enrichment.md](enrichment.md)). |
+| `TMDB_READ_TOKEN` | unset | TMDB "API Read Access Token" (v4). It has priority over the token shipped in the executable of the packages ([ADR 0010](../adr/0010-shipping-a-tmdb-token.md)). Without either (a run from the sources, or an executable built without the secret), nothing is asked to TMDB: scans return items with no metadata and `tmdb: "no_token"`, and the enrichment state is `no_token` ([enrichment.md](enrichment.md#provider-and-key)). |
 | `MEDIAD_TMDB_LANGUAGE` | `en-US` | Language of the TMDB texts and genres, as `xx` or `xx-YY` (`fr-FR`). Its region picks the age ratings (United States when there is none). |
 | `MEDIAD_LOCAL_TOKEN` | generated | Token of the desktop app. Generated and printed once when unset. |
 | `MEDIAD_HOST` | `127.0.0.1` | Address to bind. Loopback stays the default; a non-loopback address is allowed now that calls are authenticated. `0.0.0.0` listens on every interface (loopback included, so the desktop app still reaches it on `127.0.0.1`) and is what a phone needs. An explicit LAN address does **not** listen on loopback: the desktop app, which asks `127.0.0.1`, would not find the daemon. With a loopback address, or with `MEDIAD_MDNS=off`, `POST /pairing` gives no QR code (`pairing_uri` is `null`, see [authentication.md](authentication.md#pairing-a-phone)). |

@@ -66,6 +66,9 @@ Single executable (PyInstaller, dev dependency; build on each target OS):
 uv run python scripts/build_exe.py    # writes dist/mediad.exe (dist/mediad on Linux and macOS)
 ```
 
+With `BUNDLED_TMDB_TOKEN` set, the executable ships that TMDB token, used when `TMDB_READ_TOKEN` is
+unset ([the TMDB token](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/docs/ci/packaging.md#the-tmdb-token)).
+
 Checked on 2026-10-26 with PyInstaller 6.22.3: the executable starts, answers `/health`, creates
 the SQLite file `MEDIAD_DB` with its `devices` table, and its `_mediad._tcp` announcement is seen
 by a zeroconf browser. Checked again on 2026-10-28 on Windows 11 after the migrations were added: the

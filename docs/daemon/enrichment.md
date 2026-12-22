@@ -11,15 +11,19 @@ Nobody has to ask for it, and a client never waits for TMDB.
 
 - **Provider**: [TMDB](https://www.themoviedb.org/), API version 3, read with an "API Read Access
   Token" (the long v4 token).
-- **Key**: only read from the `TMDB_READ_TOKEN` environment variable ([configuration.md](configuration.md)),
-  never from the repository: `daemon/.env.example` documents it, the real `.env` is ignored by git.
+- **Token**: the `TMDB_READ_TOKEN` environment variable ([configuration.md](configuration.md)), else the
+  token of the project shipped in the executable of the Windows and Linux packages
+  ([ADR 0010](../adr/0010-shipping-a-tmdb-token.md)). Neither is ever in the repository:
+  `daemon/.env.example` documents the variable and the real `.env` is ignored by git; the shipped
+  token comes from a GitHub secret at build time ([packages](../ci/packaging.md#the-tmdb-token)).
   The token is sent in the `Authorization` header, never in a URL, and is never written to the log
   or to an error message.
 - **Language**: `MEDIAD_TMDB_LANGUAGE` (default `en-US`, for example `fr-FR`) is the language of the
   texts and genres. Its region (`US`, `FR`) picks the age rating; when TMDB has none for that
   country, the United States one is used.
-- **Without a token** nothing is asked: the library works with the names read from the files, and
-  the enrichment state says `no_token`.
+- **Without a token** (a run from the sources without the variable, or an executable built without
+  the secret) nothing is asked: the library works with the names read from the files, and the
+  enrichment state says `no_token`.
 
 ## Attribution
 
@@ -118,8 +122,10 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
 - `daemon/tests/test_enrich.py`, with the fake TMDB of `daemon/tests/tmdb_mock.py`: several results
   (the year decides), not found, TMDB down, the token never in a URL nor in the log, a series with two
   seasons, an unknown episode, an unknown series, the number of calls, a second run that asks
-  nothing, a file added later, a locked row, the missing token still told after a restart, and the
-  metadata in the API. `test_images.py` checks that the run lasts until its images are there.
+  nothing, a file added later, a locked row, the missing token still told after a restart, the token
+  sent to TMDB (the variable, else the one of the executable, else none), and the metadata in the API.
+  `test_config.py` checks which token the settings keep. `test_images.py` checks that the run lasts
+  until its images are there.
 
 ## Known limits
 

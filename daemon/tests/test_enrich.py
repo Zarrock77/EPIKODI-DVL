@@ -9,6 +9,7 @@ from authed import LOCAL, authed, webdav
 from dav_mock import flat_share
 from tmdb_mock import FakeTmdb
 
+from mediad import config
 from mediad.api.app import create_app
 from mediad.db import open_database
 from mediad.library import enrich, tmdb
@@ -230,6 +231,28 @@ def test_without_a_token_nothing_is_asked_and_the_library_works():
     assert progress["enrichment"]["state"] == "no_token" and progress["enrichment"]["left"] == 5
     assert fake.calls == []
     assert client.get("/movies").json()["total"] == 4
+
+
+@pytest.mark.parametrize(
+    ("env", "shipped", "sent"),
+    [
+        ({"TMDB_READ_TOKEN": "personal"}, "shipped", "personal"),  # the variable has priority
+        ({}, "shipped", "shipped"),  # the token of the executable (ADR 0010)
+        ({}, None, None),  # neither: run from the sources, or a build without the secret
+    ],
+)
+def test_tmdb_gets_the_variable_else_the_token_of_the_executable(tmp_path, env, shipped, sent):
+    bundled = tmp_path / "bundled_tmdb_token"
+    if shipped:
+        bundled.write_text(shipped, encoding="utf-8")
+    fake = FakeTmdb()
+    client, source, _ = _app(fake, token=config.load(env, bundled_token=bundled).tmdb_token)
+    enrichment = _index(client, source)["enrichment"]
+    if sent is None:
+        assert enrichment["state"] == "no_token" and fake.requests == []
+    else:
+        assert enrichment["state"] == "done"
+        assert {request.headers["authorization"] for request in fake.requests} == {f"Bearer {sent}"}
 
 
 @pytest.mark.parametrize(("token", "expected"), [(None, ("no_token", 5)), (TOKEN, ("idle", 0))])
