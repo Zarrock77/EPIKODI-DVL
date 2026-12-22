@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'certificates.dart';
 import 'daemon_client.dart' show DaemonException, SubtitleFile;
 import 'focus_navigation.dart';
 import 'focus_style.dart';
@@ -17,8 +18,8 @@ import 'player_link.dart';
 import 'speech.dart';
 import 'subtitle_loader.dart';
 import 'subtitle_style.dart';
-import 'track_panel.dart';
 import 'theme.dart';
+import 'track_panel.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
 /// the tests.
@@ -242,10 +243,15 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
-  @override
-  void initState() {
-    super.initState();
-    _player.open(
+  /// Opens the media. An https one is played only if its certificate is valid.
+  Future<void> _open() async {
+    if (_player.platform case final NativePlayer native) {
+      await native.setProperty('tls-ca-file', certificatesFile);
+      await native.setProperty('tls-verify', 'yes');
+    }
+    // The page may have closed meanwhile: its player is disposed.
+    if (!mounted) return;
+    await _player.open(
       Media(
         widget.url,
         httpHeaders: widget.headers,
@@ -253,6 +259,12 @@ class _PlayerPageState extends State<PlayerPage> {
         start: widget.start > Duration.zero ? widget.start : null,
       ),
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_open());
     _subscriptions.addAll([
       _player.stream.position.listen((_) => _monitor.onChange()),
       _player.stream.playing.listen((_) => _monitor.onChange()),

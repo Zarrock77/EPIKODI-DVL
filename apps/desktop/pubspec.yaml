@@ -81,6 +81,7 @@ flutter:
   assets:
     - assets/themes/
     - assets/logo/
+    - assets/certificates/
     - assets/fonts/Fraunces-OFL.txt
     - assets/fonts/AtkinsonHyperlegibleNext-OFL.txt
   # The DVL fonts (ui-spec 2.3), bundled so the app works offline: never downloaded at run time.

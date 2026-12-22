@@ -38,6 +38,14 @@ A play command may carry any URL, so `headersFor(client, url)` in `main.dart` ad
 when the URL has the same scheme, host and port as `client.baseUrl` (parsed `Uri` comparison); any
 other URL, or a file path, is opened without headers.
 
+## Certificates
+
+An https video (added by an extension, or sent by a play command) plays only if its certificate is
+valid. libmpv checks none by default, and the one of `media_kit` knows no authority, so the player
+sets `tls-verify` and gives it the authorities trusted by Mozilla, shipped as an asset
+(`apps/desktop/assets/certificates/`, updated by hand from `certifi`). A refused certificate shows
+the message of a website that does not answer. A server with a self-signed certificate is refused.
+
 ## Formats
 
 - The library lists the files whose extension is `.mkv`, `.mp4`, `.webm`, `.avi`, `.m4v` or `.mov`
