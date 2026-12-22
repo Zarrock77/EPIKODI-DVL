@@ -47,6 +47,7 @@ nav:
       - Getting started: getting-started.md
       - user/install.md
       - user/network-share.md
+      - user/film-information.md
       - user/profiles.md
   - Technical:
       - Architecture overview: architecture.md

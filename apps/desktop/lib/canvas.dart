@@ -6,7 +6,8 @@ import 'package:flutter/widgets.dart';
 /// scale of the app: no widget scales a size of its own.
 ///
 /// The width follows the window: 1920 on a 16:9 screen, more or less on another ratio. [MediaQuery]
-/// gives the canvas size inside, so nothing mixes canvas and screen pixels.
+/// gives the canvas size inside, so nothing mixes canvas and screen pixels, and its pixel ratio is the
+/// screen pixels of one canvas pixel: an image is decoded at the size it is shown.
 ///
 /// A window without a surface (0 high: minimised) has no scale. The child is then laid out on the
 /// 16:9 canvas and not drawn; it stays mounted, so the open page and the player are still there when
@@ -26,12 +27,18 @@ class TvCanvas extends StatelessWidget {
         final size = window.isEmpty
             ? const Size(1920, height)
             : Size(window.width * height / window.height, height);
+        final media = MediaQuery.of(context);
         return FittedBox(
           fit: BoxFit.fill,
           child: SizedBox.fromSize(
             size: size,
             child: MediaQuery(
-              data: MediaQuery.of(context).copyWith(size: size),
+              data: media.copyWith(
+                size: size,
+                devicePixelRatio: window.isEmpty
+                    ? null
+                    : media.devicePixelRatio * window.height / height,
+              ),
               child: child,
             ),
           ),

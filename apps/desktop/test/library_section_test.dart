@@ -11,6 +11,7 @@ import 'package:salon_desktop/library_section.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/poster_grid.dart' show Poster;
 import 'package:salon_desktop/theme.dart';
 
 import 'fake_client.dart';
@@ -516,6 +517,39 @@ void main() {
   );
 
   testWidgets(
+    'the library is read again when the information of a source has been fetched: the posters come',
+    (tester) async {
+      const fetching = IndexProgress(
+        'done',
+        found: 1,
+        enrichment: Enrichment('running'),
+      );
+      final client = _Gated(
+        known: [const Source('s1', 'http://nas/m')],
+        movieItems: [spring],
+      )..progress = [fetching];
+      final changed = SourcesChanged();
+      addTearDown(changed.dispose);
+      await tester.pumpWidget(section(client, changed));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(client.gridPages, hasLength(1)); // nothing new to read yet
+
+      client.progress = [
+        const IndexProgress('done', enrichment: Enrichment('done')),
+      ];
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(client.gridPages, hasLength(2));
+
+      client.progressCalls = 0;
+      await tester.pump(const Duration(seconds: 2));
+      expect(client.progressCalls, 0); // and no more polling
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'a check of the index that a newer read replaced does not start a second poll',
     (tester) async {
       final client = _Gated(known: [const Source('s1', 'http://nas/m')])
@@ -543,6 +577,57 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(client.progressCalls, 1);
       await tester.pumpWidget(const SizedBox()); // stops the poll
+    },
+    variant: windows,
+  );
+
+  testWidgets(
+    'the TMDB notice shows under the grid once a page carries TMDB data, at the first page or later',
+    (tester) async {
+      CatalogueItem withPoster(CatalogueItem item) => CatalogueItem(
+        id: item.id,
+        title: item.title,
+        mediaId: item.mediaId,
+        streamUrl: item.streamUrl,
+        poster: 'http://daemon/images/${item.id}?size=thumb',
+      );
+      final movies = manyMovies(80);
+      final client = FakeClient(
+        known: [const Source('s1', 'http://nas/m')],
+        // Only the last one, on the second page, was found on TMDB.
+        movieItems: [...movies.take(79), withPoster(movies.last)],
+      );
+      await openLibrary(tester, client);
+      expect(find.text(tmdbNotice), findsNothing);
+
+      await pressTimes(tester, LogicalKeyboardKey.arrowDown, 8);
+      expect(find.text(tmdbNotice), findsOneWidget);
+      // In view, without a scroll to the end of the grid.
+      expect(
+        tester.getRect(find.text(tmdbNotice)).bottom,
+        lessThanOrEqualTo(1080),
+      );
+
+      client.movieItems = [withPoster(bunny)];
+      tester
+          .widget<LibrarySection>(
+            find.byWidgetPredicate(
+              (w) => w is LibrarySection && w.kind == LibraryKind.movies,
+            ),
+          )
+          .onSourcesChanged();
+      await tester.pumpAndSettle();
+      expect(find.text(tmdbNotice), findsOneWidget);
+      expect(
+        tester.widget<Poster>(find.widgetWithText(Poster, bunny.title)),
+        isA<Poster>()
+            .having(
+              (p) => p.image,
+              'image',
+              'http://daemon/images/1?size=thumb',
+            )
+            .having((p) => p.headers, 'headers', client.authHeaders),
+      );
     },
     variant: windows,
   );

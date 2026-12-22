@@ -71,7 +71,8 @@ class SourcesPage extends StatefulWidget {
   final DaemonClient client;
   final String defaultShareUrl;
 
-  /// How often the progress is asked again while a source is being indexed.
+  /// How often the progress is asked again while a source is being scanned, or its information
+  /// fetched.
   final Duration pollEvery;
 
   @override
@@ -87,6 +88,9 @@ class _SourcesPageState extends State<SourcesPage> {
   ({String text, bool failed})? _feedback;
   Timer? _poll;
 
+  /// Bumped by each reading and each scan started: a reading that a newer one replaced writes nothing.
+  var _reads = 0;
+
   @override
   void initState() {
     super.initState();
@@ -100,24 +104,69 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 
   Future<void> _load() async {
+    final read = ++_reads;
     _poll?.cancel();
     try {
       final sources = await widget.client.sources();
       final progress = {
         for (final s in sources) s.id: await widget.client.indexProgress(s.id),
       };
-      if (!mounted) return;
+      if (!mounted || read != _reads) return;
+      _announceEnds(sources, _progress, progress);
       setState(() {
         _sources = sources;
         _progress = progress;
         _loadError = null;
       });
-      if (progress.values.any((p) => p.state == 'running')) {
+      if (progress.values.any((p) => p.indexing || p.enriching)) {
         _poll = Timer(widget.pollEvery, _load);
       }
     } on DaemonException catch (e) {
-      if (mounted) setState(() => _loadError = e.message);
+      if (mounted && read == _reads) setState(() => _loadError = e.message);
     }
+  }
+
+  /// Says what ended since the [before] reading: a scan, the information that follows it. In one
+  /// announcement, as a second one would cut the first.
+  void _announceEnds(
+    List<Source> sources,
+    Map<String, IndexProgress> before,
+    Map<String, IndexProgress> now,
+  ) {
+    final ends = <String>[];
+    for (final source in sources) {
+      final (old, current) = (before[source.id], now[source.id]!);
+      if (old == null || current.indexing) continue;
+      if (!old.indexing && (!old.enriching || current.enriching)) continue;
+      ends.add(
+        [
+          source.name,
+          if (old.indexing) _scanState(current).$2,
+          if (_informationState(current) case (_, final text)?) text,
+        ].join('. '),
+      );
+    }
+    if (ends.isNotEmpty) announce(context, ends.join('. '));
+  }
+
+  /// Scans [source] again. Its row writes the scan running, so the start is only announced.
+  Future<void> _scan(Source source) async {
+    setState(() => _feedback = null);
+    try {
+      final started = await widget.client.startIndex(source.id);
+      if (!mounted) return;
+      _reads++; // a reading on its way may say that the scan before is done
+      setState(() => _progress = {..._progress, source.id: started});
+      announce(context, 'The scan of ${source.name} has started.');
+    } on DaemonException catch (e) {
+      if (!mounted) return;
+      // `conflict`: started meanwhile from somewhere else. The list then shows it.
+      final text = e.code == 'conflict'
+          ? '${source.name} is already being scanned: wait for the end of this scan.'
+          : e.message;
+      setState(() => _feedback = (text: text, failed: true));
+    }
+    await _load();
   }
 
   Future<void> _add() async {
@@ -210,6 +259,7 @@ class _SourcesPageState extends State<SourcesPage> {
                               source: s,
                               position: '${i + 1} of ${sources.length}',
                               progress: _progress[s.id],
+                              onScan: () => _scan(s),
                               onRemove: () => _remove(s),
                             ),
                         ],
@@ -223,11 +273,56 @@ class _SourcesPageState extends State<SourcesPage> {
   }
 }
 
+/// The state of the scan of a source, in words and with an icon.
+(IconData, String) _scanState(IndexProgress? progress) => switch (progress) {
+  IndexProgress(state: 'running', :final found) => (
+    Icons.sync,
+    'Scan running: $found files found so far',
+  ),
+  IndexProgress(state: 'failed', :final error) => (
+    Icons.error_outline,
+    'Scan failed: ${error ?? 'no reason given'}',
+  ),
+  IndexProgress(state: 'done', :final found) => (
+    Icons.check_circle_outline,
+    'Scan done: $found files found',
+  ),
+  _ => (Icons.schedule, 'No scan running'),
+};
+
+/// The state of the information (synopses, posters) of a source, in words and with an icon. Null when
+/// there is nothing to say: the scan it follows is not over, or no information is missing.
+(IconData, String)? _informationState(IndexProgress? progress) {
+  if (progress == null || progress.indexing) return null;
+  return switch (progress.enrichment) {
+    Enrichment(state: 'running') => (
+      Icons.cloud_download_outlined,
+      'Fetching the information and the posters…',
+    ),
+    Enrichment(state: 'done') => (
+      Icons.check_circle_outline,
+      'Information and posters up to date',
+    ),
+    Enrichment(state: 'no_token', left: > 0) => (
+      Icons.key_off_outlined,
+      'Information missing: no TMDB token is set, so the films and series keep the names of their '
+          'files. Set the token as the user guide explains, start DVL again, then choose Scan again.',
+    ),
+    Enrichment(state: 'unavailable' || 'failed') => (
+      Icons.cloud_off_outlined,
+      'Information incomplete: some of it could not be fetched from TMDB. Check the internet '
+          'connection, then choose Scan again later.',
+    ),
+    _ => null,
+  };
+}
+
 class _SourceRow extends StatelessWidget {
   const _SourceRow({
     required this.source,
     required this.position,
     required this.progress,
+    required this.onScan,
     required this.onRemove,
   });
 
@@ -236,28 +331,12 @@ class _SourceRow extends StatelessWidget {
   /// Its place in the list, spoken with the button: « 1 of 2 ».
   final String position;
   final IndexProgress? progress;
+  final VoidCallback onScan;
   final VoidCallback onRemove;
-
-  (IconData, String) get _scanState => switch (progress) {
-    IndexProgress(state: 'running', :final found) => (
-      Icons.sync,
-      'Scan running: $found files found so far',
-    ),
-    IndexProgress(state: 'failed', :final error) => (
-      Icons.error_outline,
-      'Scan failed: ${error ?? 'no reason given'}',
-    ),
-    IndexProgress(state: 'done', :final found) => (
-      Icons.check_circle_outline,
-      'Scan done: $found files found',
-    ),
-    _ => (Icons.schedule, 'No scan running'),
-  };
 
   @override
   Widget build(BuildContext context) {
     final text = DvlTheme.of(context).text;
-    final (icon, scan) = _scanState;
     final last = source.lastScanAt;
     final kind = source.kind == 'local' ? 'Local folder' : 'Network share';
     final lastScan = last == null
@@ -275,13 +354,18 @@ class _SourceRow extends StatelessWidget {
               children: [
                 Text(source.name, style: text.label),
                 Text('$kind · ${source.url}'),
-                Row(
-                  children: [
-                    Icon(icon),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(scan)),
-                  ],
-                ),
+                for (final (icon, state) in [
+                  _scanState(progress),
+                  ?_informationState(progress),
+                ])
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(icon),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(state)),
+                    ],
+                  ),
                 Text(lastScan, style: text.bodySmall),
               ],
             ),
@@ -289,6 +373,21 @@ class _SourceRow extends StatelessWidget {
           const SizedBox(width: 12),
           // The name of the source is in the spoken label, not only in the tooltip: NVDA on Windows
           // does not read a tooltip.
+          Tooltip(
+            message: 'Scan ${source.name} again',
+            excludeFromSemantics: true,
+            child: OutlinedButton.icon(
+              // Unavailable while a scan runs, it keeps the focus: the app navigates with the arrows
+              // (`NavigationMode.directional`), where a disabled button can still be focused.
+              onPressed: progress?.indexing ?? false ? null : onScan,
+              icon: const Icon(Icons.refresh),
+              label: Text(
+                'Scan again',
+                semanticsLabel: 'Scan ${source.name} again, $position',
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
           Tooltip(
             message: 'Remove ${source.name}',
             excludeFromSemantics: true,

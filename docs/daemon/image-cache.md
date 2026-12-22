@@ -34,7 +34,7 @@ served nor left behind.
 
 The downloads and the eviction work on the whole `image` table, not on the images of one source, so
 only one enrichment runs them at a time (an `asyncio.Lock` in `app.py`). When two sources are indexed
-together, the second one waits, then finds the files the first one fetched. Without it, two runs
+together, the second one waits (its enrichment state stays `running`), then finds the files the first one fetched. Without it, two runs
 fetched the same images at once and, on Windows, both failed on renaming the same file.
 
 ## Folder

@@ -7,25 +7,25 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
-- `poster_grid.dart` (`Poster`): the posters of the grids and rows show no image yet, though the
-  daemon serves them (#279; the [detail pages](detail-pages.md) do); every
-  item has the same gradient, without the item colour and the « motif » circle of ui-spec 6.6
-  ([default-theme.md](default-theme.md#known-limits)).
+- `poster_grid.dart` (`Poster`): without an image every item has the same gradient, without the item
+  colour and the « motif » circle of ui-spec 6.6 ([default-theme.md](default-theme.md#known-limits)).
 - `watch_marks.dart` (`WatchState`): the badge says « Started » where ui-spec has « En cours »: in
   English, « In progress » does not fit a poster at the size of the spec. The spoken label says
   « in progress » ([watch-marks.md](watch-marks.md)).
 - `poster_grid.dart` (`_Gradient`): the gradients of a poster are images made at the size of the
   canvas and stretched with the layout, so on a screen at pixel ratio 2 (a 4K TV scaled) they are
   drawn from a half-size image; a gradient that smooth shows no difference, not checked on such a
-  screen. The scrolling of 1000 posters was measured on Windows only, without images
-  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux and with the images of
-  the daemon (#279).
+  screen. The scrolling of 1000 posters was measured on Windows only
+  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux.
 - `series_page.dart`: the page opens on the first season, even when the episode to continue is in
   another one. The runtime of an episode is not in the catalogue ([series-page.md](series-page.md)).
 - `detail_page.dart`: the pages cover the menu of the app shell.
 
 Limits found by reading the code (not marked in the code yet):
 
+- The thumbnails of the daemon are 185 px wide (TMDB `w185`): on a 4K screen a poster is drawn about
+  350 px wide, from an image enlarged twice. The large image (780 px) would be sharp, for about
+  four times the memory.
 - Playback started by a daemon `play` command opens the URL the daemon sent, without the Bearer
   header (only playback started from the library sends it). If the daemon sends its own stream
   route, it will answer 401 until `PlayerPage` gets the headers there too.
@@ -83,9 +83,13 @@ Limits found by reading the code (not marked in the code yet):
   and subtitle tracks.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
   `DaemonException`: a library section only catches that type, so it can stay in its loading state.
-- The grids read the catalogue when their section is first opened, after a source is added or removed
-  in the app, and when an index they saw running ends. An index started elsewhere (from the phone)
-  shows at the next of these; there is no refresh key.
+- The grids read the catalogue when their section is first opened, after a source is added, removed or
+  scanned again in the app, and when an index or an enrichment they saw running ends. An index started
+  elsewhere (with another client of the daemon) shows at the next of these; there is no refresh key.
+- Sources page: nothing says which files were not found on TMDB, and the state of a run that could not
+  reach TMDB is lost when the daemon restarts (a missing token is still told). The TMDB token cannot be
+  typed in the app ([how to set it](../user/film-information.md)). A source is never scanned on a
+  schedule.
 - Automatic hiding of the player overlay:
   - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
     animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
@@ -175,7 +179,7 @@ counting the pictures drawn after a key. Not on Linux, nor on a TV, nor over a f
 Notes written in the code (`shortcut:`):
 
 - `home_section.dart`: the daemon publishes no event for the end of an index nor for a profile
-  change, so Home follows the index progress itself (one reading per second while it runs), and
+  change, so Home follows the progress of the index and of the enrichment itself (one reading per second while it runs), and
   only after a source changed in the app: an index running when the app starts is not followed.
 - `resume_dialog.dart`: the buttons of the resume dialog are 68 high, not the 64 of a dialog
   ([resume-choice.md](resume-choice.md)).
