@@ -1,5 +1,5 @@
-"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, install, start, stop, remove; and
-the settings of an extension (#461).
+"""Routes of the extension lifecycle (#384, ADR 0006 section 7): list, install, start, stop, remove; the
+settings of an extension (#461); and the home-screen widgets, their actions and their images (#466).
 
 Reads take any token; changes take the local token (the desktop app). The manager does the work
 (`mediad/extensions/manager.py`); this module maps its errors to the answers of ADR 0003.
@@ -8,10 +8,12 @@ Reads take any token; changes take the local token (the desktop app). The manage
 import os
 import tempfile
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import HTTPConnection
@@ -60,6 +62,35 @@ class ExtensionSetting(BaseModel):
 
 class ExtensionSettings(BaseModel):
     items: list[ExtensionSetting]
+
+
+class WidgetBlock(BaseModel):
+    """A block of a widget (ADR 0006, section 5): the fields of its `type` are given, the others are not."""
+
+    type: Literal["text", "icon", "image", "value", "action"]
+    style: Literal["title", "body"] | None = None  # text
+    text: str | None = None  # text
+    name: str | None = None  # icon: a widget icon of docs/design/ui-spec.md, section 5
+    label: str | None = None  # icon, image, value, action: what the screen reader says
+    url: str | None = None  # image: the path of GET /extensions/{extension_id}/assets/{name}
+    value: str | None = None  # value
+    unit: str | None = None  # value, optional
+    id: str | None = None  # action: for POST /widgets/{extension_id}/actions/{action_id}
+
+
+class WidgetOut(BaseModel):
+    extension_id: str
+    name: str  # of the extension
+    blocks: list[WidgetBlock]
+    updated_at: datetime  # of the last valid answer of the extension
+    stale: bool  # its last call failed: these blocks are those of the call before
+
+
+class WidgetList(BaseModel):
+    items: list[WidgetOut]
+
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 
 
 def add_extension_routes(
@@ -119,6 +150,40 @@ def add_extension_routes(
         except SettingsRefused as exc:
             detail = [{"type": "setting", "loc": ["body", k], "msg": v} for k, v in exc.problems.items()]
             raise ApiError(422, detail, "invalid_body") from None
+
+    @app.get("/widgets", dependencies=[Depends(any_token)], tags=["extensions"])
+    async def list_widgets() -> WidgetList:
+        """The cards of the running extensions that hold `widget`; one that never gave a valid card is not
+        listed. `widget.changed` on /ws/events says when to read them again."""
+        return {"items": manager.widget_list()}
+
+    @app.post(
+        "/widgets/{extension_id}/actions/{action_id}",
+        status_code=204,
+        dependencies=[Depends(local_only)],
+        tags=["extensions"],
+    )
+    async def run_widget_action(extension_id: str, action_id: str) -> Response:
+        """Run an action of the card (`widget.action`); answers once the card was asked again after it."""
+        await _run(manager.widget_action(extension_id, action_id))
+        return Response(status_code=204)
+
+    @app.get(
+        "/extensions/{extension_id}/assets/{name:path}",
+        response_class=FileResponse,
+        responses={200: {"content": {"image/png": {}, "image/jpeg": {}}, "description": "The image file"}},
+        dependencies=[Depends(any_token)],
+        tags=["extensions"],
+    )
+    async def extension_asset(extension_id: str, name: str) -> FileResponse:
+        """An image of the assets/ folder of the package, and no other file of it."""
+        try:
+            path = manager.asset(extension_id, name)
+        except ExtensionError as exc:
+            raise ApiError(exc.status, str(exc), exc.code) from None
+        return FileResponse(
+            path, media_type=IMAGE_TYPES[path.suffix.lower()], headers={"X-Content-Type-Options": "nosniff"}
+        )
 
     @app.delete("/extensions/{extension_id}", status_code=204, dependencies=[Depends(local_only)], tags=["extensions"])
     async def remove_extension(extension_id: str) -> Response:

@@ -1232,6 +1232,122 @@
         }
       }
     },
+    "/widgets": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "List Widgets",
+        "description": "The cards of the running extensions that hold `widget`; one that never gave a valid card is not\nlisted. `widget.changed` on /ws/events says when to read them again.",
+        "operationId": "list_widgets",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/widgets/{extension_id}/actions/{action_id}": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Run Widget Action",
+        "description": "Run an action of the card (`widget.action`); answers once the card was asked again after it.",
+        "operationId": "run_widget_action",
+        "parameters": [
+          {
+            "name": "extension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Extension Id"
+            }
+          },
+          {
+            "name": "action_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Action Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extensions/{extension_id}/assets/{name}": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Extension Asset",
+        "description": "An image of the assets/ folder of the package, and no other file of it.",
+        "operationId": "extension_asset",
+        "parameters": [
+          {
+            "name": "extension_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Extension Id"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image file",
+            "content": {
+              "image/png": {},
+              "image/jpeg": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/extensions/{extension_id}": {
       "delete": {
         "tags": [
@@ -4442,6 +4558,172 @@
         },
         "type": "object",
         "title": "VolumeRequest"
+      },
+      "WidgetBlock": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "icon",
+              "image",
+              "value",
+              "action"
+            ],
+            "title": "Type"
+          },
+          "style": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "title",
+                  "body"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Style"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "WidgetBlock",
+        "description": "A block of a widget (ADR 0006, section 5): the fields of its `type` are given, the others are not."
+      },
+      "WidgetList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "WidgetList"
+      },
+      "WidgetOut": {
+        "properties": {
+          "extension_id": {
+            "type": "string",
+            "title": "Extension Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/WidgetBlock"
+            },
+            "type": "array",
+            "title": "Blocks"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "extension_id",
+          "name",
+          "blocks",
+          "updated_at",
+          "stale"
+        ],
+        "title": "WidgetOut"
       }
     }
   }

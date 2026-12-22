@@ -104,6 +104,8 @@ NO_CONTENT = {
     "/avatars/{name}",
     "/extensions",
     "/extensions/{extension_id}/settings",  # what an extension asks for and the values chosen (#461)
+    "/widgets",  # the home-screen cards of the extensions, never an item of the library (#466)
+    "/extensions/{extension_id}/assets/{name:path}",  # an image of a widget
 }
 
 

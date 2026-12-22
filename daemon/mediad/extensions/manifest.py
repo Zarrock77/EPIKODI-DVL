@@ -122,7 +122,8 @@ def _entry(value: str) -> str:
     return value
 
 
-def _icon(value: str) -> str:
+def image_path(value: str) -> str:
+    """A PNG or JPEG image of the assets/ folder of the package, as the `icon` of the manifest names one."""
     problem = _package_path(value)
     if problem:
         raise _fail(problem)
@@ -295,7 +296,7 @@ class Manifest(_Strict):
     api_version: Annotated[int, Field(ge=1), AfterValidator(_api_version)]
     entry: Annotated[str, AfterValidator(_entry)]
     settings: Annotated[list[Setting], Field(max_length=10), _unique("setting id", lambda s: s.id)] = []
-    icon: Annotated[str, AfterValidator(_icon)] | None = None
+    icon: Annotated[str, AfterValidator(image_path)] | None = None
 
 
 def json_schema() -> dict:
