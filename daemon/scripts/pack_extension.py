@@ -5,9 +5,9 @@
 
 The folder holds manifest.json (docs/extensions/package-format.md). All its files go into the package,
 except the hidden ones (.git, .vscode) and other packages. The SDK, extensions/sdk/dvl.ts, is added at
-the root when the folder has no dvl.ts. A link that leads out of the folder (or a Windows junction) is
-refused: it would put a file of the disk into the package. When something is wrong, every problem is
-printed and no file is written.
+the root when the folder has no dvl.ts. A link to a file of the folder is packed as that file; any other
+link (or Windows junction) is refused: it would put files of the disk into the package, or leave some out
+without a word. When something is wrong, every problem is printed and no file is written.
 """
 
 import argparse
@@ -15,6 +15,7 @@ import shutil
 import sys
 import tempfile
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
 from mediad.extensions.package import PackageError, validate_package
@@ -23,23 +24,38 @@ SDK = Path(__file__).resolve().parents[2] / "extensions" / "sdk" / "dvl.ts"
 SUFFIX = ".dvlx"
 
 
-class OutsideFolder(Exception):
-    """Files of the folder that lead out of it, through a link or a junction."""
+class RefusedLinks(Exception):
+    """Links of the folder that do not lead to one of its files."""
+
+
+def _is_link(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def _entries(folder: Path) -> Iterator[Path]:
+    """The files and the links under `folder`, without the hidden ones and the packages. A link is not
+    followed: rglob goes into a junction (without end when it leads to a parent), not into a symbolic link."""
+    for path in sorted(folder.iterdir()):
+        if path.name.startswith("."):
+            continue
+        if path.is_dir() and not _is_link(path):
+            yield from _entries(path)
+        elif path.suffix != SUFFIX:
+            yield path
 
 
 def package_files(folder: Path) -> dict[str, bytes]:
-    """What the package of the extension in `folder` holds, by path in the package. OutsideFolder names
-    the files that would be read from out of `folder`."""
-    names = {path.relative_to(folder): path for path in sorted(folder.rglob("*")) if path.is_file()}
-    kept = {
-        name: path
-        for name, path in names.items()
-        if name.suffix != SUFFIX and not any(part.startswith(".") for part in name.parts)
-    }
+    """What the package of the extension in `folder` holds, by path in the package. RefusedLinks names the
+    links to a folder, to a file out of `folder` or to nothing."""
+    entries = {path.relative_to(folder).as_posix(): path for path in _entries(folder)}
     root = folder.resolve()
-    if outside := [name.as_posix() for name, path in kept.items() if not path.resolve().is_relative_to(root)]:
-        raise OutsideFolder(", ".join(outside))
-    return {SDK.name: SDK.read_bytes()} | {name.as_posix(): path.read_bytes() for name, path in kept.items()}
+    if refused := [
+        name
+        for name, path in entries.items()
+        if _is_link(path) and not (path.is_file() and path.resolve().is_relative_to(root))
+    ]:
+        raise RefusedLinks(", ".join(refused))
+    return {SDK.name: SDK.read_bytes()} | {name: path.read_bytes() for name, path in entries.items()}
 
 
 def write_package(path: Path, files: dict[str, bytes]) -> Path:
@@ -64,8 +80,8 @@ def main() -> None:
         sys.exit(f"{folder} holds no manifest.json: give the folder of the extension")
     try:
         files = package_files(folder)
-    except OutsideFolder as e:
-        sys.exit(f"{folder} holds links to files outside it, which would go into the package: {e}")
+    except RefusedLinks as e:
+        sys.exit(f"{folder} holds links that do not lead to one of its files: {e}. Copy the files in their place")
     with tempfile.TemporaryDirectory() as tmp:
         package = write_package(Path(tmp) / f"{folder.name}{SUFFIX}", files)
         try:

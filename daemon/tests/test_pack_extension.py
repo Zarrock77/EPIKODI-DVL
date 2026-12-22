@@ -80,23 +80,27 @@ def _link(link, target):
         pytest.skip("this account cannot create symbolic links")
 
 
-@pytest.mark.parametrize("kind", ["file", "folder"])
-def test_a_link_to_a_file_outside_the_folder_is_refused(hello, tmp_path, monkeypatch, kind):
-    secret = tmp_path / "private"
-    secret.mkdir()
-    (secret / "key.txt").write_text("not for the package")
-    _link(
-        hello / "notes.txt" if kind == "file" else hello / "lib" / "more",
-        secret / "key.txt" if kind == "file" else secret,
-    )
+@pytest.mark.parametrize(
+    "target",
+    [
+        pytest.param("private/key.txt", id="a file outside"),
+        pytest.param("private", id="a folder outside"),
+        pytest.param("work/hello/assets", id="a folder of the extension"),
+        pytest.param("work/hello", id="the extension itself"),
+        pytest.param("private/gone.txt", id="nothing"),
+    ],
+)
+def test_a_link_that_is_not_to_a_file_of_the_folder_is_refused(hello, tmp_path, monkeypatch, target):
+    (tmp_path / "private").mkdir()
+    (tmp_path / "private" / "key.txt").write_text("not for the package")
+    _link(hello / "lib" / "more", tmp_path / target)
     with pytest.raises(SystemExit) as stopped:
         pack(monkeypatch, hello)
-    assert "holds links to files outside it" in stopped.value.code
-    assert ("notes.txt" if kind == "file" else "lib/more/key.txt") in stopped.value.code
+    assert "holds links that do not lead to one of its files: lib/more. Copy" in stopped.value.code
     assert [p.name for p in hello.parent.iterdir()] == ["hello"]
 
 
-def test_a_link_inside_the_folder_is_packed(hello, monkeypatch):
+def test_a_link_to_a_file_of_the_folder_is_packed(hello, monkeypatch):
     _link(hello / "util.ts", hello / "lib" / "util.ts")
     pack(monkeypatch, hello)
     with zipfile.ZipFile(hello.parent / "hello.dvlx") as archive:

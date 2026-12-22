@@ -35,9 +35,9 @@ uv run python scripts/pack_extension.py ../extensions/examples/watched-today --t
 It takes every file of the folder but the hidden ones (`.git`, `.vscode`) and other `.dvlx` files, adds
 the SDK (`dvl.ts`) at the root when the folder has none, then checks the package as the daemon does
 ([how](package-format.md#how-the-package-is-checked)). When something is wrong, it prints every problem
-and writes nothing. It stops before reading anything when the folder has no `manifest.json`, and it
-refuses a link (or a Windows junction) that leads out of the folder, with its name: the file it points
-to would go into the package.
+and writes nothing. It stops before reading anything when the folder has no `manifest.json`. A link to a
+file of the folder is packed as that file; any other link, or a Windows junction, is refused with its
+name: it would put files of the disk into the package, or leave some out. Copy the files instead.
 
 ## Tests
 
@@ -51,7 +51,8 @@ uv run pytest tests/test_extension_examples.py tests/test_pack_extension.py
   limit, a stop, midnight); the files of each step of the tutorial, read from its page; the last ones are
   those of the example.
 - `test_pack_extension.py`: what goes into the package, where it is written, a wrong extension, a folder
-  without `manifest.json`, a link to a file or a folder outside it (refused) and one inside it (packed).
+  without `manifest.json`, a link to a file of the folder (packed), and one to a folder, to a file outside
+  or to nothing (refused).
 
 ## Design
 
