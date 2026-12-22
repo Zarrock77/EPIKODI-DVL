@@ -250,7 +250,9 @@ def test_an_extension_that_starts_during_a_film_is_told_only_with_playback_read(
                     break
                 await asyncio.sleep(0.02)
             assert await manager.call(reader, "asked") == told
-            assert await manager.call(deaf, "asked") == ["initialize"]
+            # Only `initialize` and no event of what plays; `widget` may have it asked for its card meanwhile.
+            asked = await manager.call(deaf, "asked")
+            assert (asked[0], [m for m in asked if m.startswith("playback.")]) == ("initialize", [])
         finally:
             await manager.shutdown()
             db.close()
