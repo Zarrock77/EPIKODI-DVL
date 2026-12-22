@@ -196,7 +196,10 @@ void main() {
       await openSettingsTab(tester, 'Sources');
       await _expectStill(tester, [_enter]);
       expect(find.byType(SourcesPage), findsOneWidget);
-      await _expectStill(tester, [_down, _enter, _back, _up]);
+      // « Scan again », then « Remove » and its question.
+      await _expectStill(tester, [_down, _right, _enter]);
+      expect(find.text('Cancel'), findsOneWidget);
+      await _expectStill(tester, [_back, _up]);
       // « Add a source », a folder of this computer, its content, the folder picker.
       await _expectStill(tester, [_enter, _enter, _enter]);
       expect(find.byType(FolderPicker), findsOneWidget);

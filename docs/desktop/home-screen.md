@@ -24,6 +24,8 @@ header of the [app shell](app-shell.md#how-it-works).
   newest movies and the 20 newest series, and keeps the 20 newest of the two lists.
 - The count next to the title of Movies and Series is the total of the section (« 120 items »); in
   the other rows, the number of posters shown.
+- The TMDB notice is under the rows, always in view, when one of them carries TMDB data: at the end of
+  the rows nothing would take the focus, so the arrows would never scroll to it.
 - An entry opens its section through the app shell, as Enter on its menu entry does: the menu marks
   it as open and the focus goes into it. Back goes to its menu entry, then to Home, on the entry.
 - `HomeSection` reads its rows when it is built (at start, as Home is the first section). It reads
@@ -40,8 +42,8 @@ empty state or the alert), so nothing flickers and the focus stays where it is.
 | When | What is read again | How the app knows |
 |---|---|---|
 | The active profile changes | Every row | The shell gets another profile from « Who is watching? », opened by the profile menu of the header ([profiles.md](profiles.md#switching-profile-from-the-app)), and gives its id to `HomeSection` |
-| A source is added or removed anywhere in the app | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
-| The index that change started ends | Every row, once more | Its progress (`GET /sources/{id}/index`) is read every second while it runs: the items reach the catalogue only at its end |
+| The sources page closes, or a source is added from a grid | Every row, at once | `SourcesChanged`, as the [library](library-and-player.md) does |
+| An index started there ends, then the enrichment that follows it | Every row, once more at each end | Their progress (`GET /sources/{id}/index`) is read every second while they run: the items reach the catalogue at the end of the index, their posters at the end of the enrichment |
 | A page above Home closes: the player, from Home or from a command of the phone, and also a detail page, the sources page; not a dialog, which changes no progress | Every row | The `RouteObserver` of `SalonApp` (`didPopNext`), which follows pages only: the player may have saved a new resume point or marked a media watched, which the marks of every row show ([watch-marks.md](watch-marks.md)) |
 | « Retry » | Its row | The alert stays until the answer |
 | Home is shown again: opened from the menu or from another section | The [cards of the extensions](#the-widget-slot) | The app shell stops the tickers of the sections it hides (`TickerMode`); Home reads the cards when its own start again |
@@ -77,8 +79,9 @@ title.
 - **The entry of a section** (`RowLink`): after the last poster, a tile of the size of a poster with
   the icon of the section and its label; in an empty row, a button under the sentence, with the
   same room around it as the posters, for its ring.
-- **A poster** is the poster of the grids (`Poster` and `PosterCell` in `lib/poster_grid.dart`) at
-  the size of a row. A poster of « Continue watching » has a bar for the part watched: 6 high, in the
+- **A poster** is the poster of the grids ([its image and its
+  gradient](library-and-player.md#a-poster), `Poster` and `PosterCell` in `lib/poster_grid.dart`) at
+  the size of a row. An episode of « Continue watching » shows the poster of its series. A poster of « Continue watching » has a bar for the part watched: 6 high, in the
   accent colour on white at 20 %, 14 from the sides and 12 from the bottom, with the title above it.
 - **Scrolling**: when a poster gets the focus, its strip scrolls sideways just enough to show it with
   its ring, then the screen scrolls to show its whole row, title included; both in 200 ms, at once
@@ -117,8 +120,8 @@ title.
 - A started or watched movie also has its badge and bar on screen, in every row
   ([watch-marks.md](watch-marks.md)).
 - The entry of a section is a button named after its label (« All movies », « Open Music »).
-- The kind is spoken only in « Recently added », which mixes movies and series, whose type icon shows
-  it on screen. The time left is rounded up to the minute; « in progress » comes alone when the player
+- The kind is spoken only in « Recently added », which mixes movies and series. On screen the type icon
+  shows it on a poster without an image only (ui-spec 6.6). The time left is rounded up to the minute; « in progress » comes alone when the player
   reported no duration.
 - The [built-in speech](screen-reader-check.md#built-in-speech-synthesis) reads the same label, with its role, when a poster gets the focus.
 
@@ -170,8 +173,8 @@ spoken text; the arrows through the cards and their buttons; a button that runs,
 also once Home is closed; a late answer that does not bring the old cards back; a card out of date; a refresh while a card has the focus, a card that goes and the last card that
 goes; the cards read again when Home is shown again; a theme without « Recently added »; 150 % text.
 
-`test/home_section_test.dart` (22 widget tests), with the fake client of `test/fake_client.dart` on the
-TV canvas: the marks and spoken states of the movies in the rows; both rows filled, newest first,
+`test/home_section_test.dart` (24 widget tests), with the fake client of `test/fake_client.dart` on the
+TV canvas: the marks and spoken states of the movies in the rows; the image of every poster and the TMDB notice; both rows filled, newest first,
 with their counts and the bars; the initial focus and the
 spoken labels; an empty « Continue watching », and no active profile; an empty library, which leaves
 the focus on the menu; the rows waiting for each other before the initial focus; Left, Right, Up and
@@ -183,7 +186,7 @@ with its total and its entry, and the rows of the sections not built yet; Up and
 and empty rows down to the last one; an entry that opens its section, and Back that returns to it;
 the active profile in the header; another active profile, whose « Continue watching » is read; the
 return from the player, started from Home or by a command of the phone, which reads « Continue
-watching » again; a source changed, read at once and again when its index ends.
+watching » again; a source changed, read at once, then when its index ends and when its enrichment ends.
 
 ## Limits
 
