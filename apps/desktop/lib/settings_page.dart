@@ -31,7 +31,6 @@ abstract final class _Measures {
   static const separatorLeft = 20.0; // the separator is at x 752
   static const separatorWidth = 2.0;
   static const panelLeft = 22.0; // the panel starts at x 776
-  static const chevronSize = 24.0;
   static const sectionGap = 40.0;
 }
 
@@ -52,12 +51,12 @@ enum _Section {
 }
 
 /// The settings screen (ui-spec 6.8, T20 to T27): the list of sections on the left, the open one on
-/// the right. « Accessibility » (T20): the built-in speech and « Reduce animations », settings of the
-/// device ([DeviceSettings]); « Subtitles » (T21): size, colour, background and delay of the subtitles, with
-/// a preview; « Display and themes » (T22): the themes, the one of the profile marked; « Devices and
-/// remote » (T26): pair a phone, list and revoke the paired ones (ADR 0004); « Sources »: the row that
-/// opens the sources page. What is chosen applies at once; the subtitles and the theme are saved for
-/// the profile.
+/// the right. « Accessibility » (T20): the built-in speech with its voice, speed and volume, and
+/// « Reduce animations », settings of the device ([DeviceSettings]); « Subtitles » (T21): size, colour,
+/// background and delay of the subtitles, with a preview; « Display and themes » (T22): the themes, the
+/// one of the profile marked; « Devices and remote » (T26): pair a phone, list and revoke the paired
+/// ones (ADR 0004); « Sources »: the row that opens the sources page. What is chosen applies at once;
+/// the subtitles and the theme are saved for the profile.
 ///
 /// The focus starts on the first row of the panel. Enter on a tab opens its panel, on its first row.
 /// Left and Back go from the panel to the open tab, then (through the app shell) to the menu.
@@ -113,7 +112,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Why the theme just chosen could not be saved.
   String? _themeError;
-  final _themeSaves = _Saves();
+  final _themeSaves = SettingSaves();
 
   /// The rows of « Subtitles », in order: size, colour, background, delay.
   final _subtitleRows = [
@@ -123,7 +122,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// Why the subtitle style just chosen could not be saved.
   String? _subtitleError;
-  final _subtitleSaves = _Saves();
+  final _subtitleSaves = SettingSaves();
 
   /// One node per phone row, so the focus can move to the next row when one is revoked.
   final _rows = <String, FocusNode>{};
@@ -136,6 +135,16 @@ class _SettingsPageState extends State<SettingsPage> {
   /// Why the last change of a setting of the device could not be saved.
   String? _deviceError;
 
+  /// The rows under « Speech », in order: voice, speed, volume.
+  final _speechRows = [
+    for (final name in ['voice', 'speed', 'volume'])
+      FocusNode(debugLabel: 'Speech $name'),
+  ];
+
+  /// The English voices of the system, asked for once the speech is on; null until they come.
+  List<SpeechVoice>? _voices;
+  var _voicesAsked = false;
+
   /// The result of the last revocation, and whether it failed.
   String? _notice;
   var _refused = false;
@@ -144,6 +153,12 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (DeviceSettingsScope.of(context).speech) _askVoices();
   }
 
   @override
@@ -158,6 +173,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ..._rows.values,
       ..._themeRows.values,
       ..._subtitleRows,
+      ..._speechRows,
     ]) {
       node.dispose();
     }
@@ -312,19 +328,39 @@ class _SettingsPageState extends State<SettingsPage> {
     });
   }
 
-  /// Runs [change], which applies a setting of this device at once and saves it. The built-in speech,
-  /// turned on, reads the row.
-  void _changeDevice(VoidCallback change) {
+  /// Runs [change], which applies a setting of this device at once and saves it, then announces it,
+  /// after [what] when it is given (« Speed: Fast »). The built-in speech reads it with the new value.
+  void _changeDevice(VoidCallback change, [String? what]) {
+    final named = what == null ? '' : '$what. ';
     setState(() => _deviceError = null);
     try {
       change();
-      announce(context, 'Setting applied.');
+      announce(context, '${named}Setting applied.');
     } on FileSystemException catch (e) {
       final text =
           'The setting could not be saved: ${e.message}. It applies until DVL quits.';
       setState(() => _deviceError = text);
-      announce(context, text);
+      announce(context, '$named$text');
     }
+  }
+
+  /// Asks the system for its English voices, once: the rows show at once, the list comes later and
+  /// the focus stays where it is. A list that cannot be read is an empty one.
+  Future<void> _askVoices() async {
+    if (_voicesAsked) return;
+    _voicesAsked = true;
+    final voices = SpeechScope.maybeOf(context)?.voices;
+    if (voices == null) {
+      _voices = const [];
+      return;
+    }
+    var list = const <SpeechVoice>[];
+    try {
+      list = await voices();
+    } on Exception catch (e) {
+      debugPrint('Speech synthesis: no list of voices: $e');
+    }
+    if (mounted) setState(() => _voices = list);
   }
 
   /// Writes [text] under the list and reads it out: the focus stays on a row, so a live region alone
@@ -422,7 +458,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   /// The panel of « Accessibility » (T20): the built-in speech synthesis, for a person with no screen
   /// reader (off by default: with a screen reader on, both would speak), and « Reduce animations », for
-  /// a person whom movement makes unwell.
+  /// a person whom movement makes unwell. While the speech is on, its voice, speed and volume follow
+  /// its switch; turned off, they are hidden (product owner, 2026-12-09) and kept.
   Widget _accessibilityPanel() {
     final settings = DeviceSettingsScope.of(context);
     final DeviceSettings(:speech, :reduceAnimations) = settings;
@@ -442,6 +479,7 @@ class _SettingsPageState extends State<SettingsPage> {
           trailing: SettingSwitch(on: speech),
           onPressed: () => _changeDevice(() => settings.setSpeech(!speech)),
         ),
+        if (speech) ..._voiceOptionRows(settings.voiceOptions),
         const SizedBox(height: SettingRow.gap),
         SettingRow(
           node: _reduceAnimations,
@@ -456,10 +494,98 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(icon: Icons.error_outline, text: error),
+          StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
     );
+  }
+
+  /// The value pickers of the voice, the speed and the volume of the speech, with [current].
+  List<Widget> _voiceOptionRows(VoiceOptions current) {
+    final voices = _voices;
+    // Until the list comes, the saved voice is shown by its name. Once it is there, a voice that is
+    // no longer installed shows as « Automatic », the voice heard; it stays saved.
+    final listed =
+        voices ??
+        [if (current.voice case final name?) (name: name, label: name)];
+    Widget row<T>({
+      required int index,
+      required String name,
+      required IconData icon,
+      String? description,
+      required List<T> options,
+      required T value,
+      required String Function(T) describe,
+      required VoiceOptions Function(T) apply,
+    }) => Padding(
+      padding: const EdgeInsets.only(top: SettingRow.gap),
+      child: SettingRow(
+        node: _speechRows[index],
+        label: name,
+        icon: icon,
+        name: name,
+        description: description,
+        picker: PickerChoices<T>(
+          options: options,
+          value: value,
+          describe: describe,
+          onChanged: (choice) => _changeDevice(
+            () =>
+                DeviceSettingsScope.of(context).setVoiceOptions(apply(choice)),
+            '$name: ${describe(choice)}',
+          ),
+        ),
+      ),
+    );
+
+    return [
+      // The automatic choice is the empty name: a null choice is the end of the list for the picker.
+      row<String>(
+        index: 0,
+        name: 'Voice',
+        icon: Icons.record_voice_over_outlined,
+        description: voices != null && voices.isEmpty
+            ? 'No English voice is installed: one can be added in the settings of the system.'
+            : null,
+        options: ['', for (final voice in listed) voice.name],
+        value: listed.any((v) => v.name == current.voice) ? current.voice! : '',
+        describe: (name) => name.isEmpty
+            ? 'Automatic'
+            : listed.firstWhere((v) => v.name == name).label,
+        apply: (name) => VoiceOptions(
+          voice: name.isEmpty ? null : name,
+          speed: current.speed,
+          volume: current.volume,
+        ),
+      ),
+      row<SpeechSpeed>(
+        index: 1,
+        name: 'Speed',
+        icon: Icons.speed,
+        options: SpeechSpeed.values,
+        value: current.speed,
+        describe: (speed) => speed.label,
+        apply: (speed) => VoiceOptions(
+          voice: current.voice,
+          speed: speed,
+          volume: current.volume,
+        ),
+      ),
+      row<int>(
+        index: 2,
+        name: 'Volume',
+        icon: Icons.volume_up_outlined,
+        description: 'The volume of the speech alone: the films keep theirs.',
+        options: speechVolumes,
+        value: current.volume,
+        describe: (volume) => '$volume %',
+        apply: (volume) => VoiceOptions(
+          voice: current.voice,
+          speed: current.speed,
+          volume: volume,
+        ),
+      ),
+    ];
   }
 
   /// The panel of « Display and themes » (T22): one row per theme, by name. Enter switches the whole
@@ -489,7 +615,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     children: [
                       Icon(
                         Icons.check,
-                        size: _Measures.chevronSize,
+                        size: SettingRow.chevronSize,
                         color: color(ColorRole.accent),
                       ),
                       const SizedBox(width: SettingRow.gap),
@@ -506,7 +632,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ],
         if (error != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(icon: Icons.error_outline, text: error),
+          StatusLine(icon: Icons.error_outline, text: error),
         ],
       ],
     );
@@ -600,7 +726,7 @@ class _SettingsPageState extends State<SettingsPage> {
             // Under the rows, next to the focus: the preview may be out of sight.
             if (error != null) ...[
               const SizedBox(height: SettingRow.gap + SettingRow.gap),
-              _Status(icon: Icons.error_outline, text: error),
+              StatusLine(icon: Icons.error_outline, text: error),
             ],
             const SizedBox(height: _Measures.sectionGap),
             const Eyebrow('Preview'),
@@ -639,7 +765,7 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Add or remove a folder or a network share.',
           trailing: Icon(
             Icons.chevron_right,
-            size: _Measures.chevronSize,
+            size: SettingRow.chevronSize,
             color: DvlTheme.of(context).color(ColorRole.text),
           ),
           onPressed: _openSources,
@@ -666,7 +792,7 @@ class _SettingsPageState extends State<SettingsPage> {
           description: 'Show a code and a QR code for the phone app.',
           trailing: Icon(
             Icons.chevron_right,
-            size: _Measures.chevronSize,
+            size: SettingRow.chevronSize,
             color: color(ColorRole.text),
           ),
           onPressed: _pairPhone,
@@ -675,7 +801,7 @@ class _SettingsPageState extends State<SettingsPage> {
         const Eyebrow('Paired phones'),
         const SizedBox(height: SettingRow.gap + SettingRow.gap),
         if (_loadError != null) ...[
-          _Status(icon: Icons.error_outline, text: _loadError!),
+          StatusLine(icon: Icons.error_outline, text: _loadError!),
           const SizedBox(height: SettingRow.gap),
           SettingRow(
             node: _retryNode,
@@ -690,7 +816,10 @@ class _SettingsPageState extends State<SettingsPage> {
             child: LoadingSign('Loading the paired phones'),
           )
         else if (devices.isEmpty)
-          const _Status(icon: Icons.phonelink_off, text: 'No phone is paired.')
+          const StatusLine(
+            icon: Icons.phonelink_off,
+            text: 'No phone is paired.',
+          )
         else
           for (final (i, device) in devices.indexed) ...[
             if (device != devices.first) const SizedBox(height: SettingRow.gap),
@@ -709,7 +838,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Icon(
                     Icons.phonelink_erase,
-                    size: _Measures.chevronSize,
+                    size: SettingRow.chevronSize,
                     color: color(ColorRole.text),
                   ),
                   const SizedBox(width: SettingRow.gap),
@@ -721,51 +850,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         if (_notice != null) ...[
           const SizedBox(height: _Measures.sectionGap),
-          _Status(
+          StatusLine(
             icon: _refused ? Icons.error_outline : Icons.check_circle_outline,
             text: _notice!,
           ),
         ],
-      ],
-    );
-  }
-}
-
-/// Saves of one setting, one after the other: the daemon keeps the last choice, as the screen shows it.
-class _Saves {
-  var _choice = 0;
-  Future<void> _last = Future.value();
-
-  /// Runs [save] once the saves before it are done. Gives the daemon's reason when it refuses the
-  /// latest choice; null when it saved it, and for a choice already replaced (its refusal is not news).
-  Future<String?> run(Future<void> Function() save) async {
-    final choice = ++_choice;
-    final running = _last.then((_) => save());
-    _last = running.then<void>((_) {}, onError: (_) {});
-    try {
-      await running;
-      return null;
-    } on DaemonException catch (e) {
-      return choice == _choice ? e.message : null;
-    }
-  }
-}
-
-/// A line of text with its icon, so a state is never shown by colour alone.
-class _Status extends StatelessWidget {
-  const _Status({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = DvlTheme.of(context).text.body;
-    return Row(
-      children: [
-        Icon(icon, size: _Measures.chevronSize, color: style.color),
-        const SizedBox(width: SettingRow.gap),
-        Expanded(child: Text(text, style: style)),
       ],
     );
   }

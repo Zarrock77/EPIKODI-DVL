@@ -15,6 +15,7 @@ class SeriesPage {
     required this.total,
     required this.limit,
     required this.offset,
+    required this.attribution,
   });
 
   factory SeriesPage.fromJson(Map<String, Object?> json) =>
@@ -24,6 +25,7 @@ class SeriesPage {
   final int total;
   final int limit;
   final int offset;
+  final String? attribution;
 
   Map<String, Object?> toJson() => _$SeriesPageToJson(this);
 }

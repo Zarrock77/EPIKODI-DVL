@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The desktop app is the living-room screen of the media center. In this POC it does eleven things:
+The desktop app is the living-room screen of the media center. In this POC it does twelve things:
 
 - it starts full screen, and every screen is driven with the arrows, Enter and Back (no mouse);
 - it opens on « Who is watching? »: the profile chosen becomes the active one on the daemon, and
@@ -10,8 +10,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
 - then on the app shell: a menu of the sections, a header with the clock and the active profile,
   and the open section ([app-shell.md](app-shell.md));
 - its home screen shows what the active profile can continue watching, resumed where it stopped or
-  started over ([resume-choice.md](resume-choice.md)), what entered the library last, and a row per
-  section that opens it ([home-screen.md](home-screen.md));
+  started over ([resume-choice.md](resume-choice.md)), what entered the library last, the cards of
+  the extensions, and a row per section that opens it ([home-screen.md](home-screen.md));
 - it shows the movies and the series of the daemon's catalogue as poster grids, loaded page by page
   ([library-and-player.md](library-and-player.md)), the page of a movie with its details and « Play »
   or « Resume » ([detail-pages.md](detail-pages.md)), and a series by season and episode
@@ -19,6 +19,8 @@ The desktop app is the living-room screen of the media center. In this POC it do
   profile ([watch-marks.md](watch-marks.md));
 - its Settings screen pairs and revokes phones, opens the sources, and switches the theme at once,
   saved per profile ([settings.md](settings.md), [themes.md](themes.md));
+- it lists the installed extensions with their state, and changes the settings of one with the
+  keyboard ([extensions.md](extensions.md));
 - it adds a local folder (picked with the arrows) or a WebDAV share as a source, and removes one
   ([sources.md](sources.md));
 - it plays a media item full screen with `media_kit` (libmpv): MP4, MKV and WebM checked, controls
@@ -47,6 +49,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/app_shell.dart` | `AppShell`: the menu, the header, the open section and the key hint bar; `ShellSection` |
 | `lib/home_section.dart` | `HomeSection`: the home screen, its rows, how they are read, and the arrows between them |
+| `lib/widget_band.dart` | `WidgetBand`: the cards of the extensions on Home, their blocks, what fits, their focus and spoken text; `widgetIcon`, `widgetSpoken` (see [home-screen.md](home-screen.md#the-widget-slot)) |
 | `lib/poster_row.dart` | `PosterRow`: a row of posters with its title, count and the entry to its section (`RowLink`), or its loading, empty or error state (`RowContent`) |
 | `lib/library_section.dart` | `LibrarySection`: the Movies or Series section, its loading, indexing, empty and error states; `SourcesChanged` |
 | `lib/poster_grid.dart` | `PosterGrid`: the poster grid, its pages and its keys; the posters (`Poster`, `PosterCell`), also used by the rows |
@@ -56,13 +59,13 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/watch_marks.dart` | `WatchBadge` and `WatchBar` (the « Started » and « Watched » marks), `WatchState`, the spoken state and the written durations |
 | `lib/canvas.dart` | `TvCanvas`: lays the app out on the 1920 × 1080 canvas and scales it to the screen (see [default-theme.md](default-theme.md#scale)) |
 | `lib/theme.dart` | `DvlTheme` with its colour roles, text styles, focus ring and motion; the theme files and the theme shown (see [themes.md](themes.md), [default-theme.md](default-theme.md)) |
-| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`), `showDvlDialog` and `LoadingSign`, which follow « Reduce animations » |
+| `lib/components.dart` | Parts shared by the screens: `ScreenTitle`, `Eyebrow` (a section title), `DvlButton` (ui-spec 6.2, standard or `compact`), `ErrorAlert`, `DvlChip`, the value picker (`ValuePicker`, `PickerChoices`, `adjustShortcuts`), `showDvlDialog` and `LoadingSign`, which follow « Reduce animations » |
 | `lib/subtitle_loader.dart` | `SubtitleLoader`: applies a choice of subtitles to libmpv and knows which files it loaded or could not load, apart from the page and libmpv so it is tested |
 | `lib/subtitle_style.dart` | `SubtitleStyle` (size, colour, background, delay) and its choices, `SubtitleStyleSelection` (the style of the active profile), `SubtitleBox` (the subtitles as drawn), the delay in words |
 | `lib/profiles_page.dart` | `ProfileGate` (« Who is watching? », then the app shell) and `ProfilesPage`, with its manage mode and « Quit DVL? » (see [profiles.md](profiles.md)) |
 | `lib/profile_code.dart` | `CodeField` (one box per digit) and `ProfileCodePage`, the code asked to leave a child profile; `withProfileCode` sends a request that may need it |
 | `lib/profile_form.dart` | `ProfileFormPage`: name, avatar picker, child profile (maximum rating, code), save, delete after a confirmation |
-| `lib/setting_row.dart` | `SettingRow` and `SettingSwitch` (ui-spec 6.8): the rows of the settings and of the profile form |
+| `lib/setting_row.dart` | `SettingRow` and `SettingSwitch` (ui-spec 6.8: a link, a switch or a value picker), `StatusLine`, `SettingSaves` (the saves of one setting, in order): the rows of the settings, of the profile form and of the extension pages |
 | `lib/profile_avatar.dart` | `ProfileAvatar`: the SVG image of the daemon, or the initial of the name |
 | `lib/sources_page.dart` | Sources page, the add steps, the folder picker, the network share form (see [sources.md](sources.md)) |
 | `lib/focus_navigation.dart` | `FocusNavigation`: the keys shared by every screen (Back, arrows out of text fields and sliders, a held Enter or Back that acts once), `BackIntent`, `BackAction` |
@@ -75,18 +78,22 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/speech.dart` | `BuiltInSpeech`: the built-in speech synthesis that reads the focus and the announcements on every screen; `announce`; the voices of Linux and Windows (see [screen-reader-check.md](screen-reader-check.md#built-in-speech-synthesis)) |
 | `lib/device_settings.dart` | `DeviceSettings`: the settings of this device (the speech, « Reduce animations »), in a file of the user's configuration folder, `DeviceSettingsScope`, and `ReduceAnimations` that applies the second one to the app |
 | `lib/settings_page.dart` | `SettingsPage`: the settings screen (tab list and panel); « Accessibility » turns the built-in speech and « Reduce animations » on or off; « Subtitles » sets the subtitle style of the profile; « Display and themes » its theme; « Devices and remote » pairs a phone, lists `GET /devices` and revokes a phone (`DELETE /devices/{id}`) after a confirmation; « Sources » opens the sources page |
+| `lib/extensions_section.dart` | `ExtensionsSection`: the installed extensions; `ExtensionPage`: the page of one, its settings changed with the keyboard (see [extensions.md](extensions.md)) |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
-| `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
+| `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory and their posters served on this machine, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/semantics_check.dart` | `expectReadableFocus`: the check of the semantics tree that the test of every screen runs (see [accessibility.md](accessibility.md#checked-by-the-tests)) |
-| `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones), the TV canvas, `pumpApp`, a fake player link |
+| `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones, extensions and their cards), the TV canvas, `pumpApp`, a fake player link |
+| `test/home_widgets_test.dart` | The cards of the extensions on Home: place, blocks, keys, a button, out of date, a refresh, 150 % text |
 | `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
+| `test/fake_images.dart` | The poster images of the widget tests (`FakeImages`): served, missing or held, with no request outside |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
 | `test/poster_grid_test.dart` | Widget tests of the poster grid alone: answers after a new read, the focus, the failed page, the states of a poster and the contrast of their marks |
+| `test/poster_image_test.dart` | The image of a poster: the token, the size decoded, the gradient while it loads, without one or when it fails, the contrast of the title over a white one |
 | `test/detail_page_test.dart` | Widget tests of the movie page: with and without metadata, each state, back from the player, 150 % text, errors, speech |
 | `test/series_page_test.dart` | Widget tests of the series page, its episodes and their states |
 | `test/resume_dialog_test.dart` | Widget tests of the resume dialog: when it asks, each button, Cancel and Back, names, speech, 150 % text |
@@ -105,9 +112,10 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
-| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices |
+| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices, extensions, their settings and their cards |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
 | `test/settings_page_test.dart` | The settings screen with a fake client: the Speech and « Reduce animations » switches, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
+| `test/extensions_section_test.dart` | The Extensions section and the page of an extension with a fake client: states, the loading with « Reduce animations », each kind of setting, a refusal, the focus, labels, 150 % text |
 | `test/speech_test.dart` | The built-in speech: what it says for each role and state, an error with its button, a volume from the phone, silence when it is off |
 | `test/reduce_animations_test.dart` | « Reduce animations » over the whole app: nothing moves after a key, the page fade without it, the loading sign, the speech |
 | `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, the other setting kept, an unreadable file, the path of the file |
@@ -157,7 +165,7 @@ Platform folders (`windows/`, `linux/`) are the standard Flutter runners and are
 | Page | What is in it |
 |---|---|
 | [app-shell.md](app-shell.md) | The frame of every screen: menu, header, sections, keys, focus memory, key hint bar |
-| [home-screen.md](home-screen.md) | The home screen: its seven rows, their states, keys and labels, and the slot of the extension widgets |
+| [home-screen.md](home-screen.md) | The home screen: its seven rows, their states, keys and labels, and the cards of the extensions |
 | [daemon-connection.md](daemon-connection.md) | The HTTP client and how the app starts and stops its daemon |
 | [profiles.md](profiles.md) | « Who is watching? », the manage mode, the profile form and the avatars |
 | [library-and-player.md](library-and-player.md) | The Movies and Series sections: states, the poster grid, its keys and labels, playing a movie |

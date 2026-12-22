@@ -279,8 +279,9 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_permissions.py`: the API permission by permission, with one Deno extension
   (`tests/extensions/probe/`) installed with other permissions and another type each time. Each method is
   accepted with its permission and refused with `-32001` without it; each extension gets exactly the
-  messages of its type and permissions; a child profile hides titles from an extension that runs; an
-  extension that holds its process does not delay the start, the calls, the events nor the card of
+  messages of its type and permissions, checked on what is written to it, and one that starts during a film
+  is told what plays only with `playback.read`; a child profile hides titles from an extension that runs;
+  an extension that holds its process does not delay the start, the calls, the events nor the card of
   another. **A new method or message goes in its `CALLS` or `SENT` table**, with the permission it
   needs: the tests fail until it is there. To run it alone:
   `uv run pytest tests/test_extension_permissions.py`.

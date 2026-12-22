@@ -42,6 +42,7 @@ Future<void> openShell(
   WidgetTester tester, {
   List<String>? spoken,
   FakeClient? client,
+  bool reduceAnimations = false,
 }) async {
   // The active profile is chosen first: the shell opens after « Who is watching? ».
   await pumpApp(
@@ -49,7 +50,10 @@ Future<void> openShell(
     SalonApp(
       client: client ?? libraryClient(),
       speak: spoken == null ? null : (text) async => spoken.add(text),
-      settings: DeviceSettings(speech: spoken != null),
+      settings: DeviceSettings(
+        speech: spoken != null,
+        reduceAnimations: reduceAnimations,
+      ),
     ),
   );
   await backToMenu(tester);
@@ -156,7 +160,14 @@ void main() {
         } else {
           // The title of the empty section, next to its menu entry.
           expect(find.text(section.label), findsNWidgets(2));
-          expect(find.text('Not available yet'), findsOneWidget);
+          expect(
+            find.text(
+              section == ShellSection.extensions
+                  ? 'No extension installed'
+                  : 'Not available yet',
+            ),
+            findsOneWidget,
+          );
           // Nothing to focus in it: the focus stays on its entry.
           expect(focusedLabel(), 'Menu: ${section.label}');
         }

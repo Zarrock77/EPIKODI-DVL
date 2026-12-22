@@ -120,8 +120,10 @@ def test_files_to_review(client):
 
 def test_empty_library():
     client = authed(create_app(LOCAL))
-    for route in ("/movies", "/series", "/media"):
-        assert client.get(route).json() == {"items": [], "total": 0, "limit": 50, "offset": 0}
+    empty = {"items": [], "total": 0, "limit": 50, "offset": 0}
+    assert client.get("/media").json() == empty
+    for route in ("/movies", "/series"):
+        assert client.get(route).json() == {**empty, "attribution": None}
 
 
 def test_a_device_token_may_read_and_no_token_is_refused():

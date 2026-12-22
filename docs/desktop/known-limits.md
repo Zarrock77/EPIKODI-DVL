@@ -7,25 +7,25 @@ Notes written in the code (`shortcut:`):
 - `pubspec.yaml`: `media_kit_video` is overridden by an unmerged fork pinned to a commit
   ([media-kit#1466](https://github.com/media-kit/media-kit/pull/1466)), without which Linux draws
   the video on the CPU. Remove it once a release contains the fix ([playback-measurements.md](playback-measurements.md)).
-- `poster_grid.dart` (`Poster`): the posters of the grids and rows show no image yet, though the
-  daemon serves them (#279; the [detail pages](detail-pages.md) do); every
-  item has the same gradient, without the item colour and the « motif » circle of ui-spec 6.6
-  ([default-theme.md](default-theme.md#known-limits)).
+- `poster_grid.dart` (`Poster`): without an image every item has the same gradient, without the item
+  colour and the « motif » circle of ui-spec 6.6 ([default-theme.md](default-theme.md#known-limits)).
 - `watch_marks.dart` (`WatchState`): the badge says « Started » where ui-spec has « En cours »: in
   English, « In progress » does not fit a poster at the size of the spec. The spoken label says
   « in progress » ([watch-marks.md](watch-marks.md)).
 - `poster_grid.dart` (`_Gradient`): the gradients of a poster are images made at the size of the
   canvas and stretched with the layout, so on a screen at pixel ratio 2 (a 4K TV scaled) they are
   drawn from a half-size image; a gradient that smooth shows no difference, not checked on such a
-  screen. The scrolling of 1000 posters was measured on Windows only, without images
-  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux and with the images of
-  the daemon (#279).
+  screen. The scrolling of 1000 posters was measured on Windows only
+  ([grid-measurements.md](grid-measurements.md)): to measure again on Linux.
 - `series_page.dart`: the page opens on the first season, even when the episode to continue is in
   another one. The runtime of an episode is not in the catalogue ([series-page.md](series-page.md)).
 - `detail_page.dart`: the pages cover the menu of the app shell.
 
 Limits found by reading the code (not marked in the code yet):
 
+- The thumbnails of the daemon are 185 px wide (TMDB `w185`): on a 4K screen a poster is drawn about
+  350 px wide, from an image enlarged twice. The large image (780 px) would be sharp, for about
+  four times the memory.
 - Playback started by a daemon `play` command opens the URL the daemon sent, without the Bearer
   header (only playback started from the library sends it). If the daemon sends its own stream
   route, it will answer 401 until `PlayerPage` gets the headers there too.
@@ -83,9 +83,13 @@ Limits found by reading the code (not marked in the code yet):
   and subtitle tracks.
 - A response that is not JSON, or does not have the expected shape, is not turned into a
   `DaemonException`: a library section only catches that type, so it can stay in its loading state.
-- The grids read the catalogue when their section is first opened, after a source is added or removed
-  in the app, and when an index they saw running ends. An index started elsewhere (from the phone)
-  shows at the next of these; there is no refresh key.
+- The grids read the catalogue when their section is first opened, after a source is added, removed or
+  scanned again in the app, and when an index or an enrichment they saw running ends. An index started
+  elsewhere (with another client of the daemon) shows at the next of these; there is no refresh key.
+- Sources page: nothing says which files were not found on TMDB, and the state of a run that could not
+  reach TMDB is lost when the daemon restarts (a missing token is still told). The TMDB token cannot be
+  typed in the app ([how to set it](../user/film-information.md)). A source is never scanned on a
+  schedule.
 - Automatic hiding of the player overlay:
   - Windows reports neither a screen reader nor the animation setting to Flutter, and Linux only the
     animation setting. A screen reader is therefore guessed from the semantics, which Flutter turns on
@@ -109,6 +113,8 @@ Limits found by reading the code (not marked in the code yet):
     file with that flag was played by hand: that mark is checked by widget tests only. The rest of the
     panel was checked by hand on Windows on 2026-12-05, with `test5.mkv` (audio and embedded subtitle
     tracks, delay) and Tears of Steel (its two `.srt` files).
+  - « External file » compares the words of the rows (#452): a subtitle file whose language is unknown
+    is written with its file name, so it never gets it, even when a track of the media is the same.
   - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
     of the media, under its file name.
   - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws
@@ -146,6 +152,14 @@ Limits found by reading the code (not marked in the code yet):
   reads an element when the focus reaches it, not when its state changes under the focus: Enter on
   a chip (« Show the password », what a share holds) is silent, where a screen reader may say the
   new state. Heard through the app on Windows only, not on Linux (#399).
+- At 150 % text, the tab list of Settings overflows its bottom by 69 px in the widget tests, whose
+  font draws each letter as a square; not checked on a screen (found by #451, already on `dev`).
+- Voice, speed and volume of the built-in speech (#450): on Windows, only the voices `System.Speech`
+  lists (not the newer ones such as Mark); the speeds and volumes were checked by the silent test of
+  the voice process, not by ear on each voice. On Linux, **nothing was run**: the `spd-say` options,
+  the format of its list of voices and the rates of each speed come from its manual and from the
+  espeak-ng module, and the list may be long (each module lists its own voices). 100 % gives no
+  `--volume`, so it stays the volume of the system even when speech-dispatcher is set up otherwise.
 - At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
   test of the detail page, which checks its page alone).
 - Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since
@@ -175,20 +189,25 @@ counting the pictures drawn after a key. Not on Linux, nor on a TV, nor over a f
 Notes written in the code (`shortcut:`):
 
 - `home_section.dart`: the daemon publishes no event for the end of an index nor for a profile
-  change, so Home follows the index progress itself (one reading per second while it runs), and
+  change, so Home follows the progress of the index and of the enrichment itself (one reading per second while it runs), and
   only after a source changed in the app: an index running when the app starts is not followed.
 - `resume_dialog.dart`: the buttons of the resume dialog are 68 high, not the 64 of a dialog
   ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `home_section.dart`: the slot of the extension widgets is only a place and measures in
-  [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
+- `home_section.dart`: the cards of the extensions are read when Home is shown and after one of their
+  actions, not when the daemon publishes `widget.changed`: the app listens to no event of
+  `/ws/events` yet (#475). A card that changes while Home stays on screen (its refresh, a change of
+  its settings) shows at the next reading ([home-screen.md](home-screen.md#the-widget-slot)).
+- `home_section.dart`: a daemon that does not answer `GET /widgets` is not said on screen; the cards
+  shown stay.
 
 Limits found by reading the code:
 
 - The count of « Continue watching » and « Recently added » is the number of their posters (20 at
   most), not the total the daemon knows; Movies and Series show the total of the section.
-- The rows of Music, Podcasts and Extensions lead to sections that only say « Not available yet ».
+- The rows of Music and Podcasts lead to sections that only say « Not available yet »; the row of
+  Extensions leads to the list of the installed extensions ([extensions.md](extensions.md)).
 - The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
   grid does.
 - The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
@@ -237,6 +256,15 @@ Limits found by reading the code:
 - The avatar images are fetched again at each start (no disk cache), from the daemon on the same
   machine; an image that cannot be loaded shows the initial.
 - Not checked by hand with NVDA or Orca yet, nor on a TV.
+
+## Extensions
+
+Notes written in `lib/extensions_section.dart` (`shortcut:`), details in
+[extensions.md](extensions.md#known-limits):
+
+- The section only lists the installed extensions: installing, removing, starting and stopping one
+  are not on the screen yet.
+- A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
 
 ## App shell
 

@@ -78,6 +78,7 @@ def test_the_snapshot_follows_each_state(client):
                 "duration_ms": 464000,
                 "playing": True,
                 "tracks": None,
+                "artwork": None,
             }
             assert snapshot() == {**NO_PLAYER, "player_connected": True, "playback": playing, "queue": SPRING_QUEUE}
 
@@ -109,7 +110,7 @@ def test_a_whole_playback_gives_its_events_in_order_without_a_gap(client):
     assert [m["seq"] for m in received] == list(range(first + 1, first + 12))
     assert [_without_seq(m) for m in received] == [
         {"type": "player.connected"},
-        {"type": "playback.started", "media_id": "42", "title": "Spring", "kind": "movie", "duration_ms": 464000},
+        {"type": "playback.started", **{k: v for k, v in STARTED.items() if k != "type"}, "artwork": None},
         {"type": "queue", **SPRING_QUEUE},
         {"type": "playback.position", "position_ms": 1000, "duration_ms": 464000},
         {"type": "playback.paused", "position_ms": 1500},
@@ -170,6 +171,7 @@ def test_a_new_media_stops_the_one_that_played(client):
                     "title": "Sintel",
                     "kind": "movie",
                     "duration_ms": 464000,
+                    "artwork": None,
                 },
                 {"type": "queue", "items": [{"media_id": "7", "title": "Sintel"}], "index": 0},
             ]

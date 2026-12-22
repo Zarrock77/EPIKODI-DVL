@@ -2,8 +2,9 @@
 tests/extensions/probe/, installed with other permissions and another type in each test.
 
 `CALLS` holds every method an extension can call, `SENT` every message the daemon sends to an extension. A
-new one belongs there: the first two tests fail until it is listed. What `storage` and `network:<host>` give
-is checked by Deno itself: test_extension_runtime.py and test_extension_lifecycle.py.
+new one belongs there: the first test fails for a method, and for a message the second one when its name is
+written in the call, the test of the messages in the daemon whatever its form. What `storage` and
+`network:<host>` give is checked by Deno itself: test_extension_runtime.py and test_extension_lifecycle.py.
 """
 
 import ast
@@ -166,6 +167,16 @@ def test_each_extension_gets_only_the_messages_of_its_type_and_permissions(tmp_p
             managers.append(self)
 
     monkeypatch.setattr(app_module, "ExtensionManager", Kept)
+    # What is really written to each extension: the probe notes only the messages it knows.
+    sent: dict[str, set[str]] = {}
+    send = rpc.Channel._send
+
+    async def spy(channel: rpc.Channel, message: dict, timeout: float | None = None) -> None:
+        if "method" in message:
+            sent.setdefault(channel.extension_id, set()).add(message["method"])
+        await send(channel, message, timeout)
+
+    monkeypatch.setattr(rpc.Channel, "_send", spy)
     share = flat_share("Films/Nothing Like It 2001.mkv")  # no TMDB here: the extensions are asked for it
     app = create_app(LOCAL, db_path=tmp_path / "data" / "mediad.db", deno=deno, webdav_transport=share)
     [manager] = managers
@@ -216,6 +227,35 @@ def test_each_extension_gets_only_the_messages_of_its_type_and_permissions(tmp_p
         # Every message that must come came; then nothing else did, to any of them.
         until(lambda: all(asked(e) >= expected(e) for e in installed))
         assert {e: asked(e) for e in installed} == {e: expected(e) for e in installed}
+        assert {e: sent[e] - {"asked"} for e in installed} == {e: expected(e) for e in installed}
+
+
+def test_an_extension_that_starts_during_a_film_is_told_only_with_playback_read(tmp_path, deno):
+    playing = Playback(media_id="1", title="Alien", kind="movie", duration_ms=60, position_ms=10, playing=False)
+
+    async def main():
+        db = open_database(None)
+        manager = ExtensionManager(db, tmp_path, deno, lambda *_, **__: None, playing=lambda: playing)
+
+        async def install(name: str, permissions: list[str]) -> str:
+            package = pack(tmp_path, "probe", id=f"org.dvl.test.{name}", permissions=permissions)
+            return (await manager.install(package, permissions))["id"]
+
+        try:
+            deaf = await install("deaf", all_but("playback.read"))
+            reader = await install("reader", ["playback.read"])
+            told = ["initialize", "playback.started", "playback.paused"]
+            for _ in range(500):  # the messages are written by another task
+                if await manager.call(reader, "asked") == told:
+                    break
+                await asyncio.sleep(0.02)
+            assert await manager.call(reader, "asked") == told
+            assert await manager.call(deaf, "asked") == ["initialize"]
+        finally:
+            await manager.shutdown()
+            db.close()
+
+    asyncio.run(main())
 
 
 # A child profile

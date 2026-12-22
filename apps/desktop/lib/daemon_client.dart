@@ -58,12 +58,36 @@ class Source {
 
 /// Where the index of a source stands (`GET /sources/{id}/index`).
 class IndexProgress {
-  const IndexProgress(this.state, {this.found = 0, this.error});
+  const IndexProgress(
+    this.state, {
+    this.found = 0,
+    this.error,
+    this.enrichment = const Enrichment('idle'),
+  });
 
   /// `idle`, `running`, `done` or `failed`.
   final String state;
   final int found;
   final String? error;
+
+  /// While the index runs, where the one of the run before ended.
+  final Enrichment enrichment;
+
+  bool get indexing => state == 'running';
+
+  /// The information and the posters are being fetched: it starts once the index is done.
+  bool get enriching => !indexing && enrichment.state == 'running';
+}
+
+/// Where the information that follows an index stands (synopses, posters...).
+class Enrichment {
+  const Enrichment(this.state, {this.left = 0});
+
+  /// `idle`, `running`, `done`, `no_token`, `unavailable` or `failed`.
+  final String state;
+
+  /// The titles and the seasons still to look up.
+  final int left;
 }
 
 /// A folder of the daemon's machine, as the folder picker lists it.
@@ -139,6 +163,7 @@ class CatalogueItem {
     this.streamUrl,
     this.addedAt,
     this.progress = WatchProgress.none,
+    this.poster,
   });
 
   /// The movie id or the series id.
@@ -155,6 +180,9 @@ class CatalogueItem {
 
   /// Of a movie; [WatchProgress.none] for a series.
   final WatchProgress progress;
+
+  /// The absolute URL of the thumbnail the daemon keeps; null when it has none.
+  final String? poster;
 }
 
 /// A movie or an episode the active profile stopped in the middle of (`GET /continue-watching`).
@@ -169,6 +197,7 @@ class ResumeEntry {
     required this.streamUrl,
     required this.resumeAt,
     this.duration,
+    this.poster,
   });
 
   /// The title of the movie, or of the series of the episode.
@@ -192,6 +221,10 @@ class ResumeEntry {
   /// The duration the player reported; null when it reported none.
   final Duration? duration;
 
+  /// The absolute URL of the thumbnail of the movie, or of the series of the episode; null when the
+  /// daemon has none.
+  final String? poster;
+
   bool get isEpisode => episode != null;
 
   WatchProgress get watch =>
@@ -204,12 +237,22 @@ class ResumeEntry {
   double? get progress => watch.part;
 }
 
-/// One page of a catalogue list: [items] from the offset asked, out of [total].
+/// What the active profile can continue, and the TMDB notice when it carries TMDB data.
+class ResumeList {
+  const ResumeList(this.items, {this.attribution});
+
+  final List<ResumeEntry> items;
+  final String? attribution;
+}
+
+/// One page of a catalogue list: [items] from the offset asked, out of [total], and the TMDB notice
+/// when one of them carries TMDB data.
 class CataloguePage {
-  const CataloguePage(this.items, this.total);
+  const CataloguePage(this.items, this.total, {this.attribution});
 
   final List<CatalogueItem> items;
   final int total;
+  final String? attribution;
 }
 
 /// A season of a series, in a [SeriesDetail].
@@ -465,6 +508,72 @@ class SubtitleFile {
   final bool hearingImpaired;
 }
 
+/// The home-screen card of a running extension (`GET /widgets`, ADR 0006 section 5): its [blocks],
+/// from top to bottom. [stale]: the extension's last answer failed, these are the blocks before it.
+class HomeWidget {
+  const HomeWidget({
+    required this.extensionId,
+    required this.name,
+    required this.blocks,
+    this.stale = false,
+  });
+
+  factory HomeWidget.from(api.WidgetOut w, String Function(String) absolute) =>
+      HomeWidget(
+        extensionId: w.extensionId,
+        name: w.name,
+        stale: w.stale,
+        blocks: [
+          for (final b in w.blocks)
+            WidgetBlock(
+              type: b.type.json ?? '',
+              style: b.style?.json,
+              text: b.text,
+              icon: b.name,
+              label: b.label,
+              imageUrl: b.url == null ? null : absolute(b.url!),
+              value: b.value,
+              unit: b.unit,
+              actionId: b.id,
+            ),
+        ],
+      );
+
+  final String extensionId;
+
+  /// The name of the extension.
+  final String name;
+  final List<WidgetBlock> blocks;
+  final bool stale;
+}
+
+/// A block of a [HomeWidget]: the fields of its [type] are set. `text` has [style] and [text];
+/// `icon` has [icon] (a name of ui-spec 5) and [label]; `image` has [imageUrl] and [label]; `value`
+/// has [label], [value] and maybe [unit]; `action` has [actionId] and [label].
+class WidgetBlock {
+  const WidgetBlock({
+    required this.type,
+    this.style,
+    this.text,
+    this.icon,
+    this.label,
+    this.imageUrl,
+    this.value,
+    this.unit,
+    this.actionId,
+  });
+
+  final String type;
+  final String? style;
+  final String? text;
+  final String? icon;
+  final String? label;
+  final String? imageUrl;
+  final String? value;
+  final String? unit;
+  final String? actionId;
+}
+
 /// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
 class AvatarChoice {
   const AvatarChoice(this.name, this.label, this.url);
@@ -477,6 +586,62 @@ class AvatarChoice {
 
   /// The image, relative to the daemon, as it returned it.
   final String url;
+}
+
+/// An installed extension (`GET /extensions`).
+class InstalledExtension {
+  const InstalledExtension(this.id, this.name, this.version, this.state);
+
+  factory InstalledExtension.from(api.ExtensionOut e) =>
+      InstalledExtension(e.id, e.name, e.version, e.state.json ?? '');
+
+  final String id;
+  final String name;
+  final String version;
+
+  /// `installed`, `running`, `stopped` or `failed`; empty for a state this app does not know.
+  final String state;
+}
+
+/// A setting of an extension (`GET /extensions/{id}/settings`), with the value it has now.
+class ExtensionSetting {
+  const ExtensionSetting({
+    required this.id,
+    required this.type,
+    required this.label,
+    required this.value,
+    this.min,
+    this.max,
+    this.choices = const [],
+  });
+
+  factory ExtensionSetting.from(api.ExtensionSetting s) => ExtensionSetting(
+    id: s.id,
+    type: s.type.json ?? '',
+    label: s.label,
+    value: s.value is num ? (s.value as num).toDouble() : '${s.value}',
+    min: s.min?.toDouble(),
+    max: s.max?.toDouble(),
+    choices: [for (final c in s.choices) (c.value, c.label)],
+  );
+
+  final String id;
+
+  /// `text`, `number` or `choice`.
+  final String type;
+
+  /// Written by the author of the extension: shown as plain text.
+  final String label;
+
+  /// A [double] for a `number`, a [String] for a `text` or a `choice`.
+  final Object value;
+
+  /// The bounds of a `number`, null when there is none.
+  final double? min;
+  final double? max;
+
+  /// The choices of a `choice` as `(value, label)`, in the order of the manifest.
+  final List<(String, String)> choices;
 }
 
 abstract class DaemonClient {
@@ -503,7 +668,7 @@ abstract class DaemonClient {
 
   /// What the active profile stopped in the middle of, the last saved first, [limit] at most. Before
   /// the TV chose a profile: a [DaemonException] with the code `no_active_profile`.
-  Future<List<ResumeEntry>> continueWatching({required int limit});
+  Future<ResumeList> continueWatching({required int limit});
 
   /// One movie, with what TMDB gave about it.
   Future<MovieDetail> movieDetail(int movieId);
@@ -538,6 +703,10 @@ abstract class DaemonClient {
     String? password,
   });
   Future<void> removeSource(String id);
+
+  /// Scans a source again (`POST /sources/{id}/index`); the answer comes at once, the scan runs on the
+  /// daemon. A [DaemonException] with the code `conflict` when a scan of this source already runs.
+  Future<IndexProgress> startIndex(String sourceId);
   Future<IndexProgress> indexProgress(String sourceId);
 
   /// The sub folders of the absolute [path] on the daemon's machine, or its roots when null.
@@ -585,6 +754,13 @@ abstract class DaemonClient {
   Future<void> deleteProfile(int id, {String? code});
   Future<List<AvatarChoice>> avatars();
 
+  /// The home-screen cards of the running extensions (`GET /widgets`).
+  Future<List<HomeWidget>> widgets();
+
+  /// Runs the action [actionId] of the card of [extensionId]; returns once the daemon asked the
+  /// extension for its card again, so [widgets] then gives the new one.
+  Future<void> runWidgetAction(String extensionId, String actionId);
+
   /// The subtitle files next to the video of library media [mediaId].
   Future<List<SubtitleFile>> subtitles(int mediaId);
 
@@ -600,6 +776,20 @@ abstract class DaemonClient {
 
   /// Saves [style] for profile [id]: its four `subtitle_*` keys, the other settings stay as they are.
   Future<void> saveSubtitleStyle(int id, SubtitleStyle style);
+
+  /// The installed extensions, by name.
+  Future<List<InstalledExtension>> extensions();
+
+  /// The settings of extension [id], in the order of its manifest.
+  Future<List<ExtensionSetting>> extensionSettings(String id);
+
+  /// Gives setting [settingId] of extension [id] the [value] (a [String] or a [double]); the other
+  /// settings stay as they are. Throws [DaemonException] with the daemon's reason when it refuses.
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  );
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -668,18 +858,23 @@ class HttpDaemonClient implements DaemonClient {
         order: newestFirst ? api.Order.desc : api.Order.asc,
       ),
     );
-    return CataloguePage([
-      for (final m in page.items)
-        CatalogueItem(
-          id: m.id,
-          title: m.title,
-          year: m.year,
-          mediaId: m.mediaId,
-          streamUrl: _absolute(m.streamUrl),
-          addedAt: DateTime.parse(m.addedAt),
-          progress: WatchProgress.from(m.progress),
-        ),
-    ], page.total);
+    return CataloguePage(
+      [
+        for (final m in page.items)
+          CatalogueItem(
+            id: m.id,
+            title: m.title,
+            year: m.year,
+            mediaId: m.mediaId,
+            streamUrl: _absolute(m.streamUrl),
+            addedAt: DateTime.parse(m.addedAt),
+            progress: WatchProgress.from(m.progress),
+            poster: _image(m.poster),
+          ),
+      ],
+      page.total,
+      attribution: page.attribution,
+    );
   }
 
   @override
@@ -696,23 +891,28 @@ class HttpDaemonClient implements DaemonClient {
         order: newestFirst ? api.Order.desc : api.Order.asc,
       ),
     );
-    return CataloguePage([
-      for (final s in page.items)
-        CatalogueItem(
-          id: s.id,
-          title: s.title,
-          year: s.year,
-          addedAt: DateTime.parse(s.addedAt),
-        ),
-    ], page.total);
+    return CataloguePage(
+      [
+        for (final s in page.items)
+          CatalogueItem(
+            id: s.id,
+            title: s.title,
+            year: s.year,
+            addedAt: DateTime.parse(s.addedAt),
+            poster: _image(s.poster),
+          ),
+      ],
+      page.total,
+      attribution: page.attribution,
+    );
   }
 
   @override
-  Future<List<ResumeEntry>> continueWatching({required int limit}) async {
+  Future<ResumeList> continueWatching({required int limit}) async {
     final page = await _send(
       () => _api.catalogue.continueWatching(limit: limit),
     );
-    return [
+    return ResumeList([
       for (final r in page.items)
         ResumeEntry(
           title: r.title,
@@ -725,8 +925,9 @@ class HttpDaemonClient implements DaemonClient {
           // Never null in this list: the daemon lists only the media with a resume point.
           resumeAt: Duration(milliseconds: r.progress.resumePositionMs ?? 0),
           duration: _milliseconds(r.progress.durationMs),
+          poster: _image(r.poster),
         ),
-    ];
+    ], attribution: page.attribution);
   }
 
   @override
@@ -879,10 +1080,23 @@ class HttpDaemonClient implements DaemonClient {
       _send(() => _api.sources.deleteSource(sourceId: id));
 
   @override
-  Future<IndexProgress> indexProgress(String sourceId) async {
-    final p = await _send(() => _api.sources.indexProgress(sourceId: sourceId));
-    return IndexProgress(p.state.json ?? '', found: p.found, error: p.error);
-  }
+  Future<IndexProgress> startIndex(String sourceId) async =>
+      _progress(await _send(() => _api.sources.startIndex(sourceId: sourceId)));
+
+  @override
+  Future<IndexProgress> indexProgress(String sourceId) async => _progress(
+    await _send(() => _api.sources.indexProgress(sourceId: sourceId)),
+  );
+
+  IndexProgress _progress(api.IndexProgress p) => IndexProgress(
+    p.state.json ?? '',
+    found: p.found,
+    error: p.error,
+    enrichment: Enrichment(
+      p.enrichment?.state.json ?? 'idle',
+      left: p.enrichment?.left ?? 0,
+    ),
+  );
 
   @override
   Future<FolderList> folders([String? path]) async {
@@ -993,6 +1207,20 @@ class HttpDaemonClient implements DaemonClient {
   ];
 
   @override
+  Future<List<HomeWidget>> widgets() async => [
+    for (final w in (await _send(_api.extensions.listWidgets)).items)
+      HomeWidget.from(w, _absolute),
+  ];
+
+  @override
+  Future<void> runWidgetAction(String extensionId, String actionId) => _send(
+    () => _api.extensions.runWidgetAction(
+      extensionId: extensionId,
+      actionId: actionId,
+    ),
+  );
+
+  @override
   Future<List<SubtitleFile>> subtitles(int mediaId) async => [
     for (final f in await _send(
       () => _api.catalogue.listSubtitles(mediaId: mediaId),
@@ -1043,6 +1271,32 @@ class HttpDaemonClient implements DaemonClient {
         'subtitle_background': style.background.hex,
         'subtitle_delay_ms': style.delay.inMilliseconds,
       },
+    ),
+  );
+
+  @override
+  Future<List<InstalledExtension>> extensions() async => [
+    for (final e in (await _send(_api.extensions.listExtensions)).items)
+      InstalledExtension.from(e),
+  ];
+
+  @override
+  Future<List<ExtensionSetting>> extensionSettings(String id) async => [
+    for (final s in (await _send(
+      () => _api.extensions.extensionSettings(extensionId: id),
+    )).items)
+      ExtensionSetting.from(s),
+  ];
+
+  @override
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  ) => _send(
+    () => _api.extensions.changeExtensionSettings(
+      extensionId: id,
+      body: {settingId: value},
     ),
   );
 

@@ -253,14 +253,21 @@ class SubtitleTracks {
 }
 
 /// What the panel writes and the screen reader says of a subtitle [file]: its language (else its file
-/// name), « External file », then « Forced » and « Hearing impaired » when the name says so.
-({String written, String spoken}) describeSubtitleFile(SubtitleFile file) {
-  final parts = [
-    languageName(file.language) ?? file.fileName,
-    'External file',
+/// name), then « Forced » and « Hearing impaired » when the name says so. « External file » comes
+/// after the language only when a track of the media would read the same ([inTheMedia], their
+/// written words): it tells the two apart, and is not said otherwise (#452).
+({String written, String spoken}) describeSubtitleFile(
+  SubtitleFile file, {
+  Set<String> inTheMedia = const {},
+}) {
+  final name = languageName(file.language) ?? file.fileName;
+  final flags = [
     if (file.forced) 'Forced',
     if (file.hearingImpaired) 'Hearing impaired',
   ];
+  final parts = inTheMedia.contains([name, ...flags].join(' · '))
+      ? [name, 'External file', ...flags]
+      : [name, ...flags];
   return (written: parts.join(' · '), spoken: parts.join(', '));
 }
 
@@ -271,7 +278,7 @@ Future<void> showTrackPanel(BuildContext context, WidgetBuilder builder) =>
 
 /// « Subtitles and audio » (T15), in two columns. Subtitles: « Off », the tracks inside the media, then
 /// the files next to the video. Audio: the audio tracks of the media. What plays is marked with a check.
-/// A choice calls [onSubtitles] or [onAudio] and is announced (« Subtitles: English, External file »,
+/// A choice calls [onSubtitles] or [onAudio] and is announced (« Subtitles: English »,
 /// « Audio: English, Audio description »); the panel stays open. A file that could not be loaded is
 /// announced so and marked on its row, and the check stays on what is shown. The focus starts on the
 /// subtitles shown, « Off » when there are none. Below the columns, the subtitle delay of this video, a
@@ -418,6 +425,10 @@ class TrackPanel extends StatelessWidget {
   List<Widget> _subtitleRows(BuildContext context, SubtitleTracks subtitles) {
     final shown = subtitles.selected;
     final count = 1 + subtitles.embedded.length + subtitles.files.length;
+    final inTheMedia = {
+      for (final (index, track) in subtitles.embedded.indexed)
+        describeEmbeddedSubtitles(track, index + 1).written,
+    };
     var position = 0;
     Widget row({
       required Key key,
@@ -456,7 +467,7 @@ class TrackPanel extends StatelessWidget {
       for (final file in subtitles.files)
         row(
           key: ValueKey('subtitle file ${file.id}'),
-          words: describeSubtitleFile(file),
+          words: describeSubtitleFile(file, inTheMedia: inTheMedia),
           selected: shown is ExternalSubtitles && shown.file.id == file.id,
           choice: ExternalSubtitles(file),
           failed: subtitles.failed.contains(file.id),
