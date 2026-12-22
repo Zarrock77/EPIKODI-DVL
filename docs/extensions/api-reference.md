@@ -182,6 +182,9 @@ manifest: what the user chose, or its default (of a `choice` without one, its fi
 is always sent as a number, a `text` and a `choice` as a text. `context.settings` follows the changes
 ([`settings.changed`](#messages-without-an-answer)).
 
+Errors: if it answers an error, or nothing in time, the extension does not start: an install is refused
+and leaves nothing, a later start leaves it `failed`.
+
 ```ts
 function greeting() {
   const allowed = context.permissions.includes("library.read");
@@ -220,7 +223,7 @@ on("source.list", ({ cursor }) => {
 
 | Video field | Value |
 |---|---|
-| `id` | Required, at most 128 characters, the same from one listing to the next |
+| `id` | Required, at most 128 characters, the same from one listing to the next. A repeated `id` is dropped: the first video wins |
 | `title` | Required, at most 200 characters |
 | `url` | Required, an address the extension may reach (below) |
 | `license` | Required, at most 100 characters |
@@ -351,7 +354,7 @@ Sent to the running extensions that hold `playback.read`.
 
 | Method | Parameters |
 |---|---|
-| `playback.started` | `{media_id, title, kind, duration_ms}`: `media_id` may be `null`, `duration_ms` 0 while unknown |
+| `playback.started` | `{media_id, title, kind, duration_ms, artwork?}`: `media_id` may be `null`, `duration_ms` 0 while unknown |
 | `playback.paused` | `{position_ms}` |
 | `playback.resumed` | `{position_ms}` |
 | `playback.stopped` | `{reason, position_ms}`: `reason` is `stopped`, `ended` or `error` |
@@ -363,7 +366,8 @@ on("playback.resumed", ({ position_ms }) => console.log("resumed at", position_m
 on("playback.stopped", ({ reason, position_ms }) => console.log("stopped:", reason, position_ms));
 ```
 
-The position every second, the tracks, the volume and the player errors are not sent. An extension that
+`artwork` is only there when the media starts while the extension already runs: the path of the poster
+in the daemon's API, or `null`. An extension cannot open it, so do not rely on it. The position every second, the tracks, the volume and the player errors are not sent. An extension that
 starts while something plays receives `playback.started`, then `playback.paused` if it is paused.
 
 ### settings.changed
