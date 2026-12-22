@@ -94,6 +94,7 @@ sys.stdin.read()
         after = usage(process.pid)
         process.stdin.close()
         process.wait()
+        assert usage(process.pid) is None  # although Python still holds it, on Windows
         assert 100 * MB < before.memory < 200 * MB
         assert 0.4 < after.cpu - before.cpu < 1.5
     assert usage(999_999_999) is None

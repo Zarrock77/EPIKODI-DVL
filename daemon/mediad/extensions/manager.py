@@ -31,7 +31,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from ..playback.player import Playback
-from . import settings, widgets
+from . import orphans, settings, widgets
 from .manifest import ASSETS, MANIFEST, Manifest
 from .package import validate_package
 from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, Reason, RpcError
@@ -363,10 +363,11 @@ class ExtensionManager:
                 env=env,
                 cwd=data,
                 limit=1024 * 1024 + 2,  # rpc.MAX_LINE and its line break: a longer line is a failure
-                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
+                **orphans.spawn_options(),
             )
         except OSError as exc:
             raise ExtensionError(502, "source_unreachable", f"the extension cannot start: {exc.strerror}") from None
+        orphans.tie(process.pid)
         failed = lambda reason, detail: self._failed(extension_id, reason, detail)  # noqa: E731
         channel = Channel(process, extension_id, permissions, self._methods, failed)
         sent = settings.current(self._db, extension_id, manifest)

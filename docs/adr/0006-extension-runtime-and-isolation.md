@@ -206,7 +206,7 @@ Example, the weather widget of #153:
 ### 6. Limits and failure policy (#144)
 
 Target values, written now and measured in #144; only the call timeout is enforced by the prototype.
-**Corrected** by the [note of 2026-12-22](#note-of-2026-12-22-limits-as-implemented-472-473): the CPU and the
+**Corrected** by the [note of 2026-12-22](#note-of-2026-12-22-limits-as-implemented-472-473-474): the CPU and the
 memory are measured in the same way on both systems.
 
 | Limit | Target | How |
@@ -336,7 +336,7 @@ the background: there, the index run is marked `failed`.
 No permission gives an extension a token, a file path, the address or the login of a share, the name
 of a profile, a resume point or a watched mark. It learns what is watched only with `playback.read`.
 
-## Note of 2026-12-22: limits as implemented (#472, #473)
+## Note of 2026-12-22: limits as implemented (#472, #473, #474)
 
 Section 6 planned a CPU rate cap of the Job Object on Windows, which slows the extension down, and a
 stop on Linux. The daemon uses **the same rule on both systems** instead: it measures the memory and the
@@ -351,6 +351,9 @@ section 6 do not change. Reasons:
 The measures of a normal extension (at most 50 MB, less than 1 % of a core when idle) and the policy
 after a failure are in [extension-runtime.md](../daemon/extension-runtime.md#failures). During a restart
 the state stays `running`: no state is added, and a restart that works is not shown.
+
+The end of the extensions with the daemon is as planned, a Job Object on Windows and `PR_SET_PDEATHSIG`
+on Linux. The Job Object keeps a memory limit, twice the measured one, as a second barrier.
 
 ## Alternatives considered
 

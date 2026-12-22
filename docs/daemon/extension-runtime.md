@@ -174,9 +174,23 @@ folder: `removed`. Each extension has its own lock: one that is slow to start de
 **Daemon start and stop.** At start, the extensions whose state is `running` are started again, all
 at once and in the background: `/health` and the API answer at once (the desktop app gives the daemon
 30 s to answer). A failure of any kind, files missing included, concerns that one only: it is tried
-again as below, and never stops the daemon. At stop, the mDNS announcement is withdrawn first, then every process is stopped,
-all at once, and the states are kept, so they come back at the next start. The data folder is made
-absolute first: with a relative `MEDIAD_DB`, the process runs in another working folder.
+again as below, and never stops the daemon. At stop, the mDNS announcement is withdrawn first, then
+every process is stopped, all at once, and the states are kept, so they come back at the next start.
+The data folder is made absolute first: with a relative `MEDIAD_DB`, the process runs in another
+working folder.
+
+**When the daemon is killed** (the task manager, a crash), no extension is left behind either
+(`orphans.py`). With the SDK an extension ends once its input closes; for the ones that do not read
+it, the system kills them:
+
+- **Windows**: every extension process is put, right after its start, in one Job Object that Windows ends
+  with the daemon (`KILL_ON_JOB_CLOSE`). The job also refuses more than 512 MB to a process, a second
+  barrier behind the [memory limit](#memory-and-cpu).
+- **Linux**: the process asks for `SIGKILL` at the death of its parent (`PR_SET_PDEATHSIG`) before Deno
+  starts, and stops at once if the daemon died just before.
+
+Checked with the packaged daemon too, on both systems (it is two processes, the second one is the
+daemon): once it is killed, Deno is gone in less than 0.1 s.
 
 ### Failures
 
@@ -237,7 +251,7 @@ settings, storage), Deno 2.9.8:
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -272,6 +286,7 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   and the end of the daemon during a restart, an extension that hangs at its start.
 - `test_extension_limits.py`: the memory and CPU limits, with fake measures and a fake clock, and the
   measures themselves on a real process.
+- `test_extension_orphans.py`: a killed daemon leaves no extension process behind.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).
@@ -292,9 +307,9 @@ hand-run prototypes behind ADR 0006 are in
 From the consequences of ADR 0006 and what is left to later stories:
 
 - Deno's permissions are checks inside one process, not an OS sandbox: a Deno or V8 bug is an escape.
-  The limits of the process are checked from outside, not enforced by the system. Stopping the
-  extensions when the daemon is killed is #474.
-- shortcut: the memory is measured every 2 s, so a process may go far above its limit in between.
+  The limits of the process are checked from outside, not enforced by the system.
+- shortcut: the memory is measured every 2 s, so a process may go far above its limit in between
+  (Windows refuses it more than 512 MB; Linux has no such barrier).
 - Private IPv6 ranges cannot be denied with Deno 2.9.8: only `[::1]` and `[::]` are.
 - A name granted by `network:` that resolves to a private address is blocked by `--deny-net`; this
   needs DNS, so it is checked by the prototype, not by the offline tests.

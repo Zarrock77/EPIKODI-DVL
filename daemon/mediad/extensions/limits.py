@@ -62,7 +62,9 @@ if sys.platform == "win32":
     _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
     _kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE, *[ctypes.POINTER(wintypes.FILETIME)] * 4)
     _kernel32.K32GetProcessMemoryInfo.argtypes = (wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD)
+    _kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
     _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    _STILL_ACTIVE = 259
 
     class _MemoryCounters(ctypes.Structure):  # PROCESS_MEMORY_COUNTERS_EX
         _fields_ = (
@@ -84,6 +86,10 @@ if sys.platform == "win32":
         try:
             memory = _MemoryCounters(size=ctypes.sizeof(_MemoryCounters))
             created, ended, kernel, user = (wintypes.FILETIME() for _ in range(4))
+            code = wintypes.DWORD()
+            # A process that ended can still be opened, as long as somebody holds it.
+            if not _kernel32.GetExitCodeProcess(process, ctypes.byref(code)) or code.value != _STILL_ACTIVE:
+                return None
             if not _kernel32.K32GetProcessMemoryInfo(process, ctypes.byref(memory), memory.size):
                 return None
             if not _kernel32.GetProcessTimes(process, *map(ctypes.byref, (created, ended, kernel, user))):
