@@ -22,35 +22,46 @@ The commands are the same in PowerShell on Windows and in a terminal on Linux, u
 otherwise. In an empty folder:
 
 ```
-git clone https://github.com/Zarrock77/EPIKODI-DVL.git
+git clone -b dev https://github.com/Zarrock77/EPIKODI-DVL.git
 mkdir watched-today
 cd EPIKODI-DVL/daemon
 uv sync
 uv run python scripts/install_deno.py
 ```
 
-`watched-today` is your extension. The last command downloads Deno, the program that runs the
+`watched-today` is your extension. `-b dev` takes the version in progress: the command that packs an
+extension is not in a release yet. The last command downloads Deno, the program that runs the
 extensions.
 
 Then use **three terminals**, all in `EPIKODI-DVL/daemon`.
 
-1. **The daemon**, the background program of DVL. It writes what the extensions do. It takes the token
-   you choose, so that you can send it commands:
+1. **The daemon**, the background program of DVL. It writes what the extensions do:
 
     ```powershell
-    $env:MEDIAD_LOCAL_TOKEN = "tutorial"   # Linux: export MEDIAD_LOCAL_TOKEN=tutorial
     uv run python -m mediad
     ```
 
-2. **The TV app**, with the same token. It uses the daemon that already runs:
+    It writes a line `MEDIAD_LOCAL_TOKEN=...`: a random token, new at each start. Whoever has it controls
+    DVL, so keep it to yourself. Copy what follows the `=`: below, `<token>` stands for it.
+
+2. **The TV app**, with that token. It uses the daemon that already runs:
 
     ```powershell
-    $env:MEDIAD_LOCAL_TOKEN = "tutorial"   # Linux: export MEDIAD_LOCAL_TOKEN=tutorial
+    $env:MEDIAD_LOCAL_TOKEN = "<token>"   # Linux: export MEDIAD_LOCAL_TOKEN="<token>"
     cd ../apps/desktop
-    flutter run -d windows                 # Linux: flutter run -d linux
+    flutter run -d windows                # Linux: flutter run -d linux
     ```
 
-3. **Your commands**, for the next steps.
+3. **Your commands**, for the next steps. They need the token too, and your Downloads folder, where
+   the TV app looks for extensions:
+
+    ```powershell
+    $token = "<token>"                    # Linux: token="<token>"
+    $downloads = "$HOME/Downloads"        # Linux: downloads="$(xdg-user-dir DOWNLOAD)"
+    ```
+
+    On Windows, if you moved your Downloads folder, write its place instead. On Linux, `xdg-user-dir`
+    gives it in the language of your desktop, for instance `~/Téléchargements`.
 
 **You must see** the daemon write `Uvicorn running on http://127.0.0.1:8000`, then the TV app open. Its
 « Extensions » section says « No extension installed ».
@@ -100,7 +111,7 @@ await serve();
 Pack the extension into one `.dvlx` file, in your Downloads folder:
 
 ```
-uv run python scripts/pack_extension.py ../../watched-today --target ~/Downloads
+uv run python scripts/pack_extension.py ../../watched-today --target "$downloads"
 ```
 
 **You must see** `org.dvl.example.watched-today 1.0.0 is packed in` and the path of
@@ -123,7 +134,7 @@ the extension will be able to do: « Show a card on the home screen ». Choose �
 The daemon knows the card too. In your terminal:
 
 ```
-curl.exe -H "Authorization: Bearer tutorial" http://127.0.0.1:8000/widgets
+curl.exe -H "Authorization: Bearer $token" http://127.0.0.1:8000/widgets
 ```
 
 On Linux, the command is `curl`, here and below.
@@ -134,9 +145,9 @@ An installed extension does not change when you edit your files: remove it, then
 package. These three commands do it faster than the TV. Run them again after each step:
 
 ```
-uv run python scripts/pack_extension.py ../../watched-today --target ~/Downloads
-curl.exe -X DELETE -H "Authorization: Bearer tutorial" http://127.0.0.1:8000/extensions/org.dvl.example.watched-today
-curl.exe -H "Authorization: Bearer tutorial" -F "package=@$HOME/Downloads/watched-today.dvlx" -F permissions=widget http://127.0.0.1:8000/extensions
+uv run python scripts/pack_extension.py ../../watched-today --target "$downloads"
+curl.exe -X DELETE -H "Authorization: Bearer $token" http://127.0.0.1:8000/extensions/org.dvl.example.watched-today
+curl.exe -H "Authorization: Bearer $token" -F "package=@$downloads/watched-today.dvlx" -F permissions=widget http://127.0.0.1:8000/extensions
 ```
 
 The last one sends the permissions that you accept, one `-F permissions=` for each. It must name exactly

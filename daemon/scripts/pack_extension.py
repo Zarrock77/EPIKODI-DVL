@@ -5,8 +5,9 @@
 
 The folder holds manifest.json (docs/extensions/package-format.md). All its files go into the package,
 except the hidden ones (.git, .vscode) and other packages. The SDK, extensions/sdk/dvl.ts, is added at
-the root when the folder has no dvl.ts. When something is wrong, every problem is printed and no file
-is written.
+the root when the folder has no dvl.ts. A link that leads out of the folder (or a Windows junction) is
+refused: it would put a file of the disk into the package. When something is wrong, every problem is
+printed and no file is written.
 """
 
 import argparse
@@ -22,15 +23,23 @@ SDK = Path(__file__).resolve().parents[2] / "extensions" / "sdk" / "dvl.ts"
 SUFFIX = ".dvlx"
 
 
+class OutsideFolder(Exception):
+    """Files of the folder that lead out of it, through a link or a junction."""
+
+
 def package_files(folder: Path) -> dict[str, bytes]:
-    """What the package of the extension in `folder` holds, by path in the package."""
+    """What the package of the extension in `folder` holds, by path in the package. OutsideFolder names
+    the files that would be read from out of `folder`."""
     names = {path.relative_to(folder): path for path in sorted(folder.rglob("*")) if path.is_file()}
-    files = {
-        name.as_posix(): path.read_bytes()
+    kept = {
+        name: path
         for name, path in names.items()
         if name.suffix != SUFFIX and not any(part.startswith(".") for part in name.parts)
     }
-    return {SDK.name: SDK.read_bytes()} | files
+    root = folder.resolve()
+    if outside := [name.as_posix() for name, path in kept.items() if not path.resolve().is_relative_to(root)]:
+        raise OutsideFolder(", ".join(outside))
+    return {SDK.name: SDK.read_bytes()} | {name.as_posix(): path.read_bytes() for name, path in kept.items()}
 
 
 def write_package(path: Path, files: dict[str, bytes]) -> Path:
@@ -50,8 +59,15 @@ def main() -> None:
     for path in (folder, target):
         if not path.is_dir():
             sys.exit(f"{path} is not a folder")
+    # Before any file is read: a wrong folder (the home folder, a parent) is said at once.
+    if not (folder / "manifest.json").is_file():
+        sys.exit(f"{folder} holds no manifest.json: give the folder of the extension")
+    try:
+        files = package_files(folder)
+    except OutsideFolder as e:
+        sys.exit(f"{folder} holds links to files outside it, which would go into the package: {e}")
     with tempfile.TemporaryDirectory() as tmp:
-        package = write_package(Path(tmp) / f"{folder.name}{SUFFIX}", package_files(folder))
+        package = write_package(Path(tmp) / f"{folder.name}{SUFFIX}", files)
         try:
             manifest = validate_package(package)
         except PackageError as e:

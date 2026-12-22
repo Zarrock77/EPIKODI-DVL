@@ -1,6 +1,7 @@
 """scripts/pack_extension.py, the command that makes the .dvlx file of an extension (#141)."""
 
 import json
+import os
 import sys
 import zipfile
 
@@ -64,6 +65,49 @@ def test_a_wrong_extension_is_explained_and_nothing_is_written(hello, monkeypatc
     for problem in ("permissions: is required", "permision: is not a known field"):
         assert problem in stopped.value.code
     assert [p.name for p in hello.parent.iterdir()] == ["hello"]
+
+
+def _link(link, target):
+    """`link` to `target`: a junction for a folder on Windows (no right needed), else a symbolic link."""
+    if sys.platform == "win32" and target.is_dir():
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+        return
+    try:
+        os.symlink(target, link, target_is_directory=target.is_dir())
+    except OSError:  # Windows without the right to create links
+        pytest.skip("this account cannot create symbolic links")
+
+
+@pytest.mark.parametrize("kind", ["file", "folder"])
+def test_a_link_to_a_file_outside_the_folder_is_refused(hello, tmp_path, monkeypatch, kind):
+    secret = tmp_path / "private"
+    secret.mkdir()
+    (secret / "key.txt").write_text("not for the package")
+    _link(
+        hello / "notes.txt" if kind == "file" else hello / "lib" / "more",
+        secret / "key.txt" if kind == "file" else secret,
+    )
+    with pytest.raises(SystemExit) as stopped:
+        pack(monkeypatch, hello)
+    assert "holds links to files outside it" in stopped.value.code
+    assert ("notes.txt" if kind == "file" else "lib/more/key.txt") in stopped.value.code
+    assert [p.name for p in hello.parent.iterdir()] == ["hello"]
+
+
+def test_a_link_inside_the_folder_is_packed(hello, monkeypatch):
+    _link(hello / "util.ts", hello / "lib" / "util.ts")
+    pack(monkeypatch, hello)
+    with zipfile.ZipFile(hello.parent / "hello.dvlx") as archive:
+        assert archive.read("util.ts") == b"export const x = 1;\n"
+
+
+def test_a_folder_without_manifest_is_said_before_its_files_are_read(hello, monkeypatch):
+    (hello / "manifest.json").unlink()
+    monkeypatch.setattr(pack_extension, "package_files", None)  # never called
+    with pytest.raises(SystemExit, match="holds no manifest.json: give the folder of the extension"):
+        pack(monkeypatch, hello)
 
 
 def test_a_folder_that_does_not_exist_is_said(hello, monkeypatch):
