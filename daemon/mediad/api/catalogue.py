@@ -216,7 +216,8 @@ def artwork_of(db: sqlite3.Connection, media_id: str | None) -> str | None:
 
 
 def _notice(from_tmdb: Iterable[bool]) -> str | None:
-    """The TMDB notice of a page, when one of its items carries TMDB data."""
+    """The TMDB notice of a page, when one of its items carries TMDB data. shortcut: never the notice of an
+    extension, the screens show one only (docs/daemon/enrichment.md)."""
     return ATTRIBUTION if any(from_tmdb) else None
 
 

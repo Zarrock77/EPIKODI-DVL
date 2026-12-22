@@ -180,6 +180,10 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   included: the titles it missed are not kept one by one.
 - An `age_rating` given by an extension decides what a child profile sees, like the one of TMDB: the
   person who installs an extension with `library.write` trusts it for that.
+- shortcut: the pages of a list give the notice of TMDB only, so a poster given by an extension has its
+  notice on the detail page but not in the grids nor on Home: these screens show one notice, the first
+  they get, and the one of TMDB must never be the one left out. To upgrade: a list of notices in the
+  answer, all of them shown.
 - The state is in memory: after a restart, an `unavailable` or `failed` run is `idle` again, and the
   lookups it left are only asked at the next index run.
 - `episode.age_rating` is not filled: TMDB gives none per episode, so an episode inherits its series.
