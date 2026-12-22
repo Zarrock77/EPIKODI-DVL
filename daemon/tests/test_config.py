@@ -68,6 +68,22 @@ def test_an_empty_value_means_unset():
     assert settings == config.load({})
 
 
+def test_the_variable_wins_over_the_token_of_the_executable(tmp_path):
+    shipped = tmp_path / "bundled_tmdb_token"
+    shipped.write_text("shipped\n", encoding="utf-8")
+    assert config.load({"TMDB_READ_TOKEN": "personal"}, bundled_token=shipped).tmdb_token == "personal"
+    assert config.load({}, bundled_token=shipped).tmdb_token == "shipped"  # the end of line is dropped
+    assert config.load({"TMDB_READ_TOKEN": ""}, bundled_token=shipped).tmdb_token == "shipped"
+
+
+def test_without_the_variable_nor_a_token_in_the_executable_there_is_no_token(tmp_path):
+    empty = tmp_path / "empty"
+    empty.write_text("\n", encoding="utf-8")
+    assert config.load({}, bundled_token=tmp_path / "missing").tmdb_token is None
+    assert config.load({}, bundled_token=empty).tmdb_token is None
+    assert config.load({}, bundled_token=tmp_path).tmdb_token is None  # unreadable (a folder): no token, no crash
+
+
 def test_the_process_environment_is_the_default(monkeypatch):
     monkeypatch.setenv("MEDIAD_PORT", "8123")
     assert config.load().port == 8123

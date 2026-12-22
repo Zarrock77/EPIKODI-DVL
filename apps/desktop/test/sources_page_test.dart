@@ -313,6 +313,32 @@ void main() {
       variant: windows,
     );
 
+    testWidgets(
+      'a refused token says what to do without blaming the connection, and its end is announced',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final client = FakeClient(known: [films])..progress = [done('running')];
+        await openSources(tester, client);
+        final announced = recordAnnouncements(tester);
+
+        client.progress = [done('token_refused', left: 3)];
+        await tester.pump(second);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Install the latest version of DVL'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('personal TMDB token'), findsOneWidget);
+        expect(find.textContaining('internet'), findsNothing);
+        expect(
+          announced.single,
+          startsWith('Films. Information missing: TMDB refused the token'),
+        );
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
     testWidgets('a 409 is written out, and the running scan shows', (
       tester,
     ) async {
@@ -356,6 +382,12 @@ void main() {
         ),
         Icons.key_off_outlined,
         'no TMDB token is set',
+      ),
+      (
+        'a token TMDB refused',
+        done('token_refused', left: 3),
+        Icons.block,
+        'TMDB refused the token of DVL',
       ),
       (
         'TMDB unreachable',

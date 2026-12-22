@@ -10,7 +10,7 @@ import 'package:salon_desktop/poster_grid.dart' show gridPageSize;
 import 'package:salon_desktop/subtitle_style.dart';
 
 const tmdbNotice =
-    'This product uses the TMDB API but is not endorsed or certified by TMDB.';
+    'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
 
 /// The movies of [libraryClient]: one with a year, one without.
 const bunny = CatalogueItem(

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
@@ -33,7 +34,15 @@ abstract final class _Measures {
   static const panelLeft = 22.0; // the panel starts at x 776
   static const chevronSize = 24.0;
   static const sectionGap = 40.0;
+
+  /// Half the DVL symbol of the menu (48): the TMDB logo stays less prominent (TMDB terms, section 3).
+  static const creditLogoHeight = 24.0;
 }
+
+/// The notice of the TMDB terms (section 3), word for word: the one the daemon sends with TMDB data.
+const _tmdbNotice =
+    'This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by '
+    'TMDB.';
 
 /// A section of the settings: a tab of the list and its panel, in the order of ui-spec 7.
 enum _Section {
@@ -43,7 +52,8 @@ enum _Section {
   devices('Devices and remote', Icons.settings_remote_outlined),
   // shortcut: the sources belong to the administration screens (T30, ui-spec 7); they sit here until
   // those screens exist.
-  sources('Sources', Icons.folder_open);
+  sources('Sources', Icons.folder_open),
+  credits('Credits', Icons.info_outline);
 
   const _Section(this.label, this.icon);
 
@@ -56,8 +66,9 @@ enum _Section {
 /// « Reduce animations », settings of the device ([DeviceSettings]); « Subtitles » (T21): size, colour,
 /// background and delay of the subtitles, with a preview; « Display and themes » (T22): the themes, the
 /// one of the profile marked; « Devices and remote » (T26): pair a phone, list and revoke the paired
-/// ones (ADR 0004); « Sources »: the row that opens the sources page. What is chosen applies at once;
-/// the subtitles and the theme are saved for the profile.
+/// ones (ADR 0004); « Sources »: the row that opens the sources page; « Credits »: the TMDB logo and
+/// its notice (#518). What is chosen applies at once; the subtitles and the theme are saved for the
+/// profile.
 ///
 /// The focus starts on the first row of the panel. Enter on a tab opens its panel, on its first row.
 /// Left and Back go from the panel to the open tab, then (through the app shell) to the menu.
@@ -103,6 +114,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _reduceAnimations = FocusNode(debugLabel: 'Reduce animations');
   final _pair = FocusNode(debugLabel: 'Pair a phone');
   final _sources = FocusNode(debugLabel: 'Manage the sources');
+  final _credits = FocusNode(debugLabel: 'TMDB credit');
   final _retryNode = FocusNode(debugLabel: 'Retry');
 
   /// One node per theme: the focus stays on the row of the theme just chosen.
@@ -170,6 +182,7 @@ class _SettingsPageState extends State<SettingsPage> {
       _reduceAnimations,
       _pair,
       _sources,
+      _credits,
       _retryNode,
       ..._rows.values,
       ..._themeRows.values,
@@ -233,6 +246,8 @@ class _SettingsPageState extends State<SettingsPage> {
           _themeRows[widget.themes.value.id]?.requestFocus();
         case _Section.sources:
           _sources.requestFocus();
+        case _Section.credits:
+          _credits.requestFocus();
       }
     });
   }
@@ -445,6 +460,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         _Section.subtitles => _subtitlesPanel(),
                         _Section.display => _displayPanel(),
                         _Section.sources => _sourcesPanel(),
+                        _Section.credits => _creditsPanel(),
                       },
                     ),
                   ),
@@ -770,6 +786,31 @@ class _SettingsPageState extends State<SettingsPage> {
             color: DvlTheme.of(context).color(ColorRole.text),
           ),
           onPressed: _openSources,
+        ),
+      ],
+    );
+  }
+
+  /// The panel of « Credits » (#518): the TMDB logo and its notice, as the TMDB terms ask (section 3)
+  /// and in the « Credits » section their FAQ names. One row that only shows: it takes the focus, so
+  /// that the arrows reach it and the screen reader reads the logo's name with the notice.
+  Widget _creditsPanel() {
+    return ListView(
+      // Room for the focus ring around the rows.
+      padding: EdgeInsets.all(DvlTheme.of(context).focus.extent),
+      children: [
+        const Eyebrow('Credits'),
+        const SizedBox(height: SettingRow.gap + SettingRow.gap),
+        SettingRow(
+          node: _credits,
+          label: 'TMDB logo. $_tmdbNotice',
+          // An approved TMDB logo, as TMDB gives it (docs/design/moodboard.md).
+          leading: SvgPicture.asset(
+            'assets/credits/tmdb-alt-short-blue.svg',
+            height: _Measures.creditLogoHeight,
+            excludeFromSemantics: true, // the row says it
+          ),
+          name: _tmdbNotice,
         ),
       ],
     );

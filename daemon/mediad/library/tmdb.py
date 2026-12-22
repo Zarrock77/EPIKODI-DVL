@@ -13,7 +13,8 @@ API = "https://api.themoviedb.org/3"
 IMAGES = "https://image.tmdb.org/t/p/"
 IMAGE_SIZES = {"thumb": "w185", "large": "w780"}  # sizes TMDB offers: the daemon never resizes (ADR 0005)
 _FILE_PATH = re.compile(r"/[A-Za-z0-9_-]+\.[a-z0-9]{1,5}")  # what TMDB gives, e.g. "/abc.jpg"
-ATTRIBUTION = "This product uses the TMDB API but is not endorsed or certified by TMDB."
+# The notice of the TMDB terms (section 3), word for word; the desktop app shows it in Settings too (#518).
+ATTRIBUTION = "This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
 LANGUAGE = "en-US"  # default of MEDIAD_TMDB_LANGUAGE
 CAST_SIZE = 10  # main cast members kept per movie or series
 RETRY_AFTER_MAX = 10  # seconds: a 429 asking to wait longer stops the run instead
@@ -29,7 +30,11 @@ _NAMED_AGES = {
 
 
 class TmdbUnavailable(Exception):
-    """TMDB cannot answer (offline, down, token rejected): callers should stop asking."""
+    """TMDB cannot answer (offline, down, token refused): callers should stop asking."""
+
+
+class TokenRefused(TmdbUnavailable):
+    """TMDB refused the token (401): blocked, or copied badly. Not a network problem (#519)."""
 
 
 def image_url(file_path: str | None) -> str | None:
@@ -87,7 +92,7 @@ class Tmdb:
     """Calls to TMDB, one after the other, with the read token in the Authorization header.
 
     Every failure (network, timeout, refused token, unexpected answer) raises TmdbUnavailable, with
-    a message that holds neither the token nor the URL.
+    a message that holds neither the token nor the URL; a refused token raises its kind TokenRefused.
     """
 
     def __init__(self, http: httpx.Client, token: str, language: str = LANGUAGE, sleep=time.sleep) -> None:
@@ -105,6 +110,8 @@ class Tmdb:
         if response.status_code == 429 and wait.isdigit() and int(wait) <= RETRY_AFTER_MAX:
             self._sleep(int(wait))
             response = self._send(path, params)
+        if response.status_code == 401:
+            raise TokenRefused("TMDB refused the token (401)")
         if response.status_code == 404:
             return None
         if response.status_code != 200:
@@ -154,7 +161,11 @@ class Tmdb:
     def movie(self, title: str, year: int | None) -> Details | None:
         """Search then details (two calls); None when TMDB has no such movie."""
         movie_id = self._search("movie", title, year)
-        body = None if movie_id is None else self._get(f"/movie/{movie_id}", append_to_response="credits,release_dates")
+        return None if movie_id is None else self.movie_details(movie_id)
+
+    def movie_details(self, movie_id: int) -> Details | None:
+        """The details of a movie by its TMDB id (one call, also to refresh it); None when TMDB has none."""
+        body = self._get(f"/movie/{movie_id}", append_to_response="credits,release_dates")
         if body is None or not isinstance(body.get("id"), int):  # a details answer without its id: skip it
             return None
         certifications = {
@@ -169,8 +180,11 @@ class Tmdb:
     def series(self, title: str, year: int | None) -> Details | None:
         """Search then details (two calls); None when TMDB has no such series."""
         series_id = self._search("tv", title, year)
-        extra = "credits,content_ratings"
-        body = None if series_id is None else self._get(f"/tv/{series_id}", append_to_response=extra)
+        return None if series_id is None else self.series_details(series_id)
+
+    def series_details(self, series_id: int) -> Details | None:
+        """The details of a series by its TMDB id (one call, also to refresh it); None when TMDB has none."""
+        body = self._get(f"/tv/{series_id}", append_to_response="credits,content_ratings")
         if body is None or not isinstance(body.get("id"), int):
             return None
         certifications = {

@@ -39,8 +39,11 @@ flowchart LR
 | Android Studio | the mobile app only | version not recorded | with the two extra Android tools below |
 | Docker | optional | 29.9.2 | only to run the daemon in a container |
 
-No account and no API key is needed to run the prototype. A free TMDB token adds posters and
-ratings: see [posters and film information](user/film-information.md). Never put it in the repository.
+No account and no API key is needed to run the prototype. Only the packages carry the TMDB token of
+the project ([ADR 0010](adr/0010-shipping-a-tmdb-token.md)): run from the sources, a free personal
+TMDB token adds posters and ratings, see
+[your own TMDB token](user/film-information.md#your-own-tmdb-token-optional). Never put it in the
+repository.
 
 ### Android toolchain (mobile app only)
 

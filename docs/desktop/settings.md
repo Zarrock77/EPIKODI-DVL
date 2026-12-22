@@ -9,8 +9,8 @@ on the left (one tab per section), a 2 px separator, and the panel of the open s
 
 ## Sections
 
-There are five sections, in the order of ui-spec 7: Accessibility, Subtitles, Display and themes,
-Devices and remote, then Sources. **Accessibility** (T20) is open when the screen opens, see
+There are six sections, in the order of ui-spec 7: Accessibility, Subtitles, Display and themes,
+Devices and remote, Sources, then Credits. **Accessibility** (T20) is open when the screen opens, see
 below: the [built-in speech](#built-in-speech-setting) and
 [Reduce animations](#reduce-animations). **Devices and remote** (T26) holds:
 
@@ -34,6 +34,22 @@ below: the [built-in speech](#built-in-speech-setting) and
 share. »), that opens the [sources page](sources.md). When the page closes, the shell tells Movies
 and Series to read the library again (`onSourcesChanged`). The sources belong to the administration
 screens (T30); the tab stands for them until those exist (`shortcut:` in `settings_page.dart`).
+
+**Credits** (#518) holds the attribution the TMDB terms ask for (section 3), in the « Credits » kind
+of section their FAQ names: one row with an approved TMDB logo and the notice of the terms, word for
+word, « This product uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise
+approved by TMDB. » (the `ATTRIBUTION` the daemon sends with TMDB data, [enrichment](../daemon/enrichment.md#attribution)).
+
+- The logo is `assets/credits/tmdb-alt-short-blue.svg`, the « Alt short (blue) » of the TMDB logo
+  page, its colours and proportions as TMDB gives them; where it comes from is in the
+  [moodboard](../design/moodboard.md#elements-used). It is 24 high, half the DVL symbol of the menu
+  (48), so it stays less prominent than the DVL logo, as the terms ask.
+- Its three colours have a contrast of 6.6:1 at least on the rows of both themes (3:1 is needed for
+  a graphic), so it reads on each of them.
+- The row does nothing: Enter leaves the focus on it. It takes the focus all the same, so the arrows
+  reach it and the screen reader reads it, as an image named « TMDB logo. » followed by the notice
+  (a read-only `SettingRow`, with the logo as its `leading`).
+- The notice stays on every screen that shows TMDB data, as before ([api.md](../daemon/api.md)).
 
 ## Built-in speech setting
 
@@ -180,7 +196,7 @@ the theme and the subtitles of its own profile here without the code.
 | Panel | Enter | Runs the row: opens the pairing dialog, the confirmation of a revocation, or the sources page, or shows a theme. |
 | Panel | Back | To the open tab. |
 | Tab list | Up, Down | Previous or next tab. |
-| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Speech », « Size », « Pair a phone », « Manage the sources »), or to the theme shown. |
+| Tab list | Enter | Opens the panel of the tab and goes to its first row (« Speech », « Size », « Pair a phone », « Manage the sources », the TMDB credit), or to the theme shown. |
 | Tab list | Left, Back | To the menu ([app-shell.md](app-shell.md)), then Home. |
 | Dialog | Back | Closes it; the focus goes back to the row that opened it. |
 
@@ -202,7 +218,8 @@ Measures of ui-spec 6.8, as named constants at the top of `settings_page.dart` (
   none of them; their marker keeps its room, transparent, so the labels line up.
 - Separator 2 wide in `surface2`, 20 after the tab list; the panel 22 after it.
 - Setting row: `surface` fill, radius 16, padding 28, at least 78 high, gap 10 between rows; icon 32,
-  name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row.
+  name bold, description in `textSecondary` 6 below; chevron 24 at the right of a link row. The
+  credit row has the TMDB logo, 24 high, in the place of the icon.
 - Value picker (ui-spec 6.8, `ValuePicker` in `lib/components.dart`): « ‹ 125 % › » at the right of
   the row, chevrons 24 in `text`, the value bold in `accent`, gap 16. The chevron of an end is left
   out, its room kept. A click on a chevron changes the value.
@@ -223,7 +240,7 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
 - Each row is one button whose name says what Enter does: « Pair a phone » (with its description as
   hint), « Revoke Pixel 8, 1 of 2 » (a phone row says its place in the list), « Retry », « Manage
   the sources »; « Speech » and « Reduce animations » are switches with their toggled state. Each tab is a button, selected when its panel
-  is open.
+  is open. The credit row is no button: an image named « TMDB logo. » and the notice.
 - The result of a revocation is announced (`announce`): the focus stays on a
   row, and a live region alone is not read by Orca ([accessibility.md](accessibility.md)).
 - Every state is written in text with an icon (empty list, refusal, result).
@@ -269,9 +286,12 @@ The colours are the roles of the current theme, read with `DvlTheme.of(context)`
 - the Sources tab: selected in place of « Devices and remote » once opened, its row focused, Left
   and Back back to it;
 - « Manage the sources » opens the sources page, and the movies are read again when it closes;
+- « Credits »: reached with the arrows, the credit row focused and read as an image with the notice
+  (`expectReadableFocus`), Enter changes nothing, Left goes back to the tab; the TMDB logo lower than
+  the DVL symbol of the menu; the colours of the logo at 3:1 at least on the rows of every theme file;
 - the text colours of the screen against their fills: 4.5:1 at least;
 - every element a screen reader can reach is readable (`expectReadableFocus`,
-  [accessibility.md](accessibility.md#checked-by-the-tests)): the five panels, the refused saves of
+  [accessibility.md](accessibility.md#checked-by-the-tests)): the panels, the refused saves of
   the theme and of the subtitles, the revoke confirmation, a refused revocation, the pairing dialog,
   and a refused list with Retry;
 - the speech names the confirmation by its title, then reads the row the focus comes back to;
