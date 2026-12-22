@@ -228,6 +228,6 @@ From the consequences of ADR 0006 and what is left to later stories:
   needs DNS, so it is checked by the prototype, not by the offline tests.
 - shortcut: the accepted permissions must be exactly the declared ones until the permission screen
   of #142 (`manager.py`).
-- The child profile does not filter the library methods yet: #454 adds its condition in
-  `mediad/library/queries.py`.
+- The child profile filters the library methods: `mediad/library/queries.py` holds its condition, as for the
+  API (#454).
 - Installing a new version over an installed one is refused: remove it first.
