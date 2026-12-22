@@ -83,10 +83,12 @@ else:
     def spawn_options() -> dict:
         """What to give to `create_subprocess_exec` for an extension; call `tie` right after it."""
         daemon = os.getpid()
-        libc = ctypes.CDLL(None)  # loaded here: the child of a fork must do as little as possible
+        # Found here: the child of a fork must do as little as possible, and looking a function up takes
+        # the lock of the loader, which another thread of the daemon may hold at the fork.
+        prctl = ctypes.CDLL(None).prctl
 
         def in_the_child() -> None:
-            libc.prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)  # kept by the exec of Deno
+            prctl(_PR_SET_PDEATHSIG, signal.SIGKILL)  # kept by the exec of Deno
             if os.getppid() != daemon:  # the daemon died before the line above
                 os._exit(1)
 

@@ -224,7 +224,7 @@ is for the developer; the clients say the `reason` in plain words:
 
 | `reason` | What happened |
 |---|---|
-| `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error |
+| `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error (its text, cut at 200 characters, with `?` for a character UTF-8 cannot write) |
 | `crashed` | The process exited by itself |
 | `no_answer` | A call without an answer in time, or an input it does not read |
 | `invalid_messages` | A line that is not the protocol, or longer than 1 MiB, or more than 1000 messages in a second |
@@ -239,12 +239,13 @@ stops the ones above a limit; it is a failure like the others.
 
 | Limit | Value | Measured with |
 |---|---|---|
-| Memory of the process | 256 MB | Windows: the larger of the working set and the private bytes (`K32GetProcessMemoryInfo`). Linux: `VmRSS` and `VmSwap` in `/proc/<pid>/status` |
+| Memory of the process | 256 MB | Windows: the larger of the working set and the private bytes (`K32GetProcessMemoryInfo`). Linux: `VmRSS` and `VmSwap` (none on a kernel without swap) in `/proc/<pid>/status` |
 | CPU | 50 % of one core, on average over 30 s | Windows: `GetProcessTimes`. Linux: `/proc/<pid>/stat` |
 | JavaScript memory | 128 MB | Not measured: Deno stops by itself (`--max-old-space-size`) and says it on stderr, which the daemon recognises |
 
 A short peak is accepted: 14 s of a full core is under the average. A process that keeps a core busy
-from its start is stopped after 30 s, or after 5 s if a call of the daemon waits for its answer.
+from its start is stopped after 30 s, or after 5 s if a call of the daemon waits for its answer. A
+measure that breaks stops the measures of that process, and the log says it.
 
 A normal extension is far below. Measured on 2026-12-22 with the one of the API reference (videos, card,
 settings, storage), Deno 2.9.8:
@@ -285,8 +286,9 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_permissions.py`: the API permission by permission, with one Deno extension
   (`tests/extensions/probe/`) installed with other permissions and another type each time. Each method is
   accepted with its permission and refused with `-32001` without it; each extension gets exactly the
-  messages of its type and permissions; a child profile hides titles from an extension that runs; an
-  extension that holds its process does not delay the start, the calls, the events nor the card of
+  messages of its type and permissions, checked on what is written to it, and one that starts during a film
+  is told what plays only with `playback.read`; a child profile hides titles from an extension that runs;
+  an extension that holds its process does not delay the start, the calls, the events nor the card of
   another. **A new method or message goes in its `CALLS` or `SENT` table**, with the permission it
   needs: the tests fail until it is there. To run it alone:
   `uv run pytest tests/test_extension_permissions.py`.

@@ -6,11 +6,14 @@ import 'package:flutter/material.dart';
 import 'app_shell.dart' show ShellSection;
 import 'components.dart';
 import 'daemon_client.dart';
+import 'detail_page.dart' show Attribution;
 import 'player_link.dart';
 import 'poster_row.dart';
 import 'theme.dart';
 import 'resume_dialog.dart';
+import 'speech.dart';
 import 'watch_marks.dart';
+import 'widget_band.dart';
 
 /// How many posters a row of the home screen shows at most.
 const homeRowLimit = 20;
@@ -32,6 +35,10 @@ const _indexPoll = Duration(seconds: 1);
 /// The rows are read again, in place, when the active profile changes, when a source is added or
 /// removed and once its index ends, and when a page above Home closes (the player or a detail page:
 /// the progress and the « Watched » marks may have changed).
+///
+/// The cards of the extensions ([WidgetBand]) come after « Recently added », or first when the theme
+/// hides it, as a row of their own for Up and Down. They are read with the rows, and again each time
+/// Home is shown.
 class HomeSection extends StatefulWidget {
   const HomeSection({
     super.key,
@@ -76,9 +83,13 @@ class HomeSection extends StatefulWidget {
 }
 
 // The rows and their order come from the theme (DvlTheme.homeRows). The slot of the extension widgets
-// goes between « Recently added » and « Movies » (`docs/desktop/home-screen.md`): while no extension
-// draws a widget, it is empty, so it is neither drawn nor focused.
-// shortcut: no widget can be installed yet; the slot is drawn with the first widget (#153).
+// goes after « Recently added » (`docs/desktop/home-screen.md`): without a card, it is neither drawn
+// nor focused.
+// shortcut: the cards are read when Home is shown, not when the daemon publishes `widget.changed` on
+// /ws/events: the app listens to no event yet (#475).
+
+/// The slot of the extension widgets, a band of Home as each [HomeRow] is.
+enum _Slot { widgets }
 
 class _HomeSectionState extends State<HomeSection> with RouteAware {
   final _content = <HomeRow, RowContent>{
@@ -88,24 +99,35 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     HomeRow.series: const RowLoading('Loading the series…'),
   };
 
-  /// One node around each row, to know which row has the focus.
-  final _rows = {
-    for (final row in HomeRow.values)
-      row: FocusNode(
-        debugLabel: 'Home row ${row.name}',
+  /// One node around each band (a row, or the slot of the widgets), to know which one has the focus.
+  final _rows = <Object, FocusNode>{
+    for (final band in <Object>[...HomeRow.values, _Slot.widgets])
+      band: FocusNode(
+        debugLabel: 'Home row ${band is Enum ? band.name : band}',
         canRequestFocus: false,
         skipTraversal: true,
       ),
   };
 
-  /// The element each row had focused when Up or Down left it.
-  final _left = <HomeRow, FocusNode>{};
+  /// The element each band had focused when Up or Down left it.
+  final _left = <Object, FocusNode>{};
+
+  /// The cards of the extensions, and why the last action of one failed (by extension id).
+  var _widgets = const <HomeWidget>[];
+  final _failures = <String, String>{};
+
+  /// The number of the last reading of the cards started, and of the one shown: several can run at
+  /// once, and one started earlier than the one shown is dropped.
+  var _widgetsAsked = 0, _widgetsShown = 0;
+
+  /// Whether Home was shown at the last look: the cards are read again when it is shown again.
+  bool? _visible;
 
   /// Every row was read once. Until then nothing here takes the focus: the entries of the sections
   /// that are there from the start would take it before the first poster (the initial focus).
   var _read = false;
 
-  /// The next reading of the index progress, while an index runs.
+  /// The next reading of the index progress, while an index or its enrichment runs.
   Timer? _indexWatch;
 
   /// The resume dialog is open: a reading of the rows (an index that ends, a source that changes)
@@ -127,6 +149,10 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     }
     // The first reading, and another one when a new theme shows other rows.
     if (!listEquals(_order, _shown)) _loadAll();
+    // The app shell keeps the sections it hid; their tickers stop meanwhile.
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && _visible == false) _loadWidgets();
+    _visible = visible;
   }
 
   @override
@@ -159,24 +185,31 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     _followIndex();
   }
 
-  /// The items of an index reach the catalogue only when it ends: while one runs, its progress is
-  /// read every second, and the rows are read again once it is over.
+  /// The items of an index reach the catalogue only when it ends, and their posters when the
+  /// enrichment that follows ends: while one runs, its progress is read every second, and the rows
+  /// are read again at each of these ends.
   // shortcut: the daemon publishes no event for the end of an index, nor for a profile change; with
   // `/ws/events`, these readings would go.
-  Future<void> _followIndex({bool wasRunning = false}) async {
+  Future<void> _followIndex({
+    bool wasIndexing = false,
+    bool wasEnriching = false,
+  }) async {
     _indexWatch?.cancel();
     try {
-      var running = false;
+      var indexing = false, enriching = false;
       for (final source in await widget.client.sources()) {
         final progress = await widget.client.indexProgress(source.id);
-        running = running || progress.state == 'running';
+        indexing = indexing || progress.indexing;
+        enriching = enriching || progress.enriching;
       }
       if (!mounted) return;
-      if (running) {
-        _indexWatch = Timer(_indexPoll, () => _followIndex(wasRunning: true));
-      } else if (wasRunning) {
-        _loadAll();
+      if (indexing || enriching) {
+        _indexWatch = Timer(
+          _indexPoll,
+          () => _followIndex(wasIndexing: indexing, wasEnriching: enriching),
+        );
       }
+      if (wasIndexing && !indexing || wasEnriching && !enriching) _loadAll();
     } on DaemonException {
       // The rows say it when they are read; the end of the index is then not followed.
     }
@@ -188,6 +221,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     final shown = _shown = _order;
     _reloadWaiting = _asking;
     if (_asking) return;
+    _loadWidgets();
     // Only the rows the theme shows: a hidden row that fails or hangs must not hold the first focus.
     if (shown.contains(HomeRow.resume)) _loadResume();
     if (shown.contains(HomeRow.recent)) _loadRecent();
@@ -215,16 +249,65 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     });
   }
 
+  /// Reads the cards of the extensions; they replace the others in place, so the focus stays on its
+  /// card or button. When that one went, the band (or the first row) gets the focus. A daemon that
+  /// does not answer keeps the cards shown.
+  Future<void> _loadWidgets() async {
+    final reading = ++_widgetsAsked;
+    final List<HomeWidget> cards;
+    try {
+      cards = await widget.client.widgets();
+    } on DaemonException {
+      return; // shortcut: not said on screen; the next reading may bring them
+    }
+    if (!mounted || reading < _widgetsShown) return;
+    _widgetsShown = reading;
+    final hadFocus = _rows[_Slot.widgets]!.hasFocus;
+    setState(() {
+      _widgets = cards;
+      _failures.removeWhere(
+        (id, _) => !cards.any((card) => card.extensionId == id),
+      );
+    });
+    if (!hadFocus) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _rows[_Slot.widgets]!.hasFocus) return;
+      if (!_focusRow(_Slot.widgets)) _focusFirstRow();
+    });
+  }
+
+  /// Enter on a button of a card: the action runs, then the card is read again (the daemon asked
+  /// the extension for it before answering) and read out. The focus stays on the button.
+  Future<void> _runAction(HomeWidget card, WidgetBlock action) async {
+    final id = card.extensionId;
+    try {
+      await widget.client.runWidgetAction(id, action.actionId!);
+      _failures.remove(id);
+    } on DaemonException catch (e) {
+      if (!mounted) return;
+      final failure = '${action.label} did not work: ${e.message}';
+      setState(() => _failures[id] = failure);
+      announce(context, failure);
+      return;
+    }
+    await _loadWidgets();
+    if (!mounted) return;
+    final now = _widgets.where((c) => c.extensionId == id).firstOrNull;
+    if (now != null) announce(context, widgetSpoken(now));
+  }
+
   Future<void> _loadResume() async {
     try {
-      final entries = await widget.client.continueWatching(limit: homeRowLimit);
+      final resume = await widget.client.continueWatching(limit: homeRowLimit);
       _show(
         HomeRow.resume,
-        entries.isEmpty
+        resume.items.isEmpty
             ? const RowEmpty(
                 'Nothing to continue yet: a movie or an episode stopped before its end shows here.',
               )
-            : RowPosters([for (final entry in entries) _resumePoster(entry)]),
+            : RowPosters([
+                for (final entry in resume.items) _resumePoster(entry),
+              ], attribution: resume.attribution),
       );
     } on DaemonException catch (e) {
       _show(
@@ -254,7 +337,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
             : RowPosters([
                 for (final (item, isSeries) in recent)
                   _cataloguePoster(item, isSeries: isSeries, sayKind: true),
-              ]),
+              ], attribution: movies.attribution ?? series.attribution),
       );
     } on DaemonException catch (e) {
       _show(HomeRow.recent, RowFailed(e.message, _loadRecent));
@@ -293,6 +376,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                 ],
                 total: page.total,
                 link: all,
+                attribution: page.attribution,
               ),
       );
     } on DaemonException catch (e) {
@@ -366,6 +450,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
         ?spokenState(entry.watch),
       ].join(', '),
       icon: entry.isEpisode ? Icons.tv_outlined : Icons.movie_outlined,
+      image: entry.poster,
       progress: entry.watch,
       onOpen: () => _resume(entry, title),
     );
@@ -412,6 +497,7 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       ?spokenState(item.progress),
     ].join(', '),
     icon: isSeries ? Icons.tv_outlined : Icons.movie_outlined,
+    image: item.poster,
     progress: item.progress,
     onOpen: () =>
         isSeries ? widget.onOpenSeries(item) : widget.onOpenMovie(item),
@@ -419,8 +505,9 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
 
   /// The arrows inside the rows; see [HomeSection].
   void _move(DirectionalFocusIntent intent) {
-    // Only the rows are under these actions: one of them has the focus.
-    final from = _order.firstWhere((row) => _rows[row]!.hasFocus);
+    // Only the bands are under these actions: one of them has the focus.
+    final order = _bands;
+    final from = order.firstWhere((band) => _rows[band]!.hasFocus);
     switch (intent.direction) {
       case TraversalDirection.left || TraversalDirection.right:
         final targets = _targets(from);
@@ -434,7 +521,6 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
       case TraversalDirection.up || TraversalDirection.down:
         _left[from] = FocusManager.instance.primaryFocus!;
         final step = intent.direction == TraversalDirection.up ? -1 : 1;
-        final order = _order;
         for (
           var i = order.indexOf(from) + step;
           i >= 0 && i < order.length;
@@ -446,13 +532,17 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
     }
   }
 
-  /// The elements of [row] that take the focus, from left to right.
-  List<FocusNode> _targets(HomeRow row) =>
-      _rows[row]!.traversalDescendants.toList()
-        ..sort((a, b) => a.rect.left.compareTo(b.rect.left));
+  /// The elements of [row] that take the focus, from left to right; in a card, its buttons follow it
+  /// from top to bottom.
+  List<FocusNode> _targets(Object row) =>
+      _rows[row]!.traversalDescendants.toList()..sort(
+        (a, b) => a.rect.left != b.rect.left
+            ? a.rect.left.compareTo(b.rect.left)
+            : a.rect.top.compareTo(b.rect.top),
+      );
 
   /// Focuses the element [row] had focused last, or its first one. False when it has none.
-  bool _focusRow(HomeRow row) {
+  bool _focusRow(Object row) {
     final targets = _targets(row);
     final last = _left[row];
     final target = last != null && targets.contains(last)
@@ -466,6 +556,14 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
 
   /// The rows shown, from top to bottom, as the theme orders them.
   List<HomeRow> get _order => DvlTheme.of(context).homeRows;
+
+  /// The rows and, when there is a card, the slot of the widgets after « Recently added » (first when
+  /// the theme hides it).
+  List<Object> get _bands {
+    final rows = _order;
+    if (_widgets.isEmpty) return rows;
+    return [...rows]..insert(rows.indexOf(HomeRow.recent) + 1, _Slot.widgets);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -481,6 +579,12 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
               )
               .firstOrNull
         : null;
+    final attribution = _order
+        .map(_contentOf)
+        .whereType<RowPosters>()
+        .map((row) => row.attribution)
+        .nonNulls
+        .firstOrNull;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -502,25 +606,20 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (final row in _order) ...[
+                    for (final row in _bands) ...[
                       const SizedBox(height: _rowGap),
                       Focus(
                         focusNode: _rows[row],
                         // Never focused itself: the title, the count and the posters keep their nodes.
                         includeSemantics: false,
-                        child: PosterRow(
-                          title: switch (row) {
-                            HomeRow.resume => 'Continue watching',
-                            HomeRow.recent => 'Recently added',
-                            HomeRow.movies => 'Movies',
-                            HomeRow.series => 'Series',
-                            HomeRow.music => 'Music',
-                            HomeRow.podcasts => 'Podcasts',
-                            HomeRow.extensions => 'Extensions',
-                          },
-                          content: _contentOf(row),
-                          autofocus: row == first,
-                        ),
+                        child: row is HomeRow
+                            ? _posterRow(row, first)
+                            : WidgetBand(
+                                widgets: _widgets,
+                                imageHeaders: widget.client.authHeaders,
+                                failures: _failures,
+                                onAction: _runAction,
+                              ),
                       ),
                     ],
                   ],
@@ -529,7 +628,24 @@ class _HomeSectionState extends State<HomeSection> with RouteAware {
             ),
           ),
         ),
+        // Under the rows, not at their end: nothing there takes the focus, so it would stay out of view.
+        if (attribution != null) Attribution(attribution),
       ],
     );
   }
+
+  Widget _posterRow(HomeRow row, HomeRow? first) => PosterRow(
+    title: switch (row) {
+      HomeRow.resume => 'Continue watching',
+      HomeRow.recent => 'Recently added',
+      HomeRow.movies => 'Movies',
+      HomeRow.series => 'Series',
+      HomeRow.music => 'Music',
+      HomeRow.podcasts => 'Podcasts',
+      HomeRow.extensions => 'Extensions',
+    },
+    content: _contentOf(row),
+    headers: widget.client.authHeaders,
+    autofocus: row == first,
+  );
 }

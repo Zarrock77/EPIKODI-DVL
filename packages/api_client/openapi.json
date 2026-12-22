@@ -3357,6 +3357,17 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
           }
         },
         "type": "object",
@@ -3364,7 +3375,8 @@
           "items",
           "total",
           "limit",
-          "offset"
+          "offset",
+          "attribution"
         ],
         "title": "MoviePage"
       },
@@ -3514,6 +3526,17 @@
                 "type": "null"
               }
             ]
+          },
+          "artwork": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artwork"
           }
         },
         "type": "object",
@@ -3972,6 +3995,17 @@
           "updated_at": {
             "type": "string",
             "title": "Updated At"
+          },
+          "poster": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Poster"
           }
         },
         "type": "object",
@@ -3987,7 +4021,8 @@
           "media_id",
           "stream_url",
           "progress",
-          "updated_at"
+          "updated_at",
+          "poster"
         ],
         "title": "ResumeItem",
         "description": "A movie or an episode the active profile stopped in the middle of."
@@ -4012,6 +4047,17 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
           }
         },
         "type": "object",
@@ -4019,7 +4065,8 @@
           "items",
           "total",
           "limit",
-          "offset"
+          "offset",
+          "attribution"
         ],
         "title": "ResumePage"
       },
@@ -4359,6 +4406,17 @@
           "offset": {
             "type": "integer",
             "title": "Offset"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
           }
         },
         "type": "object",
@@ -4366,7 +4424,8 @@
           "items",
           "total",
           "limit",
-          "offset"
+          "offset",
+          "attribution"
         ],
         "title": "SeriesPage"
       },

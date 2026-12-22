@@ -4,29 +4,47 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'speech.dart';
 import 'theme.dart';
 
 /// The settings of this device, not of a profile: they are needed before a profile is chosen, and
 /// even before the daemon answers (its error screen is read out too). Kept in a small JSON file of
 /// the user's configuration folder, never on the daemon (see `docs/desktop/settings.md`).
 ///
-/// [speech]: the built-in speech synthesis ([BuiltInSpeech]), off by default. [reduceAnimations]: no
-/// movement in the interface ([ReduceAnimations]), off by default.
+/// [speech]: the built-in speech synthesis ([BuiltInSpeech]), off by default; [voiceOptions]: its
+/// voice, speed and volume. [reduceAnimations]: no movement in the interface ([ReduceAnimations]),
+/// off by default.
 class DeviceSettings extends ChangeNotifier {
   /// Settings kept in memory only, unless [file] is given.
   DeviceSettings({
     this._speech = false,
+    this._voiceOptions = const VoiceOptions(),
     this._reduceAnimations = false,
     this.file,
   });
 
-  /// Reads [file]. A missing or unreadable file gives the defaults: the app always starts.
+  /// Reads [file]. A missing or unreadable file gives the defaults, and so does each value missing
+  /// or unknown: the app always starts, and a file of an older version keeps its values.
   static Future<DeviceSettings> load(File file) async {
     try {
       final json = jsonDecode(await file.readAsString());
+      if (json is! Map) return DeviceSettings(file: file);
       return DeviceSettings(
-        speech: json is Map && json['speech'] == true,
-        reduceAnimations: json is Map && json['reduceAnimations'] == true,
+        speech: json['speech'] == true,
+        voiceOptions: VoiceOptions(
+          voice: switch (json['voice']) {
+            final String name when name.isNotEmpty => name,
+            _ => null,
+          },
+          speed:
+              SpeechSpeed.values.asNameMap()[json['speed']] ??
+              SpeechSpeed.normal,
+          volume: switch (json['volume']) {
+            final int volume when speechVolumes.contains(volume) => volume,
+            _ => 100,
+          },
+        ),
+        reduceAnimations: json['reduceAnimations'] == true,
         file: file,
       );
     } on FileSystemException {
@@ -52,11 +70,21 @@ class DeviceSettings extends ChangeNotifier {
   bool _speech;
   bool get speech => _speech;
 
+  VoiceOptions _voiceOptions;
+  VoiceOptions get voiceOptions => _voiceOptions;
+
   /// Turns the built-in speech on or off at once, then saves it. Throws a [FileSystemException] when
-  /// it cannot be saved: the setting still applies until the app quits.
+  /// it cannot be saved: the setting still applies until the app quits. Its voice options are kept.
   void setSpeech(bool on) {
     if (on == _speech) return;
     _speech = on;
+    _changed();
+  }
+
+  /// Changes the voice, the speed or the volume of the built-in speech, as [setSpeech] does.
+  void setVoiceOptions(VoiceOptions options) {
+    if (options == _voiceOptions) return;
+    _voiceOptions = options;
     _changed();
   }
 
@@ -81,7 +109,13 @@ class DeviceSettings extends ChangeNotifier {
     if (file == null) return;
     file.parent.createSync(recursive: true);
     file.writeAsStringSync(
-      jsonEncode({'speech': _speech, 'reduceAnimations': _reduceAnimations}),
+      jsonEncode({
+        'speech': _speech,
+        'voice': ?_voiceOptions.voice,
+        'speed': _voiceOptions.speed.name,
+        'volume': _voiceOptions.volume,
+        'reduceAnimations': _reduceAnimations,
+      }),
     );
   }
 

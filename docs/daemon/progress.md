@@ -79,6 +79,10 @@ are left out. Each item:
 | `media_id`, `stream_url` | The file, and the route that streams it |
 | `progress` | As above; `resume_position_ms` is never `null` here |
 | `updated_at` | Last save, ISO 8601 UTC |
+| `poster` | The thumbnail of the movie, or of the series of the episode ([image-cache.md](image-cache.md)); `null` without one |
+
+The page also has `attribution`, the TMDB notice to show with its data, or `null`
+([enrichment.md](enrichment.md#attribution)).
 
 Before the TV chose a profile, it answers `409` `no_active_profile`, like every per-profile route
 ([profiles.md](profiles.md#active-profile)). Any token may read it.

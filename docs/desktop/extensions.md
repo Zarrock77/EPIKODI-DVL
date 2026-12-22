@@ -105,7 +105,8 @@ row has the focus. Each kind of setting is drawn as follows:
   damaged) is written under the row with an error sign, « Not applied: <reason> », and read out with
   the name of the setting. The settings are then read again, so the row shows the value the daemon
   kept, unless it was changed again meanwhile; the other rows stay as they are, with what is being
-  typed in them. The focus stays on the row.
+  typed in them. The focus stays on the row. When the extension no longer has this setting (it was
+  updated meanwhile), the new list replaces the old one.
 - An extension without settings shows « No settings » and a **Back** button, focused. Settings that
   cannot be read show an alert with **Retry** (focused) and **Back**.
 
