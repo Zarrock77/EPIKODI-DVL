@@ -86,7 +86,8 @@ title.
   accent colour on white at 20 %, 14 from the sides and 12 from the bottom, with the title above it.
 - **Scrolling**: when a poster gets the focus, its strip scrolls sideways just enough to show it with
   its ring, then the screen scrolls to show its whole row, title included; both in 200 ms, at once
-  when animations are off.
+  when animations are off. The button of a row without posters (« Open Music », « Retry ») shows its row
+  the same way.
 
 ## Keys
 
