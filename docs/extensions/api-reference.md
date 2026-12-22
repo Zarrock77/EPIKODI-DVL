@@ -261,8 +261,9 @@ on("metadata.search", ({ kind, title }) => {
 ```
 
 `candidates` holds at most 10 candidates, the best one first, and is empty for a title you do not
-know. `attribution` is the notice your data source asks for (at most 200 characters), shown with the
-data; without it, the daemon names your extension.
+know. `attribution` is the notice your data source asks for (at most 200 characters), shown on the
+page of the film or the series, not yet under a list of posters; without it, the daemon names your
+extension.
 
 | Candidate field | Value |
 |---|---|
