@@ -433,5 +433,57 @@ void main() {
       },
       variant: windows,
     );
+
+    for (final scale in [1.5, 2.0]) {
+      testWidgets(
+        'at ${(scale * 100).round()} % text no section overflows under the messages',
+        (tester) async {
+          tester.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          for (final section in ShellSection.values) {
+            await tester.pumpWidget(const SizedBox()); // a new app each time
+            await open(tester);
+            await backToMenu(tester);
+            await openSection(tester, section);
+            for (final count in [1, 3, 5]) {
+              await stop(tester, [
+                for (final letter in ['A', 'B', 'C', 'D', 'E'].take(count))
+                  extension(letter * 40, reason: 'invalid_messages'),
+              ]);
+              final where = '${section.label}, $count stopped';
+              expect(tester.takeException(), isNull, reason: where);
+              // What has the focus in the section is within the area shown below the header.
+              final content = find.byKey(ValueKey(section));
+              final focused = tester.getRect(
+                find.byElementPredicate(
+                  (e) => e == FocusManager.instance.primaryFocus!.context,
+                ),
+              );
+              if (tester.getRect(content).contains(focused.center)) {
+                final area = tester.getRect(
+                  find
+                      .ancestor(
+                        of: content,
+                        matching: find.byType(CustomScrollView),
+                      )
+                      .first,
+                );
+                expect(
+                  focused.top,
+                  greaterThanOrEqualTo(area.top),
+                  reason: where,
+                );
+                expect(
+                  focused.bottom,
+                  lessThanOrEqualTo(area.bottom),
+                  reason: where,
+                );
+              }
+            }
+          }
+        },
+        variant: windows,
+      );
+    }
   });
 }

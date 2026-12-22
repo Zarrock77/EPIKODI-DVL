@@ -5,7 +5,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/canvas.dart';
 import 'package:salon_desktop/daemon_client.dart';
+import 'package:salon_desktop/event_link.dart' show DaemonChange;
+import 'package:salon_desktop/extensions_section.dart';
+import 'package:salon_desktop/focus_navigation.dart';
+import 'package:salon_desktop/theme.dart';
 
 import 'app_shell_test.dart' show focusedTile, openSection, openShell, press;
 import 'daemon_gate_test.dart' show recordAnnouncements;
@@ -304,6 +309,29 @@ void main() {
   );
 
   testWidgets(
+    'a refused setting that the extension no longer has leaves the list',
+    (tester) async {
+      final client = extensionsClient()..settingRefusal = 'unknown setting';
+      await openExtensions(tester, client, extension: weather);
+      while (!fieldFocused(tester, 'City')) {
+        await press(tester, LogicalKeyboardKey.arrowDown);
+      }
+      client.settingsOf[weather.id] = [
+        for (final s in client.settingsOf[weather.id]!)
+          if (s.id != 'city') s,
+      ]; // updated meanwhile, to a version without it
+      await type(tester, 'City', 'Paris');
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('City'), findsNothing);
+      expect(find.text('Units'), findsOne);
+      // The focus goes back to the row it came from.
+      expect(fieldFocused(tester, 'Altitude (metres)'), isTrue);
+    },
+    variant: windows,
+  );
+
+  testWidgets(
     'a change made while the kept value is read again is not replaced by it',
     (tester) async {
       final semantics = tester.ensureSemantics();
@@ -426,4 +454,87 @@ void main() {
     },
     variant: windows,
   );
+
+  group('reads after an event', () {
+    /// Pumps the section alone, each read of the extensions answered when the test completes it.
+    Future<List<Completer<List<InstalledExtension>>>> open(
+      WidgetTester tester,
+      Stream<DaemonChange> changes,
+    ) async {
+      final client = _HeldReads();
+      useTvScreen(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeCatalog.shipped.defaultTheme.data,
+          builder: (context, child) =>
+              TvCanvas(child: FocusNavigation(child: child!)),
+          home: Scaffold(
+            body: ExtensionsSection(client: client, changes: changes),
+          ),
+        ),
+      );
+      return client.reads;
+    }
+
+    late StreamController<DaemonChange> changes;
+    setUp(() => changes = StreamController.broadcast(sync: true));
+    tearDown(() => changes.close());
+
+    testWidgets('an answer older than the one shown is dropped', (
+      tester,
+    ) async {
+      final reads = await open(tester, changes.stream);
+      changes.add(
+        DaemonChange.extensions,
+      ); // a second read, while the first one waits
+      final [first, second] = reads;
+      second.complete([weather]);
+      await tester.pumpAndSettle();
+      first.complete([clock, weather]); // read before Clock was removed
+      await tester.pumpAndSettle();
+      expect(find.text('Clock'), findsNothing);
+      expect(find.text('Weather'), findsOne);
+    });
+
+    testWidgets('an older read that fails shows no error', (tester) async {
+      final reads = await open(tester, changes.stream);
+      changes.add(DaemonChange.extensions);
+      final [first, second] = reads;
+      first.completeError(DaemonException('Cannot reach the daemon.'));
+      await tester.pump(); // not settled: the loading indicator turns
+      expect(find.text('The extensions cannot be read'), findsNothing);
+      expect(find.text('Loading the extensions…'), findsOne);
+      second.complete([weather]);
+      await tester.pumpAndSettle();
+      expect(find.text('Weather'), findsOne);
+    });
+
+    testWidgets(
+      'a list on screen stays when it cannot be read again, and keeps the focus',
+      (tester) async {
+        final reads = await open(tester, changes.stream);
+        reads.single.complete([clock, weather]);
+        await tester.pumpAndSettle();
+        expect(focusedTile(tester, 'Clock'), isTrue);
+        changes.add(DaemonChange.extensions);
+        reads.last.completeError(DaemonException('Cannot reach the daemon.'));
+        await tester.pumpAndSettle();
+        expect(find.text('The extensions cannot be read'), findsNothing);
+        expect(find.text('Weather'), findsOne);
+        expect(focusedTile(tester, 'Clock'), isTrue);
+      },
+      variant: windows,
+    );
+  });
+}
+
+/// Each read of the extensions waits for the test to complete its own completer, in any order.
+class _HeldReads extends FakeClient {
+  final reads = <Completer<List<InstalledExtension>>>[];
+
+  @override
+  Future<List<InstalledExtension>> extensions() {
+    reads.add(Completer());
+    return reads.last.future;
+  }
 }

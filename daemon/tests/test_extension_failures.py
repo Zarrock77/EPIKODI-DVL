@@ -142,6 +142,30 @@ def test_a_restart_that_fails_counts_too(run, monkeypatch):
     run(body)
 
 
+# The answer of a JavaScript text cut in the middle of an emoji: a lone surrogate.
+BROKEN_TEXT = """import json, sys
+for line in sys.stdin:
+    error = {"code": 1, "message": "boom \\ud83d"}
+    print(json.dumps({"jsonrpc": "2.0", "id": json.loads(line)["id"], "error": error}), flush=True)
+"""
+
+
+def test_an_error_text_that_cannot_be_stored_still_ends_failed(run, monkeypatch):
+    async def body(daemon):
+        await daemon.install()
+        _launch(monkeypatch, BROKEN_TEXT)
+        await daemon.crash()  # its restarts answer `initialize` with this error
+        await daemon.until(lambda: daemon.state == "failed")
+        failure = daemon.manager.get(HELLO)["failure"]
+        assert (failure["reason"], failure["detail"]) == (
+            "cannot_start", "the extension did not start: initialize answered an error (1: boom ?)")  # fmt: skip
+        with pytest.raises(ExtensionError, match="boom"):  # a start by the user is told, not a 500
+            await daemon.manager.start(HELLO)
+        assert daemon.state == "failed"
+
+    run(body)
+
+
 def test_a_start_by_the_user_that_fails_is_told_at_once(run, monkeypatch):
     async def body(daemon):
         await daemon.install()

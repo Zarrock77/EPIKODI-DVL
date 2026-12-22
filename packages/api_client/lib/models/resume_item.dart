@@ -25,6 +25,7 @@ class ResumeItem {
     required this.streamUrl,
     required this.progress,
     required this.updatedAt,
+    required this.poster,
   });
 
   factory ResumeItem.fromJson(Map<String, Object?> json) =>
@@ -49,6 +50,7 @@ class ResumeItem {
   final Progress progress;
   @JsonKey(name: 'updated_at')
   final String updatedAt;
+  final String? poster;
 
   Map<String, Object?> toJson() => _$ResumeItemToJson(this);
 }

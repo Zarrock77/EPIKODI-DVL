@@ -55,6 +55,7 @@ class PosterGrid extends StatefulWidget {
     required this.first,
     required this.load,
     required this.icon,
+    required this.headers,
     required this.onOpen,
   });
 
@@ -63,6 +64,9 @@ class PosterGrid extends StatefulWidget {
 
   /// The type icon of a poster without an image (a film, a series).
   final IconData icon;
+
+  /// The headers the daemon needs to give a poster image (its token).
+  final Map<String, String> headers;
 
   /// Enter on a loaded poster. Null: the posters cannot be opened yet.
   final ValueChanged<CatalogueItem>? onOpen;
@@ -312,6 +316,8 @@ class _PosterGridState extends State<PosterGrid> {
                         ? Poster(
                             title: item.title,
                             icon: widget.icon,
+                            image: item.poster,
+                            headers: widget.headers,
                             progress: item.progress,
                           )
                         : _failed.contains(page)
@@ -417,22 +423,30 @@ class _PosterCellState extends State<PosterCell> {
   }
 }
 
-/// A poster without its image: the title on a gradient, with the type icon, and the state of the item
-/// (ui-spec 6.6): a « Started » badge and a bar of the part watched, or a « Watched » badge.
-// shortcut: the grids and rows do not show the poster images the daemon serves yet (#279; the detail
-// pages do). Every item has the same gradient, `placeholderBackdrop` of the design tokens: the daemon
-// gives no colour per item, and the « motif » circle of ui-spec 6.6 is not drawn.
+/// A poster (ui-spec 6.6): its image, or a gradient with the type icon while it loads, when there is
+/// none and when it cannot be loaded. Above it the title on its veil, and the state of the item: a
+/// « Started » badge and a bar of the part watched, or a « Watched » badge.
+// shortcut: without an image every item has the same gradient, `placeholderBackdrop` of the design
+// tokens: the daemon gives no colour per item, and the « motif » circle of ui-spec 6.6 is not drawn.
 class Poster extends StatelessWidget {
   const Poster({
     super.key,
     required this.title,
     required this.icon,
+    this.image,
+    this.headers = const {},
     this.size = const Size(PosterMeasures.width, PosterMeasures.height),
     this.progress = WatchProgress.none,
   });
 
   final String title;
+
+  /// The type icon, under the image.
   final IconData icon;
+
+  /// The absolute URL of the image, asked to the daemon with [headers] (its token); null: none.
+  final String? image;
+  final Map<String, String> headers;
 
   /// The size of a poster in a grid, or [PosterMeasures.rowWidth] × [PosterMeasures.rowHeight] in a
   /// row.
@@ -441,14 +455,20 @@ class Poster extends StatelessWidget {
 
   static const _radius = Radius.circular(PosterMeasures.radius);
 
+  /// Over an image, where the veil is already at its full strength, from its top (ui-spec 6.6): a
+  /// title of two lines above a progress bar then keeps 4.5:1 on a white poster.
+  static const imageVeilStop = 1 / 3;
+
   @override
   Widget build(BuildContext context) {
     final color = DvlTheme.of(context).color;
     final state = WatchState.of(progress);
     final part = progress.part;
+    final image = this.image;
     final veil = Size(size.width, size.height * PosterMeasures.veilHeight);
     return Stack(
       fit: StackFit.expand,
+      clipBehavior: Clip.none,
       children: [
         _Gradient(
           colors: PictureShades.placeholder,
@@ -469,6 +489,15 @@ class Poster extends StatelessWidget {
             color: color(ColorRole.playerText),
           ),
         ),
+        if (image != null)
+          ClipRRect(
+            borderRadius: const BorderRadius.all(_radius),
+            child: _PosterImage(
+              url: image,
+              headers: headers,
+              width: size.width,
+            ),
+          ),
         if (state != null)
           Positioned(
             left: WatchMeasures.badgeInset,
@@ -479,17 +508,20 @@ class Poster extends StatelessWidget {
               child: WatchBadge(state),
             ),
           ),
-        // The title always sits on the dark veil, never on the bare picture.
+        // The title always sits on the dark veil, never on the bare picture. One pixel past the edges:
+        // on a screen where they fall between two pixels, a light picture would show as a line there.
         Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          height: veil.height,
+          left: -1,
+          right: -1,
+          bottom: -1,
+          height: veil.height + 1,
           child: _Gradient(
             colors: [
               PictureShades.posterVeil.withValues(alpha: 0),
+              if (image != null) PictureShades.posterVeil,
               PictureShades.posterVeil,
             ],
+            stops: image == null ? null : const [0, imageVeilStop, 1],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             size: veil,
@@ -535,6 +567,55 @@ class Poster extends StatelessWidget {
   }
 }
 
+/// The image of a poster, decoded at the size it is shown (never above its own): nothing is drawn
+/// until it is there, nor when it cannot be loaded, so what is under it shows. An image that failed
+/// is asked again when the poster is built again: the library was read again (the daemon may have
+/// downloaded it meanwhile), or the poster was scrolled away and back.
+class _PosterImage extends StatefulWidget {
+  const _PosterImage({
+    required this.url,
+    required this.headers,
+    required this.width,
+  });
+
+  final String url;
+  final Map<String, String> headers;
+
+  /// In pixels of the canvas.
+  final double width;
+
+  @override
+  State<_PosterImage> createState() => _PosterImageState();
+}
+
+class _PosterImageState extends State<_PosterImage> {
+  var _failed = false;
+  var _attempt = 0;
+
+  @override
+  void didUpdateWidget(_PosterImage old) {
+    super.didUpdateWidget(old);
+    if (_failed) {
+      _failed = false;
+      _attempt++;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Image.network(
+    widget.url,
+    key: ValueKey(_attempt),
+    headers: widget.headers,
+    cacheWidth: (widget.width * MediaQuery.devicePixelRatioOf(context)).ceil(),
+    fit: BoxFit.cover,
+    excludeFromSemantics: true,
+    errorBuilder: (_, _, _) {
+      _failed = true;
+      return const SizedBox.shrink();
+    },
+  );
+}
+
 /// A linear gradient painted from an image made once, with rounded corners. Impeller on OpenGL ES
 /// (the renderer of the Windows app) is slow to fill a shape with a shader: two gradients per
 /// poster took most of each frame while the grid scrolled. The gradient is drawn once into an
@@ -546,6 +627,7 @@ class _Gradient extends StatelessWidget {
     required this.end,
     required this.size,
     required this.borderRadius,
+    this.stops,
   });
 
   final List<Color> colors;
@@ -556,11 +638,20 @@ class _Gradient extends StatelessWidget {
   final Size size;
   final BorderRadius borderRadius;
 
+  /// Where each colour is, from 0 to 1; null: evenly spread.
+  final List<double>? stops;
+
   /// One image per gradient: a few, as there are a few themes and posters of one size.
   static final _images = <Object, ui.Image>{};
 
   ui.Image _image() => _images.putIfAbsent(
-    (colors.map((color) => color.toARGB32()).join(','), begin, end, size),
+    (
+      colors.map((color) => color.toARGB32()).join(','),
+      stops?.join(','),
+      begin,
+      end,
+      size,
+    ),
     () {
       final rect = Offset.zero & size;
       final recorder = ui.PictureRecorder();
@@ -571,6 +662,7 @@ class _Gradient extends StatelessWidget {
             begin: begin,
             end: end,
             colors: colors,
+            stops: stops,
           ).createShader(rect),
       );
       final picture = recorder.endRecording();

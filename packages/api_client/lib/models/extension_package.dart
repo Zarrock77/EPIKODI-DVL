@@ -18,6 +18,7 @@ class ExtensionPackage {
     required this.type,
     required this.permissions,
     required this.installedVersion,
+    required this.sha256,
   });
 
   factory ExtensionPackage.fromJson(Map<String, Object?> json) =>
@@ -32,6 +33,7 @@ class ExtensionPackage {
   final List<String> permissions;
   @JsonKey(name: 'installed_version')
   final String? installedVersion;
+  final String sha256;
 
   Map<String, Object?> toJson() => _$ExtensionPackageToJson(this);
 }

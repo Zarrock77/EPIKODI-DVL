@@ -13,6 +13,7 @@ SeriesPage _$SeriesPageFromJson(Map<String, dynamic> json) => SeriesPage(
   total: (json['total'] as num).toInt(),
   limit: (json['limit'] as num).toInt(),
   offset: (json['offset'] as num).toInt(),
+  attribution: json['attribution'] as String?,
 );
 
 Map<String, dynamic> _$SeriesPageToJson(SeriesPage instance) =>
@@ -21,4 +22,5 @@ Map<String, dynamic> _$SeriesPageToJson(SeriesPage instance) =>
       'total': instance.total,
       'limit': instance.limit,
       'offset': instance.offset,
+      'attribution': instance.attribution,
     };

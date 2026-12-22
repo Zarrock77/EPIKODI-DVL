@@ -90,15 +90,17 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
 | `tool/playback_bench.dart` | 4K full-screen playback under `PlayerOverlay`, prints the rendering path and the decoder, run by hand (see [playback-measurements.md](playback-measurements.md)) |
-| `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
+| `tool/grid_bench.dart` | The Movies grid with 1000 movies in memory and their posters served on this machine, a key held through it and back, prints the frame times and the memory, run by hand (see [grid-measurements.md](grid-measurements.md)) |
 | `tool/format_check.dart` | Plays files through the daemon stream route (start, seeks, pause, end) and prints a table, run by hand (see [format-checks.md](format-checks.md)) |
 | `test/app_shell_test.dart` | Widget tests of the app shell: menu keys, sections, focus memory, semantics, key hints, clock |
 | `test/semantics_check.dart` | `expectReadableFocus`: the check of the semantics tree that the test of every screen runs (see [accessibility.md](accessibility.md#checked-by-the-tests)) |
 | `test/fake_client.dart` | The fake daemon client of the widget tests (library, profiles, phones, extensions and their cards), the TV canvas, `pumpApp`, a fake player link |
 | `test/home_widgets_test.dart` | The cards of the extensions on Home: place, blocks, keys, a button, out of date, a refresh, 150 % text |
 | `test/home_section_test.dart` | Widget tests of the home screen: rows, states, keys, labels, Enter, reading again (profile, index, player) |
+| `test/fake_images.dart` | The poster images of the widget tests (`FakeImages`): served, missing or held, with no request outside |
 | `test/library_section_test.dart` | Widget tests of the Movies and Series sections and of the poster grid |
 | `test/poster_grid_test.dart` | Widget tests of the poster grid alone: answers after a new read, the focus, the failed page, the states of a poster and the contrast of their marks |
+| `test/poster_image_test.dart` | The image of a poster: the token, the size decoded, the gradient while it loads, without one or when it fails, the contrast of the title over a white one |
 | `test/detail_page_test.dart` | Widget tests of the movie page: with and without metadata, each state, back from the player, 150 % text, errors, speech |
 | `test/series_page_test.dart` | Widget tests of the series page, its episodes and their states |
 | `test/resume_dialog_test.dart` | Widget tests of the resume dialog: when it asks, each button, Cancel and Back, names, speech, 150 % text |
@@ -117,7 +119,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/playback_failure_test.dart` | `diagnosePlaybackFailure` against a real HTTP server on the loopback interface and temporary files |
 | `test/playback_monitor_test.dart` | `PlaybackMonitor` with a player state set by the test, a fake diagnosis and a real WebSocket server on the loopback interface |
 | `test/focus_navigation_test.dart` | Widget tests of the keyboard navigation and of the focus look |
-| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices, extensions, their packages, settings and cards |
+| `test/daemon_client_test.dart` | `HttpDaemonClient` with a fake Dio adapter: token header, pairing code, 401, catalogue pages, stream URL, devices, extensions, their packages, their settings and their cards |
 | `test/pairing_dialog_test.dart` | The pairing dialog with a fake client: code, countdown, QR code, loopback sentence |
 | `test/settings_page_test.dart` | The settings screen with a fake client: the Speech and « Reduce animations » switches, list, empty list, confirmation, refusals, the keyboard path from Home, the Sources tab, contrast |
 | `test/extensions_section_test.dart` | The Extensions section and the page of an extension with a fake client: states, the loading with « Reduce animations », each kind of setting, a refusal, the focus, labels, 150 % text |

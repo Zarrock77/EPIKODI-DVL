@@ -280,7 +280,9 @@ class Channel:
             else:
                 code = error.get("code") if isinstance(error, dict) else None
                 text = error.get("message") if isinstance(error, dict) else None
-                future.set_exception(RpcError(code if isinstance(code, int) else INTERNAL_ERROR, str(text)[:200]))
+                # A lone surrogate (a JavaScript text cut in an emoji) cannot be written to the database.
+                text = str(text)[:200].encode(errors="replace").decode()
+                future.set_exception(RpcError(code if isinstance(code, int) else INTERNAL_ERROR, text))
         else:
             await self.fail("invalid_messages", "it sent a message that is neither a call nor an answer")
 

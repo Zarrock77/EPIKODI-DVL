@@ -2,6 +2,7 @@
 before it is installed (#469)."""
 
 import asyncio
+import hashlib
 import logging
 import tempfile
 import time
@@ -16,12 +17,12 @@ from mediad.api.app import create_app
 GOOD = "org.dvl.test.good"
 
 
-def _install(client, path, permissions):
+def _install(client, path, permissions, sha256=None):
     with path.open("rb") as file:
         return client.post(
             "/extensions",
             files={"package": ("good.dvlx", file, "application/zip")},
-            data={"permissions": permissions},
+            data={"permissions": permissions} | ({"sha256": sha256} if sha256 else {}),
         )
 
 
@@ -60,6 +61,7 @@ def test_a_package_is_read_without_being_installed(tmp_path, monkeypatch):
     assert answer.json() == {
         "id": "org.dvl.hello", "name": "Hello", "version": "1.0.0", "author": "DVL team", "description": "Says hello.",
         "type": "widget", "permissions": ["storage", "network:api.example.org"], "installed_version": None,
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
     }  # fmt: skip
     assert client.get("/extensions").json() == {"items": []}
     assert list(uploads.iterdir()) == []
@@ -94,6 +96,19 @@ def test_a_package_that_changed_since_it_was_read_is_refused(tmp_path):
     answer = _install(client, changed, accepted)
     assert (answer.status_code, answer.json()["code"]) == (422, "permissions_not_accepted")
     assert client.get("/extensions").json() == {"items": []}
+
+
+def test_another_package_with_the_same_permissions_is_refused(tmp_path, fake_child):
+    app = create_app(LOCAL, db_path=tmp_path / "data" / "mediad.db", deno=fake_child)
+    with authed(app) as client:
+        shown = _inspect(client, build(tmp_path, manifest(permissions=["storage"]))).json()
+        # The file is replaced before the installation: other code, the same permissions.
+        other = build(tmp_path, manifest(permissions=["storage"]), files={"main.ts": b"// other code\n"})
+        answer = _install(client, other, shown["permissions"], shown["sha256"])
+        assert (answer.status_code, answer.json()["code"]) == (422, "package_changed")
+        assert client.get("/extensions").json() == {"items": []}
+        again = _inspect(client, other).json()
+        assert _install(client, other, again["permissions"], again["sha256"].upper()).status_code == 201
 
 
 def test_the_accepted_permissions_must_be_the_declared_ones(tmp_path):

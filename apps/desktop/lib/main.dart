@@ -50,6 +50,7 @@ Future<void> main() async {
   final client = HttpDaemonClient(daemonUrl);
   // Read before the first screen: the built-in speech also reads the startup screen.
   final settings = await DeviceSettings.load(DeviceSettings.defaultFile());
+  final voice = systemVoice(() => settings.voiceOptions);
   // It retries until the daemon answers and the token below is set, and reconnects after a restart.
   final link = PlayerLink(daemonUrl)..start();
   final events = EventLink(daemonUrl)..start();
@@ -79,7 +80,8 @@ Future<void> main() async {
       }),
       changes: events.changes,
       settings: settings,
-      speak: systemSpeak(),
+      speak: voice?.speak,
+      voices: voice?.englishVoices,
     ),
   );
   // After the first frame: the window is only shown then (Windows and Linux runners).
@@ -128,6 +130,7 @@ class SalonApp extends StatefulWidget {
     this.playerBuilder,
     this.settings,
     this.speak,
+    this.voices,
     this.start,
     this.events,
     this.changes,
@@ -153,6 +156,9 @@ class SalonApp extends StatefulWidget {
   /// on this system, a screen reader does the job.
   final Speak? speak;
 
+  /// The voices of [speak] to choose from in Settings. Null: the automatic voice alone.
+  final Future<List<SpeechVoice>> Function()? voices;
+
   /// Where play commands come from, and where playback and the volume are reported. Null: a
   /// standalone app.
   final PlayerLink? link;
@@ -174,7 +180,11 @@ class _SalonAppState extends State<SalonApp> {
   final _volume = PlayerVolume();
   late final _settings = widget.settings ?? DeviceSettings();
   late final _speech = switch (widget.speak) {
-    final speak? => BuiltInSpeech(speak: speak, enabled: _settings.speechOn),
+    final speak? => BuiltInSpeech(
+      speak: speak,
+      enabled: _settings.speechOn,
+      voices: widget.voices,
+    ),
     null => null,
   };
 

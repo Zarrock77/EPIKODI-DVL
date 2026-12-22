@@ -1,6 +1,7 @@
 # Desktop app: grid measurements
 
-Part of the [desktop app documentation](README.md). User story #115, task #290.
+Part of the [desktop app documentation](README.md). User story #115, task #290; measured again with the
+poster images for user story #442, task #443.
 
 Question: does the poster grid ([library](library-and-player.md)) scroll without a visible stutter
 through a thousand movies when an arrow key is held, and does its memory stay bounded?
@@ -10,6 +11,9 @@ grid now follows the 144 Hz screen of the test machine: 140 frames per second, 9
 less than 14.8 ms after the previous one, and the memory comes back to the same level after each
 trip. Before, it fell to 55 frames per second with frequent stutters, and up to one press in two
 was lost after the first trip.
+
+With the poster images it stays smooth: 129 frames per second, and no stutter over 33.3 ms while the
+grid moves ([with the images](#with-the-poster-images)).
 
 **Target**: 60 frames per second, the rate of a TV, so a frame at most 16.7 ms after the previous
 one; a gap over 33.3 ms (two frames missed at 60 Hz) is a stutter that can be seen.
@@ -30,10 +34,15 @@ one; a gap over 33.3 ms (two frames missed at 60 Hz) is a stutter that can be se
 - A window started from a terminal often does not get the system focus, or loses it during the run:
   Flutter then marks the app inactive and suspends its focus. The bench gives the focus back to the
   poster focused last and counts it (`focus given back ... times`); the window keeps drawing.
-- The posters have no image yet (#279): each one is a gradient, the type icon, the veil and the
-  title ([library](library-and-player.md#a-poster)).
+- **Posters**: each movie has an image at a URL of its own, asked over HTTP to a server in another
+  isolate of the app, so each one is fetched, decoded and kept apart. The pictures are 185 × 278, the
+  size of the thumbnails of the daemon, as PNG files of 29 KB on average.
+  `--dart-define=IMAGES=false` leaves them out: the gradient, the type icon, the veil and the title
+  ([library](library-and-player.md#a-poster)).
+- **Pauses**: the bench presses nothing for 0.3 s at the end of each trip, so the longest gaps are
+  there. It prints when each gap over 33.3 ms happened and when each trip ended, to tell them apart.
 
-## Results
+## Results without images
 
 Machine: Windows 10 Home 22H2, AMD Ryzen 7 5800X (8 cores), 32 GB RAM, NVIDIA GeForce GTX 1080 Ti,
 screen 1920 × 1080 at 144 Hz, pixel ratio 1. Flutter 3.47.8, profile build, renderer Impeller on
@@ -91,9 +100,28 @@ a tenth of the cost.
   whole grid.
 - The memory: no growth from one trip to the next. The 1000 focus nodes and items are kept, but are
   small; the rest is the renderer.
-- Posters decoded at their display size, and a bounded image cache: there is no image yet. To check
-  again when the posters come from the daemon (#279): decode them at the size of the grid
-  (`cacheWidth`), and run this bench again.
+
+## With the poster images
+
+Measured on 2026-12-14 on the same machine, now with a 2560 × 1440 screen at 144 Hz: 10 columns, 100
+rows. The two versions were run on that screen, so the lines compare with each other, not with the
+table above. Each line gives the range of the complete runs (three without images, six with them); a
+run that a loss of the system focus cut short is left out.
+
+| Posters | Frames per second | Gaps over 16.7 ms | Gaps over 33.3 ms while the grid moves | Gap, 90 % / 99 % (ms) | Raster, average (ms) | Memory, start → end (peak), MB |
+|---|---|---|---|---|---|---|
+| Without images | 140.1 to 140.4 | 3 of about 2 050 | 0 | 8.2 to 8.4 / 11.5 to 11.7 | 2.3 to 2.5 | 133 to 135 → 142 to 150 (159) |
+| With images | 128.3 to 129.3 | 46 to 60 of about 1 960 | **0** | 9.2 to 9.5 / 21.1 to 24.4 | 3.5 to 3.7 | 155 to 167 → 184 to 202 (216) |
+
+- The images cost about 11 frames per second on a 144 Hz screen. Half of the frames still come 7 ms
+  after the previous one; the slowest 1 % come 21 to 24 ms after it: one frame missed at 60 Hz.
+- Every gap over 33.3 ms (3 without images, 4 with them) is in a pause of the bench, after the last
+  press of a trip.
+- **Memory**: bounded. The image cache of Flutter fills to its limit, 100 MB, which is 564 posters at
+  this size, and drops the oldest ones; the memory does not grow from one trip to the next.
+
+Not measured: JPEG files, as TMDB gives them, instead of PNG; the real daemon, which reads each image
+from the disk; and Linux.
 
 ## Reproduce
 
@@ -101,7 +129,8 @@ From `apps/desktop/` (Windows; the window opens full screen and closes by itself
 
 ```bash
 flutter run --profile -d windows -t tool/grid_bench.dart
-# options: --dart-define=ITEMS=1000 (movies), --dart-define=RATE=30 (presses per second)
+# options: --dart-define=ITEMS=1000 (movies), --dart-define=RATE=30 (presses per second),
+#          --dart-define=IMAGES=false (no poster images)
 ```
 
 Read the `[grid]` lines. On Linux, the same command with `-d linux`; not run yet (no Linux machine

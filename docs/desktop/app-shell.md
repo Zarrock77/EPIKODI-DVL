@@ -58,6 +58,12 @@ the player) restores that element. Dialogs and the player keep the default Back 
   `focus_navigation.dart`) goes to the menu or to Home instead of closing the page.
 - At the end of a section, Tab goes on to the menu (`TraversalEdgeBehavior.parentScope`), so the
   content is not a keyboard trap.
+- The message about a [stopped extension](extensions.md#a-stopped-extension) and the sections share
+  the area below the header, a `CustomScrollView`. The sections get what the message leaves, but at
+  least two thirds of the area; past that, the area scrolls. While a message is shown, each move of
+  the focus, and the message itself, bring what has the focus into the middle of the area when it is
+  not wholly in sight, ring included (`Scrollable.ensureVisible`, also in the scroll view of the
+  section). Without a message, the area does not scroll.
 - The header shows the clock (24 hours, no seconds), updated at each new minute, then the active
   profile (ui-spec 6.4): its avatar (`ProfileAvatar`, its image or its initial), its name and a
   chevron on a pill, a button read as « Camille, profile, opens a menu ». `ProfileGate` gives the

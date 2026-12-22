@@ -98,6 +98,28 @@ def test_search_by_part_of_a_title_any_case(library):
     assert _ask(library, "library.search", {"query": "%"}) == {"items": [], "total": 0}
 
 
+def test_a_child_profile_limits_what_an_extension_finds_and_reads(library):
+    ids = {
+        t: library.execute("SELECT id FROM movie WHERE title = ?", (t,)).fetchone()[0] for t in ("The Matrix", "Alien")
+    }
+    library.execute("UPDATE movie SET age_rating = 10 WHERE id = ?", (ids["The Matrix"],))
+    library.execute("UPDATE movie SET age_rating = 16 WHERE id = ?", (ids["Alien"],))
+    library.execute(
+        "INSERT INTO profile (id, name, is_child, max_age_rating, created_at) VALUES (9, 'Tom', 1, 10, 'now')"
+    )
+    library.execute("UPDATE active_profile SET profile_id = 9")
+    try:
+        # The Office and Été 85 have no rating: hidden from a child, as in the API.
+        assert _titles(_ask(library, "library.search", {"query": "e"})) == [("movie", "The Matrix")]
+        assert _ask(library, "library.get", {"kind": "movie", "id": ids["The Matrix"]})["title"] == "The Matrix"
+        error = _ask(library, "library.get", {"kind": "movie", "id": ids["Alien"]})
+        assert error["data"] == {"code": "not_found"}
+    finally:
+        library.execute("UPDATE active_profile SET profile_id = NULL")
+        library.execute("DELETE FROM profile WHERE id = 9")
+        library.execute("UPDATE movie SET age_rating = NULL WHERE id IN (?, ?)", tuple(ids.values()))
+
+
 def test_get_a_movie_and_a_series_without_a_path(library):
     movie_id = library.execute("SELECT id FROM movie WHERE title = 'Alien'").fetchone()[0]
     library.execute("UPDATE movie SET tmdb_id = 348, runtime_ms = 7020000, age_rating = 16 WHERE id = ?", (movie_id,))
