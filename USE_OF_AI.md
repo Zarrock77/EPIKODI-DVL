@@ -15,6 +15,8 @@ Precise tasks, defined by the group:
 - **Researching the free media** of the demo library: checking each licence at its source, computing
   the checksums.
 - **Code reviews and audits**, on top of our own reviews.
+- **Checks on an Android emulator**: running the phone app against the desktop app, network cuts and
+  TalkBack included. They do not replace the tests on real hardware.
 - **Work organisation**: one story = one branch, handed to an agent that codes, runs the tests and
   writes the docs. We review the pull request before merging it.
 

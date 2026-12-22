@@ -56,11 +56,14 @@ class RowFailed extends RowContent {
 /// The [posters], out of [total] when the row shows only the first ones; [link] opens the section,
 /// after the last poster.
 class RowPosters extends RowContent {
-  const RowPosters(this.posters, {this.total, this.link});
+  const RowPosters(this.posters, {this.total, this.link, this.attribution});
 
   final List<RowPoster> posters;
   final int? total;
   final RowLink? link;
+
+  /// The TMDB notice to show on the screen of the row, null when it shows no TMDB data.
+  final String? attribution;
 }
 
 /// The entry of a row that opens its whole section: « All movies », « Open Music ».
@@ -79,6 +82,7 @@ class RowPoster {
     required this.label,
     required this.icon,
     required this.onOpen,
+    this.image,
     this.progress = WatchProgress.none,
   });
 
@@ -90,6 +94,9 @@ class RowPoster {
 
   /// The type icon of a poster without an image.
   final IconData icon;
+
+  /// The absolute URL of its image; null: none.
+  final String? image;
 
   /// Drawn as a badge, and as a bar when started.
   final WatchProgress progress;
@@ -104,11 +111,15 @@ class PosterRow extends StatefulWidget {
     super.key,
     required this.title,
     required this.content,
+    required this.headers,
     this.autofocus = false,
   });
 
   final String title;
   final RowContent content;
+
+  /// The headers the daemon needs to give a poster image (its token).
+  final Map<String, String> headers;
 
   /// The first poster, or « Retry », takes the focus: this row holds the initial focus of the screen.
   final bool autofocus;
@@ -169,6 +180,8 @@ class _PosterRowState extends State<PosterRow> {
         child: Poster(
           title: poster.title,
           icon: poster.icon,
+          image: poster.image,
+          headers: widget.headers,
           size: size,
           progress: poster.progress,
         ),
