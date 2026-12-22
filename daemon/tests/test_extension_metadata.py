@@ -38,13 +38,18 @@ def _db(*files: str, extensions=(ONE,), type_="metadata", permissions=("library.
     apply_scan(db, "1", [Entry(path=f"/{f}", is_dir=False, size=1, mtime="t", fingerprint=f) for f in files])
     update_catalogue(db, "1")
     for i, id_ in enumerate(extensions):
-        db.execute(
-            "INSERT INTO extension (id, name, version, type, api_version, author, path, state, installed_at, "
-            "titles_missed) VALUES (?, ?, '1.0.0', ?, 1, 'DVL', '', 'running', ?, 0)",
-            (id_, f"Extension {id_[-3:]}", type_, str(i)),
-        )
-        db.executemany("INSERT INTO extension_permission VALUES (?, ?, 'now')", [(id_, p) for p in permissions])
+        _add(db, id_, i, type_, permissions)
     return db
+
+
+def _add(db, id_: str, position: int, type_="metadata", permissions=("library.write",), missed=0) -> None:
+    """Installs `id_`, the `position`-th to be installed; `missed` is its `titles_missed`."""
+    db.execute(
+        "INSERT INTO extension (id, name, version, type, api_version, author, path, state, installed_at, "
+        "titles_missed) VALUES (?, ?, '1.0.0', ?, 1, 'DVL', '', 'running', ?, ?)",
+        (id_, f"Extension {id_[-3:]}", type_, str(position), missed),
+    )
+    db.executemany("INSERT INTO extension_permission VALUES (?, ?, 'now')", [(id_, p) for p in permissions])
 
 
 class Extensions:
@@ -187,6 +192,37 @@ def test_an_extension_that_fails_is_skipped_and_misses_what_no_other_knows(caplo
     db = _db(FILM, extensions=(ONE, TWO))
     _enrich(db, call, FakeTmdb())
     assert db.execute("SELECT titles_missed FROM extension").fetchall() == [(0,), (0,)]  # the other one knew it
+
+
+def test_an_extension_installed_during_a_search_is_asked_for_its_title():
+    db = _db(FILM)
+    call = Extensions(two={"candidates": [_candidate()]})
+
+    async def search(extension_id: str, method: str, params: dict):
+        if not call.calls:  # TWO is installed while ONE is asked
+            _add(db, TWO, 1, missed=1)
+            assert extension_metadata.ask_again(db, TWO)
+        return await call(extension_id, method, params)
+
+    _enrich(db, search, FakeTmdb())
+    assert [c[0] for c in call.calls] == ["one", "one", "two"]
+    assert _movies(db)[0][1:4] == ("auto", "Given.", TWO)
+
+
+def test_an_extension_that_starts_again_during_a_search_is_asked_again():
+    db = _db(FILM, extensions=(ONE, TWO))
+    call = Extensions(one=ExtensionError(502, "source_unreachable", "it did not answer"))
+
+    async def search(extension_id: str, method: str, params: dict):
+        if extension_id == TWO and isinstance(call.answers[ONE], Exception):  # ONE starts while TWO is asked
+            call.answers[ONE] = {"candidates": [_candidate()]}
+            assert not extension_metadata.ask_again(db, ONE)  # its miss is not written yet
+        return await call(extension_id, method, params)
+
+    _enrich(db, search, FakeTmdb())
+    assert [c[0] for c in call.calls] == ["one", "two", "one"]
+    assert _movies(db)[0][1:4] == ("auto", "Given.", ONE)
+    assert db.execute("SELECT titles_missed FROM extension ORDER BY id").fetchall() == [(0,), (0,)]
 
 
 # The enrichment run

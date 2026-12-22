@@ -96,6 +96,9 @@ flowchart TD
   (`extension.titles_missed`), as a newly installed one is: when it starts, every `none` goes back to
   `NULL` and all the sources are enriched again, one after the other, without an index run. TMDB is then
   asked again too, before the extension.
+- **An extension that starts during a search**, installed or started again, may know the title being
+  searched, which its start did not bring back: the search then asks every extension once more before
+  it marks the title `none`.
 - **Without a TMDB token**, what no extension knows stays `NULL` rather than `none`, since TMDB may
   know it once there is a token. These titles are asked to the extensions again at every index run.
 - **When TMDB is down**, the run stops and no extension is asked: the title waits for the next run, and
@@ -167,7 +170,8 @@ that is an age rounds up to the next one (`6` gives `10`), and the named ones ar
   nothing, a file added later, a locked row, the missing token still told after a restart, and the
   metadata in the API. `test_images.py` checks that the run lasts until its images are there.
 - `daemon/tests/test_extension_metadata.py`, with the same fake TMDB: refused fields, the year rule, who
-  is asked, an extension that fails, a locked item, TMDB down, no token, then a real extension under
+  is asked, an extension that fails, one installed or started again during a search, a locked item, TMDB
+  down, no token, then a real extension under
   Deno (`tests/extensions/metadata/`): installed, stopped, started again and removed.
 
 ## Known limits
