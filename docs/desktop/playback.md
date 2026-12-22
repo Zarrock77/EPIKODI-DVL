@@ -46,6 +46,12 @@ sets `tls-verify` and gives it the authorities trusted by Mozilla, shipped as an
 (`apps/desktop/assets/certificates/`, updated by hand from `certifi`). A refused certificate shows
 the message of a website that does not answer. A server with a self-signed certificate is refused.
 
+On Windows, libmpv opens that file with the code page of the process, so the app sets it to UTF-8 in
+its manifest (`windows/runner/runner.exe.manifest`): a folder with an accent works from Windows 10
+1903 on, not on older versions.
+
+To check: copy the release bundle into a folder such as `Hélène` and play an https video.
+
 ## Formats
 
 - The library lists the files whose extension is `.mkv`, `.mp4`, `.webm`, `.avi`, `.m4v` or `.mov`

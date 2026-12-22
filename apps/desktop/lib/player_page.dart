@@ -244,22 +244,24 @@ class _PlayerPageState extends State<PlayerPage> {
   );
 
   /// Opens the media. An https one is played only if its certificate is valid.
-  Future<void> _open() async {
-    if (_player.platform case final NativePlayer native) {
-      await native.setProperty('tls-ca-file', certificatesFile);
-      await native.setProperty('tls-verify', 'yes');
-    }
-    // The page may have closed meanwhile: its player is disposed.
-    if (!mounted) return;
-    await _player.open(
-      Media(
-        widget.url,
-        httpHeaders: widget.headers,
-        // libmpv's own `start` option: the file opens there, with no seek after it started.
-        start: widget.start > Duration.zero ? widget.start : null,
-      ),
-    );
-  }
+  Future<void> _open() => openChecked(
+    switch (_player.platform) {
+      final NativePlayer native => native.setProperty,
+      _ => null,
+    },
+    () async {
+      // The page may have closed meanwhile: its player is disposed.
+      if (!mounted) return;
+      await _player.open(
+        Media(
+          widget.url,
+          httpHeaders: widget.headers,
+          // libmpv's own `start` option: the file opens there, with no seek after it started.
+          start: widget.start > Duration.zero ? widget.start : null,
+        ),
+      );
+    },
+  );
 
   @override
   void initState() {

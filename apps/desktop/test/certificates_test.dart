@@ -10,4 +10,13 @@ void main() {
     final text = await rootBundle.loadString(certificatesAsset);
     expect(text, contains('-----BEGIN CERTIFICATE-----'));
   });
+
+  test('a media is opened only once libmpv checks the certificates', () async {
+    final calls = <String>[];
+    await openChecked(
+      (property, value) async => calls.add('$property=$value'),
+      () async => calls.add('open'),
+    );
+    expect(calls, ['tls-ca-file=$certificatesFile', 'tls-verify=yes', 'open']);
+  });
 }
