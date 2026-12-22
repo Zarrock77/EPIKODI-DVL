@@ -113,6 +113,8 @@ Limits found by reading the code (not marked in the code yet):
     file with that flag was played by hand: that mark is checked by widget tests only. The rest of the
     panel was checked by hand on Windows on 2026-12-05, with `test5.mkv` (audio and embedded subtitle
     tracks, delay) and Tears of Steel (its two `.srt` files).
+  - « External file » compares the words of the rows (#452): a subtitle file whose language is unknown
+    is written with its file name, so it never gets it, even when a track of the media is the same.
   - A subtitle file loaded once stays in libmpv's track list, so the phone sees it among the tracks
     of the media, under its file name.
   - The subtitle style of a file (`.ass` colours and positions) is not kept: `PlayerSubtitles` draws
@@ -150,6 +152,14 @@ Limits found by reading the code (not marked in the code yet):
   reads an element when the focus reaches it, not when its state changes under the focus: Enter on
   a chip (« Show the password », what a share holds) is silent, where a screen reader may say the
   new state. Heard through the app on Windows only, not on Linux (#399).
+- At 150 % text, the tab list of Settings overflows its bottom by 69 px in the widget tests, whose
+  font draws each letter as a square; not checked on a screen (found by #451, already on `dev`).
+- Voice, speed and volume of the built-in speech (#450): on Windows, only the voices `System.Speech`
+  lists (not the newer ones such as Mark); the speeds and volumes were checked by the silent test of
+  the voice process, not by ear on each voice. On Linux, **nothing was run**: the `spd-say` options,
+  the format of its list of voices and the rates of each speed come from its manual and from the
+  espeak-ng module, and the list may be long (each module lists its own voices). 100 % gives no
+  `--volume`, so it stays the volume of the system even when speech-dispatcher is set up otherwise.
 - At 150 % text, the menu of the app shell overflows the bottom of a 1080 px screen (found by the
   test of the detail page, which checks its page alone).
 - Detail pages ([detail-pages.md](detail-pages.md)): the poster is 176 × 264, as in a grid, since

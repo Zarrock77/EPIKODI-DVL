@@ -10,6 +10,7 @@ import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/profiles_page.dart';
 import 'package:salon_desktop/settings_page.dart';
+import 'package:salon_desktop/speech.dart';
 import 'package:salon_desktop/subtitle_style.dart';
 import 'package:salon_desktop/theme.dart';
 
@@ -44,25 +45,44 @@ bool focused(WidgetTester tester, Finder finder) {
   return inside;
 }
 
+/// The status line holding [text], under the rows of the panel that has the focus, scrolled into view:
+/// with the square letters of the test font, the rows push it below the panel's view.
+Future<Finder> statusLine(WidgetTester tester, String text) async {
+  final line = find.textContaining(text);
+  final panel = Scrollable.of(FocusManager.instance.primaryFocus!.context!);
+  await tester.scrollUntilVisible(
+    line,
+    100,
+    scrollable: find.byWidget(panel.widget),
+  );
+  await tester.pumpAndSettle();
+  return line;
+}
+
 Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.sendKeyEvent(key);
   await tester.pumpAndSettle();
 }
 
 /// Starts the app, chooses the active profile, then opens Settings from the Home entry, with the
-/// arrows and Enter only, on « Accessibility ».
+/// arrows and Enter only, on « Accessibility ». [speak] replaces the fake voice that fills [spoken];
+/// [voices] are the voices of the system.
 Future<void> openSettingsScreen(
   WidgetTester tester, {
   FakeClient? client,
   DeviceSettings? settings,
   List<String>? spoken,
+  Speak? speak,
+  Future<List<SpeechVoice>> Function()? voices,
 }) async {
   await pumpApp(
     tester,
     SalonApp(
       client: client ?? FakeClient(),
       settings: settings,
-      speak: spoken == null ? null : (text) async => spoken.add(text),
+      speak:
+          speak ?? (spoken == null ? null : (text) async => spoken.add(text)),
+      voices: voices,
     ),
   );
   await backToMenu(tester);
@@ -616,11 +636,338 @@ void main() {
         settings.reduceAnimations,
       );
       expect(inRow(name, 'On'), findsOneWidget);
-      expect(find.textContaining('could not be saved'), findsOneWidget);
+      expect(await statusLine(tester, 'could not be saved'), findsOneWidget);
       expect(find.byIcon(Icons.error_outline), findsOneWidget);
       expect(announced.single, startsWith('The setting could not be saved'));
     }, variant: windows);
   }
+
+  group('Voice, speed and volume of the speech', () {
+    const zira = (name: 'Microsoft Zira Desktop', label: 'Zira');
+    const david = (name: 'Microsoft David Desktop', label: 'David');
+    Future<List<SpeechVoice>> twoVoices() async => [zira, david];
+
+    testWidgets(
+      'shown under the switch only while the speech is on, with their values kept, the focus on the switch',
+      (tester) async {
+        final settings = DeviceSettings(
+          voiceOptions: const VoiceOptions(speed: SpeechSpeed.fast, volume: 70),
+        );
+        await openSettingsScreen(
+          tester,
+          settings: settings,
+          spoken: [],
+          voices: twoVoices,
+        );
+        for (final name in ['Voice', 'Speed', 'Volume']) {
+          expect(find.text(name), findsNothing);
+        }
+
+        await press(tester, LogicalKeyboardKey.enter); // on
+        for (final text in [
+          'Voice',
+          'Automatic',
+          'Speed',
+          'Fast',
+          'Volume',
+          '70 %',
+        ]) {
+          expect(find.text(text), findsOneWidget, reason: text);
+        }
+        expect(focused(tester, row('Speech')), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(focused(tester, row('Voice')), isTrue);
+        await press(tester, LogicalKeyboardKey.arrowUp);
+
+        await press(tester, LogicalKeyboardKey.enter); // off
+        expect(focused(tester, row('Speech')), isTrue);
+        for (final name in ['Voice', 'Speed', 'Volume']) {
+          expect(find.text(name), findsNothing);
+        }
+        // The arrows never reach a hidden row.
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          isNot(startsWith('Speech ')),
+        );
+        expect(
+          settings.voiceOptions,
+          const VoiceOptions(speed: SpeechSpeed.fast, volume: 70),
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'Left and Right change each value at once, saved and heard with the new voice, speed and volume',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final settings = DeviceSettings(speech: true);
+        final heard = <String>[];
+        // What the voice is given, with the options it reads them with.
+        Future<void> speak(String text) async {
+          final o = settings.voiceOptions;
+          heard.add(
+            '${o.voice ?? 'automatic'}|${o.speed.name}|${o.volume}|$text',
+          );
+        }
+
+        await openSettingsScreen(
+          tester,
+          settings: settings,
+          speak: speak,
+          voices: twoVoices,
+        );
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(
+          tester.getSemantics(row('Voice')),
+          isSemantics(
+            label: 'Voice',
+            value: 'Automatic',
+            increasedValue: 'Zira',
+            isSlider: true,
+            isFocused: true,
+            hasIncreaseAction: true,
+          ),
+        );
+        expect(heard.last, 'automatic|normal|100|Voice, Automatic, slider');
+        expectReadableFocus(tester);
+
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(settings.voiceOptions.voice, zira.name);
+        expect(focused(tester, row('Voice')), isTrue);
+        expect(
+          heard.last,
+          '${zira.name}|normal|100|Voice: Zira. Setting applied.',
+        );
+        expect(
+          tester.getSemantics(row('Voice')),
+          isSemantics(
+            value: 'Zira',
+            increasedValue: 'David',
+            decreasedValue: 'Automatic',
+          ),
+        );
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(settings.voiceOptions.speed, SpeechSpeed.fast);
+        expect(
+          heard.last,
+          '${zira.name}|fast|100|Speed: Fast. Setting applied.',
+        );
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        expect(
+          tester.getSemantics(row('Volume')),
+          isSemantics(
+            label: 'Volume',
+            hint: 'The volume of the speech alone: the films keep theirs.',
+            value: '100 %',
+            decreasedValue: '90 %',
+            isSlider: true,
+          ),
+        );
+        await press(tester, LogicalKeyboardKey.arrowRight); // the end: nothing
+        await press(tester, LogicalKeyboardKey.arrowLeft);
+        expect(settings.voiceOptions.volume, 90);
+        expect(
+          focused(tester, row('Volume')),
+          isTrue,
+        ); // Left did not go to the tab
+        expect(
+          heard.last,
+          '${zira.name}|fast|90|Volume: 90 %. Setting applied.',
+        );
+        expect(
+          settings.voiceOptions,
+          VoiceOptions(voice: zira.name, speed: SpeechSpeed.fast, volume: 90),
+        );
+        semantics.dispose();
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'with no English voice, Automatic alone, and the description says where to add one',
+      (tester) async {
+        await openSettingsScreen(
+          tester,
+          settings: DeviceSettings(speech: true),
+          spoken: [],
+          voices: () async => const [],
+        );
+        expect(find.text('Automatic'), findsOneWidget);
+        expect(
+          find.text(
+            'No English voice is installed: one can be added in the settings of the system.',
+          ),
+          findsOneWidget,
+        );
+        final choices = tester.getSemantics(row('Voice'));
+        expect(
+          choices,
+          isSemantics(value: 'Automatic', hasIncreaseAction: false),
+        );
+      },
+      variant: windows,
+    );
+
+    testWidgets('a list that cannot be read gives Automatic alone', (
+      tester,
+    ) async {
+      final settings = DeviceSettings(
+        speech: true,
+        voiceOptions: VoiceOptions(voice: david.name),
+      );
+      await openSettingsScreen(
+        tester,
+        settings: settings,
+        spoken: [],
+        voices: () async => throw const FormatException('not UTF-8'),
+      );
+      expect(find.text('Automatic'), findsOneWidget);
+      expect(find.text(david.name), findsNothing);
+      expect(settings.voiceOptions.voice, david.name); // stays saved
+    }, variant: windows);
+
+    testWidgets(
+      'the rows do not wait for the list, and the focus stays when it comes',
+      (tester) async {
+        final list = Completer<List<SpeechVoice>>();
+        await openSettingsScreen(
+          tester,
+          settings: DeviceSettings(
+            voiceOptions: VoiceOptions(voice: david.name),
+          ),
+          spoken: [],
+          voices: () => list.future,
+        );
+        await press(tester, LogicalKeyboardKey.enter); // on
+        // The saved voice, by its name, until the list comes.
+        expect(find.text(david.name), findsOneWidget);
+        expect(find.textContaining('No English voice'), findsNothing);
+        expect(focused(tester, row('Speech')), isTrue);
+
+        list.complete([zira, david]);
+        await tester.pumpAndSettle();
+        expect(find.text('David'), findsOneWidget);
+        expect(focused(tester, row('Speech')), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a saved voice that is no longer installed shows « Automatic », the voice heard, and stays saved',
+      (tester) async {
+        final settings = DeviceSettings(
+          speech: true,
+          voiceOptions: const VoiceOptions(voice: 'Microsoft Hazel Desktop'),
+        );
+        await openSettingsScreen(
+          tester,
+          settings: settings,
+          spoken: [],
+          voices: twoVoices,
+        );
+        expect(find.text('Automatic'), findsOneWidget);
+        expect(find.textContaining('Hazel'), findsNothing);
+        expect(settings.voiceOptions.voice, 'Microsoft Hazel Desktop');
+
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowRight);
+        expect(settings.voiceOptions.voice, zira.name);
+      },
+      variant: windows,
+    );
+
+    testWidgets(
+      'a value that cannot be saved still applies, and why is written and announced',
+      (tester) async {
+        final dir = await tester.runAsync(
+          () => Directory.systemTemp.createTemp('dvl_settings'),
+        );
+        addTearDown(() => tester.runAsync(() => dir!.delete(recursive: true)));
+        final blocker = File('${dir!.path}${Platform.pathSeparator}dvl');
+        await tester.runAsync(() => blocker.writeAsString(''));
+        final settings = DeviceSettings(
+          speech: true,
+          file: File('${blocker.path}${Platform.pathSeparator}device.json'),
+        );
+        await openSettingsScreen(
+          tester,
+          settings: settings,
+          spoken: [],
+          voices: twoVoices,
+        );
+        final announced = recordAnnouncements(tester);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+        await press(tester, LogicalKeyboardKey.arrowDown);
+
+        await tester.runAsync(() async {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+          // Until the file system has refused the save.
+          for (var i = 0; announced.isEmpty && i < 50; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+          }
+        });
+        await tester.pumpAndSettle();
+
+        expect(settings.voiceOptions.speed, SpeechSpeed.fast);
+        expect(await statusLine(tester, 'could not be saved'), findsOneWidget);
+        expect(find.byIcon(Icons.error_outline), findsOneWidget);
+        expect(
+          announced.single,
+          startsWith('Speed: Fast. The setting could not be saved'),
+        );
+        expect(focused(tester, row('Speed')), isTrue);
+      },
+      variant: windows,
+    );
+
+    testWidgets('a long voice name wraps at 150 % text, without overflow', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      const long =
+          'Eloquence Reed English (United States) for screen readers, high quality';
+      await openSettingsScreen(
+        tester,
+        settings: DeviceSettings(
+          speech: true,
+          voiceOptions: const VoiceOptions(voice: long),
+        ),
+        spoken: [],
+        voices: () async => const [(name: long, label: long)],
+      );
+      // The tab list of Settings overflows at 150 % with the square letters of the test font, with
+      // or without these rows (known limits): the rows are checked by their geometry.
+      tester.takeException();
+      await tester.ensureVisible(row('Voice'));
+      await tester.pumpAndSettle();
+
+      final voiceRow = tester.getRect(row('Voice'));
+      final value = tester.getRect(find.text(long));
+      final name = tester.getRect(find.text('Voice'));
+      expect(value.height, greaterThan(name.height)); // wrapped
+      expect(value.left, greaterThan(name.right));
+      for (final part in [
+        find.descendant(of: row('Voice'), matching: find.byType(Text)),
+        find.descendant(of: row('Voice'), matching: find.byType(Icon)),
+      ]) {
+        for (final element in part.evaluate()) {
+          final rect = tester.getRect(find.byWidget(element.widget));
+          expect(
+            voiceRow.contains(rect.topLeft) &&
+                voiceRow.contains(rect.bottomRight - const Offset(1, 1)),
+            isTrue,
+            reason: '$rect is out of the row $voiceRow',
+          );
+        }
+      }
+    }, variant: windows);
+  });
 
   testWidgets('the text of the screen has a contrast of 4.5:1 at least', (
     tester,
