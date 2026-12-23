@@ -9,6 +9,7 @@ from authed import LOCAL, authed, webdav
 from dav_mock import flat_share
 from tmdb_mock import FakeTmdb
 
+from mediad import config
 from mediad.api.app import create_app
 from mediad.db import open_database
 from mediad.library import enrich, tmdb
@@ -129,6 +130,15 @@ def test_tmdb_down_raises_without_the_token():
     with pytest.raises(tmdb.TmdbUnavailable) as raised:
         api.movie("Alien", 1979)
     assert TOKEN not in str(raised.value) and "themoviedb" not in str(raised.value)
+    assert not isinstance(raised.value, tmdb.TokenRefused)  # down or unreachable is not a refused token
+
+
+def test_a_refused_token_is_told_apart_from_tmdb_being_down():
+    fake = FakeTmdb()
+    fake.refuse_token = True
+    with pytest.raises(tmdb.TokenRefused) as raised:  # a TmdbUnavailable too: the callers stop asking
+        _api(fake).movie("Alien", 1979)
+    assert str(raised.value) == "TMDB refused the token (401)"
 
 
 def test_a_series_and_its_season_in_one_call():
@@ -232,6 +242,28 @@ def test_without_a_token_nothing_is_asked_and_the_library_works():
     assert client.get("/movies").json()["total"] == 4
 
 
+@pytest.mark.parametrize(
+    ("env", "shipped", "sent"),
+    [
+        ({"TMDB_READ_TOKEN": "personal"}, "shipped", "personal"),  # the variable has priority
+        ({}, "shipped", "shipped"),  # the token of the executable (ADR 0010)
+        ({}, None, None),  # neither: run from the sources, or a build without the secret
+    ],
+)
+def test_tmdb_gets_the_variable_else_the_token_of_the_executable(tmp_path, env, shipped, sent):
+    bundled = tmp_path / "bundled_tmdb_token"
+    if shipped:
+        bundled.write_text(shipped, encoding="utf-8")
+    fake = FakeTmdb()
+    client, source, _ = _app(fake, token=config.load(env, bundled_token=bundled).tmdb_token)
+    enrichment = _index(client, source)["enrichment"]
+    if sent is None:
+        assert enrichment["state"] == "no_token" and fake.requests == []
+    else:
+        assert enrichment["state"] == "done"
+        assert {request.headers["authorization"] for request in fake.requests} == {f"Bearer {sent}"}
+
+
 @pytest.mark.parametrize(("token", "expected"), [(None, ("no_token", 5)), (TOKEN, ("idle", 0))])
 def test_after_a_restart_only_the_missing_token_is_still_told(tmp_path, token, expected):
     first = authed(create_app(LOCAL, webdav_transport=flat_share(*FILES), db_path=tmp_path / "mediad.db"))
@@ -257,6 +289,24 @@ def test_tmdb_down_stops_the_run_and_the_next_run_takes_the_rest(caplog):
 
     fake.down = False
     assert _index(client, source)["enrichment"]["matched"] == 5
+
+
+def test_a_refused_token_has_its_own_state_and_a_run_with_a_good_one_takes_the_rest(caplog):
+    fake = FakeTmdb()
+    fake.refuse_token = True
+    client, source, _ = _app(fake)
+    with caplog.at_level(logging.INFO):
+        progress = _index(client, source)
+    assert progress["state"] == "done"  # the index result is kept, and the library works
+    assert (progress["enrichment"]["state"], progress["enrichment"]["left"]) == ("token_refused", 5)
+    assert fake.calls == ["/search/movie"]  # it stopped at once: every other call would be refused too
+    assert client.get("/movies").json()["total"] == 4
+    warnings = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(warnings) == 1 and "TMDB refused the token" in warnings[0]
+    assert TOKEN not in caplog.text and TOKEN not in str(progress)
+
+    fake.refuse_token = False  # a good token: a newer package, or a personal one
+    assert _index(client, source)["enrichment"] == {"state": "done", "matched": 5, "not_found": 2, "left": 0}
 
 
 def test_a_locked_movie_is_never_overwritten(tmp_path):
@@ -301,7 +351,7 @@ def test_a_rename_during_the_lookup_wins():
     _catalogue(db, "/Films/Sintel.2010.mkv", "f1")
     (movie_id,) = db.execute("SELECT id FROM movie").fetchone()
     _catalogue(db, "/Films/Spring (2019).mkv", "f1")  # renamed while TMDB answered for Sintel
-    enrich._save_movies(db, [movie_id], "Sintel", 2010, tmdb.Details(tmdb_id=45745, overview="Sintel"))
+    enrich._save_movies(db, [movie_id], "Sintel", 2010, tmdb.Details(tmdb_id=45745, overview="Sintel"), "2027-01-01")
     assert db.execute("SELECT title, match, overview FROM movie").fetchall() == [("Spring", None, None)]
 
 

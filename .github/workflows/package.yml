@@ -66,6 +66,9 @@ jobs:
           cache: true
       - name: Daemon executable
         working-directory: daemon
+        env:
+          # The TMDB token shipped in the daemon (ADR 0010); empty without the secret, the build then has none.
+          BUNDLED_TMDB_TOKEN: ${{ secrets.BUNDLED_TMDB_TOKEN }}
         run: |
           uv sync --locked
           uv run python scripts/build_exe.py
@@ -123,6 +126,9 @@ jobs:
           cache: true
       - name: Daemon executable
         working-directory: daemon
+        env:
+          # The TMDB token shipped in the daemon (ADR 0010); empty without the secret, the build then has none.
+          BUNDLED_TMDB_TOKEN: ${{ secrets.BUNDLED_TMDB_TOKEN }}
         run: |
           uv sync --locked
           uv run python scripts/build_exe.py

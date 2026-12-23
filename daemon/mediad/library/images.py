@@ -8,6 +8,9 @@ worker thread; the rows are written on the event loop thread, like the rest of t
 The cache is capped (`MEDIAD_IMAGE_CACHE_MB`): `evict` deletes the least recently used files after
 the downloads and at startup, never inside a request. The rows stay, with empty file columns, and
 the next download fetches them again.
+
+A TMDB image is kept 6 months at most (ADR 0011): `download` fetches again the files of a row
+fetched before `freshness.REFRESH_AFTER`, and `expire` deletes those that could not be in time.
 """
 
 import asyncio
@@ -18,13 +21,15 @@ import re
 import sqlite3
 import tempfile
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Literal
 from urllib.parse import urlparse
 
 import httpx
 
-from .tmdb import image_sizes
+from .freshness import REFRESH_AFTER, stamp, utc_now
+from .tmdb import IMAGES, image_sizes
 
 log = logging.getLogger("mediad.images")
 
@@ -112,8 +117,8 @@ def link_saved(db: sqlite3.Connection, saved: Saved) -> int:
     return db.execute("SELECT id FROM image WHERE url = ?", (saved.url,)).fetchone()[0]
 
 
-def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None:
-    """(file name, size) of `url` in `folder`, downloaded unless already there.
+def _fetch(http: httpx.Client, url: str, folder: Path, again: bool = False) -> tuple[str, int] | None:
+    """(file name, size) of `url` in `folder`, downloaded unless already there, or `again` (a refresh).
 
     None when the host has no such image, or answers something that is not one: another type (an HTML
     error page sent with a 200) or a body above MAX_IMAGE_BYTES. The body is streamed to a `.part`
@@ -121,7 +126,7 @@ def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None
     never stays behind.
     """
     path = folder / file_name(url)
-    if path.is_file():
+    if path.is_file() and not again:
         return path.name, path.stat().st_size
     part: Path | None = None
     try:
@@ -149,9 +154,17 @@ def _fetch(http: httpx.Client, url: str, folder: Path) -> tuple[str, int] | None
     return path.name, path.stat().st_size
 
 
-def _fetch_sizes(http: httpx.Client, url: str, folder: Path) -> list[tuple[str, int] | None]:
+def _fetch_sizes(http: httpx.Client, url: str, folder: Path, again: bool) -> list[tuple[str, int] | None]:
+    """The two sizes of an image. With `again`, a size the host no longer gives loses its old file, which
+    no row would know of any more."""
     sizes = image_sizes(url)
-    return [_fetch(http, sizes[size], folder) for size in ("thumb", "large")]
+    found = []
+    for size in ("thumb", "large"):
+        file = _fetch(http, sizes[size], folder, again)
+        if file is None and again:
+            (folder / file_name(sizes[size])).unlink(missing_ok=True)
+        found.append(file)
+    return found
 
 
 def _total(db: sqlite3.Connection) -> int:
@@ -166,8 +179,11 @@ def _full_for(db: sqlite3.Connection, used: str, cap: int) -> bool:
     return total >= cap and used <= oldest
 
 
-async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path, cap: int) -> bool:
-    """Fetch the files the image rows miss, most recently used first, while they earn a place under `cap` bytes.
+async def download(
+    db: sqlite3.Connection, http: httpx.Client, folder: Path, cap: int, now: datetime | None = None
+) -> bool:
+    """Fetch the files the image rows miss, and again those fetched before REFRESH_AFTER (ADR 0011), most
+    recently used first, while they earn a place under `cap` bytes. `now` dates them (default: the clock).
 
     An evicted image comes back once it was asked again (`file_for`); without that, it would be
     evicted again right after. False when the host is down: the rest waits for the next run.
@@ -176,23 +192,52 @@ async def download(db: sqlite3.Connection, http: httpx.Client, folder: Path, cap
     # empty, so it is asked again at every run; mark refused images in the table if it costs too much.
     # shortcut: an embedded cover has no host to fetch it from again: once evicted it stays missing until
     # its audio file changes or is renamed and is read again (docs/daemon/music.md).
+    moment = now or utc_now()
+    old = stamp(moment - REFRESH_AFTER)
     rows = db.execute(
-        "SELECT id, url, last_used_at FROM image WHERE (thumb_file IS NULL OR large_file IS NULL) "
-        f"AND url NOT LIKE '{EMBEDDED}%' ORDER BY last_used_at DESC, id"
+        "SELECT id, url, last_used_at, coalesce(fetched_at < ?, 0) FROM image "
+        "WHERE (thumb_file IS NULL OR large_file IS NULL OR fetched_at < ?) "
+        f"AND url NOT LIKE '{EMBEDDED}%' ORDER BY last_used_at DESC, id",
+        (old, old),
     ).fetchall()
-    for image_id, url, used in rows:
+    for image_id, url, used, again in rows:
         if _full_for(db, used, cap):  # the next rows are older still
             break
         try:
-            thumb, large = await asyncio.to_thread(_fetch_sizes, http, url, folder)
+            thumb, large = await asyncio.to_thread(_fetch_sizes, http, url, folder, bool(again))
         except (ImageHostDown, OSError) as exc:
             log.warning("image downloads stopped: %s", exc)
             return False
         db.execute(
-            "UPDATE image SET thumb_file = ?, large_file = ?, bytes = ? WHERE id = ?",
-            (thumb and thumb[0], large and large[0], sum(f[1] for f in (thumb, large) if f), image_id),
+            "UPDATE image SET thumb_file = ?, large_file = ?, bytes = ?, fetched_at = ? WHERE id = ?",
+            (
+                thumb and thumb[0],
+                large and large[0],
+                sum(f[1] for f in (thumb, large) if f),
+                stamp(moment) if thumb or large else None,
+                image_id,
+            ),
         )
     return True
+
+
+def _drop(db: sqlite3.Connection, folder: Path, image_id: int, thumb: str | None, large: str | None) -> int:
+    """Delete the files of one image and empty its file columns; the bytes left on disk: 0, unless a file
+    cannot be deleted now (being sent, on Windows), which goes the next time."""
+    try:
+        for column, name in (("thumb_file", thumb), ("large_file", large)):
+            if name and _FILE.fullmatch(name):
+                (folder / name).unlink(missing_ok=True)
+            # Each column empties with its file: a size whose file is gone is fetched again by `download`.
+            db.execute(f"UPDATE image SET {column} = NULL WHERE id = ?", (image_id,))
+    except OSError as exc:
+        log.warning("image %d: a file stays for now: %s", image_id, type(exc).__name__)
+        # A size already deleted no longer counts, so that the next images are not evicted for it.
+        left = sum((folder / n).stat().st_size for n in (thumb, large) if n and (folder / n).is_file())
+        db.execute("UPDATE image SET bytes = ? WHERE id = ?", (left, image_id))
+        return left
+    db.execute("UPDATE image SET bytes = 0 WHERE id = ?", (image_id,))
+    return 0
 
 
 def evict(db: sqlite3.Connection, folder: Path, cap: int) -> int:
@@ -203,24 +248,27 @@ def evict(db: sqlite3.Connection, folder: Path, cap: int) -> int:
     ).fetchall():
         if total <= cap:
             break
-        try:
-            for column, name in (("thumb_file", thumb), ("large_file", large)):
-                if name and _FILE.fullmatch(name):
-                    (folder / name).unlink(missing_ok=True)
-                # Each column empties with its file: a size whose file is gone is fetched again by `download`.
-                db.execute(f"UPDATE image SET {column} = NULL WHERE id = ?", (image_id,))
-        except OSError as exc:  # e.g. a file being sent on Windows: it goes at the next eviction
-            log.warning("image %d not evicted: %s", image_id, type(exc).__name__)
-            # A size already deleted no longer counts, so that the next images are not evicted for it.
-            left = sum((folder / n).stat().st_size for n in (thumb, large) if n and (folder / n).is_file())
-            db.execute("UPDATE image SET bytes = ? WHERE id = ?", (left, image_id))
-            total -= size - left
-            continue
-        db.execute("UPDATE image SET bytes = 0 WHERE id = ?", (image_id,))
-        total, evicted = total - size, evicted + 1
+        left = _drop(db, folder, image_id, thumb, large)
+        total -= size - left
+        evicted += not left
     if evicted:
         log.info("image cache: %d images evicted, %d bytes kept", evicted, total)
     return evicted
+
+
+def expire(db: sqlite3.Connection, folder: Path, before: str) -> int:
+    """Delete the files of the TMDB images fetched before `before` (ADR 0011); the number of images emptied.
+
+    Their rows stay, like those of evicted images: the next download fetches them again.
+    """
+    emptied = 0
+    for image_id, thumb, large in db.execute(
+        "SELECT id, thumb_file, large_file FROM image WHERE url LIKE ? AND fetched_at < ?", (IMAGES + "%", before)
+    ).fetchall():
+        if not _drop(db, folder, image_id, thumb, large):
+            db.execute("UPDATE image SET fetched_at = NULL WHERE id = ?", (image_id,))
+            emptied += 1
+    return emptied
 
 
 def file_for(db: sqlite3.Connection, folder: Path, image_id: int, size: Size) -> Path | None:

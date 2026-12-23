@@ -45,6 +45,7 @@ their story (see [known-limits.md](known-limits.md)).
   | `running` | « Fetching the information and the posters… » |
   | `done` | « Information and posters up to date » |
   | `no_token`, with titles left to look up | « Information missing: no TMDB token is set… », and what to do ([user guide](../user/film-information.md)) |
+  | `token_refused` | « Information missing: TMDB refused the token of DVL… », and what to do: install the latest version of DVL, or check the personal token if one is set. Never the internet connection, which is not the cause |
   | `unavailable`, `failed` | « Information incomplete: some of it could not be fetched from TMDB… », and to scan again later |
   | `idle`, `no_token` with nothing left, or a scan running | Nothing: no information is known to be missing, or the state is the one of the scan before |
 
