@@ -79,7 +79,7 @@ Python entry points:
   command raises `CommandRefused`, which the API answers with `409` and its `code`.
 - `mediad.profiles.progress.ProgressRecorder`: saves the position of what plays from the events of
   the channel ([progress.md](progress.md)).
-- `mediad.playback.events.EventHub`: the `/ws/events` channel ([events.md](events.md)). `mediad.api.app.PlayRequest`, `SeekRequest`, `VolumeRequest`, `AudioTrackRequest` and `SubtitlesRequest` are the bodies of the `POST /player/...` routes, `KeyRequest` the one of `POST /remote/key`.
+- `mediad.playback.events.EventHub`: the `/ws/events` channel ([events.md](events.md)). `mediad.api.app.PlayRequest`, `AudioTrackRequest` and `SubtitlesRequest`, and `mediad.playback.player.SeekRequest` and `VolumeRequest` (shared with the [extension methods](../extensions/api-reference.md#calls-of-the-extension)), are the bodies of the `POST /player/...` routes, `KeyRequest` the one of `POST /remote/key`.
 - `mediad.api.mdns.ZeroconfRegistrar`: mDNS registration; `Registrar` is the protocol it implements.
 - `mediad/__main__.py`: reads the settings, sets up the log, builds the app and runs uvicorn
   (`python -m mediad`).

@@ -15,6 +15,9 @@ ExtensionOut _$ExtensionOutFromJson(Map<String, dynamic> json) => ExtensionOut(
   permissions: (json['permissions'] as List<dynamic>)
       .map((e) => e as String)
       .toList(),
+  failure: json['failure'] == null
+      ? null
+      : ExtensionFailure.fromJson(json['failure'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$ExtensionOutToJson(ExtensionOut instance) =>
@@ -25,6 +28,7 @@ Map<String, dynamic> _$ExtensionOutToJson(ExtensionOut instance) =>
       'type': instance.type,
       'state': _$ExtensionOutStateEnumMap[instance.state]!,
       'permissions': instance.permissions,
+      'failure': instance.failure,
     };
 
 const _$ExtensionOutStateEnumMap = {

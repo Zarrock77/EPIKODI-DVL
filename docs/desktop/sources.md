@@ -32,7 +32,8 @@ their story (see [known-limits.md](known-limits.md)).
 ## How it works
 
 - **List**: one row per source with its name, kind ("Local folder" or "Network share") and
-  location, the state of its scan written out with an icon ("Scan running: 12 files found so
+  location (the source of an extension reads "Videos of an extension · removed with the
+  extension", with no address and no "Remove" button), the state of its scan written out with an icon ("Scan running: 12 files found so
   far", "Scan done", "Scan failed: reason", "No scan running") and the time of its last
   complete scan. While a source is being indexed, or its information fetched, the page asks the
   daemon again every second (`SourcesPage(pollEvery:)`) and stops once nothing runs.
@@ -55,7 +56,8 @@ their story (see [known-limits.md](known-limits.md)).
   after files were added or a TMDB token was set. Unavailable while a scan of this source runs; it is
   available again while the information is fetched (the daemon then fetches once more after). A scan
   started meanwhile from somewhere else answers `409`: « Films is already being scanned: wait for the
-  end of this scan. » is written on the page, and the row shows the scan that runs.
+  end of this scan. » is written on the page, and the row shows the scan that runs. The source of an
+  extension has it too, without « Remove »: the extension is asked for its videos again.
 - **Add** (`showAddSource`):
   1. a dialog asks the kind: "A folder of this computer" or "A network share (WebDAV)";
   2. for a folder, a dialog asks the content: "Movies", "Series" or "Movies and series"

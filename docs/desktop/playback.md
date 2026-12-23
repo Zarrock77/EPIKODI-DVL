@@ -38,6 +38,20 @@ A play command may carry any URL, so `headersFor(client, url)` in `main.dart` ad
 when the URL has the same scheme, host and port as `client.baseUrl` (parsed `Uri` comparison); any
 other URL, or a file path, is opened without headers.
 
+## Certificates
+
+An https video (added by an extension, or sent by a play command) plays only if its certificate is
+valid. libmpv checks none by default, and the one of `media_kit` knows no authority, so the player
+sets `tls-verify` and gives it the authorities trusted by Mozilla, shipped as an asset
+(`apps/desktop/assets/certificates/`, updated by hand from `certifi`). A refused certificate shows
+the message of a website that does not answer. A server with a self-signed certificate is refused.
+
+On Windows, libmpv opens that file with the code page of the process, so the app sets it to UTF-8 in
+its manifest (`windows/runner/runner.exe.manifest`): a folder with an accent works from Windows 10
+1903 on, not on older versions.
+
+To check: copy the release bundle into a folder such as `Hélène` and play an https video.
+
 ## Formats
 
 - The library lists the files whose extension is `.mkv`, `.mp4`, `.webm`, `.avi`, `.m4v` or `.mov`
@@ -90,7 +104,10 @@ the duration ever come, so the page relies on the error and on those two (the de
   a valid address.
 - The cause is a `PlaybackFailure`: a title, what to do, and the `code` reported to the daemon
   (`unsupported_format`, `not_found`, `unauthorized`, `source_unreachable`, `unreachable`, `failed`,
-  `invalid_url`; the daemon's own codes where one matches). The page reports `error` (that code, and
+  `invalid_url`, `site_unreachable`, `site_refused`; the daemon's own codes where one matches). An
+  https URL with no headers is a video on a website (added by an extension): no connection gives
+  `site_unreachable`, which says to check the internet connection, and `401`/`403`/`404`/`410` give
+  `site_refused` (removed or moved); any other error is `failed`. The page reports `error` (that code, and
   libmpv's text as the detail) and `stopped` with the reason `error`.
 - `PlaybackErrorView` then replaces the overlay (ui-spec 6.13, E05, on the alert pattern of E03): a
   box with the error edge, the alert icon and the title in the error colour, what happened and what

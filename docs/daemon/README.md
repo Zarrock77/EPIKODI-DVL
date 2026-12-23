@@ -30,10 +30,10 @@ It is a Python FastAPI application served by uvicorn. Clients reach it over HTTP
 | `logs.py` | Format and level of the event log ([configuration.md](configuration.md#logging)) |
 | `db.py`, `migrations/` | SQLite connection and numbered migrations ([database.md](database.md)) |
 | `api/` | HTTP and WebSocket routes (`app.py`, `catalogue.py`, `profiles.py`), error codes (`errors.py`), tokens and pairing (`auth.py`), the limit on wrong codes (`attempts.py`), mDNS (`mdns.py`) |
-| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), audio tags and folder rules (`music.py`, [music.md](music.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), subtitle files next to a video (`subtitles.py`, [subtitles.md](subtitles.md)), share logins (`credentials.py`, [credentials.md](credentials.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)) |
+| `library/` | WebDAV client (`webdav.py`), local folder walker (`local.py`, [indexing.md](indexing.md#local-folders)), file name recognition (`recognize.py`, [recognition.md](recognition.md)), audio tags and folder rules (`music.py`, [music.md](music.md)), TMDB (`tmdb.py`) and enrichment (`enrich.py`, and `extension_metadata.py` for the metadata extensions, [enrichment.md](enrichment.md)), image cache (`images.py`, [image-cache.md](image-cache.md)), subtitle files next to a video (`subtitles.py`, [subtitles.md](subtitles.md)), share logins (`credentials.py`, [credentials.md](credentials.md)), scan diff (`index.py`, [indexing.md](indexing.md)), catalogue (`catalogue.py`, [catalogue.md](catalogue.md)), the read queries shared by the API and the extensions (`queries.py`) |
 | `playback/` | Player channel (`player.py`, [player-channel.md](player-channel.md)), real-time events (`events.py`, [events.md](events.md)) |
 | `profiles/` | The avatars shipped with the daemon (`avatars/`, listed in `__init__.py`, [profiles.md](profiles.md)), playback progress and resume (`progress.py`, [progress.md](progress.md)), parental control: the code of a child profile and the filter of what it sees (`parental.py`, [profiles.md](profiles.md#what-a-child-profile-sees)) |
-| `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); the Deno command (`runtime.py`), the JSON-RPC channel (`rpc.py`) and the lifecycle (`manager.py`), see [extension-runtime.md](extension-runtime.md) |
+| `extensions/` | Manifest models (`manifest.py`) and package validation (`package.py`), explained for authors in [package-format.md](../extensions/package-format.md); the Deno command (`runtime.py`), the JSON-RPC channel (`rpc.py`), the lifecycle (`manager.py`), the memory and CPU limits (`limits.py`), their end with the daemon (`orphans.py`) and the methods offered to extensions (`methods.py`), see [extension-runtime.md](extension-runtime.md); the settings (`settings.py`); the home-screen widgets (`widgets.py`), see [widgets.md](widgets.md) |
 
 `api` is the only package that knows HTTP routes: it uses `library`, `playback`, `profiles`, `config` and `db`,
 and none of them imports `api`.
@@ -47,8 +47,8 @@ and none of them imports `api`.
   folder, keeps the video files (`library/recognize.py`, by extension) and the subtitle files next to
   them ([subtitles.md](subtitles.md)), applies what changed to the
   database and recognizes each new file name ([catalogue.md](catalogue.md)). The TMDB enrichment
-  follows, once per distinct title ([enrichment.md](enrichment.md)); if TMDB fails, the library
-  stays usable without metadata.
+  follows, once per distinct title ([enrichment.md](enrichment.md)), then the metadata extensions for
+  what TMDB does not know; if TMDB fails, the library stays usable without metadata.
 - At startup, the daemon reads its settings, opens the database and applies the missing migrations,
   then registers the service over mDNS (`api/mdns.py`) and unregisters it at
   shutdown, even when the lifespan ends with an error ([discovery.md](discovery.md)).
@@ -80,6 +80,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [authentication.md](authentication.md) | Local token, device tokens, pairing code and QR code, lockout, revocation, how to test |
 | [discovery.md](discovery.md) | mDNS announcement: service, TXT record (`api`, `id`), address rules, goodbye on stop, how to check it |
 | [extension-runtime.md](extension-runtime.md) | Extensions: how Deno is launched, the JSON-RPC protocol and its bounds, the lifecycle, the tests |
+| [widgets.md](widgets.md) | The home-screen widgets of the extensions: when they are asked, what is checked and kept, their routes |
 | [network-sources.md](network-sources.md) | WebDAV shares: adding one, the connection check and its outcomes, indexing, streaming, logins, the demo share and its tests |
 | [streaming.md](streaming.md) | `GET /sources/{id}/stream`: Range, validation, limits |
 | [subtitles.md](subtitles.md) | External subtitle files: which video they belong to, language and flags, `GET /media/{id}/subtitles` |
@@ -90,7 +91,7 @@ to review. The rules and how to add one: [recognition.md](recognition.md).
 | [recognition.md](recognition.md) | File name recognition: the rules in order, how to add one, the hard cases |
 | [music.md](music.md) | Audio files: the tags read (tinytag), WebDAV ranges, embedded covers, the folder tree rules |
 | [catalogue.md](catalogue.md) | What each indexed file is: movie, series, season, episode, files to review |
-| [enrichment.md](enrichment.md) | TMDB details after each index run: key, language, attribution, when an item is asked |
+| [enrichment.md](enrichment.md) | TMDB details after each index run: key, language, attribution, when an item is asked, and the metadata extensions |
 | [profiles.md](profiles.md) | Profiles of the household: rules, routes, child profiles, their code and what they see, avatars and their licences |
 | [progress.md](progress.md) | Playback progress per profile: when it is saved, the watched rules, resume and « continue watching » |
 | [image-cache.md](image-cache.md) | Posters and backdrops downloaded once, `GET /images/{id}`, the cap and the eviction, offline behaviour |

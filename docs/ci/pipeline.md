@@ -18,7 +18,7 @@ the base branch, and each part runs only when something in it changed. Lint and 
 
 | The pull request changes | Jobs that run |
 |---|---|
-| `daemon/` | Daemon, Daemon against the demo share, API client is up to date |
+| `daemon/`, `extensions/` or `docs/extensions/` | Daemon, Daemon against the demo share, API client is up to date |
 | `apps/desktop/` or `.github/scripts/` | Desktop app |
 | `apps/mobile/` | Mobile app |
 | `docs/` or `mkdocs.yml` | Documentation site |
@@ -29,8 +29,9 @@ the base branch, and each part runs only when something in it changed. Lint and 
 A job skipped this way counts as passed for *CI result*. Pushes to `dev` and `main` and manual runs
 skip the filter and run every job, so the integration branches are always fully checked.
 
-The filters live in the `changes` job of `ci.yml`: add the folder there when a part gets its own job
-(the extensions, for instance).
+The filters live in the `changes` job of `ci.yml`: add the folder there when a part gets its own job.
+The extensions have none: the daemon's tests run the SDK, the examples and the code of the developer
+guide, so `extensions/` and `docs/extensions/` start the daemon jobs.
 
 ## Jobs
 
@@ -41,7 +42,7 @@ The filters live in the `changes` job of `ci.yml`: add the folder there when a p
 | Daemon | Ubuntu, Windows | `uv sync --locked`, the pinned Deno of the extensions (`scripts/install_deno.py`, so the extension tests run), `uv run pytest`, then the single executable (`scripts/build_exe.py`, without a TMDB token: the pull request CI gets no secret); stopped after 15 minutes, as a hung test would otherwise run until GitHub's 6-hour limit |
 | Daemon against the demo share | Ubuntu | Draws a random share password, writes a few small generated files at names of the demo manifest (no demo media is downloaded), starts the [demo share](../demo-library/share.md) with `docker compose up --wait --build` on them, runs `uv run pytest -m integration` with the share variables set, then stops it; prints the share logs on failure; stopped after 10 minutes (about 1 minute when it works) |
 | API client is up to date | Ubuntu | Regenerates `packages/api_client` with `scripts/generate_api_client.py` and fails if a file differs from what is committed (see [API client](../daemon/api-client.md)) |
-| Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: the [archives of `media_kit`](#the-media_kit-archives-on-windows), then `flutter build windows --release` |
+| Desktop app | Ubuntu, Windows | Ubuntu: `flutter analyze`, `flutter test`, `flutter build linux --release`. Windows: the [archives of `media_kit`](#the-media_kit-archives-on-windows), then `flutter build windows --release`. After each build, a check that the [certificate authorities](../desktop/playback.md#certificates) are in the bundle |
 | Mobile app | Ubuntu | `flutter analyze`, `flutter test`, `flutter build apk --debug` (Java 17) |
 | Documentation site | Ubuntu | Strict MkDocs build of `docs/`: fails on a broken link, a page missing from `nav` or a `nav` entry without its file (see [documentation](../README.md)) |
 | Secrets (gitleaks) | Ubuntu | gitleaks on the whole git history, with the allowlist of `.gitleaks.toml` |

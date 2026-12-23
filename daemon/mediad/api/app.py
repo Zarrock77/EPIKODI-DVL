@@ -14,27 +14,28 @@ import secrets
 import shutil
 import tempfile
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Coroutine, Iterable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal
 from urllib.parse import quote, urlencode, urlparse
 
 import httpx
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, WebSocket
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.requests import HTTPConnection
 from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import Settings
 from ..db import open_database
-from ..extensions.manager import ExtensionManager
+from ..extensions.manager import ExtensionError, ExtensionManager
+from ..extensions.methods import daemon_methods
 from ..extensions.runtime import find_deno
-from ..library import enrich, images, local, music, tmdb
+from ..library import enrich, extension_metadata, extension_videos, images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
@@ -46,7 +47,16 @@ from ..library.recognize import is_video
 from ..library.subtitles import MAX_SUBTITLE_BYTES, apply_subtitles, is_subtitle
 from ..library.webdav import Entry, LoginRefused, NotAShare, ShareUnreachable, WebDavError, fingerprint, list_dir, walk
 from ..playback.events import EventHub
-from ..playback.player import MAX_MS, CommandRefused, Milliseconds, Playback, PlayerChannel, Queue, TrackId, Volume
+from ..playback.player import (
+    CommandRefused,
+    Playback,
+    PlayerChannel,
+    Queue,
+    SeekRequest,
+    TrackId,
+    Volume,
+    VolumeRequest,
+)
 from ..profiles.parental import location_allowed, path_allowed
 from ..profiles.progress import ProgressRecorder
 from . import mdns
@@ -123,32 +133,6 @@ class PlayRequest(BaseModel):
     title: str
 
 
-def _exactly_one(body: BaseModel, *fields: str) -> None:
-    if sum(getattr(body, field) is not None for field in fields) != 1:
-        raise ValueError(f"give exactly one of {', '.join(fields)}")  # a 422, like any invalid body
-
-
-class SeekRequest(BaseModel):
-    position_ms: Milliseconds | None = None  # where to go
-    delta_ms: int | None = Field(default=None, ge=-MAX_MS, le=MAX_MS)  # or how far from the last reported position
-
-    @model_validator(mode="after")
-    def _one_target(self) -> Self:
-        _exactly_one(self, "position_ms", "delta_ms")
-        return self
-
-
-class VolumeRequest(BaseModel):
-    level: int | None = Field(default=None, ge=0, le=100)
-    delta: int | None = Field(default=None, ge=-100, le=100)  # from the last reported level
-    muted: bool | None = None
-
-    @model_validator(mode="after")
-    def _one_change(self) -> Self:
-        _exactly_one(self, "level", "delta", "muted")
-        return self
-
-
 class AudioTrackRequest(BaseModel):
     id: TrackId  # an `id` of the `playback.tracks` event
 
@@ -194,7 +178,7 @@ class DeviceOut(BaseModel):
 
 class SourceOut(BaseModel):
     id: str
-    kind: SourceKind
+    kind: Literal["local", "webdav", "extension"]  # "extension": created and removed with a `source` extension
     url: str
     name: str
     content: SourceContent
@@ -205,7 +189,7 @@ class EnrichmentProgress(BaseModel):
     """The TMDB enrichment that follows each index run (docs/daemon/enrichment.md)."""
 
     state: Literal["idle", "running", "done", "no_token", "token_refused", "unavailable", "failed"] = "idle"
-    matched: int = 0  # lookups of this run that found the item on TMDB
+    matched: int = 0  # lookups of this run that found the item, on TMDB or by an extension
     not_found: int = 0
     left: int = 0  # lookups still to do: the next run asks them
 
@@ -317,9 +301,9 @@ def create_app(
         finally:
             if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
-            for task in (starting, fresh):
+            for task in [starting, fresh, *tasks]:
                 task.cancel()
-            await asyncio.gather(starting, fresh, return_exceptions=True)
+            await asyncio.gather(starting, fresh, *tasks, return_exceptions=True)
             await extensions.shutdown()
             db.close()
             if not db_path:  # in memory: the extension folders were temporary too
@@ -345,41 +329,121 @@ def create_app(
     add_catalogue_routes(app, db, any_token, image_folder)
     events = EventHub(lambda: {**player.snapshot(), "profile_id": current_profile_id(db)})
     add_profile_routes(app, db, any_token, local_only, events.publish, clock)
-    # Extensions live in the data folder next to the database; in memory, in a temporary folder.
-    data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
-    extensions = ExtensionManager(db, data_folder, find_deno(deno), events.publish)
-    add_extension_routes(app, extensions, any_token, local_only)
     progress = ProgressRecorder(db, clock)
 
     def publish(type_: str, **fields) -> None:
         # Saved first: a client that reads the progress when it hears `playback.stopped` finds it.
         progress.listen(type_, fields)
         events.publish(type_, **fields)
+        extensions.listen(type_, fields)  # queued, never waited for
 
     player = PlayerChannel(publish, partial(artwork_of, db))
+    # Extensions live in the data folder next to the database; in memory, in a temporary folder.
+    data_folder = db_path.parent if db_path else Path(tempfile.mkdtemp(prefix="mediad-"))
+    extensions = ExtensionManager(
+        db,
+        data_folder,
+        find_deno(deno),
+        events.publish,
+        daemon_methods(db, player),
+        playing=lambda: player.playback,
+        running=lambda extension_id: extension_runs(extension_id),
+    )
+    add_extension_routes(app, extensions, any_token, local_only)
     indexing: dict[str, IndexProgress] = {}  # shortcut: lost at restart, the next index starts again
     enrich_again: set[str] = set()  # sources indexed again while their enrichment was running
     # Downloads and eviction work on the whole image table, not on one source: one run at a time.
     image_lock = asyncio.Lock()
+    tasks: set[asyncio.Task] = set()  # what an extension that starts leads to, outside any request
+    # The sources TMDB is asked for: not those of the extensions, which give the details of their videos.
+    own_sources = "SELECT CAST(id AS TEXT) FROM source WHERE kind != 'extension'"
+
+    def in_background(work: Coroutine) -> None:
+        task = asyncio.create_task(work)
+        tasks.add(task)
+        task.add_done_callback(tasks.discard)
+
+    def extension_runs(extension_id: str) -> None:
+        first_listing(extension_id)
+        if extension_metadata.ask_again(db, extension_id):
+            in_background(enrich_all())
+
+    async def enrich_all() -> None:
+        """Ask for the pending titles of every source, one source after the other (#465)."""
+        for (source_id,) in db.execute(own_sources).fetchall():
+            if count_pending(db, source_id):  # 0 too when the source was removed meanwhile
+                indexing.setdefault(source_id, IndexProgress())
+                await run_enrichment(source_id)
+
+    def first_listing(extension_id: str) -> None:
+        """Index the source of an extension that starts, if it was never listed completely (#463)."""
+        row = db.execute(
+            "SELECT CAST(id AS TEXT) FROM source WHERE extension_id = ? AND last_scan_at IS NULL", (extension_id,)
+        ).fetchone()
+        if row is None or indexing.get(row[0], IndexProgress()).state == "running":
+            return
+        indexing[row[0]] = IndexProgress(state="running")
+        in_background(run_index(get_source(row[0])))
+
+    async def list_videos(source_id: str, progress: IndexProgress) -> None:
+        """The index run of an extension source: its videos from `source.list`, then their posters.
+
+        TMDB is not asked: the extension gives the details, and the licence is its own.
+        """
+        (extension_id,) = db.execute("SELECT extension_id FROM source WHERE id = ?", (source_id,)).fetchone()
+        try:
+            videos = await extension_videos.listing(
+                partial(extensions.call, extension_id, "source.list"),
+                extension_id,
+                extensions.get(extension_id)["permissions"],
+                lambda found: setattr(progress, "found", found),
+            )
+            # Written after an await: the extension may be gone, and its source id given to another one.
+            if not db.execute(
+                "SELECT 1 FROM source WHERE id = ? AND extension_id = ?", (source_id, extension_id)
+            ).fetchone():
+                progress.state, progress.error = "failed", "the extension was removed"
+                return
+            changes = extension_videos.save(db, source_id, videos)
+        except (ExtensionError, extension_videos.BadListing) as exc:  # nothing is added or removed
+            log.warning("index %s: %s", source_id, exc)
+            progress.state, progress.error = "failed", str(exc)
+            return
+        except Exception:
+            log.exception("index %s failed", source_id)
+            progress.state, progress.error = "failed", "internal error"
+            return
+        db.execute("UPDATE source SET last_scan_at = ? WHERE id = ?", (datetime.now(UTC).isoformat(), source_id))
+        progress.added, progress.modified, progress.deleted = changes.added, changes.modified, changes.deleted
+        progress.state = "done"
+        log.info("index %s: %d videos, %s", source_id, len(videos), changes)
+        if image_folder:
+            with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as http:
+                async with image_lock:
+                    await images.download(db, http, image_folder, image_cache_bytes, wall_clock())
+                    images.evict(db, image_folder, image_cache_bytes)
 
     async def run_enrichment(source_id: str) -> None:
-        """Ask TMDB for what the index run found; a run that is already going takes it in turn."""
+        """Ask TMDB, then the metadata extensions, for what the index run found; a run that is already going
+        takes it in turn."""
         progress = indexing[source_id].enrichment
         if progress.state == "running":
             enrich_again.add(source_id)
             return
-        if not tmdb_token:  # the library stays usable without metadata
+        if not tmdb_token and not extension_metadata.providers(db):  # the library stays usable without metadata
             progress.state, progress.left = "no_token", count_pending(db, source_id)
             return
         with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as http:
-            api = tmdb.Tmdb(http, tmdb_token, tmdb_language)
+            api = tmdb.Tmdb(http, tmdb_token, tmdb_language) if tmdb_token else None
+            ask_extensions = partial(extension_metadata.find, db, extensions.call, tmdb_language)
             while (current := indexing.get(source_id)) is not None:  # None: the source was removed
                 progress = current.enrichment = EnrichmentProgress(state="running")
                 outcome = "failed"  # published once the images are there too: a client then reads the library again
                 moment = wall_clock()
                 try:
-                    await enrich_source(db, source_id, api, progress, stamp(moment), stamp(moment - REFRESH_AFTER))
-                    outcome = "done"
+                    old = stamp(moment - REFRESH_AFTER) if api else ""  # without TMDB nothing is refreshed
+                    await enrich_source(db, source_id, api, ask_extensions, progress, stamp(moment), old)
+                    outcome = "done" if api else "no_token"  # what is left waits for TMDB
                 except tmdb.TokenRefused:  # every lookup would be refused too: the items wait for a good token
                     outcome = "token_refused"
                     log.warning(
@@ -397,10 +461,10 @@ def create_app(
                         # Images are asked only from a provider that answered; a failed download fails nothing.
                         # A second source waits here, then finds the files the first one fetched.
                         async with image_lock:
-                            if outcome == "done" and not await images.download(
-                                db, http, image_folder, image_cache_bytes, moment
-                            ):
-                                outcome = "unavailable"
+                            if outcome in ("done", "no_token"):
+                                downloaded = await images.download(db, http, image_folder, image_cache_bytes, moment)
+                                if api and not downloaded:
+                                    outcome = "unavailable"
                             images.evict(db, image_folder, image_cache_bytes)
                 except Exception:
                     log.exception("images of the enrichment %s failed", source_id)
@@ -426,7 +490,8 @@ def create_app(
         """At startup, then every day: delete what is too old, then ask TMDB for what is old or still to ask,
         and the image host for the images of a source that are old or were deleted.
 
-        A source being indexed is left out: its index starts its enrichment when it ends.
+        A source being indexed is left out: its index starts its enrichment when it ends. So is the source
+        of an extension, which gives the details of its videos itself (#463).
         """
         # shortcut: an image the host refuses, or that a full cache leaves out, stays due: its source then
         # gets a run every day, which asks TMDB nothing more and the image host at most for that image.
@@ -434,7 +499,7 @@ def create_app(
             try:
                 expire_old()
                 old = stamp(wall_clock() - REFRESH_AFTER)
-                for (source_id,) in db.execute("SELECT CAST(id AS TEXT) FROM source").fetchall():
+                for (source_id,) in db.execute(own_sources).fetchall():
                     running = indexing.get(source_id, IndexProgress()).state == "running"
                     due = count_pending(db, source_id, old) or (
                         image_folder and enrich.count_stale_images(db, source_id, old)
@@ -512,6 +577,9 @@ def create_app(
     async def run_index(source: SourceOut) -> None:
         source_id = source.id
         progress = indexing[source_id]
+        if source.kind == "extension":
+            await list_videos(source_id, progress)
+            return
         entries, errors = [], []
         audio: dict[str, AudioRead] = {}  # tags read by this run, by path
         subtitles: list[str] = []
@@ -681,6 +749,8 @@ def create_app(
     @app.delete("/sources/{source_id}", status_code=204, dependencies=[Depends(local_only)], tags=["sources"])
     async def delete_source(source_id: str) -> Response:
         source = get_source(source_id)
+        if source.kind == "extension":
+            raise HTTPException(409, "this source belongs to an extension: remove the extension")
         if indexing.get(source.id, IndexProgress()).state == "running":
             raise HTTPException(409, "this source is being indexed: remove it once the index is done")
         # Its media go too (ON DELETE CASCADE), and its encrypted login with the row.
@@ -726,6 +796,8 @@ def create_app(
     @app.get("/sources/{source_id}/stream", dependencies=[Depends(any_token)], tags=["sources"])
     async def stream(source_id: str, path: str, request: Request) -> Response:
         source = get_source(source_id)
+        if source.kind == "extension":  # the player opens the address of the video itself
+            raise HTTPException(404, "this source has no file to stream")
         if not clean_relative_path(path):
             raise HTTPException(400, "path must be a clean relative path as returned by a scan")
         if not path_allowed(db, source.id, path):  # answered like a file the source does not have

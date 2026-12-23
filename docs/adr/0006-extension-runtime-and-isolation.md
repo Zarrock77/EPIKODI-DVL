@@ -150,6 +150,7 @@ The barrier is Deno's permission checks. The daemon adds the rest:
 | `widget` | Show a home-screen widget (section 5) | Checked by the daemon on each call |
 
 Anything else is refused. The user accepts the list at install time, in plain language (#142).
+#458 adds `library.add` and `playback.read`: see [the note of 2026-12-14](#note-of-2026-12-14-methods-and-permissions-of-the-api-458).
 
 ### 5. Home-screen widget format (#306)
 
@@ -205,6 +206,8 @@ Example, the weather widget of #153:
 ### 6. Limits and failure policy (#144)
 
 Target values, written now and measured in #144; only the call timeout is enforced by the prototype.
+**Corrected** by the [note of 2026-12-22](#note-of-2026-12-22-limits-as-implemented-472-473-474): the CPU and the
+memory are measured in the same way on both systems.
 
 | Limit | Target | How |
 |---|---|---|
@@ -238,6 +241,119 @@ Installing, starting, stopping and removing an extension never restarts the daem
   delete the rows and the files → `removed`.
 - **Daemon start**: the extensions whose state is `running` are started again; the others stay as
   they are.
+
+## Note of 2026-12-14: methods and permissions of the API (#458)
+
+**Proposal, to be agreed by the three members of the group** before it is final. It completes
+sections 3 and 4 and keeps protocol version `1`: it only adds methods and permissions.
+
+### Two more permissions
+
+| Permission | What it allows | How it is enforced |
+|---|---|---|
+| `library.add` | Add videos to the library (a media source). `library.write` only changes the metadata of what is already there | Checked by the daemon before it asks |
+| `playback.read` | Be told what plays. What the household watches is private | Checked by the daemon before it sends an event |
+
+### `type` and permissions
+
+A permission is what opens a method; `type` never refuses one. Any extension may ask for any
+permission, so a `widget` extension that holds `playback.read` receives the events. `type` is what the
+extension is mainly for, shown to the user. It matters in one case: `source.list` and
+`metadata.search` are asked only to an extension of type `source`, or `metadata`, that also holds the
+permission, so that no other extension has to implement them.
+
+### Calls of the extension
+
+`dvl.version` exists; the others are added by #459.
+
+| Method | Parameters | Result | Permission |
+|---|---|---|---|
+| `dvl.version` | none | `{protocol}` | none |
+| `library.search` | `{query, kind?, limit?, offset?}`: `query` of 1 to 100 characters, part of a title, any case; `kind` is `movie` or `series`; `limit` 20 by default, at most 50 | `{items: [{kind, id, title, year}], total}` | `library.read` |
+| `library.get` | `{kind, id}` | `{kind, id, title, year, overview, age_rating, rating, genres, cast: [{name, character}], attribution}`, plus `runtime_ms` for a movie, `seasons: [{number, episode_count}]` for a series | `library.read` |
+| `player.pause`, `player.resume`, `player.stop` | none | `{status: "sent"}` | `player.control` |
+| `player.seek` | `{position_ms}` or `{delta_ms}`, exactly one | `{status: "sent"}` | `player.control` |
+| `player.volume` | `{level}` (0 to 100), `{delta}` or `{muted}`, exactly one | `{status: "sent"}` | `player.control` |
+
+The library methods see what the API shows: present files only, filtered by the child profile (#454).
+There is no method to play an item: it waits for #163, and an extension never gives the player an
+address to open (#219).
+
+### Calls of the daemon
+
+| Method | Parameters | Result | Asked to |
+|---|---|---|---|
+| `initialize` | `{protocol, permissions, settings}` | `{}` | every extension, first |
+| `shutdown` | none | `{}` | every extension |
+| `source.list` | `{cursor}`, `null` for the first page | `{videos, next_cursor}`, `next_cursor` null on the last page | type `source` with `library.add` (#463) |
+| `metadata.search` | `{kind, title, year, language}`, `year` may be null | `{candidates, attribution?}`, best first, at most 10; `attribution` is the notice its data source asks for, at most 200 characters | type `metadata` with `library.write` (#465) |
+| `widget.render` | `{settings}` | `{refresh_seconds, blocks}` (section 5) | holders of `widget` (#466) |
+| `widget.action` | `{id, settings}` | `{}`; the daemon then calls `widget.render` again | holders of `widget` (#466) |
+
+A **video** of `source.list` has an `id` (at most 128 characters, stable from one listing to the next),
+a `title` (200), a `url`, a `license` (100) and an `author` (200), and optionally `year`,
+`duration_ms`, `synopsis` (2000), `age_rating` (0, 10, 12, 16 or 18; without it a child profile does
+not see the video), `rating` (0 to 10) and `poster`. A page holds at most 100 videos, and one listing
+10 000. A **candidate** of `metadata.search` has a `title` and optionally `year`, `overview` (2000),
+`age_rating`, `rating`, `genres` (at most 10), `cast` (at most 20 `{name, character}`) and `poster`.
+Every `url` and `poster` is an `https` address on a host the extension holds as `network:<host>`.
+Unknown fields are refused. An invalid video or candidate is skipped and logged, the others are kept;
+an invalid widget is refused whole (section 5).
+
+### Messages without an answer
+
+JSON-RPC messages without `id`, sent by the daemon.
+
+| Method | Parameters | Sent to |
+|---|---|---|
+| `playback.started` | `{media_id, title, kind, duration_ms}` | holders of `playback.read` (#460) |
+| `playback.paused`, `playback.resumed` | `{position_ms}` | holders of `playback.read` |
+| `playback.stopped` | `{reason, position_ms}` | holders of `playback.read` |
+| `settings.changed` | `{settings}`: every value, not only the changed one | the extension whose settings changed (#461) |
+
+The playback fields are those of [`/ws/events`](../daemon/events.md). The position every second, the
+tracks, the volume and the player errors are not sent. An extension started while something plays
+receives `playback.started`, then `playback.paused` if it is paused.
+
+### Errors
+
+| Code | Meaning | `data` |
+|---|---|---|
+| `-32001` | Permission denied | `{permission}` |
+| `-32002` | Rate limited | |
+| `-32003` | New: refused in the present state | `{code}`, the code of the API: `not_found`, `player_not_connected`, `nothing_playing`, `volume_unknown` |
+| `-32601` | Method not found | |
+| `-32602` | New: wrong parameters; the message says why | |
+| `-32600` | `params` is not an object | |
+| `-32603` | The daemon method failed | |
+
+A call of the daemon that gets an error or an invalid result is logged and changes nothing; when a
+request of a client needed it, the answer is `502` `source_unreachable` (section 3). A listing runs in
+the background: there, the index run is marked `failed`.
+
+### What an extension never gets
+
+No permission gives an extension a token, a file path, the address or the login of a share, the name
+of a profile, a resume point or a watched mark. It learns what is watched only with `playback.read`.
+
+## Note of 2026-12-22: limits as implemented (#472, #473, #474)
+
+Section 6 planned a CPU rate cap of the Job Object on Windows, which slows the extension down, and a
+stop on Linux. The daemon uses **the same rule on both systems** instead: it measures the memory and the
+CPU of each process every 2 s and stops the ones above a limit, which counts as a failure. The values of
+section 6 do not change. Reasons:
+
+- An extension behaves the same on both systems, and its author sees the same reason.
+- An extension that is only slowed down keeps half a core busy during the film, for ever, and nobody is
+  told.
+- One rule is tested once, with fake measures.
+
+The measures of a normal extension (at most 50 MB, less than 1 % of a core when idle) and the policy
+after a failure are in [extension-runtime.md](../daemon/extension-runtime.md#failures). During a restart
+the state stays `running`: no state is added, and a restart that works is not shown.
+
+The end of the extensions with the daemon is as planned, a Job Object on Windows and `PR_SET_PDEATHSIG`
+on Linux. The Job Object keeps a memory limit, twice the measured one, as a second barrier.
 
 ## Alternatives considered
 

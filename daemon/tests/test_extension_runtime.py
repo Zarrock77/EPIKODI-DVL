@@ -14,7 +14,7 @@ DENO, ENTRY = Path("/opt/dvl/deno"), Path("/x/ext/main.ts")
 DENO_DIR = Path("/x/deno")
 FORBIDDEN = ("-A", "-P", "--allow-all", "--allow-run", "--allow-ffi", "--allow-sys", "--allow-env", "--allow-hrtime")
 ALL = ["network:api.example.com", "network:cdn.example.org", "storage", "library.read", "library.write",
-       "player.control", "widget"]  # fmt: skip
+       "library.add", "playback.read", "player.control", "widget"]  # fmt: skip
 
 
 def _flags(permissions):
@@ -69,7 +69,9 @@ def test_a_local_module_outside_the_extension_folder_is_found(tmp_path):
 
 
 def test_the_api_permissions_add_no_flag():
-    assert _flags(["library.read", "library.write", "player.control", "widget"]) == _flags([])
+    assert _flags(
+        ["library.read", "library.write", "library.add", "playback.read", "player.control", "widget"]
+    ) == _flags([])
 
 
 @pytest.mark.parametrize("permissions", [[], ALL, ["storage"], ALL[:1]])

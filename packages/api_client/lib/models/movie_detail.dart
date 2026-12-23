@@ -31,6 +31,9 @@ class MovieDetail {
     required this.progress,
     required this.poster,
     required this.runtimeMs,
+    this.license,
+    this.author,
+    this.extensionValue,
   });
 
   factory MovieDetail.fromJson(Map<String, Object?> json) =>
@@ -60,6 +63,14 @@ class MovieDetail {
   final String? poster;
   @JsonKey(name: 'runtime_ms')
   final int? runtimeMs;
+  final String? license;
+  final String? author;
+
+  /// The name has been replaced because it contains a keyword. Original name: `extension`.
+  /// The name has been replaced because it contains a keyword. Original name: `extension`.
+  /// The name has been replaced because it contains a keyword. Original name: `extension`.
+  @JsonKey(name: 'extension')
+  final String? extensionValue;
 
   Map<String, Object?> toJson() => _$MovieDetailToJson(this);
 }

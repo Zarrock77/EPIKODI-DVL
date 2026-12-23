@@ -1,11 +1,14 @@
 """Extension packages built inside the tests: no binary package is committed (#380, #385)."""
 
 import json
+import sys
 import zipfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from pack_extension import SDK, package_files, write_package  # noqa: E402, F401
+
 EXTENSIONS = Path(__file__).parent / "extensions"  # the test extensions, as sources
-SDK = Path(__file__).resolve().parents[2] / "extensions" / "sdk" / "dvl.ts"
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
 JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 32
@@ -47,9 +50,8 @@ def build(
 
 
 def pack(folder: Path, name: str, **changes) -> Path:
-    """`folder`/<name>.dvlx from tests/extensions/<name>/ and the SDK helper, with manifest fields changed."""
-    source = EXTENSIONS / name
-    fields = json.loads((source / "manifest.json").read_text(encoding="utf-8")) | changes
-    files = {p.name: p.read_bytes() for p in source.iterdir() if p.name != "manifest.json"}
-    path = build(folder, fields, files | {"dvl.ts": SDK.read_bytes()})
-    return path.replace(folder / f"{name}.dvlx")
+    """`folder`/<name>.dvlx, packed as scripts/pack_extension.py does from tests/extensions/<name>/, with
+    manifest fields changed."""
+    files = package_files(EXTENSIONS / name)
+    files["manifest.json"] = json.dumps(json.loads(files["manifest.json"]) | changes).encode()
+    return write_package(folder / f"{name}.dvlx", files)

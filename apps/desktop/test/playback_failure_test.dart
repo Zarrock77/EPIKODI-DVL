@@ -52,6 +52,17 @@ void main() {
       });
     });
 
+    test('a website that does not answer is named, not a share', () async {
+      final closed = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final port = closed.port;
+      await closed.close();
+
+      expect(
+        await diagnosePlaybackFailure('https://127.0.0.1:$port/a.mp4'),
+        PlaybackFailure.siteUnreachable,
+      );
+    });
+
     test('asks again for one byte, with the same headers', () async {
       await diagnosePlaybackFailure(
         url('206'),

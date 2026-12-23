@@ -76,6 +76,7 @@ nav:
           - daemon/network-sources.md
           - daemon/streaming.md
           - daemon/extension-runtime.md
+          - daemon/widgets.md
           - daemon/subtitles.md
           - daemon/credentials.md
           - daemon/run-and-test.md
@@ -101,6 +102,7 @@ nav:
           - desktop/sources.md
           - desktop/pairing.md
           - desktop/settings.md
+          - desktop/extensions.md
           - desktop/themes.md
           - desktop/default-theme.md
           - desktop/playback-measurements.md
@@ -161,4 +163,6 @@ nav:
       - adr/0011-keeping-tmdb-data-6-months-at-most.md
   - Extensions:
       - extensions/README.md
+      - extensions/tutorial.md
       - extensions/package-format.md
+      - extensions/api-reference.md

@@ -88,11 +88,15 @@ The TMDB terms forbid keeping their data, images included, more than 6 months
   as an eviction does: the row stays without files, so the items keep pointing to it and it answers
   `404`. The same check then asks for it again, every day until the host answers.
 - Only TMDB images are dated and deleted (their URL starts with `https://image.tmdb.org/`): a cover
-  read from an audio file is not TMDB's and never expires.
+  read from an audio file and a poster given by an extension are not TMDB's and never expire.
 
 ## Failures
 
-- A host that cannot be reached, times out or answers `5xx` stops the downloads of the run: one
+- The posters given by extensions (of their videos, `#463`, or as metadata, `#465`) have one size,
+  stored for both. Before asking, the daemon checks that every address of the host is public, since
+  it fetches them outside the sandbox of the extension (`shortcut:` the request resolves the name
+  again). Such a host that fails is skipped for the run; the others are still asked.
+- A TMDB host that cannot be reached, times out or answers `5xx` stops the downloads of the run: one
   warning in the log, the enrichment state says `unavailable`, and the rows without a file are
   tried again at the next run. The metadata of the run is kept.
 - An image the host does not have (`404`, any other `4xx`) is skipped; its row stays without a file.
@@ -128,7 +132,7 @@ The TMDB terms forbid keeping their data, images included, more than 6 months
 - shortcut: an image no item points to any more (the poster changed on TMDB, the item was
   deleted) keeps its row and its files until it is evicted; a cleanup can come with the corrections
   of #104.
-- Only TMDB images and embedded audio covers are cached for now. Cover Art Archive covers (#101) and
+- Only TMDB images, the posters given by extensions and embedded audio covers are cached for now. Cover Art Archive covers (#101) and
   podcast art (#127) come with their stories, through the same table. An evicted embedded cover stays
   missing until its audio file is read again (`shortcut:` in `library/images.py`).
 - The cap counts the image files only, not the file system blocks they use; it can be exceeded by

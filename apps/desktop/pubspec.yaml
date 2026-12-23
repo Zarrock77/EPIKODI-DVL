@@ -82,6 +82,7 @@ flutter:
   assets:
     - assets/themes/
     - assets/logo/
+    - assets/certificates/
     - assets/credits/
     - assets/fonts/Fraunces-OFL.txt
     - assets/fonts/AtkinsonHyperlegibleNext-OFL.txt

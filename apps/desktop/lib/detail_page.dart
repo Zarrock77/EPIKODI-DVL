@@ -353,7 +353,8 @@ class _DetailPoster extends StatelessWidget {
   }
 }
 
-/// The TMDB notice, at the end of a page that shows TMDB data (ui-spec 12).
+/// The notice of TMDB, or of the extension that gave the data, at the end of a page that shows it
+/// (ui-spec 12).
 class Attribution extends StatelessWidget {
   const Attribution(this.text, {super.key});
 
@@ -515,6 +516,11 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
     final movie = widget.movie;
     final progress = detail?.progress ?? movie.progress;
     final attribution = detail?.attribution;
+    final credits = [
+      if (detail?.author case final author?) 'Video by $author',
+      if (detail?.license case final license?) 'Licence: $license',
+      if (detail?.extension case final name?) 'Added by the extension $name',
+    ].join(' · ');
     return DetailFrame(
       backdrop: detail?.backdrop,
       headers: widget.client.authHeaders,
@@ -553,6 +559,7 @@ class _MoviePageState extends State<MoviePage> with RouteAware {
             padding: EdgeInsets.only(top: DetailMeasures.gap),
             child: Waiting('Loading the details…'),
           ),
+        if (credits.isNotEmpty) Attribution(credits),
         if (attribution != null) Attribution(attribution),
       ],
     );
