@@ -75,8 +75,8 @@ JSON-RPC 2.0, one JSON object per line on the child's stdin and stdout, in both 
   stops or breaks.
 
 Every method, message and error code is in the
-[API reference](../extensions/api-reference.md). The library methods see what the API shows, through the
-same queries (`mediad/library/queries.py`); the player methods do what the `POST /player/...` routes do
+[API reference](../extensions/api-reference.md). The library methods see what the API shows, the filter
+of a child profile included, through the same queries (`mediad/library/queries.py`); the player methods do what the `POST /player/...` routes do
 ([player-channel.md](player-channel.md)). The daemon asks a `source` extension for its videos with
 `source.list` ([indexing.md](indexing.md#videos-of-an-extension)), a `metadata` extension for a title
 with `metadata.search` ([enrichment.md](enrichment.md#metadata-extensions)), and an extension that holds
@@ -183,7 +183,7 @@ absolute first: with a relative `MEDIAD_DB`, the process runs in another working
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -205,18 +205,29 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
 - `test_extension_metadata.py`: the metadata extensions ([enrichment.md](enrichment.md#metadata-extensions)).
 - `test_extension_reference.py`: the examples of the [API reference](../extensions/api-reference.md), under
   Deno.
+- `test_extension_permissions.py`: the API permission by permission, with one Deno extension
+  (`tests/extensions/probe/`) installed with other permissions and another type each time. Each method is
+  accepted with its permission and refused with `-32001` without it; each extension gets exactly the
+  messages of its type and permissions, checked on what is written to it, and one that starts during a film
+  is told what plays only with `playback.read`; a child profile hides titles from an extension that runs;
+  an extension that holds its process does not delay the start, the calls, the events nor the card of
+  another. **A new method or message goes in its `CALLS` or `SENT` table**, with the permission it
+  needs: the tests fail until it is there. To run it alone:
+  `uv run pytest tests/test_extension_permissions.py`.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).
-- `test_extension_lifecycle.py` and the last test of `test_extension_api.py` run the extensions of
-  `tests/extensions/` (a good one, one that never answers `initialize`, one that exits at once, and a
-  malicious one) under Deno. They are skipped, with the command to run, when Deno is missing; the
-  daemon CI job installs it on Ubuntu and Windows. The isolation tests check offline what must be
-  refused: a file outside the data folder, writing outside it, an environment variable, starting a
-  process, the loopback (with and without a `network:` permission), a native library, a remote
-  import and a static import of a file outside the package. They also check that a running extension
-  whose files are gone never stops the daemon. The hand-run prototypes behind ADR 0006 are in
-  [`prototypes/extension-isolation/`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md).
+- `test_extension_lifecycle.py` runs the extensions of `tests/extensions/` (a good one, one that never
+  answers `initialize`, one that exits at once, and a malicious one) under Deno.
+
+The tests that run Deno are skipped, with the command to run, when Deno is missing; the daemon CI job
+installs it on Ubuntu and Windows, and none needs internet. The isolation tests of
+`test_extension_lifecycle.py` check offline what must be refused: a file outside the data folder,
+writing outside it, an environment variable, starting a process, the loopback (with and without a
+`network:` permission), a native library, a remote import and a static import of a file outside the
+package. They also check that a running extension whose files are gone never stops the daemon. The
+hand-run prototypes behind ADR 0006 are in
+[`prototypes/extension-isolation/`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md).
 
 ## Known limits
 
@@ -230,6 +241,4 @@ From the consequences of ADR 0006 and what is left to later stories:
   needs DNS, so it is checked by the prototype, not by the offline tests.
 - shortcut: the accepted permissions must be exactly the declared ones until the permission screen
   of #142 (`manager.py`).
-- The child profile filters the library methods: `mediad/library/queries.py` holds its condition, as for the
-  API (#454).
 - Installing a new version over an installed one is refused: remove it first.
