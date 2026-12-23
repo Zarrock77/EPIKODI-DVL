@@ -72,6 +72,8 @@ def test_the_events_arrive_in_order_with_the_permission_only(run):
         await install(READER, "playback.read")
         await install(OTHER, "widget")
         for type_, fields in EVENTS:
+            if type_ == "playback.started":
+                fields = fields | {"artwork": "/images/42"}  # for the apps only
             manager.listen(type_, fields)
         manager.listen("playback.position", {"position_ms": 1, "duration_ms": 2})
         manager.listen("volume", {"level": 1, "muted": False})

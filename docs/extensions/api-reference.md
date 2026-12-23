@@ -182,6 +182,9 @@ manifest: what the user chose, or its default (of a `choice` without one, its fi
 is always sent as a number, a `text` and a `choice` as a text. `context.settings` follows the changes
 ([`settings.changed`](#messages-without-an-answer)).
 
+Errors: if it answers an error, or nothing within 15 s ([Limits](#limits)), the extension does not start:
+an install is refused and leaves nothing, a later start leaves it `failed`.
+
 ```ts
 function greeting() {
   const allowed = context.permissions.includes("library.read");
@@ -220,7 +223,7 @@ on("source.list", ({ cursor }) => {
 
 | Video field | Value |
 |---|---|
-| `id` | Required, at most 128 characters, the same from one listing to the next |
+| `id` | Required, at most 128 characters, the same from one listing to the next. A repeated `id` is dropped: the first valid video wins |
 | `title` | Required, at most 200 characters |
 | `url` | Required, an address the extension may reach (below) |
 | `license` | Required, at most 100 characters |
