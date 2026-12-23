@@ -25,7 +25,7 @@ DENY_NET = (
     "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,169.254.0.0/16,100.64.0.0/10,0.0.0.0/8,"
     "224.0.0.0/4,198.18.0.0/15,[::1],[::]"
 )
-HEAP_MB = 128  # ADR 0006, section 6; the other caps are #144
+HEAP_MB = 128  # ADR 0006, section 6; the memory of the whole process is in limits.py
 _KEPT_ENV = ("PATH", "SystemRoot")  # SystemRoot: Windows libraries need it to load
 
 

@@ -8,7 +8,6 @@ and the routes run with the fake child of the protocol tests, which answers `wid
 import asyncio
 import json
 import re
-import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -21,7 +20,6 @@ from test_profiles import phone
 
 from mediad.api.app import create_app
 from mediad.db import open_database
-from mediad.extensions import manager as manager_module
 from mediad.extensions.manager import ExtensionError, ExtensionManager
 from mediad.extensions.widgets import (
     ICONS,
@@ -46,18 +44,6 @@ WEATHER = {
         {"type": "value", "label": "Température", "value": "14", "unit": "°C"},
     ],
 }
-
-
-@pytest.fixture
-def fake_child(monkeypatch):
-    """Extensions run as tests/fake_extension.py instead of Deno; returns the 'runtime' to give."""
-
-    async def no_check(*_):
-        pass
-
-    monkeypatch.setattr(ExtensionManager, "_check_imports", no_check)
-    monkeypatch.setattr(manager_module, "launch_command", lambda *_: ([sys.executable, str(FAKE)], None))
-    return Path(sys.executable)
 
 
 @pytest.fixture

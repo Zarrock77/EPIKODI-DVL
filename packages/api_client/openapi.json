@@ -2442,6 +2442,39 @@
         ],
         "title": "EpisodePage"
       },
+      "ExtensionFailure": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "cannot_start",
+              "crashed",
+              "no_answer",
+              "invalid_messages",
+              "too_much_memory",
+              "too_much_cpu"
+            ],
+            "title": "Reason"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "detail",
+          "at"
+        ],
+        "title": "ExtensionFailure",
+        "description": "Why the extension last failed (docs/daemon/extension-runtime.md, « Failures »)."
+      },
       "ExtensionList": {
         "properties": {
           "items": {
@@ -2492,6 +2525,16 @@
             },
             "type": "array",
             "title": "Permissions"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtensionFailure"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2501,7 +2544,8 @@
           "version",
           "type",
           "state",
-          "permissions"
+          "permissions",
+          "failure"
         ],
         "title": "ExtensionOut"
       },

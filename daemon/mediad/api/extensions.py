@@ -22,11 +22,20 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..extensions.manager import ExtensionError, ExtensionManager
 from ..extensions.package import MAX_PACKAGE_BYTES, PackageError
+from ..extensions.rpc import Reason
 from ..extensions.settings import SettingsRefused
 from .errors import CODES, ApiError
 
 _MULTIPART_OVERHEAD = 64 * 1024  # the form fields and boundaries around the package
 MAX_UPLOAD_BYTES = MAX_PACKAGE_BYTES + _MULTIPART_OVERHEAD
+
+
+class ExtensionFailure(BaseModel):
+    """Why the extension last failed (docs/daemon/extension-runtime.md, « Failures »)."""
+
+    reason: Reason
+    detail: str  # for the developer, never shown as the reason
+    at: datetime
 
 
 class ExtensionOut(BaseModel):
@@ -36,6 +45,7 @@ class ExtensionOut(BaseModel):
     type: str
     state: Literal["installed", "running", "stopped", "failed"]
     permissions: list[str]
+    failure: ExtensionFailure | None  # the last one, also once the extension runs again
 
 
 class ExtensionList(BaseModel):

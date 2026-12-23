@@ -73,7 +73,7 @@ def test_the_whole_lifecycle_through_the_api_with_its_events(tmp_path, deno):
         assert installed.status_code == 201
         assert installed.json() == {
             "id": GOOD, "name": "Test good", "version": "1.0.0", "type": "widget", "state": "running",
-            "permissions": ["storage"],
+            "permissions": ["storage"], "failure": None,
         }  # fmt: skip
         assert _install(client, pack(tmp_path, "good"), ["storage"]).status_code == 409
         assert [e["id"] for e in client.get("/extensions").json()["items"]] == [GOOD]

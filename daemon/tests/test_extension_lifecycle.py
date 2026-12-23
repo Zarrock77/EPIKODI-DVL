@@ -66,7 +66,7 @@ def test_install_stop_start_and_remove(tmp_path, deno):
     async def body(daemon, manager):
         installed = await manager.install(pack(tmp_path, "good"), ["storage"])
         assert installed == {"id": GOOD, "name": "Test good", "version": "1.0.0", "type": "widget",
-                             "state": "running", "permissions": ["storage"]}  # fmt: skip
+                             "state": "running", "permissions": ["storage"], "failure": None}  # fmt: skip
         assert await manager.call(GOOD, "echo", {"x": "é"}) == {"x": "é"}
         assert await manager.call(GOOD, "context") == {"protocol": "1", "permissions": ["storage"], "settings": {}}
         await manager.call(GOOD, "data.write", {"text": "kept"})
@@ -95,7 +95,7 @@ def test_a_failed_install_leaves_no_row_no_file_and_no_process(tmp_path, deno, m
         assert caught.value.status == 502
         assert daemon.rows() == [] and daemon.files() == []
         assert manager._running == {}
-        assert [state for _, state in daemon.events] == ["installed", "failed", "removed"]
+        assert [state for _, state in daemon.events] == ["installed", "removed"]
 
     _run(tmp_path, deno, body)
 
@@ -145,17 +145,22 @@ def test_calls_of_the_extension_are_checked_and_limited(tmp_path, deno):
 
 
 @pytest.mark.parametrize(
-    ("method", "params", "reason"),
-    [("big", {"size": rpc.MAX_LINE + 10}, "longer than"), ("hang", {}, "no answer to hang")],
+    ("method", "params", "detail", "reason"),
+    [
+        ("big", {"size": rpc.MAX_LINE + 10}, "longer than", "invalid_messages"),
+        ("hang", {}, "no answer to hang", "no_answer"),
+    ],
 )
-def test_a_broken_extension_is_stopped_and_set_failed(tmp_path, deno, monkeypatch, method, params, reason):
+def test_a_broken_extension_is_stopped_and_set_failed(tmp_path, deno, monkeypatch, method, params, detail, reason):
     monkeypatch.setattr(rpc, "CALL_TIMEOUT", 2.0)
+    monkeypatch.setattr(manager_module, "MAX_FAILURES", 1)  # the restarts: test_extension_failures.py
 
     async def body(daemon, manager):
         await manager.install(pack(tmp_path, "good"), ["storage"])
-        with pytest.raises(ExtensionError, match=reason):
+        with pytest.raises(ExtensionError, match=detail):
             await manager.call(GOOD, method, params)
         assert daemon.rows() == [(GOOD, "failed")] and daemon.events[-1] == (GOOD, "failed")
+        assert manager.get(GOOD)["failure"]["reason"] == reason
         assert (await manager.start(GOOD))["state"] == "running"  # the user starts it again
 
     _run(tmp_path, deno, body)
@@ -247,7 +252,10 @@ def test_a_running_extension_whose_files_are_gone_never_stops_the_daemon(tmp_pat
         restarted = daemon.new_manager()
         try:
             await restarted.startup()
-            assert daemon.rows() == [(GOOD, "failed")]
+            async with asyncio.timeout(10):  # it is tried three times
+                while daemon.rows() != [(GOOD, "failed")]:
+                    await asyncio.sleep(0.01)
+            assert restarted.get(GOOD)["failure"]["reason"] == "cannot_start"
         finally:
             await restarted.shutdown()
 

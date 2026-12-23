@@ -279,6 +279,7 @@ erDiagram
 | | `state` | `installed`, `running`, `stopped` or `failed` (ADR 0006, section 7) |
 | | `installed_at` | |
 | | `titles_missed` | `1` when unknown titles may have been marked not found without this extension (just installed, stopped, failed): a metadata extension is asked for them when it starts ([enrichment.md](enrichment.md#metadata-extensions)) |
+| | `failure_reason`, `failure_detail`, `failed_at` | Its last failure, `NULL` before the first one; kept once it runs again. Created by `0017_extension_failure.sql` ([extension-runtime.md](extension-runtime.md#failures)) |
 | `extension_permission` | `extension_id`, `permission`, `granted_at` | One row per permission accepted by the user (#142); deleted with its extension. Created by `0013_extensions.sql` ([extension-runtime.md](extension-runtime.md)) |
 | `extension_setting` | `extension_id`, `setting_id`, `value` | The value the user gave to a setting of the manifest, as JSON (a text or a number); a setting without a row has its default. The same for every profile, in clear (no secret setting, ADR 0006 section 5); deleted with its extension. Created by `0015_extension_setting.sql` ([extension-runtime.md](extension-runtime.md#settings)) |
 | `devices` | `id`, `name`, `token_hash` | Paired phones (ADR 0004, issue #26); text id |

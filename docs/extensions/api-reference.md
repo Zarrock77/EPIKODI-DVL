@@ -14,8 +14,8 @@ The TypeScript examples are run by the daemon's tests
 
 The daemon starts an extension when it is installed, when the user starts it, and when the daemon
 starts again while it was running. It sends `initialize` first, and `shutdown` to stop it. A process
-that breaks is not restarted: it stays `failed` until the user starts it
-([lifecycle](../daemon/extension-runtime.md#lifecycle)).
+that breaks is started again; at the third failure within 5 minutes it stays `failed` until the user
+starts it ([failures](../daemon/extension-runtime.md#failures)).
 
 ## The SDK
 
@@ -386,10 +386,14 @@ A stopped extension is not told: it gets the new values in `initialize` at its n
 
 | What | Limit | Beyond it |
 |---|---|---|
-| Answer to a call of the daemon | 5 s (`initialize` 15 s, `shutdown` 2 s) | The process is killed, `failed` |
+| Answer to a call of the daemon | 5 s (`initialize` 15 s, `shutdown` 2 s) | The process is killed: a failure |
 | Calls of the extension | 20 within one second | The call answers `-32002` |
-| One message (one line) | 1 MiB | The process is killed, `failed` |
-| JavaScript heap | 128 MB | Deno stops the process, `failed` |
+| One message (one line) | 1 MiB | The process is killed: a failure |
+| Messages sent, the answers to the daemon excepted | 1000 a second | The process is killed: a failure |
+| JavaScript heap | 128 MB | Deno stops the process: a failure |
+| Memory of the process | 256 MB | The process is killed: a failure |
+| CPU | 50 % of one core, on average over 30 s | The process is killed: a failure |
+| Failures | 3 within 5 minutes | The extension is not started again: it stays `failed` until the user starts it ([failures](../daemon/extension-runtime.md#failures)) |
 | `source.list` | 100 videos a page, 200 pages | The run is `failed` |
 | `source.list` | 10 000 videos | The next ones are not read |
 | `next_cursor` | 1000 characters | The run is `failed` |

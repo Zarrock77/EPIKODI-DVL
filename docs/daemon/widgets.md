@@ -26,8 +26,9 @@ clients; the desktop app draws it with its own components (#467, in the
   its actions. A refresh asked while a call is under way gives one more call after it.
 - **With what**: `widget.render` gets `{"settings": {...}}`, every value as `initialize` gives them
   ([Settings](extension-runtime.md#settings)).
-- **The calls are the protocol's**: 5 s for an answer, else the process is killed and the extension is
-  `failed` ([bounds](extension-runtime.md#protocol)).
+- **The calls are the protocol's**: 5 s for an answer, else the process is killed and started again, or
+  left `failed` ([failures](extension-runtime.md#failures)). During a restart the card stays, stale; it
+  goes once the extension is `failed`.
 
 Each extension has its own task (`WidgetBoard`): a slow or broken widget never delays another one.
 

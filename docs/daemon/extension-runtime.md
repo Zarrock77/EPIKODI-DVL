@@ -95,7 +95,7 @@ errors. With the SDK: `on("playback.started", ({ title }) => ...)`; what the han
 - Nothing is sent about a media the player never described (a position without `started`), but its
   `playback.stopped` still is.
 
-**Bounds.** Each of these kills the process, and the extension becomes `failed`:
+**Bounds.** Each of these kills the process, and counts as a [failure](#failures):
 
 - a line over 1 MiB on stdout;
 - a call of the daemon without an answer after 5 s (15 s for `initialize`, which includes Deno's start
@@ -108,7 +108,11 @@ errors. With the SDK: `on("playback.started", ({ title }) => ...)`; what the han
   call): without this, one that calls the daemon in a loop and never reads would hold its stop, the
   other extensions and the daemon's own stop. The same goes for the playback events, and for an
   extension with 32 of them waiting;
-- the process exiting by itself.
+- more than 1000 messages in a second (`MAX_MESSAGES`), empty lines included; the answers the daemon
+  waits for do not count. The calls past 20 a second are only refused, but refusing them without end
+  would keep the daemon busy;
+- the process exiting by itself;
+- using more memory or CPU than its [limits](#memory-and-cpu).
 
 The empty lines of stdout are skipped, and the reader yields to the other requests after each line.
 
@@ -164,26 +168,94 @@ States (`extension.state`, and the `state` of the `extension.changed` event, ADR
    `running`.
 
 A failure at 4 or 5 leaves nothing. A failure at 6 kills the process, deletes the rows and the files,
-and publishes `failed` then `removed`; the client gets `502` `source_unreachable` with the reason.
+and publishes `removed`; the client gets `502` `source_unreachable` with the reason.
 
 **Stop** sends `shutdown` and kills the process 2 s later if it is still there: `stopped`.
 **Start** spawns and initializes again. **Remove** stops, then deletes the rows, the code and the data
-folder: `removed`. A running extension whose process breaks becomes `failed` (no automatic restart,
-#144); the user starts it again.
+folder: `removed`. Each extension has its own lock: one that is slow to start delays no other.
 
 **Daemon start and stop.** At start, the extensions whose state is `running` are started again, all
 at once and in the background: `/health` and the API answer at once (the desktop app gives the daemon
-30 s to answer). A failure of any kind, files missing included, sets that one `failed` only and never
-stops the daemon. At stop, the mDNS announcement is withdrawn first, then every process is stopped,
-all at once, and the states are kept, so they come back at the next start. The data folder is made
-absolute first: with a relative `MEDIAD_DB`, the process runs in another working folder.
+30 s to answer). A failure of any kind, files missing included, concerns that one only: it is tried
+again as below, and never stops the daemon. At stop, the mDNS announcement is withdrawn first, then
+every process is stopped, all at once, and the states are kept, so they come back at the next start.
+The data folder is made absolute first: with a relative `MEDIAD_DB`, the process runs in another
+working folder.
+
+**When the daemon is killed** (the task manager, a crash), no extension is left behind either
+(`orphans.py`). With the SDK an extension ends once its input closes; for the ones that do not read
+it, the system kills them:
+
+- **Windows**: every extension process is put, right after its start, in one Job Object that Windows ends
+  with the daemon (`KILL_ON_JOB_CLOSE`). The job also refuses more than 512 MB to a process, a second
+  barrier behind the [memory limit](#memory-and-cpu).
+- **Linux**: the process asks for `SIGKILL` at the death of its parent (`PR_SET_PDEATHSIG`) before Deno
+  starts, and stops at once if the daemon died just before.
+
+Checked with the packaged daemon too, on both systems (it is two processes, the second one is the
+daemon): once it is killed, Deno is gone in less than 0.1 s.
+
+### Failures
+
+A running extension that breaks (the [bounds](#protocol) above) is started again at once by the daemon.
+At the third failure within 5 minutes (`MAX_FAILURES`, `FAILURE_WINDOW` in `manager.py`) it becomes
+`failed` and stays stopped until the user starts it. Two failures and nothing for 5 minutes are
+forgotten.
+
+- A restart that fails counts too, as does a start with the daemon. The count is in memory: it starts
+  from zero with the daemon and with a start by the user.
+- **During a restart** the state stays `running` and nothing is published: a restart that works shows
+  nothing. Its card stays on the home screen, stale until it answers again; a call in between answers
+  `409`. What it missed is not sent again, but it gets its settings, and what plays, as at any start.
+- A stop, a removal and the end of the daemon win over a restart: its process is killed at once, even
+  while it initializes.
+- A **start by the user** that fails is not tried again: the request answers `502`, the state is `failed`.
+
+The last failure is kept in the database, also once the extension runs again. `GET /extensions` gives it
+as `failure` (`null` before the first one), and `extension.changed` when the state becomes `failed`:
+`{"reason": "crashed", "detail": "it exited with code 3", "at": "2026-12-22T10:00:00+00:00"}`. `detail`
+is for the developer; the clients say the `reason` in plain words:
+
+| `reason` | What happened |
+|---|---|
+| `cannot_start` | Its files are missing or damaged, its code cannot be read or imports a file outside the package, Deno is missing, or `initialize` answered an error (its text, cut at 200 characters, with `?` for a character UTF-8 cannot write) |
+| `crashed` | The process exited by itself |
+| `no_answer` | A call without an answer in time, or an input it does not read |
+| `invalid_messages` | A line that is not the protocol, or longer than 1 MiB, or more than 1000 messages in a second |
+| `too_much_memory` | The process is above 256 MB, or its JavaScript memory is full (128 MB) |
+| `too_much_cpu` | More than half a core on average over 30 s |
+
+### Memory and CPU
+
+An extension that fills the memory or keeps the processor busy must not disturb the film. The daemon
+measures each process every 2 s from its start (`limits.py`), in the same way on Windows and Linux, and
+stops the ones above a limit; it is a failure like the others.
+
+| Limit | Value | Measured with |
+|---|---|---|
+| Memory of the process | 256 MB | Windows: the larger of the working set and the private bytes (`K32GetProcessMemoryInfo`). Linux: `VmRSS` and `VmSwap` (none on a kernel without swap) in `/proc/<pid>/status` |
+| CPU | 50 % of one core, on average over 30 s | Windows: `GetProcessTimes`. Linux: `/proc/<pid>/stat` |
+| JavaScript memory | 128 MB | Not measured: Deno stops by itself (`--max-old-space-size`) and says it on stderr, which the daemon recognises |
+
+A short peak is accepted: 14 s of a full core is under the average. A process that keeps a core busy
+from its start is stopped after 30 s, or after 5 s if a call of the daemon waits for its answer. A
+measure that breaks stops the measures of that process, and the log says it.
+
+A normal extension is far below. Measured on 2026-12-22 with the one of the API reference (videos, card,
+settings, storage), Deno 2.9.8:
+
+| When | Windows 11 | Ubuntu 24.04 (WSL 2) |
+|---|---|---|
+| Just started | 31 MB, 0.06 s of CPU | 32 MB, 0.05 s of CPU |
+| 10 s later, idle | 35 MB, 0.09 s of CPU | 35 MB, 0.09 s of CPU |
+| After 3000 calls of `widget.render` | 47 MB, 0.20 s of CPU | 50 MB, 0.35 s of CPU |
 
 ## Running the tests
 
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_faulty.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -214,6 +286,27 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   another. **A new method or message goes in its `CALLS` or `SENT` table**, with the permission it
   needs: the tests fail until it is there. To run it alone:
   `uv run pytest tests/test_extension_permissions.py`.
+- `test_extension_failures.py`: the restarts, with the same fake child and a fake clock: one failure, three
+  within 5 minutes and over a longer time, a restart that fails, a start by the user, a stop, a removal
+  and the end of the daemon during a restart, an extension that hangs at its start.
+- `test_extension_limits.py`: the memory and CPU limits, with fake measures and a fake clock, and the
+  measures themselves on a real process.
+- `test_extension_orphans.py`: a killed daemon leaves no extension process behind.
+- `test_extension_faulty.py`: the whole daemon with two Deno extensions, a healthy one and
+  `tests/extensions/faulty/`, which behaves until one of its faults is called:
+
+    | Fault | What it does | Stopped with |
+    |---|---|---|
+    | `crash` | Exits during a call | `crashed` |
+    | `hang` | Never answers | `no_answer` |
+    | `loop` | Keeps a core busy after its answer | `too_much_cpu` |
+    | `fill_heap`, `fill_buffers` | Fills the JavaScript memory, or the memory outside it | `too_much_memory` |
+    | `flood` | Sends calls without end | `invalid_messages` |
+    | `deaf` | Never reads its input again, for the test that kills the daemon | (killed with the daemon) |
+
+  Each one is started again twice, then `failed`, with its events and no process left. Meanwhile
+  `GET /health` and the healthy extension answer in less than 2 s, and that one is never started again. The
+  time limits are shortened, so the file takes about 30 s.
 - `test_extension_api.py`: the routes, a player report received by a Deno extension through the SDK,
   and an upload refused before its body is read (no token, or
   past the limit without a length).
@@ -234,8 +327,9 @@ hand-run prototypes behind ADR 0006 are in
 From the consequences of ADR 0006 and what is left to later stories:
 
 - Deno's permissions are checks inside one process, not an OS sandbox: a Deno or V8 bug is an escape.
-  The CPU and memory caps, the restart policy and stopping the extensions when the daemon is killed
-  are #144; only the heap cap is set.
+  The limits of the process are checked from outside, not enforced by the system.
+- shortcut: the memory is measured every 2 s, so a process may go far above its limit in between
+  (Windows refuses it more than 512 MB; Linux has no such barrier).
 - Private IPv6 ranges cannot be denied with Deno 2.9.8: only `[::1]` and `[::]` are.
 - A name granted by `network:` that resolves to a private address is blocked by `--deny-net`; this
   needs DNS, so it is checked by the prototype, not by the offline tests.
