@@ -136,6 +136,7 @@ nav:
           - demo-library/share.md
       - POC report: poc-report.md
       - December follow-up: december-follow-up.md
+      - Defence demo script: defence-demo.md
   - Design:
       - design/README.md
       - design/art-direction.md
