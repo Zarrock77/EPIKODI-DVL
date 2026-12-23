@@ -14,6 +14,7 @@ The home-screen cards of the extensions that hold `widget` are kept by `widgets.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import shutil
@@ -157,13 +158,27 @@ class ExtensionManager:
             raise ExtensionError(404, "not_found", "the extension has no such image")
         return found
 
+    async def inspect(self, package: Path) -> dict:
+        """What the user must know before they install a package; nothing of it is kept nor run."""
+        manifest = await asyncio.to_thread(validate_package, package)  # PackageError: 422 with every problem
+        installed = self._db.execute("SELECT version FROM extension WHERE id = ?", (manifest.id,)).fetchone()
+        shown = manifest.model_dump(include={"id", "name", "version", "author", "description", "type", "permissions"})
+        digest = await asyncio.to_thread(_digest, package)
+        return {**shown, "installed_version": installed[0] if installed else None, "sha256": digest}
+
     # --- Changing -----------------------------------------------------------------------------
 
-    async def install(self, package: Path, accepted: list[str]) -> dict:
-        """Validate, copy, record, spawn and initialize; any failure leaves no row, no file and no process."""
+    async def install(self, package: Path, accepted: list[str], sha256: str | None = None) -> dict:
+        """Validate, copy, record, spawn and initialize; any failure leaves no row, no file and no process.
+
+        `sha256` is the digest `inspect` gave, when the user accepted what it showed: another package is refused,
+        even with the same permissions.
+        """
+        if sha256 is not None and await asyncio.to_thread(_digest, package) != sha256.lower():
+            raise ExtensionError(422, "package_changed", "the package is not the one that was read: choose it again")
         manifest = await asyncio.to_thread(validate_package, package)  # PackageError: 422 with every problem
         if sorted(set(accepted)) != sorted(set(manifest.permissions)):
-            # shortcut: until the permission screen of #142, the user accepts all the declared ones or none.
+            # All of them or no installation (#142).
             raise ExtensionError(
                 422, "permissions_not_accepted", "accept exactly the permissions the extension declares"
             )
@@ -518,6 +533,12 @@ class ExtensionManager:
     def _delete_files(self, extension_id: str) -> None:
         for folder in (self.code_root / extension_id, self.data_root / extension_id):
             shutil.rmtree(folder, ignore_errors=True)
+
+
+def _digest(package: Path) -> str:
+    """The SHA-256 of a package, in hexadecimal."""
+    with package.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def _extract(package: Path, code: Path) -> None:

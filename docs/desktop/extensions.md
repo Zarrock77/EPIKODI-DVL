@@ -4,18 +4,24 @@ Part of the [desktop app documentation](README.md).
 
 The Extensions entry of the [app shell](app-shell.md) lists the installed extensions, and opens the
 page of one, where its settings are changed with the keyboard (screens T17 and T19 of the
-[interface specification](../design/ui-spec.md)). The daemon keeps the values and sends them to the
-extension ([daemon: extension settings](../daemon/extension-runtime.md#settings)); the app only
-shows them and sends the changes.
+[interface specification](../design/ui-spec.md)). It also installs an extension from its `.dvlx`
+file, once the user has read and accepted what it will be able to do (dialog D2). The daemon checks
+the packages, keeps the values and sends them to the extension
+([daemon: extension runtime](../daemon/extension-runtime.md)); the app only shows them and sends the
+answers of the user.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `lib/extensions_section.dart` | `ExtensionsSection` (the list), `ExtensionPage` (the page of one extension and its settings), `extensionStateWords` |
+| `lib/extensions_section.dart` | `ExtensionsSection` (the list, and the installation under way), `ExtensionPage` (the page of one extension and its settings), `extensionStateWords` |
+| `lib/install_page.dart` | `InstallPage` (the packages of the Downloads folder), `InstallDialog` (what one asks for, « Accept and install » or « Cancel ») |
+| `lib/extension_permissions.dart` | The sentence of each permission, `permissionSentence`, `refusedSentences` and `neverAllowed` |
+| `lib/downloads.dart` | `downloadsFolder` and `downloadedPackages`: the `.dvlx` files of the user |
 | `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow` (with its measures), `StatusLine`, `SettingSaves` |
-| `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionSetting`, and `extensions()`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
+| `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionPackage`, `ExtensionSetting`, and `extensions()`, `inspectExtension(path)`, `installExtension(path, package)`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
 | `test/extensions_section_test.dart` | Widget tests: the list and its states, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
+| `test/install_page_test.dart` | The sentences, the Downloads folder, and the installation with the keyboard: accept, Cancel, Back, an invalid package, an extension already installed, a refusal of the daemon, an empty or unreadable folder, a description made to push the lists away, sentences longer than the screen |
 
 ## The list
 
@@ -31,10 +37,54 @@ it « Version 1.2.0 · Running ». The state is always in words:
 | `installed` | Not started |
 | any other (a newer daemon) | Unknown state |
 
-The first row has the focus. Enter opens the page of the extension; Back there comes back to its row.
-While the list loads, a progress indicator (none when « Reduce animations » is on) and « Loading the
-extensions… »; with no extension, the empty state « No extension installed »; when the daemon does
-not answer, an alert with its message and **Retry**, focused.
+« Install an extension » is above the list ([below](#installing-an-extension)). The first row has
+the focus, or that button when there is no extension. Enter opens the page of the extension; Back
+there comes back to its row. While the list loads, a progress indicator (none when « Reduce
+animations » is on) and « Loading the extensions… »; with no extension, the empty state « No
+extension installed »; when the daemon does not answer, an alert with its message and **Retry**,
+focused.
+
+## Installing an extension
+
+1. « Install an extension » opens `InstallPage`: the `.dvlx` files of the Downloads folder, the most
+   recent first, with their date and size. The folder is `%USERPROFILE%\Downloads` on Windows; on
+   Linux the one of `user-dirs.dirs` (`XDG_DOWNLOAD_DIR`), by default `~/Downloads`. An empty or
+   unreadable folder says so, with **Read again** (focused) and **Back**.
+2. Enter on a file sends it to `POST /extensions/inspect`: the daemon checks the package and answers
+   what it asks for, without installing it. A file that is not a valid package shows the first
+   problem under its row, with its place (« Cannot be installed: version: must be a semantic
+   version… »), and an extension already installed says so: replacing one comes with #146.
+3. `InstallDialog` shows the name, the version and the author, then « It will be able to » and
+   « It will not be able to », one plain sentence per permission, what no extension can do, and last
+   the description. The description is written by the author: it comes after what the daemon
+   enforces, its line breaks shown as spaces, so that it can neither push the lists out of the screen
+   nor draw a list of its own. **Cancel** and Back install nothing and come back to the row.
+4. **Accept and install** comes back to the Extensions section, which sends the file, the
+   accepted permissions and the `sha256` that was read to `POST /extensions`. The user may do something else meanwhile. « Installing
+   Weather… », then « Weather is installed and running. » or « Weather was not installed: <reason> »
+   is written under the button and announced, also when another section is open. One installation at
+   a time.
+
+The daemon refuses the installation when the file is not the one that was read (its SHA-256), so a
+file replaced after it was shown is not installed, even when it asks for the same permissions; and
+when the accepted permissions are not exactly those of the package
+([daemon: lifecycle](../daemon/extension-runtime.md#lifecycle)).
+
+| Permission | Sentence |
+|---|---|
+| `network:api.example.org` | Connect to api.example.org on the internet |
+| `storage` | Keep its own files on this computer |
+| `library.read` | See the films and series of your library |
+| `library.write` | Change the information of your films and series |
+| `library.add` | Add videos to your library |
+| `playback.read` | Know what you play, and when |
+| `player.control` | Pause, resume, stop and move within what plays, and change its volume |
+| `widget` | Show a card on the home screen |
+
+Those of `library.read`, `library.add`, `playback.read` and `player.control` still have to be reviewed
+by the Product Owner. A
+permission the app does not know, of a newer daemon, is shown as it is written, never hidden. An
+extension that asks for some hosts shows « Connect to any other site » among what it cannot do.
 
 ## The page of an extension
 
@@ -75,15 +125,27 @@ row has the focus. Each kind of setting is drawn as follows:
   refusal has an icon too.
 - The names, labels and choices are written by the author of the extension: they wrap. A choice too
   long for its row wraps under its chevrons; the tests check 150 % text without overflow.
+- In the installation dialog, « It can » and « It cannot » are said on every line: neither the icon
+  nor its colour is needed. The dialog is named after its title. The focus starts on « Accept and
+  install », since the sentences are just above (ui-spec 6.11). When they are longer than the screen
+  (many hosts, a large text size), it starts on them instead: Up and Down scroll them, then leave
+  toward the buttons, which stay visible.
 - Each change and each refusal is announced (`announce`), so the built-in speech and a screen reader
   say it ([screen-reader-check.md](screen-reader-check.md)).
 
 ## Known limits
 
-- Installing, removing, starting or stopping an extension is not on this screen yet: the list only
-  shows what is installed (the catalogue T18 is not built).
+- Removing, starting, stopping or replacing an extension is not on this screen yet (the catalogue T18
+  is not built).
+- Only the Downloads folder is read, not its subfolders; choosing any file comes with #146. On
+  Windows, a Downloads folder moved to another place is not followed.
+- Only the first problem of an invalid package is shown.
 - A setting is sent alone: changing two values is two requests, and the extension gets
   `settings.changed` twice.
 - A refused value in a field is replaced by the value the daemon kept: what was typed is lost.
 - The labels of the extensions are not translated; they are shown as the manifest writes them.
+- `extension_permissions.dart` (`shortcut:`): « reach the other devices of the house » holds for IPv4
+  and `[::1]` only. Deno 2.9.8 cannot deny the private IPv6 ranges
+  ([daemon: known limits](../daemon/extension-runtime.md#known-limits)), so a granted host that
+  resolves to such an address is reached. To tell the Product Owner with the sentences.
 - Checked in the semantics tree of the widget tests, not yet with NVDA or Orca.

@@ -157,6 +157,10 @@ void main() {
           expect(focusedTile(tester, 'Speech'), isTrue);
           await press(tester, LogicalKeyboardKey.escape); // to the tab list
           await press(tester, LogicalKeyboardKey.escape); // to the menu
+        } else if (section == ShellSection.extensions) {
+          expect(find.text('No extension installed'), findsOneWidget);
+          expect(focusedTile(tester, 'Install an extension'), isTrue);
+          await press(tester, LogicalKeyboardKey.escape); // to the menu
         } else {
           // The title of the empty section, next to its menu entry.
           expect(find.text(section.label), findsNWidgets(2));

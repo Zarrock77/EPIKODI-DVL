@@ -22,6 +22,7 @@ IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
 # The extension points of #139; settings are not a type, any extension may declare some.
 ExtensionType = Literal["source", "metadata", "widget", "playback"]
 # The permissions of ADR 0006, section 4 and its note of #458; `network:<host>` is checked by `host_problem`.
+# The sentence that tells the user what each one allows is in `apps/desktop/lib/extension_permissions.dart`.
 PERMISSIONS = (
     "storage",
     "library.read",

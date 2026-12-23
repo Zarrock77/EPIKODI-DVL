@@ -81,7 +81,8 @@ kept.
 
 ### Permissions
 
-The user reads them, in plain language, before accepting the install (#142). Ask only for what the
+The user reads them, in plain language, before accepting the install (#142):
+[the sentence of each one](../desktop/extensions.md#installing-an-extension). Ask only for what the
 extension uses.
 
 | Permission | What the extension may do |
@@ -152,7 +153,7 @@ come first: when one fails, nothing is decompressed and only those problems are 
 The validation is `validate_package()` of `daemon/mediad/extensions/package.py`, and the manifest
 models are in `manifest.py` of the same folder. Its tests (`daemon/tests/test_extension_package.py`)
 build every malicious package listed here in a temporary folder. Installing, accepting the
-permissions and running the extension come with #137 and #142.
+permissions and running the extension are in [the lifecycle](../daemon/extension-runtime.md#lifecycle).
 
 ## Complete example
 

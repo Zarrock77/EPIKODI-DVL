@@ -1,3 +1,5 @@
+import 'dart:io' show File, FileSystemException;
+
 import 'package:api_client/export.dart' as api;
 import 'package:dio/dio.dart';
 
@@ -603,6 +605,44 @@ class InstalledExtension {
   final String state;
 }
 
+/// What an extension package says of itself, before it is installed (`POST /extensions/inspect`). Its
+/// texts are written by the author of the extension: shown as plain text.
+class ExtensionPackage {
+  const ExtensionPackage({
+    required this.name,
+    required this.version,
+    required this.author,
+    required this.description,
+    required this.permissions,
+    required this.sha256,
+    this.installedVersion,
+  });
+
+  factory ExtensionPackage.from(api.ExtensionPackage p) => ExtensionPackage(
+    name: p.name,
+    version: p.version,
+    author: p.author,
+    description: p.description,
+    permissions: p.permissions,
+    sha256: p.sha256,
+    installedVersion: p.installedVersion,
+  );
+
+  final String name;
+  final String version;
+  final String author;
+  final String description;
+
+  /// As the manifest writes them: `storage`, `network:api.example.org`...
+  final List<String> permissions;
+
+  /// The digest of the file that was read: the daemon installs no other one.
+  final String sha256;
+
+  /// The version of the same extension already installed; null when it is not.
+  final String? installedVersion;
+}
+
 /// A setting of an extension (`GET /extensions/{id}/settings`), with the value it has now.
 class ExtensionSetting {
   const ExtensionSetting({
@@ -779,6 +819,15 @@ abstract class DaemonClient {
 
   /// The installed extensions, by name.
   Future<List<InstalledExtension>> extensions();
+
+  /// What the package at [path] asks for; nothing is installed. Throws [DaemonException] with the first
+  /// problem of a package that is not valid.
+  Future<ExtensionPackage> inspectExtension(String path);
+
+  /// Installs the package at [path] and starts it, once the user accepted what [inspectExtension] gave:
+  /// [package]. Its permissions are sent as accepted, and its digest so that a file replaced since is
+  /// refused.
+  Future<void> installExtension(String path, ExtensionPackage package);
 
   /// The settings of extension [id], in the order of its manifest.
   Future<List<ExtensionSetting>> extensionSettings(String id);
@@ -1281,6 +1330,35 @@ class HttpDaemonClient implements DaemonClient {
   ];
 
   @override
+  Future<ExtensionPackage> inspectExtension(String path) async =>
+      ExtensionPackage.from(
+        await _upload(
+          () => _api.extensions.inspectExtension(package: File(path)),
+        ),
+      );
+
+  @override
+  Future<void> installExtension(String path, ExtensionPackage package) =>
+      _upload(
+        () => _api.extensions.installExtension(
+          package: File(path),
+          permissions: package.permissions,
+          sha256: package.sha256,
+        ),
+      );
+
+  /// [_send] for a [call] that reads a file of the user, which may be gone or held by another program.
+  Future<T> _upload<T>(Future<T> Function() call) async {
+    try {
+      return await _send(call);
+    } on FileSystemException catch (e) {
+      throw DaemonException(
+        'The file cannot be read (${e.osError?.message ?? e.message}).',
+      );
+    }
+  }
+
+  @override
   Future<List<ExtensionSetting>> extensionSettings(String id) async => [
     for (final s in (await _send(
       () => _api.extensions.extensionSettings(extensionId: id),
@@ -1322,6 +1400,12 @@ class HttpDaemonClient implements DaemonClient {
       throw DaemonException(
         switch (detail) {
           String reason => reason,
+          // An invalid extension package lists its problems too, each with its place: a field, a file or
+          // the whole package.
+          [{'loc': 'package', 'msg': String reason}, ...] =>
+            'the package $reason',
+          [{'loc': String place, 'msg': String reason}, ...] =>
+            '$place: $reason',
           // A refused body (422) lists its errors; the first one is the reason to show.
           [{'msg': String reason}, ...] => reason.replaceFirst(
             'Value error, ',
