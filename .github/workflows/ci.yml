@@ -225,6 +225,13 @@ jobs:
       - name: Build (Windows)
         if: runner.os == 'Windows'
         run: flutter build windows --release
+      # Where certificatesFile looks: without it, every https video fails.
+      - name: Certificates in the bundle
+        shell: bash
+        run: |
+          bundle=build/linux/x64/release/bundle
+          if [ "$RUNNER_OS" = Windows ]; then bundle=build/windows/x64/runner/Release; fi
+          test -f "$bundle/data/flutter_assets/assets/certificates/cacert.pem"
 
   mobile:
     name: Mobile app
