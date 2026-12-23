@@ -140,7 +140,10 @@ On the demo PC and phone, with the three members (#494). **Not done yet.**
 - Checked on 2026-12-14, on an isolated daemon (loopback, mDNS off), through the API: a pairing
   writes `device paired: … 'My phone' from 127.0.0.1`; a share with a login passes the check, is
   added and indexed (23 empty files in 0.4 s) and writes `source added` and `index …`.
-- Not checked: the two terminals above, both apps, the QR scan, the phone over Wi-Fi, a real NAS,
+- Checked on 2026-12-23, Windows PowerShell 5.1: the commands of terminal 1 (on port 18000, with a
+  temporary database, loopback and mDNS off) write the log file, and the extraction returns the
+  `device paired`, `source added` and `index` lines; neither the token nor the code is in the file.
+- Not checked: terminal 2, both apps, the QR scan, the phone over Wi-Fi, a real NAS,
   the Docker share for this script. The rehearsal is their first run.
 - Windows firewall may block discovery on a Wi-Fi marked « public »: the address typed by hand
   still works.
