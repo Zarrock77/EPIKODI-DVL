@@ -73,8 +73,25 @@ Run again on 2026-12-16, same setup, three series of 50 without touching the pho
 The release build brings the median from 190 ms down to about 120 ms, **under the target**, but the
 **p95 stays above 200 ms** (210 to 310 ms over the four series): about one command in twenty is
 slow, as on 2026-10-26.
-The cause is not split between Wi-Fi, daemon and player yet. The pad keys (`POST /remote/key`) were
+The daemon and player shares were measured on 2026-12-23, below. The pad keys (`POST /remote/key`) were
 not timed on their own.
+
+## Split between the daemon and the player (2026-12-23)
+
+Setup: Android **emulator** on the Windows 11 PC that also runs the daemon and the desktop app
+(release builds), so there is **no Wi-Fi** in the path; a 4-minute 1080p film from a local folder.
+The daemon was run by a temporary launcher that timed each pause or resume from the moment it sends
+the command to the player until it has the player's report.
+
+| Series | Phone: median / p95 | Daemon to player and back: median / p95 |
+|---|---|---|
+| 1 | 16.9 / 20.5 ms | 1.0 / 3.6 ms |
+| 2 | 16.5 / 23.2 ms | 0.9 / 1.8 ms |
+| 3 | 16.2 / 20.2 ms | 1.0 / 3.5 ms |
+
+The daemon and the player take a few milliseconds, so the slow commands measured on the Galaxy S8 are
+not spent there. The likely cause is the Wi-Fi link or the phone itself, but this run does not show it:
+it has neither.
 
 ## Known limits
 

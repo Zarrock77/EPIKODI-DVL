@@ -72,6 +72,9 @@ the 200 % text size.
   Windows desktop app: every key, a held arrow (7 calls in 1.5 s, none after the release), play,
   pause, 10 s both ways, volume, audio track, subtitles off, and the message of "Nothing playing".
   **Not checked**: how the vibration feels, and TalkBack by ear.
+- Checked on 2026-12-23 on an Android emulator: the pad opens the TV settings and switches "Reduce
+  animations", Home goes back; Android records a vibration for each press with the setting on, none
+  with it off.
 - On this phone (740 dp high) the playback, volume and track buttons are below the pad: one scroll
   reaches them. Their names are not seen at a glance.
 - The time from a press to the TV is measured with the [latency benchmark](latency-benchmark.md)
