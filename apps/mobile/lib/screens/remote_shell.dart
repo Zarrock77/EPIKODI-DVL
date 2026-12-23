@@ -7,6 +7,7 @@ import '../widgets/link_chip.dart';
 import '../widgets/now_playing_card.dart';
 import 'pairing_screen.dart';
 import 'qr_scan_screen.dart';
+import 'remote_controls.dart';
 import 'settings_screen.dart';
 
 /// The remote once paired (ui-spec section 9): the status line, then one tab of the tab bar.
@@ -108,7 +109,11 @@ class _RemoteShellState extends State<RemoteShell> {
           children: [
             _statusLine(context),
             if (_tab == 0) NowPlayingCard(session: widget.session),
-            Expanded(child: _emptyTab(context, tab)),
+            Expanded(
+              child: _tab == 0
+                  ? RemoteControls(session: widget.session)
+                  : _emptyTab(context, tab),
+            ),
           ],
         ),
       ),

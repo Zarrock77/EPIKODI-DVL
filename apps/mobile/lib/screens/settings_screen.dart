@@ -4,12 +4,13 @@ import 'package:flutter/material.dart';
 import '../connection/app_error.dart';
 import '../connection/daemon_session.dart';
 import '../dev/latency_screen.dart';
+import '../haptics.dart';
 import '../theme/dvl_theme.dart';
 import '../widgets/alert_box.dart';
 import '../widgets/dvl_button.dart';
 
 /// Settings, opened from the status line: the media center this phone is paired with and its
-/// sources; the developer tools when the build enables them.
+/// sources; the vibration of this phone; the developer tools when the build enables them.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
@@ -76,6 +77,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             DvlButton.secondary(
               label: 'Forget this media center',
               onPressed: widget.onForget,
+            ),
+            const SizedBox(height: 16),
+            Semantics(
+              header: true,
+              child: Text('Remote', style: dvl.text.cardTitle),
+            ),
+            ValueListenableBuilder<bool>(
+              valueListenable: haptics.enabled,
+              builder: (context, enabled, _) => SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Vibration'),
+                subtitle: const Text(
+                  'Android can turn off touch vibration for all apps: '
+                  'if so, the phone does not vibrate.',
+                ),
+                inactiveThumbColor: dvl.color.textSecondary,
+                // The state has a shape, not only a colour (ui-spec 6.8).
+                thumbIcon: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.selected)
+                      ? Icon(Icons.check, color: dvl.color.accent)
+                      : null,
+                ),
+                value: enabled,
+                onChanged: haptics.setEnabled,
+              ),
             ),
             const SizedBox(height: 16),
             Semantics(

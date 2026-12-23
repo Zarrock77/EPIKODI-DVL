@@ -59,6 +59,16 @@ abstract final class DvlSizes {
   /// Minimum space between two touch targets (ui-spec 10).
   static const targetGap = 8.0;
   static const tabBarHeight = 104.0;
+
+  /// The remote (ui-spec 9): the direction pad and the button grid.
+  static const padDiameter = 250.0;
+  static const padArrow = 36.0;
+  static const okDiameter = 92.0;
+  static const gridGap = 12.0;
+  static const gridWidth = 108.0;
+  static const gridHeight = 64.0;
+  static const playWidth = 126.0;
+  static const smallGridWidth = 80.0;
   static const buttonRadius = 14.0;
   static const alertRadius = 18.0;
 }
