@@ -251,6 +251,46 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a held arrow piles up nothing while a press waits', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _SlowDaemon();
+    await _pump(tester, daemon);
+
+    final finger = await tester.startGesture(tester.getCenter(_button('Down')));
+    await tester.pump(const Duration(milliseconds: 500));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(RemoteControls.repeatEvery);
+    }
+    await finger.up();
+    daemon.release!.complete();
+    await tester.pumpAndSettle();
+
+    expect(_sent(daemon), [
+      {'key': 'down'},
+    ]);
+    handle.dispose();
+  });
+
+  testWidgets('a held arrow stops when Android cancels the touch', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    final daemon = _daemon();
+    await _pump(tester, daemon);
+
+    final finger = await tester.startGesture(tester.getCenter(_button('Up')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    final sent = _sent(daemon).length;
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(_sent(daemon).length, sent);
+    handle.dispose();
+  });
+
   testWidgets('a held arrow stops when the app leaves the front', (
     tester,
   ) async {
