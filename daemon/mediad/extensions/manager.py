@@ -52,6 +52,7 @@ METHODS = {"dvl.version": Method(None, lambda params: {"protocol": PROTOCOL_VERS
 # The events of /ws/events an extension is told about, and the permission for it (ADR 0006, note of #458).
 PLAYBACK_EVENTS = {"playback.started", "playback.paused", "playback.resumed", "playback.stopped"}
 PLAYBACK_READ = "playback.read"
+STARTED_FIELDS = ("media_id", "title", "kind", "duration_ms")  # ADR 0006: the artwork is for the apps
 
 
 class ExtensionError(Exception):
@@ -284,6 +285,8 @@ class ExtensionManager:
     def listen(self, type_: str, fields: dict) -> None:
         """Pass a playback event on to the running extensions; never waits for one."""
         if type_ in PLAYBACK_EVENTS:
+            if type_ == "playback.started":
+                fields = {key: fields[key] for key in STARTED_FIELDS}
             for channel in self._running.values():
                 channel.notify(type_, fields, PLAYBACK_READ)
 
@@ -416,7 +419,7 @@ class ExtensionManager:
         playback = self._playing()
         if playback is None or playback.kind is None:  # idle, or a player that only reports a position
             return
-        started = playback.model_dump(include={"media_id", "title", "kind", "duration_ms"})
+        started = playback.model_dump(include=set(STARTED_FIELDS))
         channel.notify("playback.started", started, PLAYBACK_READ)
         if not playback.playing:
             channel.notify("playback.paused", {"position_ms": playback.position_ms}, PLAYBACK_READ)
