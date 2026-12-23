@@ -99,7 +99,7 @@ def test_a_refresh_marks_the_missing_videos_and_keeps_a_correction():
 def test_the_migration_keeps_the_sources_and_their_media(tmp_path):
     before = tmp_path / "before"
     before.mkdir()
-    for path in migrations()[:13]:
+    for path in migrations()[:14]:
         (before / path.name).write_bytes(path.read_bytes())
     db = connect(str(tmp_path / "old.db"))
     migrate(db, before)
@@ -115,7 +115,7 @@ def test_a_poster_is_never_fetched_from_a_private_address(tmp_path, monkeypatch)
     asked = []
     transport = httpx.MockTransport(lambda request: asked.append(request) or httpx.Response(200))
     with httpx.Client(transport=transport) as http:
-        assert images._fetch_sizes(http, "https://videos.example.org/p.png", tmp_path) == [None, None]
+        assert images._fetch_sizes(http, "https://videos.example.org/p.png", tmp_path, False) == [None, None]
     assert asked == []
 
 
@@ -133,8 +133,9 @@ def test_a_poster_host_that_is_down_does_not_stop_the_others(tmp_path, monkeypat
     db.execute("UPDATE image SET last_used_at = '9999' WHERE url LIKE 'https://down%'")  # asked first
     with httpx.Client(transport=httpx.MockTransport(answer)) as http:
         assert asyncio.run(images.download(db, http, tmp_path, 10**6)) is True
-    sizes = db.execute("SELECT bytes FROM image ORDER BY url DESC").fetchall()
-    assert sizes == [(len(PNG),), (0,)]  # one file for both sizes, counted once
+    rows = db.execute("SELECT bytes, fetched_at FROM image ORDER BY url DESC").fetchall()
+    # One file for both sizes, counted once; without a date: the 6 months of TMDB are not about it (ADR 0011).
+    assert rows == [(len(PNG), None), (0, None)]
 
 
 def _wait(client, source_id: str, state: str) -> dict:

@@ -29,6 +29,7 @@ const _$EnrichmentProgressStateEnumMap = {
   EnrichmentProgressState.running: 'running',
   EnrichmentProgressState.done: 'done',
   EnrichmentProgressState.noToken: 'no_token',
+  EnrichmentProgressState.tokenRefused: 'token_refused',
   EnrichmentProgressState.unavailable: 'unavailable',
   EnrichmentProgressState.failed: 'failed',
   EnrichmentProgressState.$unknown: r'$unknown',

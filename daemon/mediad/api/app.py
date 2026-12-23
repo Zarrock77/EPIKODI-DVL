@@ -35,10 +35,11 @@ from ..db import open_database
 from ..extensions.manager import ExtensionError, ExtensionManager
 from ..extensions.methods import daemon_methods
 from ..extensions.runtime import find_deno
-from ..library import extension_metadata, extension_videos, images, local, music, tmdb
+from ..library import enrich, extension_metadata, extension_videos, images, local, music, tmdb
 from ..library.catalogue import AudioRead, update_catalogue
 from ..library.credentials import KEY_FILE, Credentials, Login, LoginUnreadable, load_key
 from ..library.enrich import count_pending, enrich_source
+from ..library.freshness import CHECK_EVERY, KEEP_AT_MOST, REFRESH_AFTER, stamp, utc_now
 from ..library.index import apply_scan
 from ..library.local import LocalError
 from ..library.paths import clean_relative_path
@@ -187,7 +188,7 @@ class SourceOut(BaseModel):
 class EnrichmentProgress(BaseModel):
     """The TMDB enrichment that follows each index run (docs/daemon/enrichment.md)."""
 
-    state: Literal["idle", "running", "done", "no_token", "unavailable", "failed"] = "idle"
+    state: Literal["idle", "running", "done", "no_token", "token_refused", "unavailable", "failed"] = "idle"
     matched: int = 0  # lookups of this run that found the item, on TMDB or by an extension
     not_found: int = 0
     left: int = 0  # lookups still to do: the next run asks them
@@ -263,6 +264,7 @@ def create_app(
     port: int = 8000,
     image_cache_bytes: int = Settings.image_cache_mb * MB,
     deno: Path | None = None,  # MEDIAD_DENO; None: next to mediad, else daemon/bin (extensions/runtime.py)
+    wall_clock: Callable[[], datetime] = utc_now,  # the dates of the TMDB data (ADR 0011)
 ) -> FastAPI:
     """The API; the database at `db_path` is created or migrated here (in memory when None).
 
@@ -293,14 +295,15 @@ def create_app(
             await registrar.register({"api": str(API_VERSION), "id": daemon_id})
         # The extensions that were running before the stop, in the background: /health never waits for them.
         starting = asyncio.create_task(extensions.startup())
+        fresh = asyncio.create_task(keep_fresh())  # the TMDB data, at startup then every day (ADR 0011)
         try:
             yield
         finally:
             if registrar:  # first: the desktop app kills the daemon 3 s after asking it to stop
                 await registrar.unregister()
-            for task in [starting, *tasks]:
+            for task in [starting, fresh, *tasks]:
                 task.cancel()
-            await asyncio.gather(starting, *tasks, return_exceptions=True)
+            await asyncio.gather(starting, fresh, *tasks, return_exceptions=True)
             await extensions.shutdown()
             db.close()
             if not db_path:  # in memory: the extension folders were temporary too
@@ -352,6 +355,8 @@ def create_app(
     # Downloads and eviction work on the whole image table, not on one source: one run at a time.
     image_lock = asyncio.Lock()
     tasks: set[asyncio.Task] = set()  # what an extension that starts leads to, outside any request
+    # The sources TMDB is asked for: not those of the extensions, which give the details of their videos.
+    own_sources = "SELECT CAST(id AS TEXT) FROM source WHERE kind != 'extension'"
 
     def in_background(work: Coroutine) -> None:
         task = asyncio.create_task(work)
@@ -365,7 +370,7 @@ def create_app(
 
     async def enrich_all() -> None:
         """Ask for the pending titles of every source, one source after the other (#465)."""
-        for (source_id,) in db.execute("SELECT CAST(id AS TEXT) FROM source WHERE kind != 'extension'").fetchall():
+        for (source_id,) in db.execute(own_sources).fetchall():
             if count_pending(db, source_id):  # 0 too when the source was removed meanwhile
                 indexing.setdefault(source_id, IndexProgress())
                 await run_enrichment(source_id)
@@ -415,7 +420,7 @@ def create_app(
         if image_folder:
             with httpx.Client(timeout=TIMEOUT, transport=tmdb_transport) as http:
                 async with image_lock:
-                    await images.download(db, http, image_folder, image_cache_bytes)
+                    await images.download(db, http, image_folder, image_cache_bytes, wall_clock())
                     images.evict(db, image_folder, image_cache_bytes)
 
     async def run_enrichment(source_id: str) -> None:
@@ -434,9 +439,18 @@ def create_app(
             while (current := indexing.get(source_id)) is not None:  # None: the source was removed
                 progress = current.enrichment = EnrichmentProgress(state="running")
                 outcome = "failed"  # published once the images are there too: a client then reads the library again
+                moment = wall_clock()
                 try:
-                    await enrich_source(db, source_id, api, ask_extensions, progress)
+                    old = stamp(moment - REFRESH_AFTER) if api else ""  # without TMDB nothing is refreshed
+                    await enrich_source(db, source_id, api, ask_extensions, progress, stamp(moment), old)
                     outcome = "done" if api else "no_token"  # what is left waits for TMDB
+                except tmdb.TokenRefused:  # every lookup would be refused too: the items wait for a good token
+                    outcome = "token_refused"
+                    log.warning(
+                        "enrichment %s stopped: TMDB refused the token; a newer DVL, or a valid TMDB_READ_TOKEN, "
+                        "is needed",
+                        source_id,
+                    )
                 except tmdb.TmdbUnavailable as exc:  # stop asking: the items wait for the next run
                     outcome = "unavailable"
                     log.warning("enrichment %s stopped: %s", source_id, exc)
@@ -448,7 +462,7 @@ def create_app(
                         # A second source waits here, then finds the files the first one fetched.
                         async with image_lock:
                             if outcome in ("done", "no_token"):
-                                downloaded = await images.download(db, http, image_folder, image_cache_bytes)
+                                downloaded = await images.download(db, http, image_folder, image_cache_bytes, moment)
                                 if api and not downloaded:
                                     outcome = "unavailable"
                             images.evict(db, image_folder, image_cache_bytes)
@@ -463,6 +477,39 @@ def create_app(
                 if source_id not in enrich_again:
                     return
                 enrich_again.discard(source_id)
+
+    def expire_old() -> None:
+        """Delete the TMDB data and image files that could not be refreshed within 6 months (ADR 0011)."""
+        before = stamp(wall_clock() - KEEP_AT_MOST)
+        rows = enrich.expire(db, before)
+        files = images.expire(db, image_folder, before) if image_folder else 0
+        if rows or files:
+            log.info("TMDB data older than 6 months deleted: %d rows, %d images", rows, files)
+
+    async def keep_fresh() -> None:
+        """At startup, then every day: delete what is too old, then ask TMDB for what is old or still to ask,
+        and the image host for the images of a source that are old or were deleted.
+
+        A source being indexed is left out: its index starts its enrichment when it ends. So is the source
+        of an extension, which gives the details of its videos itself (#463).
+        """
+        # shortcut: an image the host refuses, or that a full cache leaves out, stays due: its source then
+        # gets a run every day, which asks TMDB nothing more and the image host at most for that image.
+        while True:
+            try:
+                expire_old()
+                old = stamp(wall_clock() - REFRESH_AFTER)
+                for (source_id,) in db.execute(own_sources).fetchall():
+                    running = indexing.get(source_id, IndexProgress()).state == "running"
+                    due = count_pending(db, source_id, old) or (
+                        image_folder and enrich.count_stale_images(db, source_id, old)
+                    )
+                    if tmdb_token and not running and due:
+                        indexing.setdefault(source_id, IndexProgress())
+                        await run_enrichment(source_id)
+            except Exception:
+                log.exception("the daily check of the TMDB data failed")
+            await asyncio.sleep(CHECK_EVERY.total_seconds())
 
     # The routes that touch `db` are async: the database stays on the event loop thread.
 

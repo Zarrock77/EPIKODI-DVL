@@ -47,6 +47,7 @@ nav:
       - Getting started: getting-started.md
       - user/install.md
       - user/network-share.md
+      - user/phone-remote.md
       - user/film-information.md
       - user/profiles.md
   - Technical:
@@ -117,6 +118,7 @@ nav:
           - mobile/theme.md
           - mobile/accessibility.md
           - mobile/discovery-and-pairing.md
+          - mobile/remote.md
           - mobile/player-link.md
           - mobile/now-playing.md
           - mobile/latency-benchmark.md
@@ -157,6 +159,8 @@ nav:
       - adr/0007-packaging-and-daemon-lifecycle.md
       - adr/0008-share-credential-storage.md
       - adr/0009-network-share-protocol.md
+      - adr/0010-shipping-a-tmdb-token.md
+      - adr/0011-keeping-tmdb-data-6-months-at-most.md
   - Extensions:
       - extensions/README.md
       - extensions/tutorial.md

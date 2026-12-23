@@ -39,8 +39,8 @@ Part of the [mobile app documentation](README.md).
   shows the address it connected to (the PC's LAN address); the "Pair a phone" dialog of the desktop
   app shows the address the app itself uses (`127.0.0.1:8000`), so the two differ in this setup and
   cannot be compared literally. Compare the phone's address with `ipconfig` on the PC.
-- The Remote tab shows what plays (the now playing card) but has no playback command yet (#161); the
-  Library, Queue and Send tabs are empty states (#163, #164).
+- The Library, Queue and Send tabs are empty states (#163, #164).
+- The limits of the [remote](remote.md#known-limits).
 - shortcut: the [player state](player-link.md) reconnects to the same address only: a daemon whose
   address changed during an outage is not found until the app is reopened; to upgrade when that
   happens in use, by looking for the daemon id again while reconnecting.

@@ -83,7 +83,8 @@ def test_a_failing_provider_never_empties_nor_blocks_the_library(tmp_path, caplo
     with caplog.at_level(logging.INFO):
         client.post(f"/sources/{source}/index")  # during an enrichment
     progress = client.get(f"/sources/{source}/index").json()
-    assert progress["state"] == "done" and progress["enrichment"]["state"] == "unavailable"
+    expected = "token_refused" if failure == "token rejected" else "unavailable"  # told apart (#519)
+    assert progress["state"] == "done" and progress["enrichment"]["state"] == expected
     warnings = [r for r in caplog.records if r.levelno >= logging.WARNING and r.name.startswith("mediad")]
     assert len(warnings) == 1, [r.getMessage() for r in warnings]
     assert all(r.exc_info is None for r in caplog.records), "no traceback"

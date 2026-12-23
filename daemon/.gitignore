@@ -1,3 +1,5 @@
 dist/
+# The TMDB token of the project only exists inside the executable (ADR 0010): never commit a copy.
+mediad/bundled_tmdb_token
 # The Deno runtime installed by scripts/install_deno.py
 bin/

@@ -308,6 +308,12 @@ class _SourcesPageState extends State<SourcesPage> {
       'Information missing: no TMDB token is set, so the films and series keep the names of their '
           'files. Set the token as the user guide explains, start DVL again, then choose Scan again.',
     ),
+    Enrichment(state: 'token_refused') => (
+      Icons.block,
+      'Information missing: TMDB refused the token of DVL, so nothing new can be fetched. Install '
+          'the latest version of DVL, or check your personal TMDB token if you set one, then choose '
+          'Scan again.',
+    ),
     Enrichment(state: 'unavailable' || 'failed') => (
       Icons.cloud_off_outlined,
       'Information incomplete: some of it could not be fetched from TMDB. Check the internet '

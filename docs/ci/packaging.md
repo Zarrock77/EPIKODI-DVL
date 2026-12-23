@@ -23,7 +23,8 @@ default): open the run, *Artifacts* at the bottom of the summary. GitHub serves 
 that holds the package.
 
 Pinned versions: Flutter and uv as in [the CI](pipeline.md#jobs), Inno Setup 6.7.1 (Chocolatey).
-The workflow uses no secret: nothing in it or in the packages comes from `.env` or holds a token.
+The workflow uses one secret, `BUNDLED_TMDB_TOKEN`: the TMDB token shipped in the daemon (see
+[the TMDB token](#the-tmdb-token)). Nothing in it or in the packages comes from `.env`.
 
 ```mermaid
 flowchart LR
@@ -58,6 +59,32 @@ every interface so that the phone reaches it.
 | `packaging/windows/dvl.iss` | Inno Setup script: `iscc /DVersion=<x.y.z> /DBundle=<folder> /DOutputName=<name> dvl.iss`, written to `packaging/windows/Output/` |
 
 Both outputs are ignored by git (`*.deb`, `packaging/windows/Output/`).
+
+## The TMDB token
+
+The Linux and Windows packages ship a TMDB token of the project, so that the posters come at the first
+scan with nothing to set. Why, its risks and how to replace it: [ADR 0010](../adr/0010-shipping-a-tmdb-token.md).
+
+- The two jobs give the repository secret `BUNDLED_TMDB_TOKEN` to their "Daemon executable" step only.
+  `daemon/scripts/build_exe.py` writes it to `daemon/build/` (ignored), adds it to the executable next
+  to `mediad/config.py`, and deletes that plain file after the build. The daemon uses it when
+  `TMDB_READ_TOKEN` is unset ([configuration](../daemon/configuration.md)).
+- The step prints `build_exe: the TMDB token of BUNDLED_TMDB_TOKEN is included` or
+  `build_exe: no TMDB token included (BUNDLED_TMDB_TOKEN is not set)`, never the token. GitHub also
+  masks the value of a secret in the logs.
+- Without the secret (before it is added, a fork, the pull request CI, a local build) the build
+  passes and its packages hold no token: the library works without information, as when run from
+  the sources.
+- The Android APK gets no token: the remote never calls TMDB.
+- A local build with the token: set `BUNDLED_TMDB_TOKEN` for the build command only. The script
+  never reads `TMDB_READ_TOKEN`, so a personal token set for development is not shipped. The token
+  then stays in `daemon/dist/` and in the work files of PyInstaller in `daemon/build/`, both ignored.
+
+Checked on 2026-12-22 on Windows 11, with a fake token: the executable holds
+`mediad/bundled_tmdb_token`, no plain copy is left in `daemon/build/`, and neither the build output
+nor the daemon log holds the token. Started without `TMDB_READ_TOKEN`, the daemon sent it to TMDB,
+which refused the fake token (`401`). The executable built without the secret said `no_token`. The
+packages built by the workflow with the real secret are not checked yet (#516).
 
 ## Build a package locally
 
@@ -121,7 +148,9 @@ On each OS:
 2. Start DVL from the Start menu or the applications menu. Pass: the startup screen, then the
    library, without the « daemon is not available » screen.
 3. Add a local folder of free media (for example the [demo library](../demo-library/install.md),
-   copied onto the machine) and play a video. Pass: the picture and the sound.
+   copied onto the machine) and play a video. Pass: the picture and the sound. With packages built
+   with the TMDB secret, on a machine without `TMDB_READ_TOKEN`: the posters appear once the scan is
+   over ([the TMDB token](#the-tmdb-token)).
 4. Install the APK on the phone, open it. Pass: the PC appears in the list of the discovery screen,
    and pairing with the code shown by DVL succeeds.
 5. Close DVL. Pass: no `mediad` process left (Task Manager, or `pgrep mediad`).
@@ -164,5 +193,7 @@ Phone used for the APK (model, Android version): not run yet.
   networks for the phone to connect.
 - The `.deb` is for Ubuntu 24.04 and later; Debian 12 is not checked yet (see the clean-machine
   test), and other distributions build from the sources.
-- The smoke checks only test that the daemon answers; playback and the phone are tested by hand
-  (#356).
+- The smoke checks only test that the daemon answers; playback, the posters and the phone are tested
+  by hand (#356).
+- One TMDB token for every package: if TMDB blocks it, no package gets new information until a new
+  one is built with a new token ([ADR 0010](../adr/0010-shipping-a-tmdb-token.md#replacing-the-token)).

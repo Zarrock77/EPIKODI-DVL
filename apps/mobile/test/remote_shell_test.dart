@@ -76,7 +76,6 @@ void main() {
     await _pump(tester, FakeDaemon());
 
     for (final (tab, story) in [
-      ('Remote', '#161'),
       ('Library', '#163'),
       ('Queue', '#163'),
       ('Send', '#164'),

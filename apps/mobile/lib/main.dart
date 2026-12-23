@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'connection/daemon_session.dart';
 import 'connection/discovery.dart';
 import 'connection/token_store.dart';
+import 'haptics.dart';
 import 'screens/launch_screen.dart';
 import 'screens/qr_scan_screen.dart';
 import 'theme/dvl_theme.dart';
@@ -14,6 +15,7 @@ void main() {
       connector: DaemonConnector(store: SecureTokenStore()),
     ),
   );
+  haptics.load();
 }
 
 class RemoteApp extends StatelessWidget {

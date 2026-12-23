@@ -9,6 +9,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+# The TMDB token of the project (ADR 0010). Only scripts/build_exe.py writes this file, inside the
+# executable of the packages; the sources never hold it, so a run from them has no shipped token.
+BUNDLED_TMDB_TOKEN = Path(__file__).with_name("bundled_tmdb_token")
+
 
 class ConfigError(ValueError):
     """A variable has a value the daemon cannot use; the message names it."""
@@ -30,8 +34,19 @@ class Settings:
     exit_with_parent: bool = False
 
 
-def load(env: dict[str, str] | None = None) -> Settings:
-    """Read the settings from `env` (default: the process environment). An empty value means unset."""
+def shipped_tmdb_token(file: Path = BUNDLED_TMDB_TOKEN) -> str | None:
+    """The TMDB token shipped in the executable; None without one, or when it cannot be read."""
+    try:
+        return file.read_text(encoding="utf-8").strip() or None
+    except OSError:  # the library works without metadata: never a reason not to start
+        return None
+
+
+def load(env: dict[str, str] | None = None, bundled_token: Path = BUNDLED_TMDB_TOKEN) -> Settings:
+    """Read the settings from `env` (default: the process environment). An empty value means unset.
+
+    The TMDB token is `TMDB_READ_TOKEN`, else the one shipped in the executable (`bundled_token`).
+    """
     env = os.environ if env is None else env
 
     def get(name: str) -> str | None:
@@ -55,7 +70,7 @@ def load(env: dict[str, str] | None = None) -> Settings:
     db = get("MEDIAD_DB")
     return Settings(
         local_token=get("MEDIAD_LOCAL_TOKEN"),
-        tmdb_token=get("TMDB_READ_TOKEN"),
+        tmdb_token=get("TMDB_READ_TOKEN") or shipped_tmdb_token(bundled_token),
         tmdb_language=language,
         host=get("MEDIAD_HOST") or Settings.host,
         port=int(port),

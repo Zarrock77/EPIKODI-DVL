@@ -76,7 +76,7 @@ def _enrich(db, call, fake: FakeTmdb | None) -> SimpleNamespace:
     api = fake and tmdb.Tmdb(httpx.Client(transport=fake.transport), "token")
     progress = SimpleNamespace(matched=0, not_found=0, left=0)
     ask = partial(extension_metadata.find, db, call, "fr-FR")
-    asyncio.run(enrich.enrich_source(db, "1", api, ask, progress))
+    asyncio.run(enrich.enrich_source(db, "1", api, ask, progress, "2027-01-01T00:00:00+00:00", ""))
     return progress
 
 
