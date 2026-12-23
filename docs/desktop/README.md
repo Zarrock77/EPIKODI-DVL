@@ -45,7 +45,7 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 
 | File | Role |
 |---|---|
-| `lib/main.dart` | Entry point: opens the player channel, builds `SalonApp` (which starts the daemon behind `DaemonGate` and opens the player on a play command) |
+| `lib/main.dart` | Entry point: opens the player channel and the events of the daemon, builds `SalonApp` (which starts the daemon behind `DaemonGate` and opens the player on a play command) |
 | `lib/daemon_gate.dart` | `DaemonGate`: the startup screen while the daemon starts, the error screen (Retry, Quit) when it cannot, the notice and reload after a restart |
 | `lib/daemon_client.dart` | Daemon client interface, implementation on the generated API client, data models |
 | `lib/app_shell.dart` | `AppShell`: the menu, the header, the open section and the key hint bar; `ShellSection` |
@@ -83,6 +83,9 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `lib/install_page.dart` | `InstallPage`: the extension packages of the Downloads folder; `InstallDialog`: what one will be able to do, before it is installed |
 | `lib/extension_permissions.dart` | The sentence of each extension permission |
 | `lib/downloads.dart` | The Downloads folder of the user and its extension packages |
+| `lib/daemon_channel.dart` | `DaemonChannel`: a WebSocket of the daemon, connected with the token and connected again when it is lost |
+| `lib/event_link.dart` | `EventLink`: the `/ws/events` connection, which says what to read again (`DaemonChange`) (see [daemon-connection.md](daemon-connection.md#what-changes-on-the-daemon-libevent_linkdart)) |
+| `lib/stopped_extensions.dart` | `StoppedExtensions`: the messages about the extensions stopped after a failure, shown by the app shell (see [extensions.md](extensions.md#a-stopped-extension)) |
 | `lib/player_link.dart` | `PlayerLink`: the `/ws/player` connection (play, pause and resume commands in, playback and volume reports out), `PlayCommand`, `NowPlaying`, `PlaybackSession`, `StopReason` |
 | `lib/daemon_launcher.dart` | `DaemonLauncher`: starts the daemon when it is not running, restarts it after a crash, stops it on exit |
 | `tool/seek_bench.dart` | Seek benchmark over the daemon stream route, run by hand (see [seek-measurements.md](seek-measurements.md)) |
@@ -125,6 +128,8 @@ authority over the library (see `docs/adr/0002-daemon-clients-architecture.md`).
 | `test/reduce_animations_test.dart` | « Reduce animations » over the whole app: nothing moves after a key, the page fade without it, the loading sign, the speech |
 | `test/device_settings_test.dart` | `DeviceSettings`: defaults, saving and reading again, the other setting kept, an unreadable file, the path of the file |
 | `test/player_link_test.dart` | `PlayerLink` against a real WebSocket server on the loopback interface |
+| `test/event_link_test.dart` | `EventLink` against the same server: the token, what each event says to read, a gap, another connection |
+| `test/stopped_extensions_test.dart` | The messages about the stopped extensions: once each, a film, the keys, the speech; what is read again when the daemon says so |
 | `test/daemon_launcher_test.dart` | `DaemonLauncher` with a fake process starter and a mocked `/health` |
 | `test/theme_test.dart` | The theme files, their contrast, the loader and its refusals, the text styles, the focus ring given to the buttons |
 | `test/canvas_test.dart` | `TvCanvas` at 1080p, 720p, 4K, in a square window and in a minimised one |

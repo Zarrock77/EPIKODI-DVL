@@ -159,12 +159,27 @@ class _PosterRowState extends State<PosterRow> {
       duration: duration,
       curve: motion.curve,
     );
-    // ... and the whole row, its title included, in the screen that scrolls the rows.
+    _showRow();
+  }
+
+  /// Shows the whole row, its title included, in the screen that scrolls the rows.
+  void _showRow() {
+    final motion = DvlTheme.of(context).motion;
     (context.findRenderObject()! as RenderBox).showOnScreen(
-      duration: duration,
+      duration: DvlMotion.of(context, motion.scroll),
       curve: motion.curve,
     );
   }
+
+  /// The button of a row without posters: like a poster, it shows its row when it gets the focus.
+  Widget _button(DvlButton button) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    onFocusChange: (focused) {
+      if (focused) _showRow();
+    },
+    child: button,
+  );
 
   Widget _cell(int index, RowPoster poster, int count) {
     final label = '${poster.label}, ${index + 1} of $count';
@@ -300,10 +315,12 @@ class _PosterRowState extends State<PosterRow> {
                 // Room around it for its ring, as around the posters.
                 Padding(
                   padding: const EdgeInsets.all(PosterMeasures.margin),
-                  child: DvlButton(
-                    label: link.label,
-                    icon: link.icon,
-                    onPressed: link.onOpen,
+                  child: _button(
+                    DvlButton(
+                      label: link.label,
+                      icon: link.icon,
+                      onPressed: link.onOpen,
+                    ),
                   ),
                 ),
             ],
@@ -314,12 +331,14 @@ class _PosterRowState extends State<PosterRow> {
               title: '${widget.title} cannot be shown',
               message: '$message Retry, or restart DVL if it keeps failing.',
               actions: [
-                DvlButton(
-                  label: 'Retry',
-                  icon: Icons.refresh,
-                  primary: true,
-                  autofocus: widget.autofocus,
-                  onPressed: onRetry,
+                _button(
+                  DvlButton(
+                    label: 'Retry',
+                    icon: Icons.refresh,
+                    primary: true,
+                    autofocus: widget.autofocus,
+                    onPressed: onRetry,
+                  ),
                 ),
               ],
             ),

@@ -1,23 +1,31 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'components.dart';
 import 'daemon_client.dart';
 import 'detail_page.dart' show DetailMeasures;
 import 'downloads.dart';
+import 'event_link.dart';
 import 'focus_style.dart';
 import 'install_page.dart';
 import 'setting_row.dart';
 import 'speech.dart';
+import 'stopped_extensions.dart' show failureWords;
 import 'theme.dart';
 
 /// The words of the state of an extension: it is never told by an icon or a colour alone.
-String extensionStateWords(String state) => switch (state) {
-  'running' => 'Running',
-  'stopped' => 'Stopped',
-  'failed' => 'Stopped after a failure',
-  'installed' => 'Not started',
-  _ => 'Unknown state', // of a newer daemon
-};
+String extensionStateWords(InstalledExtension extension) =>
+    switch (extension.state) {
+      'running' => 'Running',
+      'stopped' => 'Stopped',
+      'failed' => switch (extension.failure) {
+        final failure? => 'Stopped because ${failureWords(failure.reason)}',
+        null => 'Stopped after a failure',
+      },
+      'installed' => 'Not started',
+      _ => 'Unknown state', // of a newer daemon
+    };
 
 /// Measures of the extension screens, in pixels of the design canvas (`docs/design/ui-spec.md`).
 abstract final class _Measures {
@@ -37,17 +45,22 @@ abstract final class _Measures {
 /// installed from here, so they may do something else meanwhile; the progress and the result are written
 /// under the button and read out.
 ///
-/// The list is read when the section opens, when an extension page closes and after an installation.
+/// The list is read when the section opens, when an extension page closes, after an installation, and
+/// each time [changes] says that an extension changed.
 ///
 /// shortcut: removing, starting and stopping an extension (the catalogue, T18) are not on this screen yet.
 class ExtensionsSection extends StatefulWidget {
   const ExtensionsSection({
     super.key,
     required this.client,
+    this.changes,
     this.findPackages = downloadedPackages,
   });
 
   final DaemonClient client;
+
+  /// What changes on the daemon ([EventLink.changes]).
+  final Stream<DaemonChange>? changes;
 
   /// For [InstallPage]. Tests replace it.
   final Future<PackageList> Function() findPackages;
@@ -67,14 +80,23 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
   /// One node per extension, by id: the focus comes back to the row of the page that closes.
   final _rows = <String, FocusNode>{};
 
+  StreamSubscription<DaemonChange>? _changes;
+
+  /// The number of the last reading started: the answer of an earlier one is older, and dropped.
+  var _asked = 0;
+
   @override
   void initState() {
     super.initState();
+    _changes = widget.changes
+        ?.where((change) => change == DaemonChange.extensions)
+        .listen((_) => _load());
     _load();
   }
 
   @override
   void dispose() {
+    _changes?.cancel();
     for (final node in _rows.values) {
       node.dispose();
     }
@@ -82,15 +104,23 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
   }
 
   Future<void> _load() async {
+    final reading = ++_asked;
     try {
       final extensions = await widget.client.extensions();
-      if (!mounted) return;
+      if (!mounted || reading != _asked) return;
       setState(() {
         _extensions = extensions;
         _error = null;
       });
     } on DaemonException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (!mounted || reading != _asked) return;
+      // A list on screen stays, as the cards of Home do: a read after an event failed, not the
+      // section, and the focus stays on its row.
+      if (_extensions == null) {
+        setState(() => _error = e.message);
+      } else {
+        debugPrint('Extensions: not read again: ${e.message}');
+      }
     }
   }
 
@@ -222,11 +252,11 @@ class _ExtensionsSectionState extends State<ExtensionsSection> {
                         autofocus: i == 0,
                         label:
                             '${e.name}, version ${e.version}, '
-                            '${extensionStateWords(e.state)}, ${i + 1} of ${extensions.length}',
+                            '${extensionStateWords(e)}, ${i + 1} of ${extensions.length}',
                         icon: Icons.extension_outlined,
                         name: e.name,
                         description:
-                            'Version ${e.version} · ${extensionStateWords(e.state)}',
+                            'Version ${e.version} · ${extensionStateWords(e)}',
                         trailing: Icon(
                           Icons.chevron_right,
                           size: SettingRow.chevronSize,
@@ -418,7 +448,7 @@ class _ExtensionPageState extends State<ExtensionPage> {
             ScreenTitle(extension.name),
             const SizedBox(height: SettingRow.descriptionGap),
             Text(
-              'Version ${extension.version} · ${extensionStateWords(extension.state)}',
+              'Version ${extension.version} · ${extensionStateWords(extension)}',
               style: text.body.copyWith(color: color(ColorRole.textSecondary)),
             ),
             const SizedBox(height: _Measures.titleGap),

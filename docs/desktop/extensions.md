@@ -5,7 +5,8 @@ Part of the [desktop app documentation](README.md).
 The Extensions entry of the [app shell](app-shell.md) lists the installed extensions, and opens the
 page of one, where its settings are changed with the keyboard (screens T17 and T19 of the
 [interface specification](../design/ui-spec.md)). It also installs an extension from its `.dvlx`
-file, once the user has read and accepted what it will be able to do (dialog D2). The daemon checks
+file, once the user has read and accepted what it will be able to do (dialog D2). When an extension
+is stopped after a failure, a message says so on the TV. The daemon checks
 the packages, keeps the values and sends them to the extension
 ([daemon: extension runtime](../daemon/extension-runtime.md)); the app only shows them and sends the
 answers of the user.
@@ -17,23 +18,26 @@ answers of the user.
 | `lib/extensions_section.dart` | `ExtensionsSection` (the list, and the installation under way), `ExtensionPage` (the page of one extension and its settings), `extensionStateWords` |
 | `lib/install_page.dart` | `InstallPage` (the packages of the Downloads folder), `InstallDialog` (what one asks for, « Accept and install » or « Cancel ») |
 | `lib/extension_permissions.dart` | The sentence of each permission, `permissionSentence`, `refusedSentences` and `neverAllowed` |
+| `lib/stopped_extensions.dart` | `StoppedExtensions` (the messages about the stopped extensions, kept until closed), `StoppedExtensionsNotice` (their box), `failureWords` |
 | `lib/downloads.dart` | `downloadsFolder` and `downloadedPackages`: the `.dvlx` files of the user |
 | `lib/setting_row.dart` | The setting row of ui-spec 6.8 shared with [Settings](settings.md): `SettingRow` (with its measures), `StatusLine`, `SettingSaves` |
 | `lib/daemon_client.dart` | `InstalledExtension`, `ExtensionPackage`, `ExtensionSetting`, and `extensions()`, `inspectExtension(path)`, `installExtension(path, package)`, `extensionSettings(id)`, `changeExtensionSetting(id, setting, value)` |
-| `test/extensions_section_test.dart` | Widget tests: the list and its states, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
+| `test/extensions_section_test.dart` | Widget tests: the list and its states, reads that answer out of order or fail after an event, each kind of setting with the arrows and Enter, a refusal, the focus, the labels, 150 % text |
 | `test/install_page_test.dart` | The sentences, the Downloads folder, and the installation with the keyboard: accept, Cancel, Back, an invalid package, an extension already installed, a refusal of the daemon, an empty or unreadable folder, a description made to push the lists away, sentences longer than the screen |
+| `test/stopped_extensions_test.dart` | The messages with a fake channel: one per failure, several extensions, an old failure, another connection, a film, the keys, the speech; every section under one, three and five messages at 150 % and 200 % text, without overflow and with the focus in sight; the section and Home read again |
 
 ## The list
 
 `ExtensionsSection` reads `GET /extensions` when the section opens, and again when the page of an
-extension closes (its state may have changed meanwhile). One row per extension: its name, and under
+extension closes, after an installation, and each time the daemon says that an extension changed
+([events](daemon-connection.md#what-changes-on-the-daemon-libevent_linkdart)). One row per extension: its name, and under
 it « Version 1.2.0 · Running ». The state is always in words:
 
 | State of the daemon | Words |
 |---|---|
 | `running` | Running |
 | `stopped` | Stopped |
-| `failed` | Stopped after a failure |
+| `failed` | Stopped because it did not answer (see [the reasons](#a-stopped-extension)) |
 | `installed` | Not started |
 | any other (a newer daemon) | Unknown state |
 
@@ -86,6 +90,43 @@ by the Product Owner. A
 permission the app does not know, of a newer daemon, is shown as it is written, never hidden. An
 extension that asks for some hosts shows « Connect to any other site » among what it cannot do.
 
+## A stopped extension
+
+The daemon starts a failing extension again by itself, and stops it at the third failure within
+5 minutes ([daemon: failures](../daemon/extension-runtime.md#failures)). Only then does the TV say
+« Weather was stopped because it did not answer. The rest of DVL still works. »: a restart that works
+shows nothing.
+
+| `reason` of the daemon | Words |
+|---|---|
+| `cannot_start` | it could not start |
+| `crashed` | it crashed |
+| `no_answer` | it did not answer |
+| `invalid_messages` | it sent messages DVL cannot use |
+| `too_much_memory` | it used too much memory |
+| `too_much_cpu` | it slowed this computer down |
+| any other (a newer daemon) | something went wrong in it |
+
+- **A list on screen stays.** The section reads the list again at each change of an extension; a read
+  that fails then keeps the list shown and the focus on its row, as Home keeps its cards. An answer
+  older than the one shown is dropped.
+- **Once per failure.** `StoppedExtensions` reads the extensions again at each change and keeps the
+  failures it told, by extension and time. It lives as long as the app, so an extension stopped
+  before a profile is chosen is told once the app shell opens. A failure older than the app is only
+  written in the section.
+- **Not in the way.** The box is in the app shell, between the header and the content: it covers
+  nothing and takes no focus. While a page covers the shell (a film, the page of a movie), nothing is
+  shown nor said; the message waits for its end.
+- **Room for the content.** The content shrinks under the box, but keeps at least two thirds of the
+  area below the header: a longer box (several extensions, large text) makes that area scroll
+  instead. What has the focus is then scrolled into sight, also when the box comes
+  ([app-shell.md](app-shell.md)).
+- **Until it is closed.** Up from the top of the content, or Down from the profile chip, reaches
+  « Close »; the focus then goes back to the content ([app-shell.md](app-shell.md#keys)).
+- **Several extensions** share the box, the last one at the end. Past three, which happens when they
+  all fail for the same cause, the others are counted: « 2 other extensions were stopped: see
+  Extensions. »
+
 ## The page of an extension
 
 `ExtensionPage` covers the whole screen: the name of the extension as the title, its version and
@@ -130,6 +171,8 @@ row has the focus. Each kind of setting is drawn as follows:
   install », since the sentences are just above (ui-spec 6.11). When they are longer than the screen
   (many hosts, a large text size), it starts on them instead: Up and Down scroll them, then leave
   toward the buttons, which stay visible.
+- The message about a stopped extension is announced once (`announce`), with an icon and words. Its box
+  is not a live region, which would read it a second time.
 - Each change and each refusal is announced (`announce`), so the built-in speech and a screen reader
   say it ([screen-reader-check.md](screen-reader-check.md)).
 
@@ -140,6 +183,10 @@ row has the focus. Each kind of setting is drawn as follows:
 - Only the Downloads folder is read, not its subfolders; choosing any file comes with #146. On
   Windows, a Downloads folder moved to another place is not followed.
 - Only the first problem of an invalid package is shown.
+- The button that starts a stopped extension again comes with #146.
+- The page of an extension keeps the state it had when it was opened.
+- A failure is compared with the time the app started: with a daemon on another machine whose clock is
+  late, a failure of the first moments may be told in the section only.
 - A setting is sent alone: changing two values is two requests, and the extension gets
   `settings.changed` twice.
 - A refused value in a field is replaced by the value the daemon kept: what was typed is lost.

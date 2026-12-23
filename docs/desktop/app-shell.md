@@ -30,10 +30,12 @@ of a grid), the shell tells Movies and Series to read the library again (`Source
 | Menu | Right | Goes into the open section: to the element focused there last, or its first one. |
 | Menu | Enter (or a click) | Opens the section of the entry and puts the focus in it. A section with nothing to focus keeps the focus on its entry; a section still loading takes it once loaded, unless the user moved to another entry meanwhile. |
 | Menu | Back | Opens Home, with the focus in it as Enter does. On Home it does nothing (the « Quit DVL? » dialog is not built). |
-| Content | Arrows | Move in the content. Left at its left edge goes to the menu. |
+| Content | Arrows | Move in the content. Left at its left edge goes to the menu. Up at its top goes to « Close » of the message, when there is one. |
 | Content | Back | Goes to the menu, on the entry of the open section. |
 | Profile chip | Enter (or a click) | Opens the profile menu ([profiles.md](profiles.md#switching-profile-from-the-app)). |
-| Profile chip | Down, Left, Back | Go to the menu, on the entry of the open section. Up and Right do nothing. |
+| Profile chip | Down, Left, Back | Go to the menu, on the entry of the open section; Down goes to « Close » of the message, when there is one. Up and Right do nothing. |
+| « Close » of the message about a [stopped extension](extensions.md#a-stopped-extension) | Enter (or a click) | Closes the message; the focus goes to the content. |
+| « Close » of the message | Arrows, Back | Up goes to the profile chip, Down to the content, Left and Back to the menu. |
 | Anywhere | Tab | Reading order (ui-spec 8): the content, then the profile chip, the menu entries, then the content again. |
 
 Each section keeps its last focused element: coming back to it (Right, Enter on its entry, or after
@@ -56,6 +58,12 @@ the player) restores that element. Dialogs and the player keep the default Back 
   `focus_navigation.dart`) goes to the menu or to Home instead of closing the page.
 - At the end of a section, Tab goes on to the menu (`TraversalEdgeBehavior.parentScope`), so the
   content is not a keyboard trap.
+- The message about a [stopped extension](extensions.md#a-stopped-extension) and the sections share
+  the area below the header, a `CustomScrollView`. The sections get what the message leaves, but at
+  least two thirds of the area; past that, the area scrolls. While a message is shown, each move of
+  the focus, and the message itself, bring what has the focus into the middle of the area when it is
+  not wholly in sight, ring included (`Scrollable.ensureVisible`, also in the scroll view of the
+  section). Without a message, the area does not scroll.
 - The header shows the clock (24 hours, no seconds), updated at each new minute, then the active
   profile (ui-spec 6.4): its avatar (`ProfileAvatar`, its image or its initial), its name and a
   chevron on a pill, a button read as « Camille, profile, opens a menu ». `ProfileGate` gives the

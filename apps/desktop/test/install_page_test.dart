@@ -75,21 +75,7 @@ Future<void> openDialog(
 
 void main() {
   // The real fonts: whether the dialog fits the screen depends on them.
-  setUpAll(() async {
-    for (final (family, files) in [
-      ('Fraunces', ['Fraunces-Variable']),
-      (
-        'Atkinson Hyperlegible Next',
-        ['AtkinsonHyperlegibleNext-Regular', 'AtkinsonHyperlegibleNext-Bold'],
-      ),
-    ]) {
-      final loader = FontLoader(family);
-      for (final file in files) {
-        loader.addFont(rootBundle.load('assets/fonts/$file.ttf'));
-      }
-      await loader.load();
-    }
-  });
+  setUpAll(loadFonts);
 
   group('sentences', () {
     test('each permission has its sentence', () {

@@ -592,10 +592,24 @@ class AvatarChoice {
 
 /// An installed extension (`GET /extensions`).
 class InstalledExtension {
-  const InstalledExtension(this.id, this.name, this.version, this.state);
+  const InstalledExtension(
+    this.id,
+    this.name,
+    this.version,
+    this.state, {
+    this.failure,
+  });
 
-  factory InstalledExtension.from(api.ExtensionOut e) =>
-      InstalledExtension(e.id, e.name, e.version, e.state.json ?? '');
+  factory InstalledExtension.from(api.ExtensionOut e) => InstalledExtension(
+    e.id,
+    e.name,
+    e.version,
+    e.state.json ?? '',
+    failure: switch (e.failure) {
+      final failure? => (reason: failure.reason.json ?? '', at: failure.at),
+      null => null,
+    },
+  );
 
   final String id;
   final String name;
@@ -603,6 +617,10 @@ class InstalledExtension {
 
   /// `installed`, `running`, `stopped` or `failed`; empty for a state this app does not know.
   final String state;
+
+  /// Why and when it last failed, also once it runs again; null when it never did. `reason` is one of
+  /// docs/daemon/extension-runtime.md (« Failures »), empty for one this app does not know.
+  final ({String reason, DateTime at})? failure;
 }
 
 /// What an extension package says of itself, before it is installed (`POST /extensions/inspect`). Its
