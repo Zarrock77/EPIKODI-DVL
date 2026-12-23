@@ -47,7 +47,8 @@ The daemon does not read `daemon/.env` by itself: for posters, use
       is running, its address, user name and password are on a note that the jury does not see.
 - [ ] Demo share for case B: library installed, login in `daemon/.env`, `docker compose up -d --wait`
       from `daemon/` ([demo network share](demo-library/share.md)).
-- [ ] A film ready to play on the TV for step A4.
+- [ ] Order: if both cases are shown, run **case B first**, so that step A4 plays a film of the share
+      just added. If only case A is kept, add the share beforehand.
 - [ ] Phone device name: keep « My phone » (it is written in the log).
 
 ## Case A: the phone is paired live
@@ -80,7 +81,7 @@ computer is a decision of the group, not prepared here.
 |---|---|---|---|---|
 | B1 | A | Show Movies, then Settings, « Sources », « Manage the sources »: the share is not there | The library without it | |
 | B2 | A | « Add a source », « A network share (WebDAV) »: address, user name, password, name « Demo NAS », « Test the connection » | « The connection works » | « Login refused »: retype. « Unreachable »: switch to the demo share (NAS) or restart it |
-| B3 | A | « Add the share » | The source with « Scan running: N files found so far », then « Scan done ». A small share is indexed in about a second: « Scan running » may never show | Recording |
+| B3 | A | « Add the share » | The source with « Scan running: N files found so far », then « Scan done ». The full demo library (68 files) took 16 s and showed it; a few files are indexed in about a second, and « Scan running » may then never show | Recording |
 | B4 | A | Back to Movies and Series | The movies and series of the share | « Scan done » but nothing new: the files are already in the library from another source |
 | B5 | C, B | C shows terminal 1; B opens Settings on the phone | `source added: …` then `index …: N files, …`; the source listed on the phone | Recording |
 
@@ -143,7 +144,11 @@ On the demo PC and phone, with the three members (#494). **Not done yet.**
 - Checked on 2026-12-23, Windows PowerShell 5.1: the commands of terminal 1 (on port 18000, with a
   temporary database, loopback and mDNS off) write the log file, and the extraction returns the
   `device paired`, `source added` and `index` lines; neither the token nor the code is in the file.
-- Not checked: terminal 2, both apps, the QR scan, the phone over Wi-Fi, a real NAS,
-  the Docker share for this script. The rehearsal is their first run.
+- Checked on 2026-12-23 with both apps: the desktop app on Windows 11 (its daemon on port 18000) and
+  the phone app on an Android emulator. Case A with the address typed by hand, steps A1 to A4 (50
+  commands in about 5 s, the film playing on the TV); case B with the full demo library served by
+  `demo_webdav.py` behind a login, steps B1 to B5.
+- Not checked: the QR scan, discovery and the phone over Wi-Fi, a real phone, a real NAS, the Docker
+  share, terminal 2 without its `DAEMON_URL`, the NVDA announcements. The rehearsal is their first run.
 - Windows firewall may block discovery on a Wi-Fi marked « public »: the address typed by hand
   still works.
