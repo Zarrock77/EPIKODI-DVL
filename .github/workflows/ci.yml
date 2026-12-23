@@ -45,6 +45,8 @@ jobs:
           filters: |
             daemon:
               - 'daemon/**'
+              - 'extensions/**'
+              - 'docs/extensions/**'
               - 'packages/api_client/**'
               - '.github/workflows/ci.yml'
             desktop:

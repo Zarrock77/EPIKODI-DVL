@@ -20,7 +20,8 @@ starts it ([failures](../daemon/extension-runtime.md#failures)).
 ## The SDK
 
 [`extensions/sdk/dvl.ts`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/extensions/sdk/dvl.ts)
-speaks the protocol. Copy it into the package next to the entry file.
+speaks the protocol. [The command that makes the package](README.md#making-the-package) adds it at the
+root; an entry file in another folder needs its own copy next to it.
 
 ```ts
 import { call, context, on, serve } from "./dvl.ts";
