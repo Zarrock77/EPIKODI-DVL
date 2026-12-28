@@ -113,7 +113,8 @@ The barrier is Deno's permission checks. The daemon adds the rest:
   secret of the daemon reaches an extension.
 - **`DENO_DIR`**: one folder of the daemon data folder (`~/.mediad/deno/`), shared by the extensions.
   Only Deno itself writes its transpile cache there; no extension gets a read or write permission on
-  it.
+  it. **Corrected** by the [note of 2026-12-28](#note-of-2026-12-28-what-deno-keeps-for-an-extension): one
+  folder per extension, and one more variable in the environment.
 - **Working folder**: the extension's own data folder, created by the daemon.
 - **No links**: the installer refuses a package that holds a symlink, a hard link or a Windows
   junction, and the daemon only grants folders it created itself (finding 1).
@@ -354,6 +355,36 @@ the state stays `running`: no state is added, and a restart that works is not sh
 
 The end of the extensions with the daemon is as planned, a Job Object on Windows and `PR_SET_PDEATHSIG`
 on Linux. The Job Object keeps a memory limit, twice the measured one, as a second barrier.
+
+## Note of 2026-12-28: what Deno keeps for an extension
+
+Section 2 took `DENO_DIR` for a transpile cache only. It is not: Deno 2.9.8 also writes there the data of
+`localStorage` and of the Cache API (`caches`), without asking for a permission. An extension with no
+permission could keep data, and found it again after it was removed and installed again (measured on Windows
+and Linux). The modules that a program makes itself (`data:` and `blob:` imports) are written there too.
+
+**Decision:**
+
+- **One `DENO_DIR` per extension**, `deno/<id>/` in the daemon data folder, deleted with the extension. It is
+  still never granted.
+- **Without `storage`, `localStorage` and `caches` are refused**: the daemon puts an empty file where Deno
+  would create their folder, so both throw.
+- **With `storage`, they stay allowed**, and their data is kept until the removal. The user accepted that the
+  extension keeps files on this computer, and it can already write any file in its data folder: refusing
+  these two would protect nothing. The guide advises the files of the data folder.
+- **`DENO_DISABLE_NODE_SHIM=1`** is added to the environment: Deno would otherwise put a 98 MB copy of itself in
+  each `DENO_DIR`.
+
+Not chosen:
+
+| Option | Why not |
+|---|---|
+| Delete the data before each start, without refusing the two APIs | An extension without `storage` would still write on the disk, and lose its data without any error |
+| Delete the whole `DENO_DIR` before each start | A large extension would be transpiled each time: 1.1 s instead of 0.1 s with 1 MB of TypeScript |
+| Keep one `DENO_DIR` and delete the part of each extension | Deno names it with a hash of its own, and the transpiled code of a removed extension would stay |
+| A new `--location` at each start | The data is not found again, but it stays on the disk |
+
+The cost at start is in [extension-runtime.md](../daemon/extension-runtime.md#launching-deno).
 
 ## Alternatives considered
 

@@ -72,7 +72,7 @@ class Daemon:
 
     def left(self) -> tuple[list, list]:
         """The extensions installed, and the files they have."""
-        roots = (self.manager.code_root, self.manager.data_root)
+        roots = (self.manager.code_root, self.manager.data_root, self.manager.deno_root)
         files = [str(p) for root in roots if root.exists() for p in root.iterdir()]
         return self.client.get("/extensions").json()["items"], files
 

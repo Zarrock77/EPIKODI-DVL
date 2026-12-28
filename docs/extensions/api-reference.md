@@ -1,21 +1,14 @@
 # API reference
 
 Part of the [extension developer guide](README.md). Every method an extension can call, every message
-the daemon sends it, the limits and the errors, as the daemon implements them today. The package and
-the permissions are in [package-format.md](package-format.md); how the daemon runs the process is in
-the [extension runtime page](../daemon/extension-runtime.md). The methods and permissions of the
+the daemon sends it and the errors, as the daemon implements them today. The package is in
+[package-format.md](package-format.md), what each permission allows in [permissions.md](permissions.md), and
+when the extension starts, stops and fails in [lifecycle.md](lifecycle.md). The methods and permissions of the
 [note of 2026-12-14 of ADR 0006](../adr/0006-extension-runtime-and-isolation.md#note-of-2026-12-14-methods-and-permissions-of-the-api-458)
 are a **proposal the group has not validated yet**: they may still change.
 
 The TypeScript examples are run by the daemon's tests
 ([`tests/extensions/reference/main.ts`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/daemon/tests/extensions/reference/main.ts)).
-
-## Start and stop
-
-The daemon starts an extension when it is installed, when the user starts it, and when the daemon
-starts again while it was running. It sends `initialize` first, and `shutdown` to stop it. A process
-that breaks is started again; at the third failure within 5 minutes it stays `failed` until the user
-starts it ([failures](../daemon/extension-runtime.md#failures)).
 
 ## The SDK
 
@@ -58,7 +51,7 @@ await serve();
 | [`player.seek`](#playerseek) | `{position_ms}` or `{delta_ms}` | `{status: "sent"}` | `player.control` |
 | [`player.volume`](#playervolume) | `{level}`, `{delta}` or `{muted}` | `{status: "sent"}` | `player.control` |
 
-The daemon checks, in this order: the [rate limit](#limits), the method, the permission, then the
+The daemon checks, in this order: the [rate limit](lifecycle.md#limits), the method, the permission, then the
 parameters. So any call can fail with `-32002`, `-32601`, `-32001`, `-32600` or `-32603`
 ([errors](#errors)); each method below only names what is specific to it. Unknown parameters are
 ignored.
@@ -165,7 +158,7 @@ No method plays an item (#163), and an extension never gives the player an addre
 
 ## Calls of the daemon
 
-The daemon waits for the answer. Too slow, and the process is killed ([limits](#limits)).
+The daemon waits for the answer. Too slow, and the process is killed ([limits](lifecycle.md#limits)).
 
 | Method | Parameters | Result | Asked to |
 |---|---|---|---|
@@ -184,7 +177,7 @@ manifest: what the user chose, or its default (of a `choice` without one, its fi
 is always sent as a number, a `text` and a `choice` as a text. `context.settings` follows the changes
 ([`settings.changed`](#messages-without-an-answer)).
 
-Errors: if it answers an error, or nothing within 15 s ([Limits](#limits)), the extension does not start:
+Errors: if it answers an error, or nothing within 15 s ([limits](lifecycle.md#limits)), the extension does not start:
 an install is refused and leaves nothing, a later start leaves it `failed`.
 
 ```ts
@@ -385,23 +378,15 @@ A stopped extension is not told: it gets the new values in `initialize` at its n
 
 ## Limits
 
+Those of one method. The time to answer, the calls per second, the memory and the CPU are in
+[lifecycle.md](lifecycle.md#limits).
+
 | What | Limit | Beyond it |
 |---|---|---|
-| Answer to a call of the daemon | 5 s (`initialize` 15 s, `shutdown` 2 s) | The process is killed: a failure |
-| Calls of the extension | 20 within one second | The call answers `-32002` |
-| One message (one line) | 1 MiB | The process is killed: a failure |
-| Messages sent, the answers to the daemon excepted | 1000 a second | The process is killed: a failure |
-| JavaScript heap | 128 MB | Deno stops the process: a failure |
-| Memory of the process | 256 MB | The process is killed: a failure |
-| CPU | 50 % of one core, on average over 30 s | The process is killed: a failure |
-| Failures | 3 within 5 minutes | The extension is not started again: it stays `failed` until the user starts it ([failures](../daemon/extension-runtime.md#failures)) |
 | `source.list` | 100 videos a page, 200 pages | The run is `failed` |
 | `source.list` | 10 000 videos | The next ones are not read |
 | `next_cursor` | 1000 characters | The run is `failed` |
 | `metadata.search` | 10 candidates | The answer is not used |
-
-The other bounds that kill a process (stdout that is not JSON, input not read) and the stderr limits are
-in the [runtime page](../daemon/extension-runtime.md#protocol).
 
 ## Errors
 

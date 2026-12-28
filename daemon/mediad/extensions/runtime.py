@@ -4,7 +4,7 @@
 and an environment that holds nothing of the daemon's. docs/daemon/extension-runtime.md explains each
 flag; tests/test_extension_runtime.py checks them. `info_command` and `outside_modules` check, before
 each start, that the code imports no file outside the extension: Deno does not ask for the read
-permission to load a module.
+permission to load a module. `prepare_deno_dir` keeps `localStorage` and the Cache API behind `storage`.
 """
 
 import os
@@ -27,6 +27,8 @@ DENY_NET = (
 )
 HEAP_MB = 128  # ADR 0006, section 6; the memory of the whole process is in limits.py
 _KEPT_ENV = ("PATH", "SystemRoot")  # SystemRoot: Windows libraries need it to load
+# In DENO_DIR: where Deno 2.9.8 writes `localStorage` and the Cache API, without asking for a permission.
+WEB_STORAGE = "location_data"
 
 
 def find_deno(configured: Path | None) -> Path | None:
@@ -61,6 +63,18 @@ def launch_command(deno: Path, entry: Path, deno_dir: Path, permissions: list[st
         str(entry),
     ]
     return argv, _environment(deno_dir)
+
+
+def prepare_deno_dir(deno_dir: Path, permissions: list[str]) -> None:
+    """Create the DENO_DIR of an extension; OSError when its web storage cannot be closed.
+
+    Deno has no flag to refuse `localStorage` and `caches`. Without `storage`, an empty file takes the
+    place of the folder they write to, so both throw and nothing is kept. A folder already there is an
+    OSError: the extension must not start with what it holds.
+    """
+    deno_dir.mkdir(parents=True, exist_ok=True)
+    if "storage" not in permissions:
+        (deno_dir / WEB_STORAGE).write_bytes(b"")
 
 
 def info_command(deno: Path, entry: Path, deno_dir: Path) -> tuple[list[str], dict[str, str]]:
@@ -114,4 +128,5 @@ def _specifiers(node) -> set[str]:
 
 def _environment(deno_dir: Path) -> dict[str, str]:
     env = {k: os.environ[k] for k in _KEPT_ENV if k in os.environ}
-    return env | {"DENO_DIR": str(deno_dir), "NO_COLOR": "1"}
+    # Without the node shim, Deno would put a 98 MB copy of itself (`node.exe`) in each DENO_DIR.
+    return env | {"DENO_DIR": str(deno_dir), "DENO_DISABLE_NODE_SHIM": "1", "NO_COLOR": "1"}

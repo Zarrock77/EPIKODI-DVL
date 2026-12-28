@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -43,19 +44,21 @@ void main() {
   setUp(() => changes = StreamController.broadcast(sync: true));
   tearDown(() => changes.close());
 
-  test('each reason of the daemon has its words', () {
+  test('each reason of the daemon has its words, also in the guide for the authors', () {
+    const reasons = [
+      'cannot_start',
+      'crashed',
+      'no_answer',
+      'invalid_messages',
+      'too_much_memory',
+      'too_much_cpu',
+    ];
+    final page = File('../../docs/extensions/lifecycle.md').readAsStringSync();
+    for (final reason in reasons) {
+      expect(page, contains('| `$reason` | ${failureWords(reason)} |'));
+    }
     expect(
-      [
-        for (final reason in [
-          'cannot_start',
-          'crashed',
-          'no_answer',
-          'invalid_messages',
-          'too_much_memory',
-          'too_much_cpu',
-        ])
-          failureWords(reason),
-      ],
+      [for (final reason in reasons) failureWords(reason)],
       [
         'it could not start',
         'it crashed',

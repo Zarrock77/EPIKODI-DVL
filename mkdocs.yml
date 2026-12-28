@@ -165,4 +165,6 @@ nav:
       - extensions/README.md
       - extensions/tutorial.md
       - extensions/package-format.md
+      - extensions/permissions.md
       - extensions/api-reference.md
+      - extensions/lifecycle.md
