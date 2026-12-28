@@ -108,6 +108,17 @@ void main() {
       );
     });
 
+    test('the guide for the authors shows the same sentences', () {
+      final page = File('../../docs/extensions/permissions.md')
+          .readAsStringSync()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      expect(page, contains('| ${permissionSentence('network:`<host>`')} |'));
+      for (final sentence in refusedSentences([]).skip(1)) {
+        expect(page, contains('| $sentence |'));
+      }
+      expect(page, contains(neverAllowed));
+    });
+
     test('a permission this app does not know is shown as it is written', () {
       expect(permissionSentence('library.sell'), contains('library.sell'));
     });
