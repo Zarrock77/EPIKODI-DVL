@@ -8,7 +8,7 @@ import pytest
 
 from mediad import config
 from mediad.extensions import runtime
-from mediad.extensions.runtime import DENY_NET, HARDENING, find_deno, launch_command
+from mediad.extensions.runtime import DENY_NET, HARDENING, WEB_STORAGE, find_deno, launch_command, prepare_deno_dir
 
 DENO, ENTRY = Path("/opt/dvl/deno"), Path("/x/ext/main.ts")
 DENO_DIR = Path("/x/deno")
@@ -81,12 +81,27 @@ def test_the_forbidden_flags_never_appear(permissions):
         assert flag not in ("--allow-read", "--allow-write", "--allow-net"), "an unscoped permission"
 
 
+def test_without_storage_a_file_closes_the_web_storage(tmp_path):
+    closed, open_ = tmp_path / "org.dvl.a", tmp_path / "org.dvl.b"
+    for _ in range(2):  # at each start
+        prepare_deno_dir(closed, ["widget", "network:api.example.com"])
+        prepare_deno_dir(open_, ["storage"])
+    assert (closed / WEB_STORAGE).read_bytes() == b""
+    assert list(open_.iterdir()) == []  # Deno makes the folder when it needs it
+
+
+def test_web_storage_already_there_refuses_the_start_without_storage(tmp_path):
+    (tmp_path / WEB_STORAGE).mkdir()
+    with pytest.raises(OSError):
+        prepare_deno_dir(tmp_path, [])
+
+
 def test_the_environment_holds_no_secret_of_the_daemon(monkeypatch):
     monkeypatch.setenv("MEDIAD_LOCAL_TOKEN", "local-secret")
     monkeypatch.setenv("TMDB_READ_TOKEN", "tmdb-secret")
     monkeypatch.setenv("PATH", "/usr/bin")
     _, env = launch_command(DENO, ENTRY, DENO_DIR, ALL)
-    assert set(env) - {"SystemRoot"} == {"PATH", "DENO_DIR", "NO_COLOR"}
+    assert set(env) - {"SystemRoot"} == {"PATH", "DENO_DIR", "DENO_DISABLE_NODE_SHIM", "NO_COLOR"}
     assert env["DENO_DIR"] == str(DENO_DIR) and env["NO_COLOR"] == "1"
     assert "secret" not in repr(env)
 

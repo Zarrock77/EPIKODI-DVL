@@ -35,8 +35,9 @@ Without a binary, everything else works and installing or starting an extension 
 | `library.read`, `library.write`, `library.add`, `playback.read`, `player.control`, `widget` | none: checked by the daemon |
 
 Never `-A`, `-P`, `--allow-run`, `--allow-ffi`, `--allow-sys`, `--allow-env`, nor an unscoped read or
-write (a test lists them). The environment holds only `PATH`, `SystemRoot` on Windows, `DENO_DIR` and
-`NO_COLOR=1`: no token or key of the daemon reaches an extension.
+write (a test lists them). The environment holds only `PATH`, `SystemRoot` on Windows, `DENO_DIR`,
+`NO_COLOR=1` and `DENO_DISABLE_NODE_SHIM=1` (without it, Deno puts a 98 MB `node.exe`, a copy of itself, in
+each `DENO_DIR`): no token or key of the daemon reaches an extension.
 
 **Imports.** Deno loads a module without asking for the read permission: a static `import` of
 `file:///.../secret.json` (with `type: "json"`), of a `.js` or `.ts` file, or a dynamic `import()`
@@ -48,13 +49,42 @@ not hold the entry as a parsed module (a syntax error, an unreadable file) is re
 `import()` of a computed specifier is not in the graph: Deno refuses it at run time without the read
 permission.
 
+**Web storage.** Deno lets any program use `localStorage` and the Cache API (`caches`) without a
+permission, and writes their data in `DENO_DIR/location_data`. It has no flag to refuse them, and its
+in-memory mode (`DENO_CACHE_DB_MODE=memory`) changes nothing for `localStorage`. So they follow `storage`
+(`prepare_deno_dir`, before each start):
+
+- **without `storage`**, an empty file takes the place of that folder: Deno cannot create it, both APIs
+  throw, and nothing is written. If the folder is there all the same, the extension is not started;
+- **with `storage`**, they work, and their data is kept until the extension is removed. The user accepted
+  « Keep its own files on this computer ». A file of the data folder is still the better place: see
+  [the known limits](#known-limits).
+
+`sessionStorage` is in memory only, and `Deno.openKv` does not exist without a flag that the daemon never
+gives.
+
 Folders, under the daemon data folder (next to `MEDIAD_DB`):
 
 | Folder | What |
 |---|---|
 | `extensions/<id>/` | The files of the package, copied at install. Never granted to the extension |
 | `extension-data/<id>/` | Its data folder: the working folder of the process, and what `storage` grants. Kept across stop and start, deleted with the extension |
-| `deno/` | `DENO_DIR`, Deno's own transpile cache, shared and never granted |
+| `deno/<id>/` | Its `DENO_DIR`, never granted: what Deno writes for it, that is its code once transpiled and, with `storage`, its web storage. Kept across stop and start, deleted with the extension |
+
+Until version 0.4.0, all the extensions shared `deno/`, and what they kept in it outlived them. At its start,
+the daemon deletes everything in `deno/` that is not the folder of an installed extension.
+
+**What a folder for each one costs**, measured on 2026-12-28 with a small extension that holds `storage`,
+Deno 2.9.8, median of 12 installations:
+
+| | Windows 11, shared | Windows 11, one each | Ubuntu 24.04 (WSL 2), shared | Ubuntu 24.04, one each |
+|---|---|---|---|---|
+| Installation, first start included | 132 ms | 155 ms | 87 ms | 107 ms |
+| Next start | 120 ms | 120 ms | 77 ms | 43 ms |
+| Size on disk | 98.5 MB for all | 0.4 MB each | 96.5 MB for all | 0.4 MB each |
+
+It is far below the 15 s of `initialize`. The transpiled code is kept between two starts because it matters
+for a large extension: with 1 MB of TypeScript, the first start takes 1.1 s and the next ones 0.1 s.
 
 ## Protocol
 
@@ -176,12 +206,13 @@ refused. Nothing of the package is run, recorded nor kept, and Deno is not neede
 7. check its imports (see [Imports](#launching-deno)), start the process and send `initialize`:
    `running`.
 
-A failure at 5 or 6 leaves nothing. A failure at 7 kills the process, deletes the rows and the files,
+A failure at 5 or 6 leaves nothing. A failure at 7 kills the process, deletes the files and the rows,
 and publishes `removed`; the client gets `502` `source_unreachable` with the reason.
 
 **Stop** sends `shutdown` and kills the process 2 s later if it is still there: `stopped`.
-**Start** spawns and initializes again. **Remove** stops, then deletes the rows, the code and the data
-folder: `removed`. Each extension has its own lock: one that is slow to start delays no other.
+**Start** spawns and initializes again. **Remove** stops, then deletes its three
+[folders](#launching-deno), and its rows last: `removed`. A removal cut short (the daemon is killed) leaves the
+extension in the list, to be removed again. Each extension has its own lock: one that is slow to start delays no other.
 
 **Daemon start and stop.** At start, the extensions whose state is `running` are started again, all
 at once and in the background: `/health` and the API answer at once (the desktop app gives the daemon
@@ -331,7 +362,9 @@ installs it on Ubuntu and Windows, and none needs internet. The isolation tests 
 `test_extension_lifecycle.py` check offline what must be refused: a file outside the data folder,
 writing outside it, an environment variable, starting a process, the loopback (with and without a
 `network:` permission), a native library, a remote import and a static import of a file outside the
-package. They also check that a running extension whose files are gone never stops the daemon. The
+package. They also check `localStorage` and `caches`, each one without `storage`, with it across a stop, and
+after a removal and a new installation; a removal cut short; and what the start of the daemon deletes in
+`deno/`. And they check that a running extension whose files are gone never stops the daemon. The
 hand-run prototypes behind ADR 0006 are in
 [`prototypes/extension-isolation/`](https://github.com/Zarrock77/EPIKODI-DVL/blob/dev/prototypes/extension-isolation/deno/README.md).
 
@@ -343,6 +376,7 @@ and Linux. The tests are offline: Deno refuses before any connection.
 | Attempt | Refused by | Test |
 |---|---|---|
 | Read a file of the user, write outside its data folder, change its own code | Deno | `test_extension_lifecycle.py` |
+| Keep something without `storage`, with `localStorage` or `caches` | The daemon, which closes the folder where Deno writes it | `test_extension_lifecycle.py` |
 | Read an environment variable, start a program, load a native library | Deno | `test_extension_lifecycle.py` |
 | Reach or listen on this machine; import a remote module, or a file outside the package | Deno, and the daemon for the file | `test_extension_lifecycle.py` |
 | Reach a site that was not accepted, a name under an accepted one, another port, HTTP, an IP address; ask a DNS server for a name | Deno | `test_extension_malicious.py` |
@@ -364,3 +398,10 @@ From the consequences of ADR 0006 and what is left to later stories:
 - A name granted by `network:` that resolves to a private address is blocked by `--deny-net`; this
   needs DNS, so it is checked by the prototype, not by the offline tests.
 - Installing a new version over an installed one is refused: remove it first.
+- The web storage is closed by the name of its folder (`location_data`), which Deno does not document. When
+  the pinned Deno changes, `test_extension_lifecycle.py` says whether it still holds.
+- With `storage`, Deno files `localStorage` under the path of the entry file: an extension finds it empty if
+  the data folder of the daemon is moved. The files of its data folder do not have this problem.
+- Deno also writes in `deno/<id>/` the modules that an extension makes itself (`import("data:...")`, or a
+  `blob:` address), with or without `storage`. The extension cannot read them back, and they are deleted
+  with it.

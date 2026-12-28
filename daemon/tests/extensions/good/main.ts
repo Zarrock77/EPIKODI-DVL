@@ -5,6 +5,17 @@ on("echo", (params) => params);
 on("context", () => context);
 on("data.write", async (params) => (await Deno.writeTextFile("note.txt", String(params.text)), "written"));
 on("data.read", () => Deno.readTextFile("note.txt"));
+// What Deno keeps outside the data folder: both throw without `storage`.
+const PAGE = "https://example.com/kept";
+on("web.write", async ({ api, text }) => {
+  if (api === "localStorage") localStorage.setItem("kept", String(text));
+  else await (await caches.open("kept")).put(PAGE, new Response(String(text)));
+  return "written";
+});
+on("web.read", async ({ api }) => {
+  if (api === "localStorage") return localStorage.getItem("kept");
+  return (await (await (await caches.open("kept")).match(PAGE))?.text()) ?? null;
+});
 // Calls a method of the daemon and reports the answer or the error code.
 on("ask", async (params) => {
   try {

@@ -19,6 +19,7 @@ from mediad.extensions import manager as manager_module
 from mediad.extensions import rpc
 from mediad.extensions.manager import ExtensionError, ExtensionManager
 from mediad.extensions.rpc import Method
+from mediad.extensions.runtime import WEB_STORAGE
 
 METHODS = {
     "dvl.version": Method(None, lambda params: {"protocol": "1"}),
@@ -43,7 +44,7 @@ class Daemon:
         return self.db.execute("SELECT id, state FROM extension ORDER BY id").fetchall()
 
     def files(self) -> list[str]:
-        roots = [self.manager.code_root, self.manager.data_root]
+        roots = [self.manager.code_root, self.manager.data_root, self.manager.deno_root]
         return sorted(p.name for root in roots if root.exists() for p in root.iterdir())
 
 
@@ -212,6 +213,99 @@ def test_storage_reaches_its_own_data_folder_only(tmp_path, deno):
         assert own.read_text() == "pwned"
         other = manager.code_root / name / "main.ts"  # its own code is not its data
         assert (await manager.call(name, "attack.write", {"path": str(other)}))["status"] == "blocked"
+
+    _run(tmp_path, deno, body)
+
+
+# `localStorage` and the Cache API: Deno asks for no permission, and writes them outside the data folder
+
+
+@pytest.mark.parametrize("api", ["localStorage", "caches"])
+def test_without_storage_the_web_storage_is_refused(tmp_path, deno, api):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good", permissions=[]), [])
+        for _ in range(2):  # a start after a stop is closed too
+            with pytest.raises(ExtensionError, match="did not answer web.write"):
+                await manager.call(GOOD, "web.write", {"api": api, "text": "kept"})
+            with pytest.raises(ExtensionError, match="did not answer web.read"):
+                await manager.call(GOOD, "web.read", {"api": api})
+            assert await manager.call(GOOD, "echo", {"x": 1}) == {"x": 1}  # an exception, not a failure
+            assert (manager.deno_root / GOOD / WEB_STORAGE).read_bytes() == b""
+            await manager.stop(GOOD)
+            await manager.start(GOOD)
+
+    _run(tmp_path, deno, body)
+
+
+@pytest.mark.parametrize("api", ["localStorage", "caches"])
+def test_with_storage_the_web_storage_is_kept_until_the_removal(tmp_path, deno, api):
+    async def body(daemon, manager):
+        package = pack(tmp_path, "good")
+        await manager.install(package, ["storage"])
+        assert await manager.call(GOOD, "web.write", {"api": api, "text": "kept"}) == "written"
+        await manager.stop(GOOD)
+        await manager.start(GOOD)
+        assert await manager.call(GOOD, "web.read", {"api": api}) == "kept"
+        assert not (manager.deno_root / GOOD / "node_compat_bin").exists()  # 98 MB for each extension
+
+        await manager.remove(GOOD)
+        assert daemon.files() == []
+        await manager.install(package, ["storage"])
+        assert await manager.call(GOOD, "web.read", {"api": api}) is None
+
+    _run(tmp_path, deno, body)
+
+
+def test_a_removal_cut_short_is_done_again(tmp_path, deno, monkeypatch):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        await manager.call(GOOD, "web.write", {"api": "localStorage", "text": "kept"})
+
+        def cut(extension_id):
+            raise RuntimeError("the daemon was killed")
+
+        with monkeypatch.context() as patch, pytest.raises(RuntimeError):
+            patch.setattr(manager, "_delete_files", cut)
+            await manager.remove(GOOD)
+        assert daemon.rows() == [(GOOD, "running")]  # still in the list: nothing is left out of sight
+        await manager.remove(GOOD)
+        assert daemon.rows() == [] and daemon.files() == []
+
+    _run(tmp_path, deno, body)
+
+
+def test_the_daemon_start_deletes_what_deno_kept_for_removed_extensions(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good"), ["storage"])
+        await manager.call(GOOD, "web.write", {"api": "localStorage", "text": "kept"})
+        await manager.shutdown()
+        # The folder all the extensions shared until version 0.4.0, and one a removal could not delete.
+        for name in (f"{WEB_STORAGE}/4de4ab24", "gen/file", "org.dvl.removed"):
+            (manager.deno_root / name).mkdir(parents=True)
+            (manager.deno_root / name / "kept").write_text("of a removed extension")
+        (manager.deno_root / "v8_code_cache_v2").write_bytes(b"")
+
+        restarted = daemon.new_manager()
+        try:
+            await restarted.startup()
+            assert [p.name for p in manager.deno_root.iterdir()] == [GOOD]
+            assert await restarted.call(GOOD, "web.read", {"api": "localStorage"}) == "kept"
+        finally:
+            await restarted.shutdown()
+
+    _run(tmp_path, deno, body)
+
+
+def test_an_extension_whose_web_storage_cannot_be_closed_does_not_start(tmp_path, deno):
+    async def body(daemon, manager):
+        await manager.install(pack(tmp_path, "good", permissions=[]), [])
+        await manager.stop(GOOD)
+        kept = manager.deno_root / GOOD / WEB_STORAGE
+        kept.unlink()
+        kept.mkdir()
+        with pytest.raises(ExtensionError, match="cannot start") as refused:
+            await manager.start(GOOD)
+        assert refused.value.status == 502 and daemon.rows() == [(GOOD, "failed")]
 
     _run(tmp_path, deno, body)
 

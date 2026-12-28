@@ -2,8 +2,9 @@
 
 `ExtensionManager` is owned by the app lifespan. Each extension is a Deno process (`runtime`), spoken to
 through a `rpc.Channel`. Its code is copied to `extensions/<id>/` of the data folder and its own data
-folder is `extension-data/<id>/`; nothing is shared between extensions. Every change of state is
-published as `extension.changed` (ADR 0003, section 6). docs/daemon/extension-runtime.md explains it.
+folder is `extension-data/<id>/`; what Deno writes for it is in `deno/<id>/`. Nothing is shared between
+extensions, and the three folders are deleted with it. Every change of state is published as
+`extension.changed` (ADR 0003, section 6). docs/daemon/extension-runtime.md explains it.
 A running extension that fails is started again; at the third failure within 5 minutes it is left `failed`
 (ADR 0006 section 6, #472).
 The home-screen cards of the extensions that hold `widget` are kept by `widgets.WidgetBoard`.
@@ -14,6 +15,7 @@ The home-screen cards of the extensions that hold `widget` are kept by `widgets.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import logging
@@ -36,7 +38,7 @@ from . import orphans, settings, widgets
 from .manifest import ASSETS, MANIFEST, Manifest
 from .package import validate_package
 from .rpc import PROTOCOL_VERSION, Channel, ExtensionFailed, Method, Reason, RpcError
-from .runtime import info_command, launch_command, outside_modules
+from .runtime import info_command, launch_command, outside_modules, prepare_deno_dir
 
 log = logging.getLogger("mediad.extensions")
 
@@ -82,7 +84,7 @@ class ExtensionManager:
         self._on_running = running
         self._playing = playing  # what plays now, told to an extension that starts
         folder = folder.resolve()  # a relative MEDIAD_DB: the process runs in another working folder
-        self.code_root, self.data_root, self.deno_dir = (
+        self.code_root, self.data_root, self.deno_root = (
             folder / "extensions",
             folder / "extension-data",
             folder / "deno",
@@ -196,8 +198,8 @@ class ExtensionManager:
             try:
                 await self._spawn(manifest.id)
             except ExtensionError:
-                self._db.execute("DELETE FROM extension WHERE id = ?", (manifest.id,))
                 await asyncio.to_thread(self._delete_files, manifest.id)
+                self._db.execute("DELETE FROM extension WHERE id = ?", (manifest.id,))
                 self._publish("extension.changed", extension_id=manifest.id, state="removed")
                 raise
             log.info("extension installed: %s %s", manifest.id, manifest.version)
@@ -230,8 +232,9 @@ class ExtensionManager:
             self.get(extension_id)
             await self._stop_process(extension_id)
             self._failures.pop(extension_id, None)
-            self._db.execute("DELETE FROM extension WHERE id = ?", (extension_id,))
+            # The row last: a removal cut short leaves the extension in the list, to be removed again.
             await asyncio.to_thread(self._delete_files, extension_id)
+            self._db.execute("DELETE FROM extension WHERE id = ?", (extension_id,))
             self._publish("extension.changed", extension_id=extension_id, state="removed")
             log.info("extension removed: %s", extension_id)
 
@@ -294,6 +297,7 @@ class ExtensionManager:
         """At daemon start, start again the extensions that were running, all at once; a failure of any
         kind concerns only that one, and counts. The app lifespan runs it in the background: the API never
         waits for it."""
+        self._delete_orphan_caches()
         rows = self._db.execute("SELECT id FROM extension WHERE state = 'running'").fetchall()
         await asyncio.gather(*(self._restart(extension_id) for (extension_id,) in rows), return_exceptions=True)
 
@@ -367,11 +371,14 @@ class ExtensionManager:
         code = self._code(extension_id)
         manifest = self._manifest(extension_id)
         permissions = self._permissions(extension_id)
-        data = self.data_root / extension_id
-        data.mkdir(parents=True, exist_ok=True)
-        self.deno_dir.mkdir(parents=True, exist_ok=True)
-        await self._check_imports(extension_id, code, code / manifest.entry)
-        argv, env = launch_command(self._runtime(), code / manifest.entry, self.deno_dir, permissions)
+        data, deno_dir = self.data_root / extension_id, self.deno_root / extension_id
+        try:
+            data.mkdir(parents=True, exist_ok=True)
+            prepare_deno_dir(deno_dir, permissions)
+        except OSError as exc:
+            raise ExtensionError(502, "source_unreachable", f"the extension cannot start: {exc.strerror}") from None
+        await self._check_imports(extension_id, code, code / manifest.entry, deno_dir)
+        argv, env = launch_command(self._runtime(), code / manifest.entry, deno_dir, permissions)
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv,
@@ -424,10 +431,10 @@ class ExtensionManager:
         if not playback.playing:
             channel.notify("playback.paused", {"position_ms": playback.position_ms}, PLAYBACK_READ)
 
-    async def _check_imports(self, extension_id: str, code: Path, entry: Path) -> None:
+    async def _check_imports(self, extension_id: str, code: Path, entry: Path, deno_dir: Path) -> None:
         """Refuse a start whose code imports a file outside `code`: Deno loads a module without asking for
         the read permission, so `import s from "file:///.../secret.json"` would read any file of the user."""
-        argv, env = info_command(self._runtime(), entry, self.deno_dir)
+        argv, env = info_command(self._runtime(), entry, deno_dir)
         try:
             process = await asyncio.create_subprocess_exec(
                 *argv,
@@ -531,8 +538,21 @@ class ExtensionManager:
             self._publish("extension.changed", extension_id=extension_id, state=state, **failure)
 
     def _delete_files(self, extension_id: str) -> None:
-        for folder in (self.code_root / extension_id, self.data_root / extension_id):
-            shutil.rmtree(folder, ignore_errors=True)
+        for root in (self.code_root, self.data_root, self.deno_root):
+            shutil.rmtree(root / extension_id, ignore_errors=True)
+
+    def _delete_orphan_caches(self) -> None:
+        """Delete what Deno wrote for extensions that are no longer installed: the content of `deno/` when all
+        of them shared it (version 0.4.0), or a file in use during a removal. No await: nothing is installed
+        in between."""
+        installed = {i for (i,) in self._db.execute("SELECT id FROM extension")}
+        for path in self.deno_root.glob("*"):
+            if path.is_dir():
+                if path.name not in installed:
+                    shutil.rmtree(path, ignore_errors=True)
+            else:
+                with contextlib.suppress(OSError):
+                    path.unlink()
 
 
 def _digest(package: Path) -> str:
