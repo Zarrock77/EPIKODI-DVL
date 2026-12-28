@@ -15,7 +15,7 @@ do not ask for are under « It will not be able to ».
 | Permission | The sentence the user reads | Checked by | Without it |
 |---|---|---|---|
 | [`network:<host>`](#networkhost) | Connect to `<host>` on the internet | Deno | `fetch` throws `NotCapable` |
-| [`storage`](#storage) | Keep its own files on this computer | Deno | Reading or writing a file throws `NotCapable` |
+| [`storage`](#storage) | Keep its own files on this computer | Deno | Reading or writing a file throws `NotCapable`; `localStorage` and `caches` throw too |
 | [`library.read`](#libraryread) | See the films and series of your library | The daemon | The call answers `-32001` |
 | [`library.write`](#librarywrite) | Change the information of your films and series | The daemon | `metadata.search` is never asked |
 | [`library.add`](#libraryadd) | Add videos to your library | The daemon | `source.list` is never asked |
@@ -55,8 +55,11 @@ folder, so a name is enough. The folder is [deleted with the extension](lifecycl
 await Deno.writeTextFile("last.json", JSON.stringify(last));
 ```
 
-Do not use `localStorage` nor `caches` instead: Deno keeps their data outside this folder, and it stays on
-the computer after the extension is removed.
+`localStorage` and `caches` need this permission too. Without it, both throw, with an error that does not
+name the permission: `Not a directory` or « file already exists » for `localStorage`, « Failed to create
+cache storage directory » for `caches`. With it, their data is kept, and deleted with the extension. Prefer a
+file: Deno keeps their data outside the data folder, and `localStorage` is empty again when the folder of DVL
+is moved ([how](../daemon/extension-runtime.md#launching-deno)).
 
 ### library.read
 
