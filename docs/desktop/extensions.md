@@ -74,17 +74,8 @@ file replaced after it was shown is not installed, even when it asks for the sam
 when the accepted permissions are not exactly those of the package
 ([daemon: lifecycle](../daemon/extension-runtime.md#lifecycle)).
 
-| Permission | Sentence |
-|---|---|
-| `network:api.example.org` | Connect to api.example.org on the internet |
-| `storage` | Keep its own files on this computer |
-| `library.read` | See the films and series of your library |
-| `library.write` | Change the information of your films and series |
-| `library.add` | Add videos to your library |
-| `playback.read` | Know what you play, and when |
-| `player.control` | Pause, resume, stop and move within what plays, and change its volume |
-| `widget` | Show a card on the home screen |
-
+The sentence of each permission is in the
+[guide for the authors](../extensions/permissions.md#the-permissions).
 Those of `library.read`, `library.add`, `playback.read` and `player.control` still have to be reviewed
 by the Product Owner. A
 permission the app does not know, of a newer daemon, is shown as it is written, never hidden. An
@@ -97,15 +88,8 @@ The daemon starts a failing extension again by itself, and stops it at the third
 « Weather was stopped because it did not answer. The rest of DVL still works. »: a restart that works
 shows nothing.
 
-| `reason` of the daemon | Words |
-|---|---|
-| `cannot_start` | it could not start |
-| `crashed` | it crashed |
-| `no_answer` | it did not answer |
-| `invalid_messages` | it sent messages DVL cannot use |
-| `too_much_memory` | it used too much memory |
-| `too_much_cpu` | it slowed this computer down |
-| any other (a newer daemon) | something went wrong in it |
+The words of each `reason` are in the [guide for the authors](../extensions/lifecycle.md#after-a-failure). For
+one the app does not know, of a newer daemon, it says « something went wrong in it ».
 
 - **A list on screen stays.** The section reads the list again at each change of an extension; a read
   that fails then keeps the list shown and the focus on its row, as Home keeps its cards. An answer

@@ -14,8 +14,10 @@ folder of the repository, not here.
 | Page | What is in it |
 |---|---|
 | [tutorial.md](tutorial.md) | From an empty folder to a card on the home screen, step by step: the tools, the manifest, packing and installing, a setting, what plays, the log, saved files |
-| [package-format.md](package-format.md) | The `.dvlx` package, its limits, every manifest field, the permissions, the validation errors and how to fix them, a complete example |
-| [api-reference.md](api-reference.md) | The SDK, every method and message with its parameters, permission and errors, the limits and the error codes |
+| [package-format.md](package-format.md) | The `.dvlx` package, its limits, every manifest field, the validation errors and how to fix them, a complete example |
+| [permissions.md](permissions.md) | What each permission allows, the sentence the user reads, what happens without it, what no extension gets |
+| [api-reference.md](api-reference.md) | The SDK, every method and message with its parameters, permission and errors, and the error codes |
+| [lifecycle.md](lifecycle.md) | When an extension starts and stops, what is kept, its limits, what follows a failure, how to find the cause, good habits |
 
 ## Example
 
@@ -44,12 +46,15 @@ name: it would put files of the disk into the package, or leave some out. Copy t
 From `daemon/`, once Deno is installed (`uv run python scripts/install_deno.py`):
 
 ```
-uv run pytest tests/test_extension_examples.py tests/test_pack_extension.py
+uv run pytest tests/test_extension_examples.py tests/test_extension_guide.py tests/test_pack_extension.py
 ```
 
 - `test_extension_examples.py`: the example under Deno, with a clock that the test moves (a pause, the
   limit, a stop, midnight); the files of each step of the tutorial, read from its page; the last ones are
   those of the example.
+- `test_extension_guide.py`: every permission of the manifest is on [its page](permissions.md), the values of
+  [lifecycle.md](lifecycle.md#limits) are those of the code, and its last example, under Deno, with a site
+  that answers, then no longer does. The desktop tests check the sentences of both pages.
 - `test_pack_extension.py`: what goes into the package, where it is written, a wrong extension, a folder
   without `manifest.json`, a link to a file of the folder (packed), and one to a folder, to a file outside
   or to nothing (refused).

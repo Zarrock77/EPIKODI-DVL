@@ -1,7 +1,7 @@
 /// The permissions of an extension in plain words, all in this file: what the user reads before they
 /// accept an installation (`docs/desktop/extensions.md`). Each sentence follows « It will be able to »
-/// or « It will not be able to ». The permissions themselves are those of the manifest
-/// (`docs/extensions/package-format.md`).
+/// or « It will not be able to ». The permissions themselves are those of the manifest. The guide for
+/// the authors shows the same sentences (`docs/extensions/permissions.md`).
 library;
 
 const _network = 'network:';

@@ -19,7 +19,7 @@ the base branch, and each part runs only when something in it changed. Lint and 
 | The pull request changes | Jobs that run |
 |---|---|
 | `daemon/`, `extensions/` or `docs/extensions/` | Daemon, Daemon against the demo share, API client is up to date |
-| `apps/desktop/` or `.github/scripts/` | Desktop app |
+| `apps/desktop/`, `.github/scripts/`, or `permissions.md` and `lifecycle.md` of `docs/extensions/` | Desktop app |
 | `apps/mobile/` | Mobile app |
 | `docs/` or `mkdocs.yml` | Documentation site |
 | `packages/api_client/` | Daemon, Daemon against the demo share, API client is up to date, Desktop app, Mobile app |
@@ -31,7 +31,8 @@ skip the filter and run every job, so the integration branches are always fully 
 
 The filters live in the `changes` job of `ci.yml`: add the folder there when a part gets its own job.
 The extensions have none: the daemon's tests run the SDK, the examples and the code of the developer
-guide, so `extensions/` and `docs/extensions/` start the daemon jobs.
+guide, so `extensions/` and `docs/extensions/` start the daemon jobs. The tests of the desktop app compare its
+sentences with two pages of that guide, which start its job too.
 
 ## Jobs
 

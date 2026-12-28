@@ -51,6 +51,8 @@ jobs:
               - '.github/workflows/ci.yml'
             desktop:
               - 'apps/desktop/**'
+              - 'docs/extensions/permissions.md'
+              - 'docs/extensions/lifecycle.md'
               - 'packages/api_client/**'
               - '.github/workflows/ci.yml'
               - '.github/scripts/**'

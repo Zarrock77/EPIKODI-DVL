@@ -312,8 +312,8 @@ Your mistakes are there too. Try them:
 | `Deno.exit(1)` at the start of the `widget.render` handler | `stopped: it exited with code 1`, three times | « Watched today was stopped because it crashed. The rest of DVL still works. » |
 
 An extension that already has a card keeps the last good one, marked « Not up to date ». The
-[limits](api-reference.md#limits) and the [error codes](api-reference.md#errors) are in the API
-reference. Take the mistakes and the `console.log` out before the next step.
+[limits](lifecycle.md#limits), and how to [find the cause](lifecycle.md#find-the-cause) of a failure, have
+their own page. Take the mistakes and the `console.log` out before the next step.
 
 ## 7. Keep the total
 
@@ -421,7 +421,7 @@ extension deletes its files, so each new installation starts from zero.
 - Change `id`, `name` and `author`, and make it yours. Add an `action` block that starts the count again
   ([`widget.action`](api-reference.md#widgetaction)).
 - Ask a site for data: the permission `network:<host>` and `fetch`
-  ([permissions](package-format.md#permissions)).
+  ([permissions](permissions.md#networkhost)).
 - Search the library, control what plays, add videos or complete their information: every method is in
   the [API reference](api-reference.md).
 - For completion in your editor, copy

@@ -2,7 +2,8 @@
 
 Part of the [daemon documentation](README.md). The design is
 [ADR 0006](../adr/0006-extension-runtime-and-isolation.md); what an author ships is in the
-[package format guide](../extensions/package-format.md). Code: `mediad/extensions/` (`runtime.py`,
+[package format guide](../extensions/package-format.md), and what they must know of this page in
+[the lifecycle of an extension](../extensions/lifecycle.md). Code: `mediad/extensions/` (`runtime.py`,
 `rpc.py`, `manager.py`, `methods.py`, `settings.py`), routes in `mediad/api/extensions.py`.
 
 ## Launching Deno
@@ -295,7 +296,7 @@ settings, storage), Deno 2.9.8:
 ```
 cd daemon
 uv run python scripts/install_deno.py      # once: the pinned Deno in daemon/bin
-uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_examples.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_faulty.py tests/test_extension_malicious.py tests/test_extension_lifecycle.py tests/test_extension_api.py
+uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/test_extension_methods.py tests/test_extension_events.py tests/test_extension_settings.py tests/test_extension_widgets.py tests/test_extension_videos.py tests/test_extension_metadata.py tests/test_extension_reference.py tests/test_extension_examples.py tests/test_extension_guide.py tests/test_extension_permissions.py tests/test_extension_failures.py tests/test_extension_limits.py tests/test_extension_orphans.py tests/test_extension_faulty.py tests/test_extension_malicious.py tests/test_extension_lifecycle.py tests/test_extension_api.py
 ```
 
 - `test_extension_runtime.py`: the flags of each permission, the forbidden ones, the environment,
@@ -319,6 +320,8 @@ uv run pytest tests/test_extension_runtime.py tests/test_extension_rpc.py tests/
   Deno.
 - `test_extension_examples.py`: the examples and the code of the
   [tutorial](../extensions/tutorial.md), under Deno ([details](../extensions/README.md#tests)).
+- `test_extension_guide.py`: the permissions and the limits written in the guide, and the example of
+  [the good habits](../extensions/lifecycle.md#good-habits), under Deno.
 - `test_extension_permissions.py`: the API permission by permission, with one Deno extension
   (`tests/extensions/probe/`) installed with other permissions and another type each time. Each method is
   accepted with its permission and refused with `-32001` without it; each extension gets exactly the
