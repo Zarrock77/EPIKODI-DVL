@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:salon_desktop/device_settings.dart';
 import 'package:salon_desktop/app_shell.dart';
+import 'package:salon_desktop/components.dart' show DvlButton;
 import 'package:salon_desktop/daemon_client.dart';
 import 'package:salon_desktop/home_section.dart';
 import 'package:salon_desktop/library_section.dart' show SourcesChanged;
@@ -613,6 +614,18 @@ void main() {
       for (final section in ['Music', 'Podcasts', 'Extensions']) {
         await press(tester, LogicalKeyboardKey.arrowDown);
         expect(focusedOn(tester, 'Open $section'), isTrue, reason: section);
+        // The screen scrolled to it, its title included.
+        final screen = tester.getRect(find.byType(HomeSection));
+        final title = tester.getRect(rowTitle(section));
+        final button = tester.getRect(
+          find.widgetWithText(DvlButton, 'Open $section'),
+        );
+        expect(title.top, greaterThanOrEqualTo(screen.top), reason: section);
+        expect(
+          button.bottom,
+          lessThanOrEqualTo(screen.bottom),
+          reason: section,
+        );
       }
       await press(tester, LogicalKeyboardKey.arrowDown); // the last row
       expect(focusedOn(tester, 'Open Extensions'), isTrue);

@@ -122,7 +122,7 @@ Limits found by reading the code (not marked in the code yet):
   - The raised position of the subtitles is computed for 100 % text: at 150 % the times under the
     seek bar are taller and the subtitles may touch the bar.
   - The subtitle style (#377) was checked by hand on a computer screen, not on a TV. A style saved from another client is applied when the profile is
-    chosen again, like the theme (the app does not listen to `/ws/events` yet). The delay changed in
+    chosen again, like the theme (the app does not follow `profile.settings_changed` yet). The delay changed in
     the panel is for the video that plays only, on purpose.
   - The preview of « Subtitles » in Settings is under the rows and takes no focus, so the arrows do not
     scroll to it: from a rendering at 1080p, it fits at 100 %, and only its first line shows at 200 %.
@@ -195,14 +195,15 @@ Notes written in the code (`shortcut:`):
   ([resume-choice.md](resume-choice.md)).
 - `home_section.dart`: a screen title « Home » stands where the hero of ui-spec 6.10 goes (backdrop,
   « Resume » and « Start over »); no task builds the hero yet.
-- `home_section.dart`: the slot of the extension widgets is only a place and measures in
-  [home-screen.md](home-screen.md#the-widget-slot); no extension can draw a widget yet (#153).
+- `home_section.dart`: a daemon that does not answer `GET /widgets` is not said on screen; the cards
+  shown stay.
 
 Limits found by reading the code:
 
 - The count of « Continue watching » and « Recently added » is the number of their posters (20 at
   most), not the total the daemon knows; Movies and Series show the total of the section.
-- The rows of Music, Podcasts and Extensions lead to sections that only say « Not available yet ».
+- The rows of Music and Podcasts lead to sections that only say « Not available yet »; the row of
+  Extensions leads to the list of the installed extensions ([extensions.md](extensions.md)).
 - The posters of a row start 24 px right of its title: the strip leaves room for the ring, as the
   grid does.
 - The rows were checked in the semantics tree of the widget tests, not with NVDA or Orca.
@@ -218,7 +219,7 @@ Notes written in the code (`shortcut:`), details in [themes.md](themes.md#known-
 Limits found by reading the code:
 
 - A theme changed from another client is applied only when the profile is chosen again: the app does
-  not listen to `/ws/events` yet.
+  not follow `profile.settings_changed` yet.
 
 ## Profiles
 
@@ -251,6 +252,19 @@ Limits found by reading the code:
 - The avatar images are fetched again at each start (no disk cache), from the daemon on the same
   machine; an image that cannot be loaded shows the initial.
 - Not checked by hand with NVDA or Orca yet, nor on a TV.
+
+## Extensions
+
+Notes written in `lib/extensions_section.dart`, `lib/downloads.dart` and `lib/extension_permissions.dart`
+(`shortcut:`), details in [extensions.md](extensions.md#known-limits):
+
+- Removing, starting, stopping and replacing an extension are not on the screen yet.
+- An extension is installed from the Downloads folder only; on Windows, one moved to another place is
+  not followed.
+- The message about a stopped extension waits until the app shell is in sight, so also while the page
+  of a movie is open.
+- A setting is sent alone, and a value refused in a field is replaced by the value the daemon kept.
+- No extension reaches the devices of the house over IPv4; a private IPv6 address is not denied.
 
 ## App shell
 

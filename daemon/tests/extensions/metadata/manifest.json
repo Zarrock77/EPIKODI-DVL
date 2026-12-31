@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.metadata",
+  "name": "Test metadata",
+  "version": "1.0.0",
+  "author": "DVL team",
+  "description": "Knows two films and one series, for the tests.",
+  "type": "metadata",
+  "permissions": ["library.write", "network:videos.example.org"],
+  "api_version": 1,
+  "entry": "main.ts"
+}

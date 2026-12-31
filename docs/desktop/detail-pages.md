@@ -42,8 +42,8 @@ From left to right and top to bottom:
 The title, the year and the state of the poster show at once; the rest comes with
 `GET /movies/{id}` or `GET /series/{id}` ([catalogue routes](../daemon/catalogue.md)).
 
-The TMDB notice ends the page when the item carries TMDB data, with the text the daemon gives
-(`attribution`, #278).
+The notice of the data source ends the page when the item carries metadata, with the text the daemon
+gives (`attribution`, #278): the one of TMDB, or of the extension that completed the item (#465).
 
 ## The movie page (`MoviePage`)
 
@@ -62,6 +62,10 @@ The TMDB notice ends the page when the item carries TMDB data, with the text the
   (the grid and the home rows are read again when a page above them closes).
 - An episode, or an item of « Continue watching » on Home, asks the same choice in a dialog
   ([resume-choice.md](resume-choice.md)).
+
+A video added by an extension also shows « Video by … · Licence: … · Added by the extension … »
+under the header, as plain text a screen reader reads, and plays from its website
+([streaming](../daemon/streaming.md#videos-added-by-an-extension)).
 
 ## States
 

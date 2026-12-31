@@ -95,5 +95,5 @@ its own. A theme is a data file: its format, field by field, and how to write on
 
 - `shortcut:` the hero of the home screen is not built: `hero` is read and kept for it.
 - A change saved from another client (`profile.settings_changed` on `/ws/events`) is not applied
-  until the profile is chosen again: the app does not listen to `/ws/events` yet. Today only the TV
+  until the profile is chosen again: `EventLink` does not follow it yet. Today only the TV
   may change the settings.

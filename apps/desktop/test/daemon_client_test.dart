@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,10 @@ class FakeAdapter implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async => answer(options);
+  ) async {
+    await requestStream?.drain<void>(); // closes the file of an upload
+    return answer(options);
+  }
 
   @override
   void close({bool force = false}) {}
@@ -532,6 +536,306 @@ void main() {
 
     expect((await client.episodes(1)).items, hasLength(1));
     expect(calls, 2);
+  });
+
+  test('the cards of the extensions are read with absolute image URLs, and an action is posted', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d:8000',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path}');
+        if (request.method == 'POST') return reply('', 204);
+        final none = {
+          'style': null,
+          'text': null,
+          'name': null,
+          'label': null,
+          'url': null,
+          'value': null,
+          'unit': null,
+          'id': null,
+        };
+        return reply({
+          'items': [
+            {
+              'extension_id': 'org.dvl.weather',
+              'name': 'Weather',
+              'updated_at': '2026-12-17T10:00:00+00:00',
+              'stale': true,
+              'blocks': [
+                {...none, 'type': 'text', 'style': 'title', 'text': 'Lyon'},
+                {
+                  ...none,
+                  'type': 'image',
+                  'label': 'Sky',
+                  'url': '/extensions/org.dvl.weather/assets/sky.png',
+                },
+                {...none, 'type': 'action', 'label': 'Next', 'id': 'next'},
+              ],
+            },
+          ],
+        }, 200);
+      }),
+    );
+
+    final card = (await client.widgets()).single;
+    await client.runWidgetAction('org.dvl.weather', 'next');
+
+    expect(
+      (card.extensionId, card.name, card.stale),
+      ('org.dvl.weather', 'Weather', true),
+    );
+    final [title, image, action] = card.blocks;
+    expect((title.type, title.style, title.text), ('text', 'title', 'Lyon'));
+    expect(
+      image.imageUrl,
+      'http://d:8000/extensions/org.dvl.weather/assets/sky.png',
+    );
+    expect((action.actionId, action.label), ('next', 'Next'));
+    expect(calls, [
+      'GET /widgets',
+      'POST /widgets/org.dvl.weather/actions/next',
+    ]);
+  });
+
+  test('extensions are listed, their settings read as numbers and choices, and one changed with PATCH', () async {
+    final calls = <String>[];
+    final client = HttpDaemonClient(
+      'http://d',
+      token: 'abc',
+      adapter: FakeAdapter((request) {
+        calls.add('${request.method} ${request.path} ${request.data}');
+        if (request.method == 'PATCH') return reply({'items': []}, 200);
+        if (request.path == '/extensions') {
+          return reply({
+            'items': [
+              {
+                'id': 'org.dvl.weather',
+                'name': 'Weather',
+                'version': '1.2.0',
+                'type': 'widget',
+                'state': 'failed',
+                'permissions': <String>[],
+                'failure': {
+                  'reason': 'no_answer',
+                  'detail': 'widget.render: no answer within 10 s',
+                  'at': '2026-12-22T10:00:00+00:00',
+                },
+              },
+            ],
+          }, 200);
+        }
+        return reply({
+          'items': [
+            {
+              'id': 'refresh',
+              'type': 'number',
+              'label': 'Refresh',
+              'value': 15, // JSON has no « 15.0 »: still a double here
+              'default': 30,
+              'min': 5,
+              'max': 60,
+            },
+            {
+              'id': 'units',
+              'type': 'choice',
+              'label': 'Units',
+              'value': 'metric',
+              'default': 'metric',
+              'choices': [
+                {'value': 'metric', 'label': 'Metric'},
+                {'value': 'imperial', 'label': 'Imperial'},
+              ],
+            },
+          ],
+        }, 200);
+      }),
+    );
+
+    final weather = (await client.extensions()).single;
+    final [refresh, units] = await client.extensionSettings(weather.id);
+    await client.changeExtensionSetting(weather.id, 'units', 'imperial');
+
+    expect(
+      (weather.name, weather.version, weather.state),
+      ('Weather', '1.2.0', 'failed'),
+    );
+    expect(weather.failure, (
+      reason: 'no_answer',
+      at: DateTime.utc(2026, 12, 22, 10),
+    ));
+    expect((refresh.value, refresh.min, refresh.max), (15.0, 5.0, 60.0));
+    expect(refresh.value, isA<double>());
+    expect(units.choices, [('metric', 'Metric'), ('imperial', 'Imperial')]);
+    expect(calls, [
+      'GET /extensions null',
+      'GET /extensions/org.dvl.weather/settings null',
+      'PATCH /extensions/org.dvl.weather/settings {units: imperial}',
+    ]);
+  });
+
+  test(
+    'a refused setting reports the reason the daemon gives for it',
+    () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter(
+          (_) => reply({
+            'detail': [
+              {
+                'type': 'setting',
+                'loc': ['body', 'refresh'],
+                'msg': 'must be at most 120',
+              },
+            ],
+            'code': 'invalid_body',
+          }, 422),
+        ),
+      );
+
+      await expectLater(
+        client.changeExtensionSetting('org.dvl.weather', 'refresh', 500.0),
+        throwsA(
+          isA<DaemonException>()
+              .having((e) => e.message, 'message', 'must be at most 120')
+              .having((e) => e.code, 'code', 'invalid_body'),
+        ),
+      );
+    },
+  );
+
+  group('extension packages', () {
+    late Directory folder;
+    late String package;
+    setUp(() {
+      folder = Directory.systemTemp.createTempSync('dvl-package-');
+      package = '${folder.path}${Platform.pathSeparator}weather.dvlx';
+      File(package).writeAsBytesSync([80, 75, 3, 4]);
+    });
+    tearDown(() => folder.deleteSync(recursive: true));
+
+    test('a package is read, then installed with the permissions the user accepted', () async {
+      final calls = <(String, List<(String, String)>, String)>[];
+      final client = HttpDaemonClient(
+        'http://d',
+        token: 'abc',
+        adapter: FakeAdapter((request) {
+          final form = request.data as FormData;
+          calls.add((
+            '${request.method} ${request.path}',
+            [for (final f in form.fields) (f.key, f.value)],
+            form.files.single.value.filename!,
+          ));
+          final read = {
+            'id': 'org.dvl.weather',
+            'name': 'Weather',
+            'version': '1.2.0',
+            'type': 'widget',
+            'permissions': ['widget', 'network:api.example.org'],
+          };
+          return request.path == '/extensions'
+              ? reply({...read, 'state': 'running'}, 201)
+              : reply({
+                  ...read,
+                  'author': 'DVL team',
+                  'description': 'Shows the weather of a city.',
+                  'installed_version': '1.1.0',
+                  'sha256': 'a1b2',
+                }, 200);
+        }),
+      );
+
+      final read = await client.inspectExtension(package);
+      await client.installExtension(package, read);
+
+      expect(
+        (read.name, read.version, read.author, read.description),
+        ('Weather', '1.2.0', 'DVL team', 'Shows the weather of a city.'),
+      );
+      expect(read.permissions, ['widget', 'network:api.example.org']);
+      expect(read.installedVersion, '1.1.0');
+      final [inspected, installed] = calls;
+      expect(
+        (inspected.$1, inspected.$3),
+        ('POST /extensions/inspect', 'weather.dvlx'),
+      );
+      expect(inspected.$2, isEmpty);
+      expect(
+        (installed.$1, installed.$3),
+        ('POST /extensions', 'weather.dvlx'),
+      );
+      expect(installed.$2, [
+        ('sha256', 'a1b2'),
+        ('permissions', 'widget'),
+        ('permissions', 'network:api.example.org'),
+      ]);
+    });
+
+    test(
+      'an invalid package gives its first problem, with its place',
+      () async {
+        for (final (loc, message) in [
+          ('version', 'version: must be a semantic version'),
+          ('package', 'the package must be a semantic version'),
+        ]) {
+          final client = HttpDaemonClient(
+            'http://d',
+            adapter: FakeAdapter(
+              (_) => reply({
+                'code': 'invalid_package',
+                'detail': [
+                  {'loc': loc, 'msg': 'must be a semantic version'},
+                  {'loc': 'name', 'msg': 'is missing'},
+                ],
+              }, 422),
+            ),
+          );
+          await expectLater(
+            client.inspectExtension(package),
+            throwsA(
+              isA<DaemonException>().having(
+                (e) => e.message,
+                'message',
+                message,
+              ),
+            ),
+          );
+        }
+      },
+    );
+
+    test('a file that is gone is a message, not a crash', () async {
+      final client = HttpDaemonClient(
+        'http://d',
+        adapter: FakeAdapter((_) => reply({}, 200)),
+      );
+      final gone = throwsA(
+        isA<DaemonException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('The file cannot be read'),
+        ),
+      );
+      await expectLater(
+        client.inspectExtension('${folder.path}/no.dvlx'),
+        gone,
+      );
+      await expectLater(
+        client.installExtension(
+          '${folder.path}/no.dvlx',
+          const ExtensionPackage(
+            name: 'Gone',
+            version: '1.0.0',
+            author: 'DVL team',
+            description: 'Gone.',
+            permissions: [],
+            sha256: 'a1b2',
+          ),
+        ),
+        gone,
+      );
+    });
   });
 
   test('devices are listed and revoked with DELETE /devices/{id}', () async {

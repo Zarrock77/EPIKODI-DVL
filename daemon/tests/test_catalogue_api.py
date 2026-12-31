@@ -68,6 +68,9 @@ def test_one_movie_and_an_unknown_one(client):
         "attribution": None,
         "poster_large": None,
         "backdrop": None,
+        "license": None,  # only a video of an extension has them
+        "author": None,
+        "extension": None,
     }
     assert first["poster"] is None
     response = client.get("/movies/999")

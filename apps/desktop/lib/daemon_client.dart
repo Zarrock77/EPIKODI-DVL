@@ -1,3 +1,5 @@
+import 'dart:io' show File, FileSystemException;
+
 import 'package:api_client/export.dart' as api;
 import 'package:dio/dio.dart';
 
@@ -285,8 +287,8 @@ class CastMember {
 }
 
 /// What a detail page shows of a movie or a series (`GET /movies/{id}`, `GET /series/{id}`). Every
-/// field but [id], [title] and [year] comes from TMDB: empty until the item was looked up there, or
-/// when TMDB knows nothing of it.
+/// field but [id], [title] and [year] comes from TMDB, or from an extension: empty until the item was
+/// looked up there, or when none knows it.
 abstract class TitleDetail {
   const TitleDetail({
     required this.id,
@@ -321,7 +323,7 @@ abstract class TitleDetail {
   final String? poster;
   final String? backdrop;
 
-  /// The TMDB notice to show with the data, null when there is none.
+  /// The notice to show with the data (of TMDB or of an extension), null when there is none.
   final String? attribution;
 }
 
@@ -343,6 +345,9 @@ class MovieDetail extends TitleDetail {
     required this.streamUrl,
     this.runtime,
     this.progress = WatchProgress.none,
+    this.license,
+    this.author,
+    this.extension,
   });
 
   final int mediaId;
@@ -353,6 +358,11 @@ class MovieDetail extends TitleDetail {
   /// From TMDB; null without it.
   final Duration? runtime;
   final WatchProgress progress;
+
+  /// For a video added by an extension: its licence, its author and the name of the extension.
+  final String? license;
+  final String? author;
+  final String? extension;
 }
 
 /// A series with its seasons (`GET /series/{id}`).
@@ -500,6 +510,72 @@ class SubtitleFile {
   final bool hearingImpaired;
 }
 
+/// The home-screen card of a running extension (`GET /widgets`, ADR 0006 section 5): its [blocks],
+/// from top to bottom. [stale]: the extension's last answer failed, these are the blocks before it.
+class HomeWidget {
+  const HomeWidget({
+    required this.extensionId,
+    required this.name,
+    required this.blocks,
+    this.stale = false,
+  });
+
+  factory HomeWidget.from(api.WidgetOut w, String Function(String) absolute) =>
+      HomeWidget(
+        extensionId: w.extensionId,
+        name: w.name,
+        stale: w.stale,
+        blocks: [
+          for (final b in w.blocks)
+            WidgetBlock(
+              type: b.type.json ?? '',
+              style: b.style?.json,
+              text: b.text,
+              icon: b.name,
+              label: b.label,
+              imageUrl: b.url == null ? null : absolute(b.url!),
+              value: b.value,
+              unit: b.unit,
+              actionId: b.id,
+            ),
+        ],
+      );
+
+  final String extensionId;
+
+  /// The name of the extension.
+  final String name;
+  final List<WidgetBlock> blocks;
+  final bool stale;
+}
+
+/// A block of a [HomeWidget]: the fields of its [type] are set. `text` has [style] and [text];
+/// `icon` has [icon] (a name of ui-spec 5) and [label]; `image` has [imageUrl] and [label]; `value`
+/// has [label], [value] and maybe [unit]; `action` has [actionId] and [label].
+class WidgetBlock {
+  const WidgetBlock({
+    required this.type,
+    this.style,
+    this.text,
+    this.icon,
+    this.label,
+    this.imageUrl,
+    this.value,
+    this.unit,
+    this.actionId,
+  });
+
+  final String type;
+  final String? style;
+  final String? text;
+  final String? icon;
+  final String? label;
+  final String? imageUrl;
+  final String? value;
+  final String? unit;
+  final String? actionId;
+}
+
 /// An image shipped with the daemon that a profile can take as its avatar (`GET /avatars`).
 class AvatarChoice {
   const AvatarChoice(this.name, this.label, this.url);
@@ -512,6 +588,118 @@ class AvatarChoice {
 
   /// The image, relative to the daemon, as it returned it.
   final String url;
+}
+
+/// An installed extension (`GET /extensions`).
+class InstalledExtension {
+  const InstalledExtension(
+    this.id,
+    this.name,
+    this.version,
+    this.state, {
+    this.failure,
+  });
+
+  factory InstalledExtension.from(api.ExtensionOut e) => InstalledExtension(
+    e.id,
+    e.name,
+    e.version,
+    e.state.json ?? '',
+    failure: switch (e.failure) {
+      final failure? => (reason: failure.reason.json ?? '', at: failure.at),
+      null => null,
+    },
+  );
+
+  final String id;
+  final String name;
+  final String version;
+
+  /// `installed`, `running`, `stopped` or `failed`; empty for a state this app does not know.
+  final String state;
+
+  /// Why and when it last failed, also once it runs again; null when it never did. `reason` is one of
+  /// docs/daemon/extension-runtime.md (« Failures »), empty for one this app does not know.
+  final ({String reason, DateTime at})? failure;
+}
+
+/// What an extension package says of itself, before it is installed (`POST /extensions/inspect`). Its
+/// texts are written by the author of the extension: shown as plain text.
+class ExtensionPackage {
+  const ExtensionPackage({
+    required this.name,
+    required this.version,
+    required this.author,
+    required this.description,
+    required this.permissions,
+    required this.sha256,
+    this.installedVersion,
+  });
+
+  factory ExtensionPackage.from(api.ExtensionPackage p) => ExtensionPackage(
+    name: p.name,
+    version: p.version,
+    author: p.author,
+    description: p.description,
+    permissions: p.permissions,
+    sha256: p.sha256,
+    installedVersion: p.installedVersion,
+  );
+
+  final String name;
+  final String version;
+  final String author;
+  final String description;
+
+  /// As the manifest writes them: `storage`, `network:api.example.org`...
+  final List<String> permissions;
+
+  /// The digest of the file that was read: the daemon installs no other one.
+  final String sha256;
+
+  /// The version of the same extension already installed; null when it is not.
+  final String? installedVersion;
+}
+
+/// A setting of an extension (`GET /extensions/{id}/settings`), with the value it has now.
+class ExtensionSetting {
+  const ExtensionSetting({
+    required this.id,
+    required this.type,
+    required this.label,
+    required this.value,
+    this.min,
+    this.max,
+    this.choices = const [],
+  });
+
+  factory ExtensionSetting.from(api.ExtensionSetting s) => ExtensionSetting(
+    id: s.id,
+    type: s.type.json ?? '',
+    label: s.label,
+    value: s.value is num ? (s.value as num).toDouble() : '${s.value}',
+    min: s.min?.toDouble(),
+    max: s.max?.toDouble(),
+    choices: [for (final c in s.choices) (c.value, c.label)],
+  );
+
+  final String id;
+
+  /// `text`, `number` or `choice`.
+  final String type;
+
+  /// Written by the author of the extension: shown as plain text.
+  final String label;
+
+  /// A [double] for a `number`, a [String] for a `text` or a `choice`.
+  final Object value;
+
+  /// The bounds of a `number`, null when there is none.
+  final double? min;
+  final double? max;
+
+  /// The choices of a `choice` as `(value, label)`, in the order of the manifest.
+  final List<(String, String)> choices;
 }
 
 abstract class DaemonClient {
@@ -624,6 +812,13 @@ abstract class DaemonClient {
   Future<void> deleteProfile(int id, {String? code});
   Future<List<AvatarChoice>> avatars();
 
+  /// The home-screen cards of the running extensions (`GET /widgets`).
+  Future<List<HomeWidget>> widgets();
+
+  /// Runs the action [actionId] of the card of [extensionId]; returns once the daemon asked the
+  /// extension for its card again, so [widgets] then gives the new one.
+  Future<void> runWidgetAction(String extensionId, String actionId);
+
   /// The subtitle files next to the video of library media [mediaId].
   Future<List<SubtitleFile>> subtitles(int mediaId);
 
@@ -639,6 +834,29 @@ abstract class DaemonClient {
 
   /// Saves [style] for profile [id]: its four `subtitle_*` keys, the other settings stay as they are.
   Future<void> saveSubtitleStyle(int id, SubtitleStyle style);
+
+  /// The installed extensions, by name.
+  Future<List<InstalledExtension>> extensions();
+
+  /// What the package at [path] asks for; nothing is installed. Throws [DaemonException] with the first
+  /// problem of a package that is not valid.
+  Future<ExtensionPackage> inspectExtension(String path);
+
+  /// Installs the package at [path] and starts it, once the user accepted what [inspectExtension] gave:
+  /// [package]. Its permissions are sent as accepted, and its digest so that a file replaced since is
+  /// refused.
+  Future<void> installExtension(String path, ExtensionPackage package);
+
+  /// The settings of extension [id], in the order of its manifest.
+  Future<List<ExtensionSetting>> extensionSettings(String id);
+
+  /// Gives setting [settingId] of extension [id] the [value] (a [String] or a [double]); the other
+  /// settings stay as they are. Throws [DaemonException] with the daemon's reason when it refuses.
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  );
 }
 
 class HttpDaemonClient implements DaemonClient {
@@ -798,6 +1016,9 @@ class HttpDaemonClient implements DaemonClient {
       streamUrl: _absolute(m.streamUrl),
       runtime: _milliseconds(m.runtimeMs),
       progress: WatchProgress.from(m.progress),
+      license: m.license,
+      author: m.author,
+      extension: m.extensionValue,
     );
   }
 
@@ -1053,6 +1274,20 @@ class HttpDaemonClient implements DaemonClient {
   ];
 
   @override
+  Future<List<HomeWidget>> widgets() async => [
+    for (final w in (await _send(_api.extensions.listWidgets)).items)
+      HomeWidget.from(w, _absolute),
+  ];
+
+  @override
+  Future<void> runWidgetAction(String extensionId, String actionId) => _send(
+    () => _api.extensions.runWidgetAction(
+      extensionId: extensionId,
+      actionId: actionId,
+    ),
+  );
+
+  @override
   Future<List<SubtitleFile>> subtitles(int mediaId) async => [
     for (final f in await _send(
       () => _api.catalogue.listSubtitles(mediaId: mediaId),
@@ -1106,6 +1341,61 @@ class HttpDaemonClient implements DaemonClient {
     ),
   );
 
+  @override
+  Future<List<InstalledExtension>> extensions() async => [
+    for (final e in (await _send(_api.extensions.listExtensions)).items)
+      InstalledExtension.from(e),
+  ];
+
+  @override
+  Future<ExtensionPackage> inspectExtension(String path) async =>
+      ExtensionPackage.from(
+        await _upload(
+          () => _api.extensions.inspectExtension(package: File(path)),
+        ),
+      );
+
+  @override
+  Future<void> installExtension(String path, ExtensionPackage package) =>
+      _upload(
+        () => _api.extensions.installExtension(
+          package: File(path),
+          permissions: package.permissions,
+          sha256: package.sha256,
+        ),
+      );
+
+  /// [_send] for a [call] that reads a file of the user, which may be gone or held by another program.
+  Future<T> _upload<T>(Future<T> Function() call) async {
+    try {
+      return await _send(call);
+    } on FileSystemException catch (e) {
+      throw DaemonException(
+        'The file cannot be read (${e.osError?.message ?? e.message}).',
+      );
+    }
+  }
+
+  @override
+  Future<List<ExtensionSetting>> extensionSettings(String id) async => [
+    for (final s in (await _send(
+      () => _api.extensions.extensionSettings(extensionId: id),
+    )).items)
+      ExtensionSetting.from(s),
+  ];
+
+  @override
+  Future<void> changeExtensionSetting(
+    String id,
+    String settingId,
+    Object value,
+  ) => _send(
+    () => _api.extensions.changeExtensionSettings(
+      extensionId: id,
+      body: {settingId: value},
+    ),
+  );
+
   Future<T> _send<T>(Future<T> Function() call) async {
     try {
       return await call();
@@ -1128,6 +1418,12 @@ class HttpDaemonClient implements DaemonClient {
       throw DaemonException(
         switch (detail) {
           String reason => reason,
+          // An invalid extension package lists its problems too, each with its place: a field, a file or
+          // the whole package.
+          [{'loc': 'package', 'msg': String reason}, ...] =>
+            'the package $reason',
+          [{'loc': String place, 'msg': String reason}, ...] =>
+            '$place: $reason',
           // A refused body (422) lists its errors; the first one is the reason to show.
           [{'msg': String reason}, ...] => reason.replaceFirst(
             'Value error, ',

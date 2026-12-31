@@ -76,8 +76,14 @@ def path_allowed(db: sqlite3.Connection, source_id: str, path: str) -> bool:
 def location_allowed(db: sqlite3.Connection, url: str) -> bool:
     """Whether the active profile may play `url`, what a play command gives the player: any URL or file path for an
     adult. A child profile only gets the files `path_allowed` gives it, by their real location: the folder or the
-    address of a source, then the path of the index. Any other spelling, scheme or host is refused."""
+    address of a source, then the path of the index; and the videos of an extension it may see, by their exact
+    address. Any other spelling, scheme or host is refused."""
     if db.execute(f"SELECT {_MAXIMUM} IS NULL").fetchone()[0]:
+        return True
+    # A video of an extension (#463) is played from the address it gave, written as it is in the index.
+    if db.execute(
+        f"SELECT 1 FROM media m WHERE m.url = ? AND m.status = 'ok' AND {media_allowed('m.id')}", (url,)
+    ).fetchone():
         return True
     for source_id, kind, root in db.execute("SELECT id, kind, url FROM source").fetchall():
         if kind == "local":

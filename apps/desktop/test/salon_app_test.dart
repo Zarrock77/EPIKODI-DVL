@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:salon_desktop/app_shell.dart';
 import 'package:salon_desktop/main.dart';
 import 'package:salon_desktop/player_link.dart';
 import 'package:salon_desktop/player_page.dart';
+import 'package:salon_desktop/subtitle_style.dart';
 
 import 'fake_client.dart';
 import 'player_overlay_test.dart' show listenToAnnouncements;
@@ -130,4 +132,20 @@ void main() {
       expect(headersFor(client, 'not a url'), isNull);
     },
   );
+
+  test('the player of a video on a website never gets the token', () {
+    final client = FakeClient();
+    PlayerPage page(String url) => playerPageFor(
+      client,
+      const NowPlaying(title: 'x', kind: 'movie', mediaId: '1'),
+      url,
+      subtitleStyle: ValueNotifier(const SubtitleStyle()),
+    );
+
+    expect(page('https://videos.example.org/a.mp4').headers, isNull);
+    expect(
+      page('http://192.168.1.10:8000/sources/s1/stream?path=a.mp4').headers,
+      {'Authorization': 'Bearer t0k'},
+    );
+  });
 }

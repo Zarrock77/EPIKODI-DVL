@@ -40,6 +40,29 @@ and the modification time in nanoseconds as text (only compared for equality).
 - A sub folder that cannot be listed is skipped and reported (`/Films cannot be read (...)`, relative
   to the root), as on WebDAV; a root that cannot be read fails the index.
 
+## Videos of an extension
+
+A `source` extension that holds `library.add` has a source of its own (`kind` `extension`), created
+when it is installed and deleted with it, its films and their progress too. Its index run asks the
+running extension for its videos (`source.list`, page by page, format in
+[ADR 0006](../adr/0006-extension-runtime-and-isolation.md#note-of-2026-12-14-methods-and-permissions-of-the-api-458))
+instead of walking files (`library/extension_videos.py`):
+
+- It runs when the extension first starts, then with `POST /sources/{id}/index`.
+- Each video is checked on its own: known fields only, lengths, and `url` and `poster` as `https`
+  addresses (port 443, no login, no space) on a host the user accepted with `network:<host>`. An
+  invalid one is skipped, logged with the names of the wrong fields, and the others are kept. A page
+  holds at most 100 videos, a listing 10 000 videos and 200 pages.
+- A video is a normal movie row, so the grids, Home, the resume points and the watched mark work
+  as for a file. Its `stream_url` is its own address, which the player opens: the daemon relays
+  nothing, and `GET /sources/{id}/stream` answers `404`.
+- A video that is gone becomes `missing`. A movie locked by a correction, or completed by a
+  provider (`match` set), keeps its details; its address and licence follow the extension.
+- When the extension does not answer, is stopped, or gives something that is not a page, the run is
+  `failed` and nothing is added or removed.
+- **TMDB is not asked** for these videos: the extension gives the details, and nothing replaces
+  their licence. Their posters are downloaded into the [image cache](image-cache.md) after the run.
+
 ## Fingerprint
 
 `media.fingerprint` is a SHA-256 of the size and of the first and last 64 KB of the file, read with
@@ -61,6 +84,8 @@ the new, changed and not yet catalogued audio files are read during the walk ([m
 `uv run pytest tests/test_index.py`: first scan, unchanged, modification, deletion and return,
 rename with and without fingerprint, incomplete walk, progress route; `tests/test_subtitles.py` for the subtitle files; `tests/test_webdav.py` for the fingerprint itself;
 `tests/test_sources.py` for sources kept across a restart and removed with their rows;
+`tests/test_extension_videos.py` for the videos of an extension (checks, refresh, migration, posters,
+and a real extension under Deno);
 `tests/test_local.py` for a temporary local folder with accents in its path (first scan, changed,
 renamed and deleted file, unreadable sub folder, links leaving the root, relative or missing
 folders, the folder listing). The symlink test is skipped on a Windows account that cannot create
@@ -72,7 +97,9 @@ links (no developer mode).
   sources and their `media` rows are in the database (`media.source_id` points to `source`, and a
   deleted source takes its rows with it); `0005_source.sql` dropped the rows written before it, and the
   catalogue rows recognised from them: adding the sources again rebuilds both.
-- A source cannot be removed while it is being indexed (`409`): its rows are being written.
+- A source cannot be removed while it is being indexed (`409`): its rows are being written. The
+  source of an extension is only removed with the extension (`409`).
+- The videos of an extension are films only; series and music are not read.
 - shortcut: a file is followed through a rename only when its fingerprint is known (empty file, or a
   server without `Range`: it is not). Two identical files deleted and added together are taken for a rename.
 - A server without `Range` support costs one failed read per file at every scan.

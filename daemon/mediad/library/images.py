@@ -15,9 +15,11 @@ fetched before `freshness.REFRESH_AFTER`, and `expire` deletes those that could 
 
 import asyncio
 import hashlib
+import ipaddress
 import logging
 import os
 import re
+import socket
 import sqlite3
 import tempfile
 from dataclasses import dataclass
@@ -154,10 +156,32 @@ def _fetch(http: httpx.Client, url: str, folder: Path, again: bool = False) -> t
     return path.name, path.stat().st_size
 
 
+def _public(url: str) -> bool:
+    """Whether every address of the host of `url` is a public one.
+
+    A poster of an extension (#463) is fetched by the daemon, outside the sandbox: its host must not
+    lead to this machine or to the local network.
+    """
+    try:
+        found = socket.getaddrinfo(urlparse(url).hostname, 443, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError) as exc:
+        raise ImageHostDown(f"the image host cannot be found ({type(exc).__name__})") from None
+    addresses = [ipaddress.ip_address(info[4][0].split("%")[0]) for info in found]
+    return all(a.is_global and not a.is_multicast for a in addresses)
+
+
 def _fetch_sizes(http: httpx.Client, url: str, folder: Path, again: bool) -> list[tuple[str, int] | None]:
     """The two sizes of an image. With `again`, a size the host no longer gives loses its old file, which
     no row would know of any more."""
-    sizes = image_sizes(url)
+    if url.startswith(IMAGES):
+        sizes = image_sizes(url)
+    else:  # one size only, stored for both
+        # shortcut: the name is resolved again by the request (DNS rebinding); connect to the checked
+        # address if an extension host is ever not trusted that far.
+        if not _public(url):
+            log.warning("image refused: its host is not a public address")
+            return [None, None]
+        sizes = {"thumb": url, "large": url}
     found = []
     for size in ("thumb", "large"):
         file = _fetch(http, sizes[size], folder, again)
@@ -192,6 +216,7 @@ async def download(
     # empty, so it is asked again at every run; mark refused images in the table if it costs too much.
     # shortcut: an embedded cover has no host to fetch it from again: once evicted it stays missing until
     # its audio file changes or is renamed and is read again (docs/daemon/music.md).
+    down: set[str] = set()  # the hosts of extensions that failed in this run
     moment = now or utc_now()
     old = stamp(moment - REFRESH_AFTER)
     rows = db.execute(
@@ -203,9 +228,16 @@ async def download(
     for image_id, url, used, again in rows:
         if _full_for(db, used, cap):  # the next rows are older still
             break
+        host = urlparse(url).netloc
+        if host in down:
+            continue
         try:
             thumb, large = await asyncio.to_thread(_fetch_sizes, http, url, folder, bool(again))
         except (ImageHostDown, OSError) as exc:
+            if isinstance(exc, ImageHostDown) and not url.startswith(IMAGES):
+                log.warning("images of one host skipped: %s", exc)  # the other hosts are still asked
+                down.add(host)
+                continue
             log.warning("image downloads stopped: %s", exc)
             return False
         db.execute(
@@ -213,8 +245,8 @@ async def download(
             (
                 thumb and thumb[0],
                 large and large[0],
-                sum(f[1] for f in (thumb, large) if f),
-                stamp(moment) if thumb or large else None,
+                sum(dict(f for f in (thumb, large) if f).values()),
+                stamp(moment) if (thumb or large) and url.startswith(IMAGES) else None,  # TMDB's only
                 image_id,
             ),
         )

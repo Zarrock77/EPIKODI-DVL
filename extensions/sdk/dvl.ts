@@ -1,5 +1,5 @@
 // DVL extension helper: JSON-RPC 2.0 with the daemon over stdin and stdout, one object per line
-// (ADR 0006, section 3). Copy this file into the package next to the entry file and import it:
+// (ADR 0006, section 3). `scripts/pack_extension.py` adds this file to the package; import it:
 //
 //   import { on, call, serve } from "./dvl.ts";
 //   on("widget.render", async () => ({ blocks: [] }));
@@ -19,7 +19,8 @@ let output = Promise.resolve();
 
 console.log = console.info = (...args: unknown[]) => console.error(...args);
 
-/** What `initialize` received: the protocol version, the granted permissions and the settings. */
+/** What `initialize` received: the protocol version, the granted permissions and the settings. The
+ * settings follow the changes of the user (`settings.changed`). */
 export let context: { protocol: string; permissions: string[]; settings: Params } = {
   protocol: "",
   permissions: [],
@@ -48,6 +49,7 @@ function send(message: unknown): Promise<void> {
 }
 
 async function answer(request: { id?: unknown; method: string; params?: Params }): Promise<void> {
+  if (request.method === "settings.changed") context.settings = (request.params?.settings ?? {}) as Params;
   const handler = handlers.get(request.method);
   let reply;
   if (!handler) {

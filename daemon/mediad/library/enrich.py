@@ -1,9 +1,10 @@
-"""Enrichment: the TMDB details of the movies and series of a source (#99), docs/daemon/enrichment.md.
+"""Enrichment: the details of the movies and series of a source (#99), docs/daemon/enrichment.md.
 
 It runs after an index run and when the daily check of `api/app.py` finds work, never inside a
 request. TMDB is asked from a worker thread, one call after the other and once per distinct title;
 the answers are written on the event loop thread in one short transaction per item, like the index
-(the database is only used from that thread).
+(the database is only used from that thread). A title TMDB does not know is then asked to the metadata
+extensions (`extension_metadata.find`, #465).
 
 Images are linked as `image` rows; `images.download` fetches their files after the run.
 
@@ -14,15 +15,18 @@ is never searched nor given another TMDB id.
 TMDB data is kept 6 months at most (ADR 0011): each row stores when it was fetched (`fetched_at`).
 A found item fetched before `freshness.REFRESH_AFTER` is refreshed by its TMDB id (one call, no
 search), a locked one too: only its TMDB details change, never its title, year or id. `expire`
-deletes what could not be refreshed in time.
+deletes what could not be refreshed in time. The details an extension gave are not TMDB's: they have
+no date, and stay.
 
 shortcut: `none` is not searched again before it expires, 6 months later (a title TMDB adds meanwhile
-stays unknown until then, a rename or a user correction, #104).
+stays unknown until then, a rename, a user correction (#104) or a metadata extension that starts for
+the first time).
 """
 
 import asyncio
 import logging
 import sqlite3
+from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from typing import Literal, Protocol
 
@@ -33,10 +37,12 @@ from .tmdb import IMAGES, Details, SeasonInfo, Tmdb, TmdbUnavailable, image_url
 log = logging.getLogger("mediad.enrich")
 
 Kind = Literal["movie", "series"]
+# (kind, title, year): the details a metadata extension gives, None when no one knows the title.
+AskExtensions = Callable[[Kind, str, int | None], Awaitable[Details | None]]
 
 
 class Progress(Protocol):
-    matched: int  # items found on TMDB in this run
+    matched: int  # items found in this run, on TMDB or by an extension
     not_found: int
     left: int  # lookups still to do
 
@@ -142,11 +148,20 @@ async def _ask(call, *args):
 
 
 async def enrich_source(
-    db: sqlite3.Connection, source_id: str, api: Tmdb, progress: Progress, fetched_at: str, refresh_before: str
+    db: sqlite3.Connection,
+    source_id: str,
+    api: Tmdb | None,
+    ask_extensions: AskExtensions,
+    progress: Progress,
+    fetched_at: str,
+    refresh_before: str,
 ) -> None:
-    """Ask TMDB for what is pending in `source_id`, and again for what was fetched before `refresh_before`.
+    """Ask TMDB for what is pending in `source_id`, then the extensions for a title it does not know, and
+    TMDB again for what it gave before `refresh_before`.
 
-    What is written is dated `fetched_at`. TmdbUnavailable stops the run (the rest waits).
+    What comes from TMDB is dated `fetched_at`. TmdbUnavailable stops the run (the rest waits). Without
+    TMDB (`api` None: no token) only the extensions are asked, and what they do not know stays pending:
+    TMDB may know it, once there is a token.
     """
     movies = pending_movies(db, source_id)
     series = pending_series(db, source_id)
@@ -155,21 +170,29 @@ async def enrich_source(
     seasons = pending_seasons(db, source_id, refresh_before)
     progress.left = len(movies) + len(series) + len(old_movies) + len(old_series) + len(seasons)
     for (title, year), ids in movies.items():
-        details = await _ask(api.movie, title, year)
+        details = await _ask(api.movie, title, year) if api else None
+        details = details or await ask_extensions("movie", title, year)
+        if details is None and api is None:
+            continue
         with _transaction(db):
             _save_movies(db, ids, title, year, details, fetched_at)
         _count(progress, details)
+    for series_id, title, year in series:
+        details = await _ask(api.series, title, year) if api else None
+        details = details or await ask_extensions("series", title, year)
+        if details is None and api is None:
+            continue
+        with _transaction(db):
+            _save_series(db, series_id, details, fetched_at)
+        _count(progress, details)
+    if api is None:
+        return
     for tmdb_id, ids in old_movies.items():
         details = await _ask(api.movie_details, tmdb_id)
         if details is not None:  # gone from TMDB: the data stays until it expires
             with _transaction(db):
                 for movie_id in ids:
                     _refresh(db, "movie", movie_id, tmdb_id, details, fetched_at, refresh_before)
-        _count(progress, details)
-    for series_id, title, year in series:
-        details = await _ask(api.series, title, year)
-        with _transaction(db):
-            _save_series(db, series_id, details, fetched_at)
         _count(progress, details)
     for series_id, tmdb_id in old_series:
         details = await _ask(api.series_details, tmdb_id)
@@ -216,26 +239,34 @@ def _set_lists(db: sqlite3.Connection, kind: Kind, item_id: int, d: Details) -> 
     )
 
 
+def _date(d: Details, fetched_at: str) -> str | None:
+    """The `fetched_at` of a searched row: none for the details of an extension, which `expire` must not delete."""
+    return None if d.extension_id else fetched_at
+
+
 def _save_movies(
     db: sqlite3.Connection, ids: list[int], title: str, year: int | None, details: Details | None, fetched_at: str
 ) -> None:
     """Only rows still pending under the title that was asked: a rename during the call wins."""
-    d = details or Details(tmdb_id=0)
+    d = details or Details(tmdb_id=None)
     for movie_id in ids:
         updated = db.execute(
             "UPDATE movie SET overview = ?, runtime_ms = ?, age_rating = ?, rating = ?, tmdb_id = ?, "
-            "poster_image_id = ?, backdrop_image_id = ?, match = ?, fetched_at = ? "
+            "metadata_extension = ?, attribution = ?, poster_image_id = ?, backdrop_image_id = ?, match = ?, "
+            "fetched_at = ? "
             "WHERE id = ? AND locked = 0 AND match IS NULL AND title = ? AND year IS ?",
             (
                 d.overview,
                 d.runtime_ms,
                 d.age_rating,
                 d.rating,
-                details and d.tmdb_id,
-                link(db, image_url(d.poster_path)),
+                d.tmdb_id,
+                d.extension_id,
+                d.attribution,
+                link(db, d.poster_url or image_url(d.poster_path)),
                 link(db, image_url(d.backdrop_path)),
                 "auto" if details else "none",
-                fetched_at,
+                _date(d, fetched_at),
                 movie_id,
                 title,
                 year,
@@ -246,19 +277,22 @@ def _save_movies(
 
 
 def _save_series(db: sqlite3.Connection, series_id: int, details: Details | None, fetched_at: str) -> None:
-    d = details or Details(tmdb_id=0)
+    d = details or Details(tmdb_id=None)
     updated = db.execute(
-        "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, poster_image_id = ?, "
-        "backdrop_image_id = ?, match = ?, fetched_at = ? WHERE id = ? AND locked = 0 AND match IS NULL",
+        "UPDATE series SET overview = ?, age_rating = ?, rating = ?, tmdb_id = ?, metadata_extension = ?, "
+        "attribution = ?, poster_image_id = ?, backdrop_image_id = ?, match = ?, fetched_at = ? "
+        "WHERE id = ? AND locked = 0 AND match IS NULL",
         (
             d.overview,
             d.age_rating,
             d.rating,
-            details and d.tmdb_id,
-            link(db, image_url(d.poster_path)),
+            d.tmdb_id,
+            d.extension_id,
+            d.attribution,
+            link(db, d.poster_url or image_url(d.poster_path)),
             link(db, image_url(d.backdrop_path)),
             "auto" if details else "none",
-            fetched_at,
+            _date(d, fetched_at),
             series_id,
         ),
     ).rowcount

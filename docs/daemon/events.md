@@ -69,6 +69,8 @@ what it knew with it.
 | `volume` | Volume or mute changed | `{"type": "volume", "seq": 5, "level": 40, "muted": false}` |
 | `queue` | The queue changed (a media starts or stops) | `{"type": "queue", "seq": 8, "items": [], "index": null}` |
 | `profile.changed` | The active profile is another one (activated, or the previous one was deleted), or was itself changed (renamed, or made a child). The client reads `GET /profiles/active` and what it shows of the library again | `{"type": "profile.changed", "seq": 11, "profile_id": 2}` |
+| `extension.changed` | An extension is installed, starts, stops, fails or is removed | `{"type": "extension.changed", "seq": 12, "extension_id": "org.dvl.weather", "state": "running"}` (`installed`, `running`, `stopped`, `failed`, `removed`). With `failed`, also `failure`: `{"reason", "detail", "at"}` ([failures](extension-runtime.md#failures)). A restart after a failure publishes nothing |
+| `widget.changed` | The home-screen card of an extension appears, changes, turns stale or goes. The client reads `GET /widgets` again ([widgets.md](widgets.md)) | `{"type": "widget.changed", "seq": 13, "extension_id": "org.dvl.weather"}` |
 | `profile.settings_changed` | `PATCH /profiles/{profile_id}/settings` changed at least one key of a profile. The client reads `GET /profiles/{profile_id}/settings` again (the TV applies the theme of the active profile) | `{"type": "profile.settings_changed", "seq": 10, "profile_id": 1}` |
 
 `reason` is `stopped`, `ended` or `error`. The reason `error` also covers a player that disconnects,
@@ -95,7 +97,13 @@ playback.stopped    seq 8   reason "stopped"
 queue               seq 9   empty
 ```
 
-The other event types of the ADR (`library.changed`, `scan.progress`, `extension.changed`) are added by the stories that produce them.
+The other event types of the ADR (`library.changed`, `scan.progress`) are added by the stories that produce them.
+
+## Extensions
+
+An extension that holds `playback.read` is told `playback.started`, `playback.paused`,
+`playback.resumed` and `playback.stopped` over its own pipe, not over `/ws/events`: see
+[extension-runtime.md](extension-runtime.md#protocol).
 
 ## A slow client
 

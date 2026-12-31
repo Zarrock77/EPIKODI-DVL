@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'components.dart';
+import 'daemon_client.dart';
 import 'focus_style.dart';
 import 'theme.dart';
 
 /// Measures of the inside of a setting row and of its switch, in pixels of the design canvas
-/// (`docs/design/ui-spec.md`, 6.8).
+/// (`docs/design/ui-spec.md`, 6.8). Those a row drawn elsewhere also needs are on [SettingRow].
 abstract final class _Measures {
-  static const rowMinHeight = 78.0;
   static const rowIconSize = 32.0;
-  static const rowIconGap = 16.0;
-  static const descriptionGap = 6.0;
   static const switchWidth = 84.0;
   static const switchHeight = 44.0;
   static const knobWidth = 34.0;
@@ -41,14 +39,25 @@ class SettingRow extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.picker,
+    this.autofocus = false,
   }) : assert(onPressed == null || picker == null),
        assert(icon == null || leading == null);
 
   static const radius = 16.0;
   static const padding = 28.0;
+  static const minHeight = 78.0;
 
   /// Between two rows.
   static const gap = 10.0;
+
+  /// Between the icon, the texts and what is at the right.
+  static const iconGap = 16.0;
+
+  /// Between the name and the description.
+  static const descriptionGap = 6.0;
+
+  /// An icon at the right of a row (the chevron), and the icon of a [StatusLine].
+  static const chevronSize = 24.0;
 
   final FocusNode? node;
   final String label;
@@ -69,6 +78,7 @@ class SettingRow extends StatefulWidget {
   final Widget? trailing;
   final VoidCallback? onPressed;
   final PickerChoices<Object?>? picker;
+  final bool autofocus;
 
   @override
   State<SettingRow> createState() => _SettingRowState();
@@ -102,6 +112,7 @@ class _SettingRowState extends State<SettingRow> {
           );
     return FocusableActionDetector(
       focusNode: widget.node,
+      autofocus: widget.autofocus,
       mouseCursor: onPressed != null
           ? SystemMouseCursors.click
           : MouseCursor.defer,
@@ -135,7 +146,7 @@ class _SettingRowState extends State<SettingRow> {
             radius: SettingRow.radius,
             child: Container(
               constraints: const BoxConstraints(
-                minHeight: _Measures.rowMinHeight,
+                minHeight: SettingRow.minHeight,
               ),
               padding: const EdgeInsets.all(SettingRow.padding),
               decoration: BoxDecoration(
@@ -151,11 +162,11 @@ class _SettingRowState extends State<SettingRow> {
                         size: _Measures.rowIconSize,
                         color: color(ColorRole.text),
                       ),
-                      const SizedBox(width: _Measures.rowIconGap),
+                      const SizedBox(width: SettingRow.iconGap),
                     ],
                     if (widget.leading case final leading?) ...[
                       leading,
-                      const SizedBox(width: _Measures.rowIconGap),
+                      const SizedBox(width: SettingRow.iconGap),
                     ],
                     Expanded(
                       child: Column(
@@ -163,7 +174,7 @@ class _SettingRowState extends State<SettingRow> {
                         children: [
                           Text(widget.name, style: text.label),
                           if (description != null) ...[
-                            const SizedBox(height: _Measures.descriptionGap),
+                            const SizedBox(height: SettingRow.descriptionGap),
                             Text(
                               description,
                               style: text.bodySmall.copyWith(
@@ -175,7 +186,7 @@ class _SettingRowState extends State<SettingRow> {
                       ),
                     ),
                     if (trailing != null) ...[
-                      const SizedBox(width: _Measures.rowIconGap),
+                      const SizedBox(width: SettingRow.iconGap),
                       // At most half of the row: a long value (a voice name) wraps, the name keeps
                       // its room.
                       ConstrainedBox(
@@ -250,5 +261,48 @@ class SettingSwitch extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// A line of text with its icon, so a state is never shown by colour alone.
+class StatusLine extends StatelessWidget {
+  const StatusLine({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DvlTheme.of(context).text.body;
+    return Row(
+      children: [
+        Icon(icon, size: SettingRow.chevronSize, color: style.color),
+        const SizedBox(width: SettingRow.gap),
+        Expanded(child: Text(text, style: style)),
+      ],
+    );
+  }
+}
+
+/// Saves of one setting, one after the other: the daemon keeps the last choice, as the screen shows it.
+class SettingSaves {
+  var _choice = 0;
+
+  /// The number of the latest choice.
+  int get choice => _choice;
+  Future<void> _last = Future.value();
+
+  /// Runs [save] once the saves before it are done. Gives the daemon's reason when it refuses the
+  /// latest choice; null when it saved it, and for a choice already replaced (its refusal is not news).
+  Future<String?> run(Future<void> Function() save) async {
+    final choice = ++_choice;
+    final running = _last.then((_) => save());
+    _last = running.then<void>((_) {}, onError: (_) {});
+    try {
+      await running;
+      return null;
+    } on DaemonException catch (e) {
+      return choice == _choice ? e.message : null;
+    }
   }
 }

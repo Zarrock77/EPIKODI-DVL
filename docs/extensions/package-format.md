@@ -64,8 +64,8 @@ daemon's own messages are clearer than the schema's.
 | `version` | [Semantic version](https://semver.org/), with the digits `0` to `9` only | `"1.2.0"`, `"2.0.0-beta.1"` |
 | `author` | Text, 1 to 64 characters | `"DVL team"` |
 | `description` | Text, 1 to 280 characters; line breaks allowed | `"Shows the weather of a city."` |
-| `type` | One of `source` (adds media), `metadata` (completes the library), `widget` (a home-screen item), `playback` (reacts to what plays). The extension points themselves are the API of #139 | `"widget"` |
-| `permissions` | List of at most 16 permissions, each once (see below). May be empty | `["widget", "network:api.open-meteo.com"]` |
+| `type` | One of `source` (adds media), `metadata` (completes the library), `widget` (a home-screen item), `playback` (reacts to what plays). It does not limit the permissions ([ADR 0006, note of #458](../adr/0006-extension-runtime-and-isolation.md#note-of-2026-12-14-methods-and-permissions-of-the-api-458)) | `"widget"` |
+| `permissions` | List of at most 16 [permissions](permissions.md), each once. May be empty | `["widget", "network:api.open-meteo.com"]` |
 | `api_version` | Whole number: `1` | `1` |
 | `entry` | Path of the file Deno runs: `.ts` or `.js`, not in `assets/` | `"main.ts"` |
 | `settings` | Optional. List of at most 10 settings, each with its own `id` (see below) | |
@@ -81,17 +81,8 @@ kept.
 
 ### Permissions
 
-The user reads them, in plain language, before accepting the install (#142). Ask only for what the
-extension uses.
-
-| Permission | What the extension may do |
-|---|---|
-| `network:<host>` | Call `https://<host>` (port 443 only). One permission per host. Never the local network: `localhost`, IP addresses (also written in hexadecimal, such as `0x8.0x8.0x8.0x8`: a name must end with a label that starts with a letter), `.local` names and names without a dot are refused, and a name that resolves to a private address is blocked by the runtime (ADR 0006, section 2) |
-| `storage` | Read and write files in its own data folder, and nowhere else |
-| `library.read` | Read the library: movies, series, music |
-| `library.write` | Change the metadata of the library (a metadata provider) |
-| `player.control` | Send playback commands: play, pause, resume |
-| `widget` | Show an item on the home screen ([ADR 0006, section 5](../adr/0006-extension-runtime-and-isolation.md#5-home-screen-widget-format-306)) |
+What each one allows, the sentence the user reads before accepting the install, and what no extension gets
+are in [permissions.md](permissions.md). Ask only for what the extension uses.
 
 ### API version
 
@@ -140,7 +131,7 @@ come first: when one fails, nothing is decompressed and only those problems are 
 | `permision: is not a known field (check its spelling)` | Fix the spelling, or remove the field |
 | `version: must be a semantic version such as 1.0.0 or 2.1.0-beta.1` | Write three numbers, for example `1.0.0` |
 | `permissions[1]: "network:192.168.1.2": an IP address is not allowed, use a host name` | Use the public host name of the service |
-| `permissions[0]: "camera": unknown permission, use one of: ...` | Use a permission of the table above |
+| `permissions[0]: "camera": unknown permission, use one of: ...` | Use one of [the permissions](permissions.md#the-permissions) |
 | `api_version: this extension needs a newer DVL: it asks for API version 2, this one has 1` | Update DVL, or use a version of the extension made for `1` |
 | `entry: "src/main.ts" is not a file of the package` | Fix the path, or add the file |
 | `settings[0].id: a secret setting (password, token, key) is not supported yet: ...` | Remove the setting |
@@ -150,7 +141,7 @@ come first: when one fails, nothing is decompressed and only those problems are 
 The validation is `validate_package()` of `daemon/mediad/extensions/package.py`, and the manifest
 models are in `manifest.py` of the same folder. Its tests (`daemon/tests/test_extension_package.py`)
 build every malicious package listed here in a temporary folder. Installing, accepting the
-permissions and running the extension come with #137 and #142.
+permissions and running the extension are in [the lifecycle](lifecycle.md).
 
 ## Complete example
 

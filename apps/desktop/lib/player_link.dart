@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart' show listEquals;
+
+import 'daemon_channel.dart';
 
 /// A "play" command sent by the daemon to the registered player.
 class PlayCommand {
@@ -185,28 +185,28 @@ class MediaTracks {
 class PlayerLink {
   PlayerLink(
     String baseUrl, {
-    this.token,
-    this.retryDelay = const Duration(seconds: 2),
+    String? token,
+    Duration retryDelay = const Duration(seconds: 2),
   }) {
-    final base = Uri.parse(baseUrl);
-    _url = base.replace(
-      scheme: base.scheme == 'https' ? 'wss' : 'ws',
-      path: '/ws/player',
+    _channel = DaemonChannel(
+      baseUrl,
+      '/ws/player',
+      token: token,
+      retryDelay: retryDelay,
+      onConnected: _sendState,
+      onMessage: _handle,
     );
   }
 
-  /// Local token sent in the handshake; the daemon refuses the registration without it. Read at
-  /// each connection, so a new token set here is used from the next reconnection.
-  String? token;
-  final Duration retryDelay;
-  late final Uri _url;
+  late final DaemonChannel _channel;
   final _commands = StreamController<PlayCommand>.broadcast();
   final _playback = StreamController<PlaybackCommand>.broadcast();
   final _keys = StreamController<RemoteKey>.broadcast();
-  WebSocket? _socket;
-  bool _closed = false;
   PlaybackSession? _session; // the media that plays, null when none does
   ({int level, bool muted})? _volume;
+
+  /// The local token, as [DaemonChannel.token].
+  set token(String? token) => _channel.token = token;
 
   Stream<PlayCommand> get commands => _commands.stream;
 
@@ -217,55 +217,24 @@ class PlayerLink {
   Stream<RemoteKey> get keys => _keys.stream;
 
   /// Connects, and keeps reconnecting until [close].
-  void start() => unawaited(_run());
+  void start() => _channel.start();
 
-  Future<void> _run() async {
-    while (!_closed) {
-      try {
-        final token = this.token;
-        final socket = await WebSocket.connect(
-          _url.toString(),
-          headers: token == null ? null : {'Authorization': 'Bearer $token'},
-        );
-        _socket = socket;
-        _sendState(); // the daemon knows nothing of us yet
-        await for (final message in socket) {
-          _handle(message);
-        }
-      } on Exception {
-        // The daemon is not reachable (yet) or the connection broke: retry below.
-      }
-      _socket = null;
-      if (!_closed) await Future<void>.delayed(retryDelay);
-    }
-  }
-
-  void _handle(dynamic message) {
-    if (message is! String) return;
-    final Object? data;
-    try {
-      data = jsonDecode(message);
-    } on FormatException {
-      return;
-    }
-    if (data is Map &&
-        data['type'] == 'play' &&
+  void _handle(Map<dynamic, dynamic> data) {
+    if (data['type'] == 'play' &&
         data['url'] is String &&
         data['title'] is String) {
       _commands.add(
         PlayCommand(url: data['url'] as String, title: data['title'] as String),
       );
-    } else if (data is Map && data['type'] == 'key') {
+    } else if (data['type'] == 'key') {
       if (RemoteKey._byWireName[data['key']] case final key?) _keys.add(key);
-    } else if (data is Map) {
-      if (PlaybackCommand._parse(data) case final command?) {
-        _playback.add(command);
-      }
+    } else if (PlaybackCommand._parse(data) case final command?) {
+      _playback.add(command);
     }
   }
 
   /// Dropped while disconnected: [_sendState] catches up after the next connection.
-  void _send(Map<String, Object?> message) => _socket?.add(jsonEncode(message));
+  void _send(Map<String, Object?> message) => _channel.send(message);
 
   void _sendState() {
     if (_volume case (:final level, :final muted)) {
@@ -299,12 +268,8 @@ class PlayerLink {
   /// Closes the connection for good. A media that still plays is reported as stopped by the user,
   /// at its last known position.
   Future<void> close() async {
-    _closed = true;
     _stopSession();
-    // Nothing may be added to a socket we closed (dart:io throws), so it is forgotten first.
-    final socket = _socket;
-    _socket = null;
-    await socket?.close();
+    await _channel.close();
     await _commands.close();
     await _playback.close();
     await _keys.close();

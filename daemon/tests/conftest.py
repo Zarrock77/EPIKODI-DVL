@@ -1,5 +1,6 @@
 import os
 import socket
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -10,7 +11,11 @@ import pytest
 from cheroot import wsgi
 from wsgidav.wsgidav_app import WsgiDAVApp
 
+from mediad.extensions import manager as manager_module
+from mediad.extensions.manager import ExtensionManager
 from mediad.extensions.runtime import find_deno
+
+FAKE = Path(__file__).with_name("fake_extension.py")
 
 
 @pytest.fixture(autouse=True)
@@ -86,3 +91,15 @@ def deno():
     if path is None:
         pytest.skip("Deno is not installed: run `uv run python scripts/install_deno.py` (or set MEDIAD_DENO)")
     return path
+
+
+@pytest.fixture
+def fake_child(monkeypatch):
+    """Extensions run as tests/fake_extension.py instead of Deno; returns the 'runtime' to give."""
+
+    async def no_check(*_):
+        pass
+
+    monkeypatch.setattr(ExtensionManager, "_check_imports", no_check)
+    monkeypatch.setattr(manager_module, "launch_command", lambda *_: ([sys.executable, str(FAKE)], None))
+    return Path(sys.executable)

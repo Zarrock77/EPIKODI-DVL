@@ -1,0 +1,3 @@
+cacert.pem: the certificate authorities trusted by Mozilla, as packaged by certifi 2026.10.19
+(https://github.com/certifi/python-certifi), under the Mozilla Public License 2.0
+(https://mozilla.org/MPL/2.0/). To update it, copy certifi's cacert.pem over this one.

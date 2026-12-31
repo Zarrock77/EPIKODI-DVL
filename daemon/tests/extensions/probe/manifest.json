@@ -1,0 +1,12 @@
+{
+  "id": "org.dvl.test.probe",
+  "name": "Test probe",
+  "version": "1.0.0",
+  "author": "DVL tests",
+  "description": "Notes what the daemon asks it, and makes the calls it is told to.",
+  "type": "playback",
+  "permissions": [],
+  "api_version": 1,
+  "entry": "main.ts",
+  "settings": [{"type": "text", "id": "word", "label": "Word", "default": "one"}]
+}

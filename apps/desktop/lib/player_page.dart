@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'certificates.dart';
 import 'daemon_client.dart' show DaemonException, SubtitleFile;
 import 'focus_navigation.dart';
 import 'focus_style.dart';
@@ -17,8 +18,8 @@ import 'player_link.dart';
 import 'speech.dart';
 import 'subtitle_loader.dart';
 import 'subtitle_style.dart';
-import 'track_panel.dart';
 import 'theme.dart';
+import 'track_panel.dart';
 
 /// Builds the page that plays [media] from [url], from [start] on: the [PlayerPage], or a stand-in in
 /// the tests.
@@ -242,17 +243,30 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 
+  /// Opens the media. An https one is played only if its certificate is valid.
+  Future<void> _open() => openChecked(
+    switch (_player.platform) {
+      final NativePlayer native => native.setProperty,
+      _ => null,
+    },
+    () async {
+      // The page may have closed meanwhile: its player is disposed.
+      if (!mounted) return;
+      await _player.open(
+        Media(
+          widget.url,
+          httpHeaders: widget.headers,
+          // libmpv's own `start` option: the file opens there, with no seek after it started.
+          start: widget.start > Duration.zero ? widget.start : null,
+        ),
+      );
+    },
+  );
+
   @override
   void initState() {
     super.initState();
-    _player.open(
-      Media(
-        widget.url,
-        httpHeaders: widget.headers,
-        // libmpv's own `start` option: the file opens there, with no seek after it started.
-        start: widget.start > Duration.zero ? widget.start : null,
-      ),
-    );
+    unawaited(_open());
     _subscriptions.addAll([
       _player.stream.position.listen((_) => _monitor.onChange()),
       _player.stream.playing.listen((_) => _monitor.onChange()),

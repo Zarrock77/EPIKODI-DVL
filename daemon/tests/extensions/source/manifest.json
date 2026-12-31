@@ -1,0 +1,11 @@
+{
+  "id": "org.dvl.test.source",
+  "name": "Test source",
+  "version": "1.0.0",
+  "author": "DVL team",
+  "description": "A catalogue of two free videos, for the tests.",
+  "type": "source",
+  "permissions": ["library.add", "network:videos.example.org", "storage"],
+  "api_version": 1,
+  "entry": "main.ts"
+}

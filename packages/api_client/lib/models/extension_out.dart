@@ -4,6 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'extension_failure.dart';
 import 'extension_out_state.dart';
 
 part 'extension_out.g.dart';
@@ -17,6 +18,7 @@ class ExtensionOut {
     required this.type,
     required this.state,
     required this.permissions,
+    required this.failure,
   });
 
   factory ExtensionOut.fromJson(Map<String, Object?> json) =>
@@ -28,6 +30,7 @@ class ExtensionOut {
   final String type;
   final ExtensionOutState state;
   final List<String> permissions;
+  final ExtensionFailure? failure;
 
   Map<String, Object?> toJson() => _$ExtensionOutToJson(this);
 }

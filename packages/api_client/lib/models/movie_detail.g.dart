@@ -29,6 +29,9 @@ MovieDetail _$MovieDetailFromJson(Map<String, dynamic> json) => MovieDetail(
   progress: Progress.fromJson(json['progress'] as Map<String, dynamic>),
   poster: json['poster'] as String?,
   runtimeMs: (json['runtime_ms'] as num?)?.toInt(),
+  license: json['license'] as String?,
+  author: json['author'] as String?,
+  extensionValue: json['extension'] as String?,
 );
 
 Map<String, dynamic> _$MovieDetailToJson(MovieDetail instance) =>
@@ -51,6 +54,9 @@ Map<String, dynamic> _$MovieDetailToJson(MovieDetail instance) =>
       'progress': instance.progress,
       'poster': instance.poster,
       'runtime_ms': instance.runtimeMs,
+      'license': instance.license,
+      'author': instance.author,
+      'extension': instance.extensionValue,
     };
 
 const _$MovieDetailMatchEnumMap = {

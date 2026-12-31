@@ -16,6 +16,8 @@ daemon may therefore start after the app or restart. The handshake carries
 `Authorization: Bearer <token>`; a refused handshake (no or wrong token) is retried like any other
 failure and nothing is shown to the user. `token` is read at each connection: `main()` sets it once
 the daemon answers and after each restart ([daemon-connection.md](daemon-connection.md#after-a-crash)).
+The connection itself is `DaemonChannel` (`lib/daemon_channel.dart`), shared with the
+[events of the daemon](daemon-connection.md#what-changes-on-the-daemon-libevent_linkdart).
 
 ## Commands
 

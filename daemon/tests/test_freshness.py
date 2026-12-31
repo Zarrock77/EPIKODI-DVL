@@ -9,8 +9,10 @@ import sqlite3
 import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import httpx
+import pytest
 import tmdb_mock
 from authed import LOCAL, LOCAL_HEADERS, authed, webdav
 from dav_mock import flat_share
@@ -20,7 +22,10 @@ from tmdb_mock import FakeTmdb, image_bytes
 from mediad import db
 from mediad.api.app import create_app
 from mediad.library import enrich, images, tmdb
+from mediad.library.catalogue import update_catalogue
 from mediad.library.freshness import KEEP_AT_MOST, REFRESH_AFTER, stamp
+from mediad.library.index import apply_scan
+from mediad.library.webdav import Entry
 
 FILES = ("Films/Alien (1979).mkv", "Series/Show/Season 1/Show.S01E01.First Look.mkv")
 START = datetime(2027, 1, 1, tzinfo=UTC)
@@ -239,6 +244,67 @@ def test_without_a_token_the_data_is_deleted_at_6_months_too(tmp_path):
     with _restarted(tmp_path, fake, clock, token=None) as client:
         _until(lambda: _alien(client)["overview"] is None)
         assert _enrichment(client, source) == "no_token"
+
+
+@pytest.mark.parametrize("token", ["token", None])
+def test_what_an_extension_gave_is_neither_refreshed_nor_deleted(tmp_path, token):
+    conn = db.open_database(None)
+    conn.execute("INSERT INTO source (kind, url, name, content) VALUES ('webdav', 'http://nas/m', 'NAS', 'mixed')")
+    files = ("Films/Home Film (2001).mkv", "Series/Home/Season 1/Home.S01E01.mkv")
+    apply_scan(conn, "1", [Entry(path=f"/{f}", is_dir=False, size=1, mtime="t", fingerprint=f) for f in files])
+    update_catalogue(conn, "1")
+
+    async def ask_extensions(kind, title, year):
+        return tmdb.Details(tmdb_id=None, overview="Given.", genres=["Home"], extension_id="org.dvl.test",
+                            attribution="Data from Films.")  # fmt: skip
+
+    with httpx.Client(transport=FakeTmdb().transport) as http:
+        api = tmdb.Tmdb(http, token) if token else None
+        progress = SimpleNamespace(matched=0, not_found=0, left=0)
+        asyncio.run(enrich.enrich_source(conn, "1", api, ask_extensions, progress, stamp(START), ""))
+    assert progress.matched == 2
+    much_later = stamp(START + 3 * KEEP_AT_MOST)
+    assert enrich.count_pending(conn, "1", much_later) == 0
+    assert enrich.expire(conn, much_later) == 0
+    kept = "SELECT overview, attribution, match, fetched_at FROM {}"
+    for table in ("movie", "series"):
+        assert conn.execute(kept.format(table)).fetchall() == [("Given.", "Data from Films.", "auto", None)]
+    assert conn.execute("SELECT name FROM genre").fetchall() == [("Home",)]
+
+
+def test_the_videos_of_an_extension_are_never_asked_to_tmdb(tmp_path):
+    fake, clock = FakeTmdb(), Clock()
+    source, _ = _first_run(tmp_path, fake, clock)
+    with closing(sqlite3.connect(tmp_path / "mediad.db")) as conn, conn:
+        # Before the source of the user in the list, so that the check of that one ends last.
+        conn.execute("INSERT INTO source (id, kind, url, name, content) VALUES (0, 'extension', '', 'Films', 'movies')")
+        conn.execute("INSERT INTO media (id, source_id, path, size, added_at) VALUES (900, 0, 'heat', 1, 't')")
+        conn.execute("INSERT INTO movie (media_id, title, sort_title, year) VALUES (900, 'Heat', 'heat', 1995)")
+    fake.calls.clear()
+    clock.now = START + REFRESH_AFTER + timedelta(days=1)
+    with _restarted(tmp_path, fake, clock) as client:
+        _until(lambda: _enrichment(client, source) == "done")
+    assert sorted(fake.calls) == ["/movie/348", "/tv/77", "/tv/77/season/1"]  # no search: TMDB knows « Heat »
+    assert _sql(tmp_path, "SELECT match FROM movie WHERE media_id = 900") == [(None,)]
+
+
+def test_without_a_token_an_extension_is_asked_but_nothing_is_refreshed(tmp_path):
+    fake, clock = FakeTmdb(), Clock()
+    source, _ = _first_run(tmp_path, fake, clock)
+    with closing(sqlite3.connect(tmp_path / "mediad.db")) as conn, conn:
+        conn.execute(
+            "INSERT INTO extension (id, name, version, type, api_version, author, path, state, installed_at) "
+            "VALUES ('org.dvl.test', 'Films', '1.0.0', 'metadata', 1, 'DVL', '', 'stopped', 't')"
+        )
+        conn.execute("INSERT INTO extension_permission VALUES ('org.dvl.test', 'library.write', 't')")
+    fake.calls.clear()
+    clock.now = START + REFRESH_AFTER + timedelta(days=1)
+    client = authed(_app(tmp_path, fake, clock, token=None))
+    client.post(f"/sources/{source}/index")
+    enrichment = client.get(f"/sources/{source}/index").json()["enrichment"]
+    assert (enrichment["state"], enrichment["left"]) == ("no_token", 0)
+    assert fake.calls == []
+    assert _alien(client)["overview"].startswith("In space")
 
 
 def test_a_genre_an_album_uses_stays_when_the_movies_lose_theirs():
